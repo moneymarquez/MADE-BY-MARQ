@@ -1,0 +1,26 @@
+{
+  // Cloudflare Workers config for the Made by Marq marketing site
+  // ("Workers with static assets" model, same as Masterminds).
+  //
+  // Nothing sensitive belongs here. The site talks to the Masterminds
+  // Worker over HTTPS for every dynamic thing it does, so it needs no
+  // Supabase key, no Anthropic key, and no Stripe key of its own.
+  "name": "made-by-marq",
+  "compatibility_date": "2026-08-08",
+  "main": "worker/index.ts",
+  "assets": {
+    "directory": "./dist",
+    "binding": "ASSETS",
+    "not_found_handling": "single-page-application"
+  },
+  "vars": {
+    // Build-time only: Vite inlines VITE_* into the bundle, so this is
+    // read by `npm run build`, not by the Worker at runtime. Points at the
+    // Masterminds Worker that serves /api/audit/* and /api/booking/*.
+    //
+    // ⚠️ Confirm this hostname before the first real deploy, and make sure
+    // this site's own origin is in that Worker's CORS allowlist
+    // (worker/lib/http.ts in the Mastermind-by-MARQ repo).
+    "VITE_API_BASE": "https://mastermindsbymarq.com"
+  }
+}

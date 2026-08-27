@@ -1,0 +1,213 @@
+/* Made by Marq — design tokens.
+ *
+ * Straight from the design spec, with one deliberate change: the spec
+ * defined a gold accent in :root but set the component's accent prop to
+ * blue-grey, and then hardcoded gold rgba() values into every selected
+ * state (chosen answers, picked time slots, hero light-streaks). Blue-grey
+ * is the chosen brand accent, so those hardcoded golds are gone — every
+ * accent-tinted surface is now derived from --color-accent via color-mix,
+ * which is what stops the two from drifting apart again the next time the
+ * accent changes.
+ *
+ * Both themes are fully defined. Dark is the base (the spec's :root);
+ * .mbm-light is the opt-in override, same structure as the spec. */
+
+:root {
+  --color-bg: #0a0b0d;
+  --color-surface: #14161a;
+  --color-divider: #22262b;
+  --color-text: #ededef;
+
+  --color-accent: #8e9bb5;
+
+  --font-heading: 'Outfit', system-ui, sans-serif;
+  --font-body: 'Archivo', system-ui, sans-serif;
+
+  /* Text ramp, lightest to dimmest. */
+  --t2: #c7cbd1;
+  --t3: #b9bdc4;
+  --t4: #9ba1a9;
+  --t5: #7c828b;
+  --t6: #5c6169;
+  --t7: #4e545c;
+
+  --sweep: #101317;
+  --headerBg: rgba(10, 11, 13, 0.88);
+  --glare: rgba(142, 155, 181, 0.1);
+  --glare0: rgba(142, 155, 181, 0);
+  --bloom: rgba(150, 168, 196, 0.1);
+  --logoText: #ffffff;
+  --logoSub: rgba(255, 255, 255, 0.6);
+  --label: #8e9bb5;
+
+  /* Accent-tinted surfaces, derived rather than hardcoded. */
+  --accent-wash: color-mix(in oklab, var(--color-accent) 14%, transparent);
+  --accent-line: color-mix(in oklab, var(--color-accent) 55%, transparent);
+  --accent-edge: color-mix(in oklab, var(--color-accent) 35%, transparent);
+}
+
+.mbm-light {
+  --color-bg: #faf9f7;
+  --color-surface: #ffffff;
+  --color-divider: #e3dfd8;
+  --color-text: #14161a;
+
+  /* The deeper blue from the same family. The spec darkened the accent
+   * toward brown for light mode, which suited gold; for blue-grey a
+   * genuinely darker blue holds contrast against #FAF9F7 far better. */
+  --color-accent: #4e6488;
+
+  --sweep: #f1ede7;
+  --t2: #3a3f46;
+  --t3: #4b5158;
+  --t4: #62686f;
+  --t5: #82888f;
+  --t6: #9aa0a7;
+  --t7: #a8aeb5;
+
+  --headerBg: rgba(250, 249, 247, 0.9);
+  --glare: rgba(78, 100, 136, 0.12);
+  --glare0: rgba(78, 100, 136, 0);
+  --bloom: rgba(90, 110, 145, 0.1);
+  --logoText: #14161a;
+  --logoSub: rgba(20, 22, 26, 0.55);
+  --label: #4e6488;
+
+  color: #14161a;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  background: var(--color-bg);
+  color: var(--color-text);
+  font-family: var(--font-body);
+  font-size: 17px;
+  line-height: 1.55;
+  -webkit-font-smoothing: antialiased;
+}
+
+h1,
+h2,
+h3,
+h4 {
+  font-family: var(--font-heading);
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  text-wrap: balance;
+}
+
+p {
+  text-wrap: pretty;
+}
+
+a {
+  color: var(--color-accent);
+  text-decoration: none;
+}
+
+a:hover {
+  color: color-mix(in oklab, var(--color-accent) 75%, var(--color-text));
+}
+
+/* The wordmark is a solid-black-background PNG. Blending it into the page
+ * rather than boxing it is what makes it read as a mark instead of a
+ * pasted image — lighten drops the black on dark, and multiply over an
+ * inverted copy does the same against light. */
+.mbm-mark {
+  mix-blend-mode: lighten;
+  filter: none;
+}
+
+.mbm-light .mbm-mark {
+  mix-blend-mode: multiply;
+  filter: invert(1);
+}
+
+/* The spec leaned on a design-system bundle for .btn/.input. Reproduced
+ * here so the site has no external style dependency at runtime. */
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1.5px solid transparent;
+  cursor: pointer;
+  text-align: center;
+  transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.btn-primary {
+  background: var(--color-accent);
+  border-color: var(--color-accent);
+  color: var(--color-bg);
+}
+
+.btn-primary:hover {
+  background: color-mix(in oklab, var(--color-accent) 82%, var(--color-text));
+  border-color: color-mix(in oklab, var(--color-accent) 82%, var(--color-text));
+  color: var(--color-bg);
+}
+
+.btn-ghost {
+  background: transparent;
+  border-color: var(--color-divider);
+  color: var(--t4);
+}
+
+.btn-ghost:hover {
+  color: var(--color-text);
+  border-color: var(--t5);
+}
+
+.input {
+  width: 100%;
+  font-family: var(--font-body);
+  background: var(--color-surface);
+  border: 1px solid var(--color-divider);
+  color: var(--color-text);
+  outline: none;
+  transition: border-color 0.15s ease;
+}
+
+.input:focus {
+  border-color: var(--color-accent);
+}
+
+::placeholder {
+  color: var(--t6);
+}
+
+.navlink {
+  border-radius: 8px;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+
+.navlink:hover {
+  background: var(--color-surface);
+  color: var(--color-text);
+}
+
+.card-link:hover {
+  border-color: var(--color-accent) !important;
+}
+
+/* Respected everywhere rather than only on the question transitions —
+ * the hero has large blurred gradient layers that are exactly what
+ * motion-sensitive users ask to be spared. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+@media (max-width: 760px) {
+  body {
+    font-size: 16px;
+  }
+}
