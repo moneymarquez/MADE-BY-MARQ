@@ -1,0 +1,29 @@
+{
+  /* The Worker gets its own type-check project. `vite build` only covers
+     src/, and Cloudflare bundles worker/ with esbuild, which transpiles
+     without type-checking — so without this, a broken handler would reach
+     production and fail at runtime rather than at build time.
+
+     Separate from tsconfig.app.json because the Worker's globals are
+     neither the browser's DOM nor Node's: it needs the DOM lib for
+     fetch/Request/Response/crypto, but not "types": ["node"], which would
+     pull in a conflicting environment. */
+  "compilerOptions": {
+    "tsBuildInfoFile": "./node_modules/.tmp/tsconfig.worker.tsbuildinfo",
+    "target": "es2023",
+    "lib": ["ES2023", "DOM"],
+    "types": [],
+    "skipLibCheck": true,
+    "module": "esnext",
+    "moduleResolution": "bundler",
+    "verbatimModuleSyntax": true,
+    "moduleDetection": "force",
+    "noEmit": true,
+    "strict": true,
+    "noUnusedLocals": true,
+    "noUnusedParameters": true,
+    "erasableSyntaxOnly": true,
+    "noFallthroughCasesInSwitch": true
+  },
+  "include": ["worker"]
+}

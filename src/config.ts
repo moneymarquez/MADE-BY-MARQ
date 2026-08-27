@@ -1,23 +1,6 @@
 // Everything that changes when the domain, contact details, or proof
 // situation change — kept in one file so none of it is buried in a page.
 
-/** The Masterminds Worker that serves this site's API.
- *
- *  Made by Marq's frontend is its own deploy, but its backend is the
- *  Masterminds Worker: same Supabase, same CRM tables, same analysis
- *  engine. That's what makes the intake form write into the real pipeline
- *  instead of a copy of it.
- *
- *  ⚠️ CONFIRM THIS HOSTNAME before the first real deploy. The Worker is
- *  named `mastermind-by-marq` and previously proxied to
- *  mastermindbymarq.netlify.app; the custom domain was described as
- *  mastermindsbymarq.com (note the "s"). Set VITE_API_BASE explicitly
- *  rather than relying on this default if there's any doubt — and whatever
- *  it ends up being, this site's own origin must be in the Worker's CORS
- *  allowlist (worker/lib/http.ts over there). */
-export const API_BASE: string =
-  import.meta.env.VITE_API_BASE || 'https://mastermindsbymarq.com';
-
 export const CONTACT_EMAIL = 'cristopher@madebymarq.com';
 
 /** Left empty on purpose. The design mocked up (801) 555-0134, which is a

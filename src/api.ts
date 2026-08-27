@@ -1,8 +1,9 @@
-import { API_BASE } from './config';
-
-// The client for the Masterminds Worker's public routes. Every call here is
-// unauthenticated by design — the visitor is a business owner who has never
-// heard of Masterminds and has no account.
+// The client for this site's own API, served by the same Cloudflare Worker
+// that serves these pages (worker/index.ts). Same origin, so the paths are
+// relative and there is no CORS involved.
+//
+// Every call is unauthenticated by design — the visitor is a local business
+// owner who has never been here before and has no account.
 
 export type QuestionType = 'text' | 'long' | 'number' | 'choice' | 'contact';
 
@@ -47,7 +48,7 @@ export class ApiError extends Error {}
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   let res: Response;
   try {
-    res = await fetch(`${API_BASE}${path}`, {
+    res = await fetch(path, {
       ...init,
       headers: { 'content-type': 'application/json', ...(init?.headers ?? {}) },
     });

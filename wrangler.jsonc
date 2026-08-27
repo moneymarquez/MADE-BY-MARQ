@@ -1,12 +1,15 @@
 {
-  // Cloudflare Workers config for the Made by Marq marketing site
-  // ("Workers with static assets" model, same as Masterminds).
+  // Cloudflare Workers config for Made by Marq ("Workers with static
+  // assets"). One Worker serves both the built site and its /api/* routes,
+  // so the browser calls the same origin it's already on — no CORS.
   //
-  // Nothing sensitive belongs here. The site talks to the Masterminds
-  // Worker over HTTPS for every dynamic thing it does, so it needs no
-  // Supabase key, no Anthropic key, and no Stripe key of its own.
+  // This site is completely standalone: its own Supabase project, its own
+  // secrets, its own deploy. It shares nothing with any other project.
   "name": "made-by-marq",
   "compatibility_date": "2026-08-08",
+  // Required by @anthropic-ai/sdk (worker/lib/analysis.ts) to run in the
+  // Workers runtime.
+  "compatibility_flags": ["nodejs_compat"],
   "main": "worker/index.ts",
   "assets": {
     "directory": "./dist",
@@ -14,13 +17,36 @@
     "not_found_handling": "single-page-application"
   },
   "vars": {
-    // Build-time only: Vite inlines VITE_* into the bundle, so this is
-    // read by `npm run build`, not by the Worker at runtime. Points at the
-    // Masterminds Worker that serves /api/audit/* and /api/booking/*.
-    //
-    // ⚠️ Confirm this hostname before the first real deploy, and make sure
-    // this site's own origin is in that Worker's CORS allowlist
-    // (worker/lib/http.ts in the Mastermind-by-MARQ repo).
-    "VITE_API_BASE": "https://mastermindsbymarq.com"
+    // IANA zone the booking slots are expressed in. Must be a zone NAME,
+    // not a fixed offset — booking_availability stores local wall-clock
+    // times and Sandy, UT observes DST.
+    "BOOKING_TIMEZONE": "America/Denver"
   }
+
+  // ── Secrets ────────────────────────────────────────────────────────────
+  // Set these in the Cloudflare dashboard (Workers & Pages → made-by-marq →
+  // Settings → Variables and Secrets), or via `wrangler secret put`. None
+  // of them belong in this file — it is committed to a public repository.
+  //
+  //   SUPABASE_URL              (plain variable — the Made by Marq Supabase
+  //                              project's URL, e.g. https://xxxx.supabase.co)
+  //   SUPABASE_SERVICE_ROLE_KEY (SECRET — bypasses RLS; the tables have no
+  //                              policies, so this key is the only way in,
+  //                              and it must never reach the browser)
+  //   ANTHROPIC_API_KEY         (SECRET — optional. Without it the audit
+  //                              still saves the lead and shows a holding
+  //                              message instead of a generated diagnosis;
+  //                              it does not fail)
+  //   RESEND_API_KEY            (SECRET — optional; without it no email is
+  //                              sent and the lead is still saved)
+  //   RESEND_FROM_EMAIL         (plain variable — a sender address verified
+  //                              in your Resend account)
+  //   NOTIFY_EMAIL              (plain variable — optional; where new-lead
+  //                              and booking alerts go. Defaults to
+  //                              RESEND_FROM_EMAIL)
+  //
+  // NOTE: a plain `wrangler deploy` replaces the Worker's whole variable
+  // set with what's declared above, which can wipe dashboard-set values.
+  // If that bites, set them with `wrangler secret bulk` as part of the
+  // deploy command rather than by hand in the dashboard.
 }

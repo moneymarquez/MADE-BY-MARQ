@@ -4,3 +4,5 @@ dist
 .env.local
 .wrangler
 *.tsbuildinfo
+
+.dev.vars

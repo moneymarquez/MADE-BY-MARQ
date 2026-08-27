@@ -1,99 +1,148 @@
 # Made by Marq
 
-The public marketing and client-intake site for **Made by Marq** — Cristopher Marquez's marketing and business-scaling agency for local businesses in Sandy, Utah.
+The marketing and client-intake site for **Made by Marq** — Cristopher Marquez's marketing and business-scaling agency for local businesses in Sandy, Utah.
 
-This is the front door to **Masterminds by MARQ**, not a standalone app.
+Completely standalone: its own repo, its own Supabase project, its own Cloudflare Worker, its own secrets. It shares no code, no database, and no deployment with any other project.
 
-## How it fits together
+## Architecture
 
-This repository is **frontend only**. It holds no secrets, no database connection, and no AI keys.
+One Cloudflare Worker serves both the built site and its API, so the browser calls the same origin it's already on — no CORS, no preflight, no second deploy to keep in sync.
 
 ```
-made-by-marq (this repo)            Mastermind-by-MARQ
-┌──────────────────────┐            ┌────────────────────────────────┐
-│ Marketing pages      │            │ worker/handlers/audit.ts       │
-│ 23-question audit    │──HTTPS────▶│  /api/audit/*                  │
-│ Results + booking    │            │  /api/booking/*                │
-└──────────────────────┘            │                                │
-                                    │ src/data/analysisEngine.ts     │
-                                    │  public mode  → this site      │
-                                    │  internal mode→ the CRM        │
-                                    │                                │
-                                    │ Supabase: crm_clients,         │
-                                    │  client_audits, bookings       │
-                                    └────────────────────────────────┘
+┌─────────────────────────────────────────────┐
+│  made-by-marq Worker                        │
+│                                             │
+│  GET  /*                → dist/ (the site)  │
+│                                             │
+│  GET  /api/audit/questions                  │
+│  POST /api/audit/autosave                   │
+│  GET  /api/audit/resume?session=…           │
+│  POST /api/audit/submit  ──┐                │
+│  GET  /api/audit/:id       │                │
+│  GET  /api/booking/slots   │                │
+│  POST /api/booking/confirm │                │
+└────────────┬───────────────┼────────────────┘
+             │               │
+             ▼               ▼
+      Supabase          Anthropic API
+   (leads, audits,     (the diagnosis
+    bookings)           shown on results)
+             │
+             ▼
+          Resend
+   (new-lead alert + booking confirmation)
 ```
 
-Everything dynamic is an HTTPS call to the Masterminds Cloudflare Worker, which owns the Supabase connection, the Anthropic key, and the CRM. That split is deliberate: **this repository is public**, so keeping the data layer on the other side of an API call means there is nothing here worth leaking.
+## Setup
 
-It also means a submitted audit lands in the *same* `crm_clients` / `client_audits` tables the internal CRM already uses — a public lead appears on the CRM board next to a hand-entered one, with `source='public'` the only difference. There is no sync step, because there is no second copy.
+### 1. Database
+
+Create a Supabase project, then run [`supabase/schema.sql`](supabase/schema.sql) in its SQL editor. It creates five tables and seeds weekday booking availability.
+
+There are **no Supabase Auth users** in this project — every visitor is anonymous, and only the Worker reads or writes, using the service-role key. So every table enables RLS with **no policies**, which denies the anon and authenticated roles outright. That's deliberate: without it, the anon key (public by definition) could read every lead.
+
+### 2. Worker configuration
+
+`BOOKING_TIMEZONE` is committed in `wrangler.jsonc`. Everything else is set in the Cloudflare dashboard (Workers & Pages → made-by-marq → Settings → Variables and Secrets) or via `wrangler secret put` — **never in this repo, which is public**.
+
+| Name | Kind | Required | Notes |
+| --- | --- | --- | --- |
+| `SUPABASE_URL` | variable | yes | `https://xxxx.supabase.co` |
+| `SUPABASE_SERVICE_ROLE_KEY` | **secret** | yes | Bypasses RLS. The tables have no policies, so this is the only way in — it must never reach the browser. |
+| `ANTHROPIC_API_KEY` | **secret** | no | Without it the audit still saves the lead and shows a holding message instead of a generated diagnosis. It does not fail. |
+| `RESEND_API_KEY` | **secret** | no | Without it no email is sent; the lead is still saved. |
+| `RESEND_FROM_EMAIL` | variable | no | A sender address verified in your Resend account. |
+| `NOTIFY_EMAIL` | variable | no | Where new-lead and booking alerts go. Defaults to `RESEND_FROM_EMAIL`. |
+
+⚠️ A plain `wrangler deploy` replaces the Worker's whole variable set with what's declared in `wrangler.jsonc`, which can wipe dashboard-set values. If that bites, set them with `wrangler secret bulk` as part of the deploy command instead.
+
+### 3. Before going live
+
+Two things in [`src/config.ts`](src/config.ts) are deliberately held back:
+
+- **`CONTACT_PHONE`** is empty. The design mocked up `(801) 555-0134`, which is a reserved fake-number range; the Contact page hides the phone card until a real number is set.
+- **`SHOW_PROOF`** is `false`. The only case study from the design is titled "Placeholder Taqueria" with a "Placeholder metric". Flip it on once `CASE_STUDIES` holds something real.
 
 ## Running it
 
 ```bash
 npm install
-npm run dev      # vite dev server on :5173
-npm run build    # tsc -b && vite build
-npm run lint     # oxlint
-npm run preview  # serve the production build on :4173
+npm run build      # tsc -b (app + worker) && vite build
+npm run dev        # vite dev server on :5173, /api proxied to :8787
+npm run dev:api    # wrangler dev on :8787 — the real Worker, needs dist/
+npm run lint       # oxlint
+npm run preview    # serve the production build on :4173
+npx wrangler deploy
 ```
 
-`localhost:5173` is already in the Worker's CORS allowlist, so `npm run dev` talks to the deployed backend without a proxy.
+For full-stack local development run `npm run dev:api` and `npm run dev` together: Vite serves the UI with hot reload and proxies `/api` to the real Worker, so the app code needs no dev-only branch.
 
-## Configuration
+## Reading your leads
 
-| Where | What |
-| --- | --- |
-| `VITE_API_BASE` | The Masterminds Worker origin. Build-time only (Vite inlines it). Set in `wrangler.jsonc`. |
-| `src/config.ts` | Contact email, contact phone, and the homepage proof section. |
+Every submission emails the full answers via Resend, so the inbox is the primary view. For a table, run this in the Supabase SQL editor:
 
-**Before the first real deploy**, three things need attention — each is commented where it lives:
-
-1. **`VITE_API_BASE`** — confirm the Masterminds hostname. It defaults to `https://mastermindsbymarq.com`, but the Worker is named `mastermind-by-marq` and previously proxied to `mastermindbymarq.netlify.app`. Whatever it is, this site's own origin must also be in that Worker's CORS allowlist (`worker/lib/http.ts` over there).
-2. **`CONTACT_PHONE`** — empty. The design mocked up `(801) 555-0134`, which is a reserved fake-number range; the Contact page hides the phone card until a real number is set.
-3. **`SHOW_PROOF`** — `false`. The only case study in the design is titled "Placeholder Taqueria" with a "Placeholder metric". Flip it on once `CASE_STUDIES` holds something real.
-
-## Deploying
-
-Cloudflare Workers with static assets (same model as Masterminds):
-
-```bash
-npm run build && npx wrangler deploy
+```sql
+select l.created_at, l.business_name, l.contact_name, l.contact_email,
+       l.contact_phone, l.status, a.audit_ref, a.public_diagnosis,
+       a.answers, b.scheduled_at
+from leads l
+left join audits a on a.lead_id = l.id
+left join bookings b on b.lead_id = l.id and b.status = 'booked'
+order by l.created_at desc;
 ```
-
-The Worker (`worker/index.ts`) only serves `dist/`. The custom domain is wired through Cloudflare Registrar once purchased.
 
 ## Structure
 
 ```
 src/
-  config.ts          Contact details, API base, feature flags
-  api.ts             Typed client for the Masterminds public API
+  config.ts          Contact details, feature flags
+  api.ts             Typed client for /api/* (same origin)
   auditStore.ts      localStorage: session token, draft, submitted result
   hooks.ts           Hash routing + theme
   index.css          Design tokens (dark base, .mbm-light override)
-  components/
-    Chrome.tsx       Header, footer, wordmark
-    Sweep.tsx        The angled light-sweep treatment
-  pages/
-    Home.tsx  HowItWorks.tsx  About.tsx  Contact.tsx
-    Audit.tsx        The 23-question flow
-    Results.tsx      Diagnosis + booking picker
-worker/index.ts      Static asset server
+  components/        Chrome (header/footer/wordmark), Sweep (the light treatment)
+  pages/             Home, HowItWorks, About, Contact, Audit, Results
+worker/
+  index.ts           Routing: /api/* to handlers, everything else to assets
+  handlers/
+    audit.ts         questions, autosave, resume, submit, get
+    booking.ts       slots, confirm
+  lib/
+    questions.ts     The canonical 23-question set
+    analysis.ts      The diagnosis prompt and its guardrails
+    scheduling.ts    Timezone-correct slot generation
+    supabase.ts      PostgREST helpers, input sanitising, Resend
+supabase/schema.sql  The whole database
 ```
+
+## The audit flow
+
+23 questions, one per screen, across nine sections. Five question types: `text`, `long`, `number`, `choice`, `contact`. Numeric questions carry an optional **Tracked / Rough guess** tag that reaches the prompt as `confirmed` / `estimated` — untagged is treated as estimated, the cautious default, since an untagged number is one nobody explicitly stood behind.
+
+The question set is **served by the Worker**, not bundled into the frontend. It feeds the analysis prompt, so letting the browser supply it would let anyone rewrite that prompt on an endpoint the whole internet can reach.
+
+Answers autosave per field (800ms debounce) against a server-side session keyed by an opaque token in `localStorage`, so closing the tab and coming back resumes rather than restarts. Nothing becomes a lead until submit — an abandoned questionnaire stays in `audit_sessions`.
+
+Submit is idempotent per session: a double tap or a retry returns the stored result rather than creating a second lead or paying for a second Claude call. If the Claude call fails, the lead is still saved and the visitor sees a holding message.
+
+## The diagnosis
+
+Public mode only. One paragraph, 40–90 words, that names the core problem, says how many things need fixing without naming any of them, mentions one is free, and points at the call. It must never mention price, name a specific service or tactic, or give a step someone could act on without talking to Cristopher — those are business rules, not style preferences, because the text is shown to someone unqualified who may be a competitor.
+
+The model wraps the core diagnosis in `**markers**`; the Worker splits it out server-side so the results screen can emphasise that phrase without parsing model output in the browser.
+
+## Booking
+
+The results screen renders a native slot picker rather than a third-party embed, so availability lives in `booking_availability` as recurring weekly rules in **local wall-clock time**. Concrete dates are generated forward at request time and filtered against existing bookings.
+
+Times are stored as `time`, not with a baked-in UTC offset, so a 9:00 AM slot stays 9:00 AM across a DST boundary. Double-booking is prevented by a partial unique index on `bookings.scheduled_at` — two visitors can confirm the same slot milliseconds apart, and that's a race no UI check can win.
+
+Confirmations are **email only**. The design promised "email and text"; SMS needs a provider that isn't in this stack, and the copy says what actually happens rather than over-promising.
 
 ## Notes on the design
 
-Built from the supplied design spec. Three places where the implementation deliberately departs from it, each commented in the code:
+Built from the supplied design spec. Three deliberate departures, each commented in the code:
 
 - **Accent colour.** The spec defined gold in `:root` but set the component's accent prop to blue-grey, then hardcoded gold `rgba()` into every selected state. Blue-grey (`#8E9BB5`) is the chosen accent, so the hardcoded golds are gone and every accent-tinted surface derives from `--color-accent` via `color-mix`. Light mode uses a deeper blue (`#4E6488`) for contrast against the off-white background.
 - **Theme default.** Dark, not the OS preference. The near-black palette is the brand identity; a first-time visitor on a light-mode laptop should still see the site as designed. An explicit choice (footer toggle, persisted) or `?theme=` overrides it.
-- **Booking confirmation copy.** The spec promised "a confirmation by email and text". SMS needs a provider that isn't in this stack, so the copy says email only rather than over-promising.
-
-## Audit flow
-
-23 questions, one per screen, grouped into nine sections. Five question types: `text`, `long`, `number`, `choice`, `contact`. Numeric questions carry an optional **Tracked / Rough guess** tag which reaches the analysis prompt as `confirmed` / `estimated` — an untagged number is treated as estimated, the cautious default.
-
-The question set is **served by the Worker**, not bundled here. It feeds the analysis prompt, so letting the browser supply it would let anyone rewrite that prompt.
-
-Answers autosave per field (800ms debounce) against a server-side session keyed by an opaque token in `localStorage`, so closing the tab and coming back resumes rather than restarts. Nothing reaches the CRM until submit — an abandoned questionnaire is not a lead.
+- **Booking confirmation copy.** Email only, as above.
