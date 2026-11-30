@@ -45,7 +45,7 @@ There are **no Supabase Auth users** in this project — every visitor is anonym
 
 ### 2. Configuration
 
-**Dokploy / Docker:** set the variables below in the application's Environment tab. The image contains no credentials. See [DEPLOYMENT.md](DEPLOYMENT.md#environment-variables).
+**Dokploy / Docker:** set the variables below in the application's Environment tab. The image contains no credentials. With no Supabase credentials the server runs with the backend **disabled**: the site and questionnaire work, but saving, the AI diagnosis, email and booking are off, and all outbound HTTP is blocked. That is how fresh-start staging runs. See [DEPLOYMENT.md](DEPLOYMENT.md#backend-modes).
 
 **Cloudflare Worker (legacy, until cutover):**
 
@@ -117,7 +117,9 @@ server/              Node.js runtime (the Docker image)
   main.ts            Entry point: config, listen, graceful shutdown
   app.ts             HTTP server: /healthz, /readyz, /api/* → router, static
   static.ts          dist/ serving: caching, compression, SPA fallback
-  config.ts          Environment variables, validated at startup
+  config.ts          Environment variables and BACKEND_MODE, validated at startup
+  disabled.ts        /api/* handler when the backend is disabled (503s, no outside calls)
+  outbound.ts        Blocks all outbound HTTP when the backend is disabled
 tests/               vitest suites (fake Supabase/Resend/Anthropic)
 worker/
   router.ts          /api/* routing table, shared by both runtimes
