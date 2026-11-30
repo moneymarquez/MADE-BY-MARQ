@@ -1,5 +1,6 @@
 import { ConfigError, loadConfig } from './config';
 import { createApp, jsonLogger } from './app';
+import { blockOutboundFetch } from './outbound';
 
 // Production entry point (dist-server/server.js in the Docker image).
 
@@ -16,6 +17,14 @@ async function main(): Promise<void> {
     throw err;
   }
 
+  if (cfg.backendMode === 'disabled') {
+    blockOutboundFetch((host) => jsonLogger.error({ msg: 'blocked outbound request (backend disabled)', host }));
+    jsonLogger.info({
+      msg: 'backend disabled: audit saving, AI diagnosis, email and booking are off; outbound HTTP is blocked',
+      ...(cfg.ignoredCredentials.length ? { ignored_credentials: cfg.ignoredCredentials } : {}),
+    });
+  }
+
   const server = await createApp(cfg);
 
   server.listen(cfg.port, cfg.host, () => {
@@ -25,6 +34,7 @@ async function main(): Promise<void> {
       port: cfg.port,
       staticDir: cfg.staticDir,
       version: process.env.APP_VERSION ?? 'dev',
+      backend: cfg.backendMode,
       ai_diagnosis: Boolean(cfg.env.ANTHROPIC_API_KEY),
       email: Boolean(cfg.env.RESEND_API_KEY && cfg.env.RESEND_FROM_EMAIL),
     });

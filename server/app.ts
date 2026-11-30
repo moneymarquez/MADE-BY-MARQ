@@ -2,14 +2,17 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import { handleApi } from '../worker/router';
 import type { ServerConfig } from './config';
 import { createStaticHandler } from './static';
+import { disabledApiHandler } from './disabled';
 
 // The Node.js HTTP server: one process serves the compiled frontend and the
 // /api/* routes from the same origin, exactly as the Cloudflare Worker did.
 //
 //   GET  /healthz          liveness — the process is up and serving
 //   GET  /readyz           readiness — config loaded, site build present,
-//                          Supabase reachable (read-only probe)
-//   ANY  /api/*            worker/router.ts (shared with the Worker)
+//                          Supabase reachable (read-only probe; skipped
+//                          when the backend is disabled)
+//   ANY  /api/*            worker/router.ts (shared with the Worker), or
+//                          disabled.ts when BACKEND_MODE is disabled
 //   GET  /*                dist/ with SPA fallback (static.ts)
 //
 // The API handlers are written against the Fetch API, so this file's job
@@ -103,14 +106,15 @@ async function checkSupabase(cfg: ServerConfig): Promise<boolean> {
 
 export interface AppOptions {
   logger?: Logger;
-  /** Injected in tests; defaults to the shared router. */
+  /** Injected in tests; defaults to the shared router (or the disabled
+   *  handler when the backend is disabled). */
   apiHandler?: typeof handleApi;
   version?: string;
 }
 
 export async function createApp(cfg: ServerConfig, opts: AppOptions = {}): Promise<Server> {
   const logger = opts.logger ?? jsonLogger;
-  const apiHandler = opts.apiHandler ?? handleApi;
+  const apiHandler = opts.apiHandler ?? (cfg.backendMode === 'disabled' ? disabledApiHandler : handleApi);
   const version = opts.version ?? process.env.APP_VERSION ?? 'dev';
   const statics = await createStaticHandler(cfg.staticDir);
   if (!statics.ready) logger.error({ msg: 'index.html not found', staticDir: cfg.staticDir });
@@ -126,12 +130,16 @@ export async function createApp(cfg: ServerConfig, opts: AppOptions = {}): Promi
     }
 
     if (path === '/readyz' && (method === 'GET' || method === 'HEAD')) {
-      const supabase = await checkSupabase(cfg);
-      const ok = statics.ready && supabase;
+      // With the backend disabled there is nothing to probe — and probing
+      // would be an outbound call, which that mode forbids.
+      const disabled = cfg.backendMode === 'disabled';
+      const supabase = disabled ? 'disabled' : (await checkSupabase(cfg)) ? 'ok' : 'unreachable';
+      const ok = statics.ready && supabase !== 'unreachable';
       return sendJson(res, ok ? 200 : 503, {
         status: ok ? 'ok' : 'unavailable',
         version,
-        checks: { static: statics.ready ? 'ok' : 'missing', supabase: supabase ? 'ok' : 'unreachable' },
+        backend: cfg.backendMode,
+        checks: { static: statics.ready ? 'ok' : 'missing', supabase },
         // Optional integrations degrade gracefully rather than failing, so
         // they're reported, not checked — useful when verifying staging.
         features: {
