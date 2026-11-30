@@ -29,7 +29,7 @@ export async function bookingSlots(env: Env): Promise<Response> {
 export async function bookingConfirm(request: Request, env: Env): Promise<Response> {
   let body: { auditId?: string; at?: string };
   try {
-    body = await request.json();
+    body = (await request.json()) as typeof body;
   } catch {
     return json({ error: 'Invalid request body.' }, 400);
   }

@@ -54,7 +54,7 @@ export function auditQuestions(): Response {
 export async function auditAutosave(request: Request, env: Env): Promise<Response> {
   let body: Record<string, unknown>;
   try {
-    body = await request.json();
+    body = (await request.json()) as Record<string, unknown>;
   } catch {
     return json({ error: 'Invalid request body.' }, 400);
   }
@@ -119,7 +119,7 @@ const FALLBACK_DIAGNOSIS =
 export async function auditSubmit(request: Request, env: Env): Promise<Response> {
   let body: Record<string, unknown>;
   try {
-    body = await request.json();
+    body = (await request.json()) as Record<string, unknown>;
   } catch {
     return json({ error: 'Invalid request body.' }, 400);
   }

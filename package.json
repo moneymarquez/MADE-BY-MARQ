@@ -6,9 +6,15 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc -b && vite build",
+    "build:server": "vite build --config vite.server.config.ts",
+    "build:all": "npm run build && npm run build:server",
+    "start": "node --enable-source-maps dist-server/server.js",
+    "test": "vitest run",
+    "test:watch": "vitest",
     "lint": "oxlint",
     "preview": "vite preview",
-    "dev:api": "wrangler dev"
+    "dev:api": "wrangler dev",
+    "dev:node": "npm run build:all && node --enable-source-maps --env-file-if-exists=.env dist-server/server.js"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^0.115.0",
@@ -23,6 +29,10 @@
     "oxlint": "^1.75.0",
     "typescript": "~6.0.2",
     "vite": "^8.2.0",
+    "vitest": "^5.1.2",
     "wrangler": "^4.45.0"
+  },
+  "engines": {
+    "node": ">=22"
   }
 }
