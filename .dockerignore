@@ -1,0 +1,34 @@
+# Keep the build context small and secret-free. The image is built from
+# source inside the container, so local build output and dependencies are
+# never copied in.
+
+# Dependencies and build output
+node_modules
+dist
+dist-server
+*.tsbuildinfo
+.wrangler
+
+# Secrets and local env — credentials come from Dokploy at runtime only
+.env
+.env.*
+!.env.example
+.dev.vars
+*.pem
+*.key
+
+# VCS, CI, editor and OS noise
+.git
+.github
+.gitignore
+.vscode
+.idea
+.DS_Store
+*.log
+npm-debug.log*
+coverage
+
+# Docker files themselves
+Dockerfile
+.dockerignore
+docker-compose*.yml

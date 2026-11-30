@@ -2,11 +2,13 @@
 
 The marketing and client-intake site for **Made by Marq** — Cristopher Marquez's marketing and business-scaling agency for local businesses in Sandy, Utah.
 
-Completely standalone: its own repo, its own Supabase project, its own Cloudflare Worker, its own secrets. It shares no code, no database, and no deployment with any other project.
+Completely standalone: its own repo, its own Supabase project, its own deployment, its own secrets. It shares no code, no database, and no deployment with any other project.
 
 ## Architecture
 
-One Cloudflare Worker serves both the built site and its API, so the browser calls the same origin it's already on — no CORS, no preflight, no second deploy to keep in sync.
+> **Hosting is moving from Cloudflare Workers to a Docker container on Dokploy (Hetzner).** See [DEPLOYMENT.md](DEPLOYMENT.md). Both runtimes share the same API code (`worker/router.ts`), and the Worker stays deployable as the rollback path until the cutover is verified.
+
+One process serves both the built site and its API, so the browser calls the same origin it's already on — no CORS, no preflight, no second deploy to keep in sync. In the Docker image that process is the Node.js server in `server/`. On Cloudflare it is the Worker in `worker/index.ts`.
 
 ```
 ┌─────────────────────────────────────────────┐
@@ -41,7 +43,11 @@ Create a Supabase project, then run [`supabase/schema.sql`](supabase/schema.sql)
 
 There are **no Supabase Auth users** in this project — every visitor is anonymous, and only the Worker reads or writes, using the service-role key. So every table enables RLS with **no policies**, which denies the anon and authenticated roles outright. That's deliberate: without it, the anon key (public by definition) could read every lead.
 
-### 2. Worker configuration
+### 2. Configuration
+
+**Dokploy / Docker:** set the variables below in the application's Environment tab. The image contains no credentials. See [DEPLOYMENT.md](DEPLOYMENT.md#environment-variables).
+
+**Cloudflare Worker (legacy, until cutover):**
 
 `BOOKING_TIMEZONE` is committed in `wrangler.jsonc`. Everything else is set in the Cloudflare dashboard (Workers & Pages → made-by-marq → Settings → Variables and Secrets) or via `wrangler secret put` — **never in this repo, which is public**.
 
@@ -67,7 +73,12 @@ Two things in [`src/config.ts`](src/config.ts) are deliberately held back:
 
 ```bash
 npm install
-npm run build      # tsc -b (app + worker) && vite build
+npm run build      # tsc -b (app + worker + server) && vite build
+npm run build:server  # bundle the Node server to dist-server/server.js
+npm start          # run the Node server on :3000 (serves dist/ + /api)
+npm run dev:node   # build:all, then start with .env loaded
+npm test           # vitest: API handlers + HTTP server, all external services faked
+docker build -t made-by-marq .   # production image (runs the tests while building)
 npm run dev        # vite dev server on :5173, /api proxied to :8787
 npm run dev:api    # wrangler dev on :8787 — the real Worker, needs dist/
 npm run lint       # oxlint
@@ -102,8 +113,15 @@ src/
   index.css          Design tokens (dark base, .mbm-light override)
   components/        Chrome (header/footer/wordmark), Sweep (the light treatment)
   pages/             Home, HowItWorks, About, Contact, Audit, Results
+server/              Node.js runtime (the Docker image)
+  main.ts            Entry point: config, listen, graceful shutdown
+  app.ts             HTTP server: /healthz, /readyz, /api/* → router, static
+  static.ts          dist/ serving: caching, compression, SPA fallback
+  config.ts          Environment variables, validated at startup
+tests/               vitest suites (fake Supabase/Resend/Anthropic)
 worker/
-  index.ts           Routing: /api/* to handlers, everything else to assets
+  router.ts          /api/* routing table, shared by both runtimes
+  index.ts           Cloudflare Worker entry (legacy): /api/* to router, else assets
   handlers/
     audit.ts         questions, autosave, resume, submit, get
     booking.ts       slots, confirm

@@ -1,0 +1,195 @@
+# Deploying Made by Marq to Dokploy (Hetzner)
+
+This guide moves the site from Cloudflare Workers to a Docker container managed by Dokploy on a Hetzner server. The plan:
+
+1. Build **one** image per commit.
+2. Deploy that image to a **staging** Dokploy application and verify it.
+3. Promote the **same image tag** to the **production** application.
+4. Switch DNS only when production on Dokploy is verified. The Cloudflare Worker keeps serving until then, so it is the rollback path.
+
+> Nothing in this repository deploys, changes DNS, or touches Supabase data on its own. Every step below is a manual action you choose to take.
+
+> These steps were written without access to the Dokploy docs. Field names follow recent Dokploy releases and may be worded a little differently in yours. The values (port, paths, JSON) are what matter.
+
+---
+
+## What runs in the container
+
+```
+┌──────────────────────────────── container :3000 ───────────────────────────────┐
+│  node dist-server/server.js                                                    │
+│                                                                                │
+│  GET  /healthz            liveness (no external calls)                         │
+│  GET  /readyz             readiness: build present + Supabase reachable        │
+│  ANY  /api/*              worker/router.ts (same handlers the Worker runs)     │
+│  GET  /*                  dist/ (Vite build), SPA fallback to index.html       │
+└────────────────────────────────────────────────────────────────────────────────┘
+        ▲ Traefik (Dokploy) terminates HTTPS and forwards to :3000
+```
+
+- **Same origin.** The frontend calls relative `/api/...` paths, exactly as on Cloudflare. No CORS settings are needed.
+- **No secrets in the image.** Every credential is read from the environment when the container starts, on the server only. If `SUPABASE_URL` or `SUPABASE_SERVICE_ROLE_KEY` is missing, the container exits at startup and names the missing variable, so the deploy fails visibly instead of running half-configured.
+- **Self-contained.** The server is bundled into one file. The runtime image has no `node_modules`, no source code and no build tools, and it runs as the unprivileged `node` user.
+- **Tested at build time.** The Dockerfile runs the full test suite. If a test fails, no image is produced.
+- **Compression and caching.** Brotli/gzip are handled in-process, because Traefik does not compress by default. `/assets/*` is cached as immutable and `index.html` is always revalidated, so a deploy takes effect on the next page load.
+- **Graceful shutdown.** On `SIGTERM` the server stops accepting new connections and lets in-flight requests finish (an audit submit can wait several seconds on Claude) before it exits.
+
+## Environment variables
+
+Set these on **each** Dokploy application (Application → **Environment**). They are runtime variables. Nothing is needed at build time.
+
+| Name | Required | Notes |
+| --- | --- | --- |
+| `SUPABASE_URL` | **yes** | `https://xxxx.supabase.co` |
+| `SUPABASE_SERVICE_ROLE_KEY` | **yes** | Secret. Bypasses RLS, so it must never be exposed to the browser. |
+| `ANTHROPIC_API_KEY` | no | Without it, audits still save and show a holding message. |
+| `RESEND_API_KEY` | no | Without it, no email is sent. Leads are still saved. |
+| `RESEND_FROM_EMAIL` | no | A sender address verified in Resend. |
+| `NOTIFY_EMAIL` | no | Where lead and booking alerts go. Defaults to `RESEND_FROM_EMAIL`. |
+| `BOOKING_TIMEZONE` | no | Defaults to `America/Denver`. Must be an IANA zone name. |
+
+`PORT` (3000), `HOST`, `STATIC_DIR` and `APP_VERSION` are set by the image. Leave them unset.
+
+### Keep staging away from production data
+
+Staging runs the real code against whatever credentials you give it. A test audit submitted on staging **creates a real lead and sends real emails** in whichever Supabase project and inbox it points at. Recommended setup:
+
+- **Supabase:** create a separate *staging* Supabase project and run [`supabase/schema.sql`](supabase/schema.sql) in it. This creates a new, empty database and leaves production untouched. Use its URL and service-role key on staging.
+- **Resend:** the same API key is fine. Set staging's `NOTIFY_EMAIL` to an address you watch for tests, and test bookings with your own email as the contact.
+- **Anthropic:** the same key works. A separate key makes staging spend easy to see.
+
+If you have to point staging at the production database, remember that every test submission becomes a real lead row.
+
+---
+
+## Step 1 — Build the image (once per commit)
+
+### Recommended: CI builds and publishes, Dokploy pulls
+
+`.github/workflows/ci.yml` runs on every pull request (lint, type-check, tests, Docker build). On each push to `main` it also publishes:
+
+```
+ghcr.io/moneymarquez/made-by-marq:sha-<7-char-commit>
+ghcr.io/moneymarquez/made-by-marq:main
+```
+
+Always deploy the **`sha-…` tag**, never `main`. That tag is the build you tested, and it never changes.
+
+To let Dokploy pull from GHCR:
+
+- Either make the package public (GitHub → your profile → Packages → `made-by-marq` → Package settings → Change visibility). The image holds no secrets.
+- Or keep it private: create a GitHub personal access token (classic) with only `read:packages`, then add a registry in Dokploy (**Settings → Registry**) with server `ghcr.io`, your GitHub username, and that token.
+
+### Alternative: Dokploy builds from Git
+
+Provider **GitHub** (or Git) → this repository, Build Type **Dockerfile**, Dockerfile path `Dockerfile`, context `.`. This is simpler, but staging and production then each build their own image. Builds are reproducible (lockfile plus a digest-pinned base image), but the two images are not byte-identical. If you use this route, deploy both apps from the same commit, and turn off auto-deploy on production.
+
+### Building by hand (optional)
+
+```bash
+docker build --build-arg APP_VERSION=$(git rev-parse --short HEAD) -t made-by-marq .
+docker run --rm -p 3000:3000 --env-file .env made-by-marq
+curl localhost:3000/healthz
+```
+
+---
+
+## Step 2 — Create the staging application
+
+In Dokploy: **Create Project** (e.g. `made-by-marq`), then inside it **Create Service → Application**, named `made-by-marq-staging`.
+
+1. **Provider:** Docker. Image `ghcr.io/moneymarquez/made-by-marq:sha-<commit>`. Pick the GHCR registry if the package is private.
+2. **Environment:** the variables above, with staging values.
+3. **Domains:** add the staging host (e.g. `staging.madebymarq.com`).
+   - Container port: **3000**
+   - Path: `/`
+   - HTTPS: on, certificate provider **Let's Encrypt**
+   - You add the DNS record yourself: an `A` record for the staging host pointing to the Hetzner server's IP. If that DNS zone is on Cloudflare, set the record to **DNS only** (grey cloud) while Let's Encrypt issues the first certificate.
+4. **Health check and zero-downtime updates** (Advanced → Swarm settings). The image already has a Docker `HEALTHCHECK`. Setting these makes Dokploy start the new container and wait for it to be healthy before it stops the old one:
+
+   Health Check:
+   ```json
+   {
+     "Test": ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/healthz').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"],
+     "Interval": 15000000000,
+     "Timeout": 5000000000,
+     "StartPeriod": 10000000000,
+     "Retries": 3
+   }
+   ```
+
+   Update Config:
+   ```json
+   {
+     "Parallelism": 1,
+     "Delay": 5000000000,
+     "FailureAction": "rollback",
+     "Order": "start-first"
+   }
+   ```
+
+   Durations are in nanoseconds (15000000000 = 15 s).
+
+   The health check uses `/healthz` on purpose. `/readyz` calls Supabase, and a brief Supabase outage should not cause Docker to restart a healthy container.
+
+   If your Dokploy version exposes a stop grace period, set it to about 30 s so an in-flight audit submit can finish during a redeploy. Docker's default is 10 s.
+5. **Deploy.**
+
+## Step 3 — Verify staging
+
+Replace `$STAGING` with your staging URL.
+
+**Automated checks**
+
+```bash
+curl -s $STAGING/healthz   # {"status":"ok","version":"<commit>",...}  version must match the tag you deployed
+curl -s $STAGING/readyz    # {"status":"ok","checks":{"static":"ok","supabase":"ok"},"features":{"ai_diagnosis":true,"email":true}}
+curl -sI $STAGING/ | grep -i -E 'content-type|cache-control'          # text/html, no-cache
+curl -s  $STAGING/api/audit/questions | head -c 200                     # JSON question set
+curl -s  $STAGING/api/booking/slots | head -c 200                       # {"timezone":"America/Denver","days":[...]}
+curl -s -o /dev/null -w '%{http_code}\n' $STAGING/some/deep/link        # 200 (SPA fallback)
+curl -s -o /dev/null -w '%{http_code}\n' $STAGING/assets/nope.js        # 404
+```
+
+If `features.ai_diagnosis` or `features.email` is `false`, the matching key is missing. The site still works, but without that feature.
+
+**Manual checks in a browser**
+
+- [ ] Home, How it works, About and Contact render as they do on production, in both dark and light themes (footer toggle).
+- [ ] Refreshing on any page (`#/about`, `#/audit` …) keeps you on that page.
+- [ ] Start the audit, answer a few questions, close the tab and reopen it: progress resumes (autosave and resume).
+- [ ] Finish the audit: the results page shows a diagnosis with a bolded core phrase (Anthropic) and an `MBM-XXXXX` reference.
+- [ ] The new-lead email arrives at staging's `NOTIFY_EMAIL` (Resend).
+- [ ] Slots load on the results page. Book one with your own email: you and `NOTIFY_EMAIL` both get emails.
+- [ ] Reload the slots: the booked time is gone.
+- [ ] Dokploy → Logs: one JSON line per API request, no `unhandled error` lines. Audit IDs and session tokens show up as `:id`.
+
+## Step 4 — Promote to production
+
+1. Create a second application, `made-by-marq-production`, configured exactly as in Step 2 except:
+   - the **same** image tag that passed staging,
+   - production environment values (the production Supabase project, `NOTIFY_EMAIL`, …),
+   - the production domain(s): `madebymarq.com` and, if you use it, `www.madebymarq.com`.
+2. Deploy, then check `https://<prod>/healthz` (the version matches the staging-verified tag) and `/readyz` (all ok).
+
+   **Before DNS moves**, you can test production on Dokploy by temporarily adding a spare hostname (e.g. `next.madebymarq.com`) as a domain, or with `curl --resolve madebymarq.com:443:<hetzner-ip> https://madebymarq.com/healthz` once the certificate is issued.
+3. **Cutover (your call, in your DNS provider):** point the site's records at the Hetzner server. Lower the TTL a day ahead so the switch propagates quickly. The Cloudflare Worker keeps answering anyone still on the old records.
+4. After cutover, run the Step 3 checks against production once more. Use a real booking flow only if you are happy to create (and then tidy up) a real lead.
+
+To promote a later release, change the production app's image tag to the newly verified `sha-…` tag and redeploy. Nothing is rebuilt.
+
+## Rollback
+
+- **Bad release on Dokploy:** set the image tag back to the previous `sha-…` tag and redeploy. With `"FailureAction": "rollback"`, a release whose container never becomes healthy is rolled back automatically.
+- **Problem with Dokploy itself after cutover:** point DNS back at Cloudflare. The Worker is unchanged and still deployed. Its code shares `worker/router.ts` with the Node server, so both serve identical API behaviour.
+- Once production has been stable on Dokploy for a while, you can retire the Worker (`wrangler.jsonc`, `worker/index.ts`, the `wrangler` dev dependency). Until then, leave it in place.
+
+## Local development
+
+```bash
+npm install
+npm run dev          # Vite on :5173, /api proxied to :8787 by default
+npm run dev:node     # build everything, then run the Node server on :3000 (reads .env)
+DEV_API_TARGET=http://localhost:3000 npm run dev   # Vite hot reload against the Node server
+npm test             # unit + HTTP integration tests (no network, no real services)
+```
