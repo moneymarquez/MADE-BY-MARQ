@@ -73,6 +73,8 @@ node dist-server/ops.js migrate            # apply (needs owner approval on stag
 
 Use the database provider's scheduled backups (Supabase daily backups or point-in-time recovery). In addition, before any migration or rollback, take a logical backup of just the ops data. The procedure below is the one exercised by `tests/ops/backup.test.ts`.
 
+Use `pg_dump` and `pg_restore` of the **same major version as the database server** (`select version();`). A newer `pg_dump` writes settings an older server rejects; for example, a version 17+ dump fails to restore on 16 with `unrecognized configuration parameter "transaction_timeout"`.
+
 ```sh
 # Two files: pg_dump's --table would otherwise override --schema.
 pg_dump --format=custom --no-owner --no-privileges --schema=ops \
