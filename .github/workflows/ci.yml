@@ -66,11 +66,18 @@ jobs:
           cache: npm
       - run: npm ci --no-audit --no-fund
       # pg_dump/pg_restore must match the server's major version (16): a newer
-      # pg_dump writes settings (e.g. transaction_timeout) that 16 rejects.
+      # pg_dump writes settings (e.g. transaction_timeout) that 16 rejects, and
+      # this runner's Ubuntu only packages 18. Run them from the same
+      # postgres:16 image as the service (host network, /tmp shared).
       - name: Postgres 16 client tools
         run: |
-          sudo apt-get update && sudo apt-get install -y postgresql-client-16
-          echo /usr/lib/postgresql/16/bin >> "$GITHUB_PATH"
+          docker pull -q postgres:16
+          mkdir -p "$RUNNER_TEMP/pg16"
+          for t in pg_dump pg_restore; do
+            printf '#!/bin/sh\nexec docker run --rm --network host -v /tmp:/tmp postgres:16 %s "$@"\n' "$t" > "$RUNNER_TEMP/pg16/$t"
+            chmod +x "$RUNNER_TEMP/pg16/$t"
+          done
+          echo "$RUNNER_TEMP/pg16" >> "$GITHUB_PATH"
       - run: pg_dump --version && pg_restore --version
       - name: Playwright (browser suite only; not a project dependency)
         run: npm i --no-save --no-audit --no-fund playwright@1.63.0 && npx playwright install --with-deps chromium
