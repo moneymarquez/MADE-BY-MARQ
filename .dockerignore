@@ -32,3 +32,6 @@ coverage
 Dockerfile
 .dockerignore
 docker-compose*.yml
+
+# Review docs and screenshots are not needed in the image
+docs

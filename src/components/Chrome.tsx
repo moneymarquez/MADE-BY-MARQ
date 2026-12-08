@@ -1,141 +1,58 @@
-import type { CSSProperties } from 'react';
 import type { Theme } from '../hooks';
+import { CONTACT_EMAIL, LOCATION, SITE_NAME } from '../config';
 
-// Header, footer, and the wordmark they share. Layout and spacing follow
-// the design spec directly.
+// Header, footer, and the wordmark they share.
 
-const wrap: CSSProperties = { maxWidth: 1160, margin: '0 auto' };
-
-function Wordmark({ size = 'header' }: { size?: 'header' | 'footer' }) {
-  const isHeader = size === 'header';
+/** The supplied black wavy wordmark. Two pre-rendered colourways ship
+ *  (charcoal and cream, transparent PNG); CSS shows the one that suits the
+ *  surface, so the mark never sits in a box. */
+export function Wordmark({ width, height }: { width: number; height: number }) {
   return (
-    <span style={{ display: 'flex', alignItems: 'center', gap: 0, position: 'relative', flex: '0 0 auto' }}>
-      <span
-        style={{
-          display: 'flex',
-          flexDirection: 'column',
-          alignItems: 'flex-end',
-          lineHeight: 1,
-          position: 'relative',
-          zIndex: 1,
-        }}
-      >
-        <span
-          style={{
-            fontFamily: "'Helvetica Neue', Helvetica, Arial, sans-serif",
-            fontWeight: 700,
-            fontSize: isHeader ? 'clamp(13px, 3.2cqw, 15px)' : 13,
-            letterSpacing: '-0.03em',
-            color: 'var(--logoText)',
-          }}
-        >
-          Made
-        </span>
-        <span
-          style={{
-            fontFamily: "'Helvetica Neue', Helvetica, Arial, sans-serif",
-            fontSize: isHeader ? 6.5 : 6,
-            letterSpacing: isHeader ? '0.17em' : '0.16em',
-            color: 'var(--logoSub)',
-            marginTop: 3,
-            marginRight: isHeader ? '-0.17em' : '-0.16em',
-          }}
-        >
-          BY MARQ
-        </span>
-      </span>
+    <>
       <img
-        className="mbm-mark"
-        src="/marq-mark.png"
-        alt="Made by Marq"
-        style={{
-          width: isHeader ? 'clamp(28px, 6.6cqw, 34px)' : 24,
-          height: 'auto',
-          objectFit: 'contain',
-        }}
+        className="wordmark wordmark--charcoal"
+        src="/brand/wordmark-charcoal.png"
+        alt={SITE_NAME}
+        width={width}
+        height={height}
       />
-    </span>
+      <img
+        className="wordmark wordmark--cream"
+        src="/brand/wordmark-cream.png"
+        alt={SITE_NAME}
+        width={width}
+        height={height}
+      />
+    </>
   );
 }
 
-const navLink: CSSProperties = {
-  padding: '11px 9px',
-  fontSize: 'clamp(13px, 3.4cqw, 15px)',
-  fontWeight: 500,
-  color: 'var(--t3)',
-  whiteSpace: 'nowrap',
-};
+/** Primary navigation. Every entry points at a route that exists, and the
+ *  project inquiry lives in page calls to action rather than the bar. */
+const NAV: [href: string, label: string][] = [
+  ['/work', 'Work'],
+  ['/services', 'Services'],
+  ['/about', 'About'],
+  ['/contact', 'Contact'],
+];
 
 export function Header({ route }: { route: string }) {
-  const link = (href: string, label: string) => (
-    <a
-      href={`#${href}`}
-      className="navlink"
-      style={{ ...navLink, color: route === href ? 'var(--color-text)' : 'var(--t3)' }}
-      aria-current={route === href ? 'page' : undefined}
-    >
-      {label}
-    </a>
-  );
-
+  const current = route === '/how-it-works' ? '/services' : route;
   return (
-    <header
-      style={{
-        position: 'sticky',
-        top: 0,
-        zIndex: 50,
-        background: 'var(--headerBg)',
-        backdropFilter: 'blur(10px)',
-        WebkitBackdropFilter: 'blur(10px)',
-        borderBottom: '1px solid var(--color-divider)',
-      }}
-    >
-      <div
-        style={{
-          ...wrap,
-          padding: '10px 16px',
-          display: 'flex',
-          alignItems: 'center',
-          gap: '10px 18px',
-          // wrap-reverse keeps the wordmark on the top row when the nav
-          // wraps on narrow screens, rather than stranding it underneath.
-          flexWrap: 'wrap-reverse',
-          justifyContent: 'flex-end',
-        }}
-      >
-        <nav
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            gap: 2,
-            flexWrap: 'nowrap',
-            flex: '1 1 auto',
-            justifyContent: 'flex-start',
-          }}
-        >
-          {link('/', 'Home')}
-          {link('/how-it-works', 'How It Works')}
-          {link('/about', 'About')}
-          <a
-            href="#/audit"
-            className="btn btn-primary"
-            style={{
-              fontFamily: 'var(--font-heading)',
-              fontWeight: 600,
-              fontSize: 'clamp(13px, 3.4cqw, 15px)',
-              padding: '0 14px',
-              minHeight: 46,
-              borderRadius: 10,
-              marginLeft: 6,
-              whiteSpace: 'nowrap',
-            }}
-          >
-            Free Audit
+    <header className="site-header">
+      <div className="wrap">
+        <div className="site-header__bar">
+          <a href="#/" className="site-header__home" aria-label={`${SITE_NAME}, home`}>
+            <Wordmark width={210} height={49} />
           </a>
-        </nav>
-        <a href="#/" style={{ display: 'flex', alignItems: 'center', color: 'var(--color-text)', flex: '0 0 auto' }}>
-          <Wordmark />
-        </a>
+          <nav className="site-nav" aria-label="Primary">
+            {NAV.map(([href, label]) => (
+              <a key={href} href={`#${href}`} aria-current={current === href ? 'page' : undefined}>
+                {label}
+              </a>
+            ))}
+          </nav>
+        </div>
       </div>
     </header>
   );
@@ -143,43 +60,45 @@ export function Header({ route }: { route: string }) {
 
 export function Footer({ theme, onToggleTheme }: { theme: Theme; onToggleTheme: () => void }) {
   return (
-    <footer style={{ borderTop: '1px solid var(--color-divider)' }}>
-      <div
-        style={{
-          ...wrap,
-          padding: '34px 20px',
-          display: 'flex',
-          gap: 24,
-          flexWrap: 'wrap',
-          alignItems: 'center',
-          fontSize: 14,
-          color: 'var(--t6)',
-        }}
-      >
-        <Wordmark size="footer" />
-        <span>Sandy, Utah</span>
-        <a href="#/contact" style={{ color: 'var(--t4)' }}>
-          Contact
-        </a>
-        <a href="#/how-it-works" style={{ color: 'var(--t4)' }}>
-          How it works
-        </a>
-        <button
-          type="button"
-          onClick={onToggleTheme}
-          style={{
-            background: 'transparent',
-            border: 0,
-            padding: 0,
-            font: 'inherit',
-            color: 'var(--t4)',
-            cursor: 'pointer',
-          }}
-        >
-          {theme === 'light' ? 'Dark' : 'Light'} mode
-        </button>
-        <span style={{ marginLeft: 'auto' }}>A front door to Masterminds by MARQ</span>
+    <footer className="site-footer on-charcoal">
+      <div className="wrap">
+        <div className="site-footer__bar">
+          <a href="#/" aria-label={`${SITE_NAME}, home`}>
+            <Wordmark width={118} height={27} />
+          </a>
+          <span className="site-footer__tag">Independent web design and business growth studio.</span>
+          <nav aria-label="Footer">
+            <a href="#/work">Work</a>
+            <a href="#/services">Services</a>
+            <a href="#/about">About</a>
+            <a href="#/how-it-works">How it works</a>
+            <a href="#/contact">Contact</a>
+          </nav>
+        </div>
+        <div className="site-footer__meta">
+          <span>
+            {LOCATION} · <a href={`mailto:${CONTACT_EMAIL}`}>{CONTACT_EMAIL}</a>
+          </span>
+          <button type="button" onClick={onToggleTheme} aria-pressed={theme === 'dark'}>
+            {theme === 'dark' ? 'Use cream theme' : 'Use charcoal theme'}
+          </button>
+        </div>
       </div>
     </footer>
+  );
+}
+
+/** The approved hero button: charcoal block, cream label, separate arrow
+ *  panel. Used wherever the page's one primary action is "Start a project". */
+export function CtaButton({ href, children }: { href: string; children: string }) {
+  return (
+    <a href={href} className="cta">
+      <span className="cta__label">{children}</span>
+      <span className="cta__arrow" aria-hidden="true">
+        <svg width="30" height="20" viewBox="0 0 30 20" fill="none">
+          <path d="M1 10h26M19 2l8 8-8 8" stroke="currentColor" strokeWidth="2.4" strokeLinecap="square" />
+        </svg>
+      </span>
+    </a>
   );
 }

@@ -1,79 +1,88 @@
-/* Made by Marq — design tokens.
+/* Made by Marq — design tokens and shared components.
  *
- * Straight from the design spec, with one deliberate change: the spec
- * defined a gold accent in :root but set the component's accent prop to
- * blue-grey, and then hardcoded gold rgba() values into every selected
- * state (chosen answers, picked time slots, hero light-streaks). Blue-grey
- * is the chosen brand accent, so those hardcoded golds are gone — every
- * accent-tinted surface is now derived from --color-accent via color-mix,
- * which is what stops the two from drifting apart again the next time the
- * accent changes.
+ * The approved direction is warm cream, gold and charcoal. Cream is the
+ * first-visit experience (the base, :root). Charcoal is an opt-in override
+ * (.mbm-dark), chosen from the footer toggle or ?theme=dark and persisted.
  *
- * Both themes are fully defined. Dark is the base (the spec's :root);
- * .mbm-light is the opt-in override, same structure as the spec. */
+ * Gold (#F4B63D) is a fill colour. It fails contrast as text on cream, so
+ * text-level accents (links, labels, selected states, progress) use a deep
+ * gold-brown on cream and the true gold only on charcoal. */
 
 :root {
-  --color-bg: #0a0b0d;
-  --color-surface: #14161a;
-  --color-divider: #22262b;
-  --color-text: #ededef;
+  --cream: #fff7e6;
+  --gold: #f4b63d;
+  --charcoal: #1b1b1b;
+  /* The gold of the scene artwork itself. Panels that sit beside the art
+   * use this so there is no visible seam where the bitmap ends. */
+  --scene-gold: #f9ac2e;
 
-  --color-accent: #8e9bb5;
+  --color-bg: var(--cream);
+  --color-surface: #fffdf7;
+  --color-divider: #e6d8bd;
+  --color-text: var(--charcoal);
 
-  --font-heading: 'Outfit', system-ui, sans-serif;
-  --font-body: 'Archivo', system-ui, sans-serif;
+  /* Text-level accent. #8A5A00 on #FFF7E6 is about 5.4:1. */
+  --color-accent: #8a5a00;
 
-  /* Text ramp, lightest to dimmest. */
-  --t2: #c7cbd1;
-  --t3: #b9bdc4;
-  --t4: #9ba1a9;
-  --t5: #7c828b;
-  --t6: #5c6169;
-  --t7: #4e545c;
+  --font-display: 'Fraunces Variable', 'Iowan Old Style', 'Palatino Linotype', Georgia, serif;
+  --font-body: 'Inter Variable', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  /* Kept as an alias: the audit and results pages reference it. */
+  --font-heading: var(--font-display);
 
-  --sweep: #101317;
-  --headerBg: rgba(10, 11, 13, 0.88);
-  --glare: rgba(142, 155, 181, 0.1);
-  --glare0: rgba(142, 155, 181, 0);
-  --bloom: rgba(150, 168, 196, 0.1);
-  --logoText: #ffffff;
-  --logoSub: rgba(255, 255, 255, 0.6);
-  --label: #8e9bb5;
+  /* Text ramp, strongest to quietest. All pass 4.5:1 on cream down to t5. */
+  --t2: #2c2a26;
+  --t3: #3a3731;
+  --t4: #4d4940;
+  --t5: #625c50;
+  --t6: #776f60;
+  --t7: #8d8473;
 
-  /* Accent-tinted surfaces, derived rather than hardcoded. */
-  --accent-wash: color-mix(in oklab, var(--color-accent) 14%, transparent);
+  --label: var(--color-accent);
+  --sweep: #fbecd0;
+  --glare: rgba(244, 182, 61, 0.18);
+  --glare0: rgba(244, 182, 61, 0);
+  --bloom: rgba(244, 182, 61, 0.16);
+
+  --btn-bg: var(--charcoal);
+  --btn-fg: var(--cream);
+  --btn-panel: var(--cream);
+  --btn-panel-fg: var(--charcoal);
+
+  --accent-wash: color-mix(in oklab, var(--gold) 26%, transparent);
   --accent-line: color-mix(in oklab, var(--color-accent) 55%, transparent);
   --accent-edge: color-mix(in oklab, var(--color-accent) 35%, transparent);
+
+  --focus: #1b1b1b;
+  --wrap: 1200px;
+  --gutter: clamp(20px, 4vw, 40px);
 }
 
-.mbm-light {
-  --color-bg: #faf9f7;
-  --color-surface: #ffffff;
-  --color-divider: #e3dfd8;
-  --color-text: #14161a;
+.mbm-dark {
+  --color-bg: var(--charcoal);
+  --color-surface: #252421;
+  --color-divider: #3b3833;
+  --color-text: var(--cream);
+  --color-accent: var(--gold);
 
-  /* The deeper blue from the same family. The spec darkened the accent
-   * toward brown for light mode, which suited gold; for blue-grey a
-   * genuinely darker blue holds contrast against #FAF9F7 far better. */
-  --color-accent: #4e6488;
+  --t2: #f3ead8;
+  --t3: #e6dcc8;
+  --t4: #cfc4ae;
+  --t5: #b3a991;
+  --t6: #9a907a;
+  --t7: #847a66;
 
-  --sweep: #f1ede7;
-  --t2: #3a3f46;
-  --t3: #4b5158;
-  --t4: #62686f;
-  --t5: #82888f;
-  --t6: #9aa0a7;
-  --t7: #a8aeb5;
+  --sweep: #232220;
+  --glare: rgba(244, 182, 61, 0.12);
+  --glare0: rgba(244, 182, 61, 0);
+  --bloom: rgba(244, 182, 61, 0.1);
 
-  --headerBg: rgba(250, 249, 247, 0.9);
-  --glare: rgba(78, 100, 136, 0.12);
-  --glare0: rgba(78, 100, 136, 0);
-  --bloom: rgba(90, 110, 145, 0.1);
-  --logoText: #14161a;
-  --logoSub: rgba(20, 22, 26, 0.55);
-  --label: #4e6488;
+  --btn-bg: var(--gold);
+  --btn-fg: var(--charcoal);
+  --btn-panel: var(--charcoal);
+  --btn-panel-fg: var(--gold);
 
-  color: #14161a;
+  --focus: var(--gold);
+  color: var(--cream);
 }
 
 * {
@@ -86,22 +95,29 @@ body {
   color: var(--color-text);
   font-family: var(--font-body);
   font-size: 17px;
-  line-height: 1.55;
+  line-height: 1.6;
   -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
 }
 
 h1,
 h2,
 h3,
 h4 {
-  font-family: var(--font-heading);
+  font-family: var(--font-display);
   font-weight: 700;
+  font-optical-sizing: auto;
   letter-spacing: -0.02em;
+  line-height: 1.08;
   text-wrap: balance;
 }
 
 p {
   text-wrap: pretty;
+}
+
+img {
+  max-width: 100%;
 }
 
 a {
@@ -110,25 +126,154 @@ a {
 }
 
 a:hover {
-  color: color-mix(in oklab, var(--color-accent) 75%, var(--color-text));
+  color: var(--color-text);
 }
 
-/* The wordmark is a solid-black-background PNG. Blending it into the page
- * rather than boxing it is what makes it read as a mark instead of a
- * pasted image — lighten drops the black on dark, and multiply over an
- * inverted copy does the same against light. */
-.mbm-mark {
-  mix-blend-mode: lighten;
-  filter: none;
+:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 3px;
+  border-radius: 2px;
 }
 
-.mbm-light .mbm-mark {
-  mix-blend-mode: multiply;
-  filter: invert(1);
+.skip-link {
+  position: absolute;
+  left: 12px;
+  top: -60px;
+  z-index: 100;
+  background: var(--charcoal);
+  color: var(--cream);
+  padding: 10px 16px;
+  font-weight: 600;
 }
 
-/* The spec leaned on a design-system bundle for .btn/.input. Reproduced
- * here so the site has no external style dependency at runtime. */
+.skip-link:focus {
+  top: 12px;
+  color: var(--cream);
+}
+
+.wrap {
+  max-width: var(--wrap);
+  margin: 0 auto;
+  padding-left: var(--gutter);
+  padding-right: var(--gutter);
+}
+
+.eyebrow {
+  font-family: var(--font-body);
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  color: var(--label);
+}
+
+.lede {
+  font-size: clamp(18px, 1.6vw, 21px);
+  line-height: 1.5;
+  color: var(--t3);
+}
+
+.muted {
+  color: var(--t4);
+}
+
+/* ---------- Wordmark ---------- */
+
+.wordmark {
+  display: block;
+  height: auto;
+}
+
+.wordmark--cream,
+.mbm-dark .wordmark--charcoal {
+  display: none;
+}
+
+.mbm-dark .wordmark--cream {
+  display: block;
+}
+
+.on-charcoal .wordmark--charcoal {
+  display: none;
+}
+
+.on-charcoal .wordmark--cream {
+  display: block;
+}
+
+/* ---------- Header ---------- */
+
+.site-header {
+  position: relative;
+  z-index: 5;
+}
+
+.site-header__bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px 28px;
+  padding-top: 22px;
+  padding-bottom: 18px;
+  border-bottom: 1.5px solid var(--color-text);
+}
+
+.site-header__home {
+  display: inline-flex;
+  flex: 0 0 auto;
+  padding: 4px 0;
+}
+
+.site-header__home .wordmark {
+  width: clamp(150px, 17vw, 210px);
+}
+
+.site-nav {
+  display: flex;
+  align-items: center;
+  gap: clamp(6px, 2vw, 30px);
+}
+
+.site-nav a {
+  color: var(--color-text);
+  font-size: clamp(15px, 1.2vw, 17px);
+  font-weight: 500;
+  padding: 10px 4px;
+  border-bottom: 2px solid transparent;
+}
+
+.site-nav a:hover,
+.site-nav a[aria-current='page'] {
+  border-bottom-color: currentColor;
+  color: var(--color-text);
+}
+
+/* On the gold scene the nav and rule are always charcoal, in both themes. */
+.scene .site-nav a,
+.scene .site-nav a:hover {
+  color: var(--charcoal);
+}
+
+@media (max-width: 899px) {
+  .site-header__bar {
+    flex-wrap: wrap;
+  }
+  .site-nav a {
+    padding: 10px 2px;
+  }
+}
+
+@media (max-width: 420px) {
+  .site-nav {
+    gap: 10px;
+  }
+  .site-nav a {
+    font-size: 14.5px;
+  }
+}
+
+/* ---------- Buttons ---------- */
+
 .btn {
   display: inline-flex;
   align-items: center;
@@ -136,25 +281,35 @@ a:hover {
   border: 1.5px solid transparent;
   cursor: pointer;
   text-align: center;
-  transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+  transition:
+    background 0.15s ease,
+    border-color 0.15s ease,
+    color 0.15s ease,
+    transform 0.15s ease;
 }
 
 .btn-primary {
-  background: var(--color-accent);
-  border-color: var(--color-accent);
-  color: var(--color-bg);
+  background: var(--btn-bg);
+  border-color: var(--btn-bg);
+  color: var(--btn-fg);
+  border-radius: 2px;
 }
 
 .btn-primary:hover {
-  background: color-mix(in oklab, var(--color-accent) 82%, var(--color-text));
-  border-color: color-mix(in oklab, var(--color-accent) 82%, var(--color-text));
-  color: var(--color-bg);
+  background: color-mix(in oklab, var(--btn-bg) 82%, var(--color-bg));
+  color: var(--btn-fg);
+}
+
+.btn-primary:disabled {
+  opacity: 0.55;
+  cursor: progress;
 }
 
 .btn-ghost {
   background: transparent;
   border-color: var(--color-divider);
   color: var(--t4);
+  border-radius: 2px;
 }
 
 .btn-ghost:hover {
@@ -162,47 +317,656 @@ a:hover {
   border-color: var(--t5);
 }
 
+.btn-gold {
+  background: var(--gold);
+  border-color: var(--gold);
+  color: var(--charcoal);
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: clamp(18px, 1.6vw, 22px);
+  min-height: 60px;
+  padding: 0 38px;
+  border-radius: 2px;
+}
+
+.btn-gold:hover {
+  background: #ffc75a;
+  color: var(--charcoal);
+}
+
+/* The approved hero button: a charcoal block with cream type and a
+ * separate arrow panel. The panel is its own box with a charcoal outline,
+ * not a glyph inside the button. */
+.cta {
+  display: inline-flex;
+  align-items: stretch;
+  min-height: 62px;
+  color: var(--btn-fg);
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: clamp(19px, 1.7vw, 24px);
+  letter-spacing: -0.01em;
+  text-decoration: none;
+}
+
+.cta__label {
+  display: flex;
+  align-items: center;
+  padding: 0 clamp(22px, 2.4vw, 34px);
+  background: var(--btn-bg);
+  border: 2px solid var(--btn-bg);
+  color: var(--btn-fg);
+  transition: background 0.15s ease;
+}
+
+.cta__arrow {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 62px;
+  background: var(--btn-panel);
+  border: 2px solid var(--btn-bg);
+  border-left: 0;
+  color: var(--btn-panel-fg);
+  transition: transform 0.18s ease;
+}
+
+.cta:hover .cta__label {
+  background: color-mix(in oklab, var(--btn-bg) 84%, var(--color-bg));
+}
+
+.cta:hover .cta__arrow svg {
+  transform: translateX(4px);
+}
+
+.cta__arrow svg {
+  transition: transform 0.18s ease;
+}
+
+.cta:hover {
+  color: var(--btn-fg);
+}
+
+.text-link {
+  display: inline-block;
+  color: var(--color-text);
+  font-weight: 500;
+  font-size: 17px;
+  padding: 4px 0;
+  border-bottom: 1.5px solid currentColor;
+}
+
+.text-link:hover {
+  color: var(--color-accent);
+}
+
+/* ---------- Home: scene (header + hero as one composition) ---------- */
+
+.scene {
+  position: relative;
+  overflow: hidden;
+  background: var(--color-bg);
+}
+
+.scene__art {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: 60%;
+  background: var(--scene-gold);
+  clip-path: polygon(27% 0, 100% 0, 100% 100%, 4% 100%);
+}
+
+.scene__art img {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  height: 100%;
+  width: auto;
+  max-width: none;
+  -webkit-mask-image: linear-gradient(to right, transparent 0, #000 22%);
+  mask-image: linear-gradient(to right, transparent 0, #000 22%);
+}
+
+.scene .site-header__bar {
+  position: relative;
+}
+
+.hero {
+  position: relative;
+  z-index: 2;
+  display: grid;
+  grid-template-columns: minmax(0, 0.42fr) minmax(0, 0.58fr);
+  min-height: clamp(520px, 44vw, 640px);
+}
+
+.hero__copy {
+  padding: clamp(48px, 6vw, 84px) 0 clamp(56px, 6vw, 84px);
+  align-self: center;
+}
+
+.hero h1 {
+  font-size: clamp(48px, 5.6vw, 84px);
+  line-height: 0.96;
+  letter-spacing: -0.032em;
+  font-variation-settings: 'opsz' 144;
+  margin: 0 0 26px;
+  font-weight: 760;
+}
+
+.hero h1 span {
+  display: block;
+  white-space: nowrap;
+}
+
+.hero__sub {
+  font-size: clamp(18px, 1.5vw, 21px);
+  line-height: 1.45;
+  color: var(--t3);
+  margin: 0 0 34px;
+  max-width: 24em;
+}
+
+.hero__actions {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 30px;
+}
+
+/* Below 900px the copy stacks above the art. The gold stays attached to
+ * the masthead: a tab behind the nav runs down the right edge and opens
+ * into the full-width scene under the copy. */
+@media (max-width: 899px) {
+  .scene__art {
+    display: none;
+  }
+  .scene::before {
+    content: '';
+    position: absolute;
+    top: 0;
+    right: 0;
+    width: 46%;
+    height: 100%;
+    background: var(--scene-gold);
+    clip-path: polygon(30% 0, 100% 0, 100% 100%, calc(100% - 14px) 100%, calc(100% - 14px) 92px);
+  }
+  .hero {
+    grid-template-columns: 1fr;
+    min-height: 0;
+  }
+  .hero__copy {
+    padding: 40px 30px 40px 0;
+  }
+  .hero h1 {
+    font-size: clamp(44px, 11.5vw, 72px);
+  }
+  .hero__actions {
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 22px 30px;
+  }
+}
+
+.scene-mobile {
+  display: none;
+}
+
+@media (max-width: 899px) {
+  .scene-mobile {
+    display: block;
+    position: relative;
+    background: var(--scene-gold);
+    clip-path: polygon(0 44px, 100% 0, 100% 100%, 0 100%);
+    margin-top: -1px;
+  }
+  .scene-mobile img {
+    display: block;
+    width: 100%;
+    height: min(620px, 105vw);
+    object-fit: cover;
+    object-position: center 75%;
+  }
+}
+
+/* ---------- Featured work ---------- */
+
+.on-charcoal {
+  background: var(--charcoal);
+  color: var(--cream);
+}
+
+.feature {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+  align-items: stretch;
+}
+
+.feature__copy {
+  padding: clamp(44px, 5vw, 72px) clamp(28px, 3.4vw, 52px) clamp(44px, 5vw, 72px) var(--gutter);
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+}
+
+.feature .eyebrow {
+  color: var(--cream);
+  letter-spacing: 0.24em;
+  margin-bottom: 18px;
+}
+
+.feature h2 {
+  font-size: clamp(44px, 4.6vw, 70px);
+  line-height: 0.95;
+  letter-spacing: -0.03em;
+  font-variation-settings: 'opsz' 144;
+  margin: 0;
+  color: var(--cream);
+}
+
+.feature__label {
+  font-family: var(--font-display);
+  font-style: italic;
+  font-weight: 400;
+  font-size: clamp(22px, 2vw, 28px);
+  color: var(--cream);
+  margin: 10px 0 22px;
+}
+
+.feature__body {
+  color: #efe5d0;
+  font-size: 17px;
+  max-width: 22em;
+  margin: 0 0 22px;
+}
+
+.feature__rule {
+  width: 62px;
+  height: 4px;
+  background: var(--gold);
+  border: 0;
+  margin: 0 0 26px;
+}
+
+.feature__link {
+  color: var(--cream);
+  font-weight: 500;
+  border-bottom: 1.5px solid var(--gold);
+  align-self: flex-start;
+  padding: 4px 0;
+}
+
+.feature__link:hover {
+  color: var(--gold);
+}
+
+.feature__media {
+  position: relative;
+  min-height: 300px;
+  margin: 16px 0;
+}
+
+.feature__media img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 40% 55%;
+}
+
+.on-charcoal :focus-visible {
+  outline-color: var(--gold);
+}
+
+@media (max-width: 899px) {
+  .feature {
+    grid-template-columns: 1fr;
+  }
+  .feature__media {
+    min-height: 0;
+    aspect-ratio: 16 / 8;
+    margin: 0;
+  }
+}
+
+/* ---------- Ways to work together ---------- */
+
+.offers {
+  padding: clamp(56px, 7vw, 96px) 0 clamp(64px, 7vw, 100px);
+}
+
+.offers h2 {
+  font-size: clamp(38px, 4.4vw, 64px);
+  letter-spacing: -0.035em;
+  font-variation-settings: 'opsz' 144;
+  margin: 0 0 clamp(28px, 4vw, 48px);
+}
+
+.offers__grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.offer {
+  text-align: center;
+  padding: 8px clamp(18px, 2.6vw, 40px) 8px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.offer + .offer {
+  border-left: 1px solid var(--color-divider);
+}
+
+.offer img {
+  width: clamp(88px, 9vw, 116px);
+  height: auto;
+  margin-bottom: 18px;
+}
+
+.offer h3 {
+  font-size: clamp(30px, 2.8vw, 40px);
+  letter-spacing: -0.03em;
+  margin: 0 0 14px;
+}
+
+.offer p {
+  margin: 0 0 18px;
+  color: var(--t3);
+  max-width: 21em;
+}
+
+.offer .text-link {
+  margin-top: auto;
+  font-size: 16px;
+}
+
+@media (max-width: 899px) {
+  .offers__grid {
+    grid-template-columns: 1fr;
+  }
+  .offer {
+    padding: 30px 0;
+  }
+  .offer + .offer {
+    border-left: 0;
+    border-top: 1px solid var(--color-divider);
+  }
+}
+
+/* ---------- Closing call to action ---------- */
+
+.closer {
+  text-align: center;
+  padding: clamp(48px, 6vw, 80px) 0;
+}
+
+.closer h2 {
+  font-size: clamp(34px, 4.2vw, 62px);
+  letter-spacing: -0.035em;
+  font-variation-settings: 'opsz' 144;
+  color: var(--cream);
+  margin: 0 0 26px;
+}
+
+.closer p {
+  color: #e8dcc4;
+  margin: 0 auto 30px;
+  max-width: 34em;
+}
+
+/* ---------- Footer ---------- */
+
+.site-footer__bar {
+  display: flex;
+  align-items: center;
+  gap: 18px 36px;
+  flex-wrap: wrap;
+  padding-top: 26px;
+  padding-bottom: 30px;
+  border-top: 1px solid #4a463f;
+  font-size: 15px;
+  color: #e8dcc4;
+}
+
+.site-footer__bar .wordmark {
+  width: 118px;
+}
+
+.site-footer__tag {
+  flex: 1 1 260px;
+  text-align: center;
+}
+
+.site-footer nav {
+  display: flex;
+  gap: 8px 24px;
+  flex-wrap: wrap;
+}
+
+.site-footer a,
+.site-footer button {
+  color: var(--cream);
+  font: inherit;
+  padding: 6px 0;
+}
+
+.site-footer a:hover,
+.site-footer button:hover {
+  color: var(--gold);
+}
+
+.site-footer button {
+  background: none;
+  border: 0;
+  cursor: pointer;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.site-footer__meta {
+  display: flex;
+  gap: 8px 24px;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  padding-bottom: 28px;
+  font-size: 14px;
+  color: #c9bea7;
+}
+
+@media (max-width: 899px) {
+  .site-footer__tag {
+    text-align: left;
+  }
+}
+
+/* ---------- Inner pages ---------- */
+
+.page {
+  padding: clamp(44px, 6vw, 80px) 0 clamp(64px, 8vw, 110px);
+}
+
+.page h1 {
+  font-size: clamp(42px, 5.6vw, 80px);
+  letter-spacing: -0.04em;
+  line-height: 0.98;
+  font-variation-settings: 'opsz' 144;
+  margin: 14px 0 22px;
+  max-width: 15ch;
+}
+
+.page h2 {
+  font-size: clamp(30px, 3vw, 42px);
+  letter-spacing: -0.03em;
+  margin: 0 0 16px;
+}
+
+.page h3 {
+  font-size: clamp(22px, 2vw, 27px);
+  letter-spacing: -0.02em;
+  margin: 0 0 10px;
+}
+
+.page-intro {
+  max-width: 40em;
+  margin: 0 0 clamp(40px, 5vw, 64px);
+}
+
+.section {
+  padding-top: clamp(44px, 6vw, 80px);
+}
+
+.rule-top {
+  border-top: 1.5px solid var(--color-text);
+  padding-top: 22px;
+}
+
+.grid-2 {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr));
+  gap: clamp(28px, 4vw, 56px);
+}
+
+.grid-3 {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr));
+  gap: clamp(28px, 3vw, 44px);
+}
+
+.steps {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr));
+  gap: 28px;
+  counter-reset: step;
+}
+
+.steps li {
+  border-top: 1.5px solid var(--color-text);
+  padding-top: 18px;
+  counter-increment: step;
+}
+
+.steps li::before {
+  content: counter(step, decimal-leading-zero);
+  display: block;
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: 15px;
+  color: var(--color-accent);
+  margin-bottom: 10px;
+}
+
+.steps p {
+  margin: 0;
+  color: var(--t4);
+  font-size: 16px;
+}
+
+.card {
+  background: var(--color-surface);
+  border: 1px solid var(--color-divider);
+  padding: clamp(24px, 2.6vw, 34px);
+}
+
+.card-link {
+  display: block;
+  color: inherit;
+  transition: border-color 0.15s ease;
+}
+
+.card-link:hover {
+  border-color: var(--color-text) !important;
+  color: inherit;
+}
+
+.ticks {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.ticks li {
+  display: flex;
+  gap: 12px;
+  color: var(--t3);
+  font-size: 16px;
+}
+
+.ticks li::before {
+  content: '';
+  flex: 0 0 auto;
+  width: 9px;
+  height: 9px;
+  margin-top: 0.55em;
+  background: var(--gold);
+}
+
+.concept-note {
+  display: inline-block;
+  font-size: 14px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  padding: 6px 12px;
+  border: 1.5px solid currentColor;
+}
+
+.band {
+  margin-top: clamp(56px, 7vw, 96px);
+}
+
+.note {
+  font-size: 15px;
+  color: var(--t5);
+}
+
+/* ---------- Form controls (audit + booking) ---------- */
+
 .input {
   width: 100%;
   font-family: var(--font-body);
   background: var(--color-surface);
-  border: 1px solid var(--color-divider);
+  border: 1.5px solid var(--color-divider);
   color: var(--color-text);
   outline: none;
+  border-radius: 2px;
   transition: border-color 0.15s ease;
 }
 
 .input:focus {
-  border-color: var(--color-accent);
+  border-color: var(--color-text);
+}
+
+.input:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 2px;
 }
 
 ::placeholder {
-  color: var(--t6);
+  color: var(--t7);
 }
 
 .navlink {
-  border-radius: 8px;
-  transition: background 0.15s ease, color 0.15s ease;
+  border-radius: 2px;
 }
 
-.navlink:hover {
-  background: var(--color-surface);
-  color: var(--color-text);
-}
-
-.card-link:hover {
-  border-color: var(--color-accent) !important;
-}
-
-/* Respected everywhere rather than only on the question transitions —
- * the hero has large blurred gradient layers that are exactly what
- * motion-sensitive users ask to be spared. */
+/* Respected everywhere, including the decorative sweep layers on results. */
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
   *::after {
     animation-duration: 0.01ms !important;
     transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
   }
 }
 

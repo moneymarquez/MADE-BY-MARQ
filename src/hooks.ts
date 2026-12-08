@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 
-/** Hash routing, matching the design's `#/`, `#/how-it-works`, `#/about`,
- *  `#/contact`, `#/audit`, `#/results`.
+/** Hash routing: `#/`, `#/work`, `#/services`, `#/how-it-works`, `#/about`,
+ *  `#/contact`, `#/audit`, `#/results`. Unknown routes fall back to Home.
  *
  *  Hash rather than History API on purpose: the site is served by a
  *  Cloudflare Worker's static-asset binding, and hash routes need no
@@ -13,6 +13,9 @@ export function useHashRoute(): string {
     const onChange = () => {
       setRoute(normalize(window.location.hash));
       window.scrollTo(0, 0);
+      // Move focus to the new page's content so keyboard and screen-reader
+      // users land on it rather than on the link they just activated.
+      document.getElementById('main')?.focus({ preventScroll: true });
     };
     window.addEventListener('hashchange', onChange);
     return () => window.removeEventListener('hashchange', onChange);
@@ -32,13 +35,13 @@ export function navigate(path: string): void {
 
 export type Theme = 'dark' | 'light';
 
-/** Dark is the brand's default, not the OS's choice.
+/** Cream is the first-visit experience.
  *
- *  The spec defines dark in :root and light as an opt-in `.mbm-light`
- *  override, and the near-black palette is the identity — a first-time
- *  visitor on a light-mode laptop should still see the site as designed.
- *  So the OS preference is deliberately NOT consulted; only an explicit
- *  choice (the footer toggle, persisted) or `?theme=` overrides dark. */
+ *  The approved direction is warm cream, gold and charcoal, so a first-time
+ *  visitor sees cream whatever their OS prefers. Charcoal stays available:
+ *  an explicit choice (the footer toggle, persisted) or `?theme=dark`
+ *  overrides the default. Stored values from the earlier site ('dark' /
+ *  'light') keep working, so a returning visitor keeps their choice. */
 export function useTheme(): [Theme, () => void] {
   const [theme, setTheme] = useState<Theme>(() => {
     try {
@@ -49,13 +52,13 @@ export function useTheme(): [Theme, () => void] {
     } catch {
       // Private-mode localStorage throws on access; fall through.
     }
-    return 'dark';
+    return 'light';
   });
 
   useEffect(() => {
     // Painted on <body> as well as the app wrapper so the area beyond the
     // app's own height (overscroll, short pages) matches the theme.
-    document.body.classList.toggle('mbm-light', theme === 'light');
+    document.body.classList.toggle('mbm-dark', theme === 'dark');
     document.documentElement.style.colorScheme = theme;
   }, [theme]);
 
