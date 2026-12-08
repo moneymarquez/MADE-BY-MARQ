@@ -62,4 +62,11 @@ describeDb('migrations', () => {
     await db.query(`insert into ops.engagements (organization_id, client_id, sequence, title) values ($1,$2,1,'E')`, [o2, c2]);
     await expect(db.query(`insert into ops.engagements (organization_id, client_id, sequence, title) values ($1,$2,2,'E2')`, [o2, c2])).rejects.toThrow(/engagements_one_open/);
   });
+
+  it('audit events are append-only: update, delete and truncate are refused', async () => {
+    const id = (await db.query(`insert into ops.audit_events (actor_kind, action, correlation_id, outcome) values ('system','test.append','c1','succeeded') returning id`)).rows[0].id;
+    await expect(db.query(`update ops.audit_events set outcome='denied' where id=$1`, [id])).rejects.toThrow(/append-only/);
+    await expect(db.query(`delete from ops.audit_events where id=$1`, [id])).rejects.toThrow(/append-only/);
+    await expect(db.query(`truncate ops.audit_events`)).rejects.toThrow(/append-only/);
+  });
 });

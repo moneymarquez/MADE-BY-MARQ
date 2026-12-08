@@ -172,7 +172,7 @@ function Section({ name, rest, me, go, refresh }: { name: string; rest: string[]
     case 'onboarding': return <Onboarding />;
     case 'projects': return rest[0] ? <ProjectDetail id={rest[0]} me={me} /> : <Projects />;
     case 'team': return <Team me={me} refresh={refresh} />;
-    case 'analytics': return <Analytics />;
+    case 'analytics': return <Analytics owner={me.membership!.role === 'owner'} />;
     default: return null;
   }
 }
@@ -740,7 +740,8 @@ function Profile({ me, refresh }: { me: Me; refresh: () => void }) {
 }
 
 // ── Analytics ───────────────────────────────────────────────────────────
-function Analytics() {
+function Analytics({ owner }: { owner: boolean }) {
+  const op = useAction();
   const iso = (d: Date) => d.toISOString().slice(0, 10);
   const [from, setFrom] = useState(() => iso(new Date(Date.now() - 90 * 86400_000)));
   const [to, setTo] = useState(() => iso(new Date(Date.now() + 86400_000)));
@@ -776,7 +777,20 @@ function Analytics() {
                 <li><span>Queue pending</span><span>{d.operations.queue.pending}</span></li>
                 <li><span>Dead-lettered</span><span>{d.operations.queue.dead}</span></li>
                 <li><span>Needs reconciliation</span><span>{d.operations.receipts.reconcile}</span></li>
+                <li><span>Retrying</span><span>{d.operations.queue.retrying}</span></li>
+                <li><span>Oldest pending job</span><span>{d.operations.queue.oldest_s == null ? '—' : `${Math.round(d.operations.queue.oldest_s / 60)} min`}</span></li>
+                <li><span>Webhooks unprocessed / rejected (30 days)</span><span>{d.operations.receipts.unprocessed} / {d.operations.receipts.rejected}</span></li>
               </ul>
+              <h3>Dead-lettered jobs</h3>
+              <Table empty="No failed jobs." rows={d.operations.deadJobs} cols={[
+                ['Job', (j) => label(j.kind)], ['Attempts', (j) => j.attempts], ['Last error', (j) => j.last_error ?? '—'], ['Created', (j) => when(j.created_at)],
+                ['Action', (j) => owner ? <button type="button" disabled={op.busy} onClick={() => void op.run(async () => { await post(`/api/outbox/${j.id}/replay`, {}); reload(); }, 'Job queued again.')}>Replay</button> : '—'],
+              ]} />
+              <h3>Needs reconciliation</h3>
+              <Table empty="Nothing to reconcile." rows={d.operations.reconciliation} cols={[
+                ['Provider', (x) => x.provider], ['Event', (x) => x.kind], ['Reason', (x) => x.outcome_reason ?? '—'], ['Received', (x) => when(x.received_at)],
+              ]} />
+              {op.node}
             </section>
           </div>
         )}
