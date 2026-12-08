@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { lazy, Suspense, useEffect } from 'react';
 import { Header, Footer } from './components/Chrome';
 import { useHashRoute, useTheme } from './hooks';
 import { applyMeta } from './applyMeta';
@@ -10,6 +10,9 @@ import About from './pages/About';
 import Contact from './pages/Contact';
 import Audit from './pages/Audit';
 import Results from './pages/Results';
+
+// Lazy so Stripe.js and the payment page stay out of the marketing bundle.
+const Pay = lazy(() => import('./pages/Pay'));
 
 /** Unknown routes fall back to Home, as before. */
 const ROUTES: Record<string, () => React.JSX.Element | null> = {
@@ -29,8 +32,9 @@ export default function App() {
 
   useEffect(() => applyMeta(route), [route]);
 
+  const isPay = route === '/pay' || route.startsWith('/pay/');
   const Page = ROUTES[route] ?? Home;
-  const isHome = Page === Home;
+  const isHome = !isPay && Page === Home;
 
   return (
     // container-type keeps the audit and results pages' `cqw` type scale
@@ -53,7 +57,15 @@ export default function App() {
           hero read as one composition. Every other page gets it here. */}
       {!isHome && <Header route={route} />}
       <div id="main" tabIndex={-1} style={{ flex: 1, outline: 'none' }}>
-        <Page />
+        {isPay ? (
+          <Suspense fallback={<main className="page" />}>
+            {/* Keyed by link so opening a different payment link in the same tab
+                starts fresh instead of reusing the previous link's state. */}
+            <Pay key={route} route={route} />
+          </Suspense>
+        ) : (
+          <Page />
+        )}
       </div>
       <Footer theme={theme} onToggleTheme={toggleTheme} />
     </div>

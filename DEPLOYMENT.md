@@ -77,6 +77,10 @@ Set these on **each** Dokploy application (Application → **Environment**). The
 | `RESEND_FROM_EMAIL` | no | A sender address verified in Resend. |
 | `NOTIFY_EMAIL` | no | Where lead and booking alerts go. Defaults to `RESEND_FROM_EMAIL`. |
 | `BOOKING_TIMEZONE` | no | Defaults to `America/Denver`. Must be an IANA zone name. |
+| `ECODEMARQ_BILLING_URL` | payments only | EcoDeMarq origin for this environment. All four payment variables or none; see [docs/PAYMENTS.md](docs/PAYMENTS.md). |
+| `ECODEMARQ_BROKER_SECRET` | payments only | Secret, 32+ characters. Same value as EcoDeMarq's `BILLING_EMBED_BROKER_SECRET` for the same environment. |
+| `PAY_PUBLIC_ORIGIN` | payments only | This site's origin, e.g. `https://staging.madebymarq.com`. |
+| `PAY_STRIPE_MODE` | payments only | `test` on staging. `live` only with explicit owner approval. |
 
 `PORT` (3000), `HOST`, `STATIC_DIR` and `APP_VERSION` are set by the image. Leave them unset.
 

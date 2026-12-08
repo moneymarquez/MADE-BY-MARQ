@@ -1,6 +1,7 @@
 import { resolve } from 'node:path';
 import type { Env } from '../worker/lib/supabase';
 import { DEFAULT_BOOKING_TIMEZONE } from '../worker/lib/scheduling';
+import { parsePayConfig, type PayConfig } from '../worker/lib/pay';
 
 // Runtime configuration for the Node.js server.
 //
@@ -44,6 +45,10 @@ export interface ServerConfig {
   /** The same shape the Worker received as its `env` binding. Empty
    *  credentials when the backend is disabled. */
   env: Env;
+  /** Private payment page broker (worker/lib/pay.ts). Null when not
+   *  configured, which makes /api/pay/* answer 503 and the page show a
+   *  contact fallback. Independent of BACKEND_MODE. */
+  pay: PayConfig | null;
 }
 
 export class ConfigError extends Error {}
@@ -124,6 +129,8 @@ export function loadConfig(raw: RawEnv = process.env): ServerConfig {
   const maxBodyBytes = Number(opt(raw, 'MAX_BODY_BYTES') ?? 256 * 1024);
   if (!Number.isInteger(maxBodyBytes) || maxBodyBytes <= 0) problems.push('MAX_BODY_BYTES must be a positive integer');
 
+  const pay = parsePayConfig(raw, problems);
+
   if (problems.length) {
     throw new ConfigError(`Invalid configuration:\n  - ${problems.join('\n  - ')}`);
   }
@@ -145,5 +152,6 @@ export function loadConfig(raw: RawEnv = process.env): ServerConfig {
       NOTIFY_EMAIL: live ? opt(raw, 'NOTIFY_EMAIL') : undefined,
       BOOKING_TIMEZONE: bookingTz,
     },
+    pay,
   };
 }

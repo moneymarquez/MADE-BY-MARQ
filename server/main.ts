@@ -18,7 +18,10 @@ async function main(): Promise<void> {
   }
 
   if (cfg.backendMode === 'disabled') {
-    blockOutboundFetch((host) => jsonLogger.error({ msg: 'blocked outbound request (backend disabled)', host }));
+    blockOutboundFetch(
+      (host) => jsonLogger.error({ msg: 'blocked outbound request (backend disabled)', host }),
+      cfg.pay ? [cfg.pay.ecodemarqUrl] : [],
+    );
     jsonLogger.info({
       msg: 'backend disabled: audit saving, AI diagnosis, email and booking are off; outbound HTTP is blocked',
       ...(cfg.ignoredCredentials.length ? { ignored_credentials: cfg.ignoredCredentials } : {}),
@@ -37,6 +40,7 @@ async function main(): Promise<void> {
       backend: cfg.backendMode,
       ai_diagnosis: Boolean(cfg.env.ANTHROPIC_API_KEY),
       email: Boolean(cfg.env.RESEND_API_KEY && cfg.env.RESEND_FROM_EMAIL),
+      payments: cfg.pay ? cfg.pay.stripeMode : 'off',
     });
   });
 

@@ -55,6 +55,15 @@ export const PAGE_META: Record<string, PageMeta> = {
   },
 };
 
+/** The private payment page. Never indexed; never shows the agreement in
+ *  the title. */
+export const PAY_META: PageMeta = {
+  title: 'Private payment — Made by Marq',
+  description: 'A private payment page for a Made by Marq agreement.',
+  noindex: true,
+};
+
 export function metaFor(route: string): PageMeta {
+  if (route === '/pay' || route.startsWith('/pay/')) return PAY_META;
   return PAGE_META[route] ?? HOME;
 }
