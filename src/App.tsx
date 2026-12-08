@@ -1,39 +1,42 @@
+import { useEffect } from 'react';
 import { Header, Footer } from './components/Chrome';
 import { useHashRoute, useTheme } from './hooks';
+import { applyMeta } from './applyMeta';
 import Home from './pages/Home';
+import Work from './pages/Work';
+import Services from './pages/Services';
 import HowItWorks from './pages/HowItWorks';
 import About from './pages/About';
 import Contact from './pages/Contact';
 import Audit from './pages/Audit';
 import Results from './pages/Results';
 
+/** Unknown routes fall back to Home, as before. */
+const ROUTES: Record<string, () => React.JSX.Element | null> = {
+  '/': Home,
+  '/work': Work,
+  '/services': Services,
+  '/how-it-works': HowItWorks,
+  '/about': About,
+  '/contact': Contact,
+  '/audit': Audit,
+  '/results': Results,
+};
+
 export default function App() {
   const route = useHashRoute();
   const [theme, toggleTheme] = useTheme();
 
-  const page = () => {
-    switch (route) {
-      case '/how-it-works':
-        return <HowItWorks />;
-      case '/about':
-        return <About />;
-      case '/contact':
-        return <Contact />;
-      case '/audit':
-        return <Audit />;
-      case '/results':
-        return <Results />;
-      default:
-        return <Home />;
-    }
-  };
+  useEffect(() => applyMeta(route), [route]);
+
+  const Page = ROUTES[route] ?? Home;
+  const isHome = Page === Home;
 
   return (
-    // container-type is what makes the design's `cqw` type scale resolve
-    // against the app's own width instead of the viewport — every clamp()
-    // in the pages depends on this wrapper existing.
+    // container-type keeps the audit and results pages' `cqw` type scale
+    // resolving against the app's own width.
     <div
-      className={theme === 'light' ? 'mbm-light' : ''}
+      className={theme === 'dark' ? 'mbm-dark' : ''}
       style={{
         containerType: 'inline-size',
         minHeight: '100vh',
@@ -43,9 +46,23 @@ export default function App() {
         flexDirection: 'column',
       }}
     >
-      <Header route={route} />
-      <div style={{ flex: 1 }}>{page()}</div>
+      <a className="skip-link" href="#main" onClick={skipToMain}>
+        Skip to content
+      </a>
+      {/* Home renders the header inside its gold scene, so the masthead and
+          hero read as one composition. Every other page gets it here. */}
+      {!isHome && <Header route={route} />}
+      <div id="main" tabIndex={-1} style={{ flex: 1, outline: 'none' }}>
+        <Page />
+      </div>
       <Footer theme={theme} onToggleTheme={toggleTheme} />
     </div>
   );
+}
+
+/** `#main` would be read as a hash route, so the skip link moves focus
+ *  itself instead of changing the URL. */
+function skipToMain(e: React.MouseEvent) {
+  e.preventDefault();
+  document.getElementById('main')?.focus();
 }

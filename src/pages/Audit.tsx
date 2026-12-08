@@ -5,6 +5,7 @@ import type { AuditQuestion } from '../api';
 import { navigate } from '../hooks';
 import { emptyDraft, getDraft, getSessionToken, saveDraft, saveResult, setSessionToken } from '../auditStore';
 import type { Draft } from '../auditStore';
+import { CONTACT_EMAIL } from '../config';
 
 // The conversational audit: one question per screen, mobile-first,
 // autosaving as you type.
@@ -186,8 +187,11 @@ export default function Audit() {
   if (loadError || questions.length === 0) {
     return (
       <main style={{ maxWidth: 760, margin: '0 auto', padding: '80px 16px' }}>
-        <h1 style={{ fontSize: 28, margin: '0 0 12px' }}>Couldn't load the audit</h1>
+        <h1 style={{ fontSize: 28, margin: '0 0 12px' }}>Couldn't load the questionnaire</h1>
         <p style={{ color: 'var(--t4)' }}>{loadError || 'Try refreshing the page.'}</p>
+        <p style={{ color: 'var(--t4)' }}>
+          You can still start a project by email: <a href={`mailto:${CONTACT_EMAIL}`}>{CONTACT_EMAIL}</a>.
+        </p>
       </main>
     );
   }

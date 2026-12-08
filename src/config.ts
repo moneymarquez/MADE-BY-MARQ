@@ -33,3 +33,21 @@ export const CASE_STUDIES: CaseStudy[] = [
     result: 'Placeholder metric',
   },
 ];
+
+/** The public name, matching the approved wordmark. Confirm with the owner
+ *  whether a different legal or billing display name should appear anywhere
+ *  (agreements, receipts, the payment page). */
+export const SITE_NAME = 'Made by Marq';
+
+export const LOCATION = 'Sandy, Utah';
+
+/** The featured project on Home and Work. Canyon Supply is a fictional
+ *  brand, so it is always labelled as a concept, never as client work. Swap
+ *  this for an owner-approved client project (with asset permission) when
+ *  one exists, and set `isConcept: false` only then. */
+export const FEATURED_WORK = {
+  name: 'Canyon Supply',
+  label: 'Storefront concept',
+  isConcept: true,
+  summary: 'A modern e-commerce experience for an outdoor goods shop.',
+} as const;

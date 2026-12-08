@@ -106,13 +106,15 @@ order by l.created_at desc;
 
 ```
 src/
-  config.ts          Contact details, feature flags
+  config.ts          Contact details, feature flags, featured work
+  offers.ts          The three offers and the inquiry-to-proposal process
+  seo.ts             Per-route titles and descriptions (applyMeta.ts sets them)
   api.ts             Typed client for /api/* (same origin)
   auditStore.ts      localStorage: session token, draft, submitted result
   hooks.ts           Hash routing + theme
-  index.css          Design tokens (dark base, .mbm-light override)
-  components/        Chrome (header/footer/wordmark), Sweep (the light treatment)
-  pages/             Home, HowItWorks, About, Contact, Audit, Results
+  index.css          Design tokens (cream base, .mbm-dark override) and components
+  components/        Chrome (header, footer, wordmark, CTA button), Sweep (results page)
+  pages/             Home, Work, Services, HowItWorks, About, Contact, Audit, Results
 server/              Node.js runtime (the Docker image)
   main.ts            Entry point: config, listen, graceful shutdown
   app.ts             HTTP server: /healthz, /readyz, /api/* → router, static
@@ -161,8 +163,9 @@ Confirmations are **email only**. The design promised "email and text"; SMS need
 
 ## Notes on the design
 
-Built from the supplied design spec. Three deliberate departures, each commented in the code:
+The site follows the approved cream, gold and charcoal homepage. The audit, inventory, asset list and open owner decisions are in [docs/REVAMP.md](docs/REVAMP.md), with screenshots in `docs/revamp/`.
 
-- **Accent colour.** The spec defined gold in `:root` but set the component's accent prop to blue-grey, then hardcoded gold `rgba()` into every selected state. Blue-grey (`#8E9BB5`) is the chosen accent, so the hardcoded golds are gone and every accent-tinted surface derives from `--color-accent` via `color-mix`. Light mode uses a deeper blue (`#4E6488`) for contrast against the off-white background.
-- **Theme default.** Dark, not the OS preference. The near-black palette is the brand identity; a first-time visitor on a light-mode laptop should still see the site as designed. An explicit choice (footer toggle, persisted) or `?theme=` overrides it.
-- **Booking confirmation copy.** Email only, as above.
+- **Theme default.** Cream is the first-visit theme. Charcoal is an opt-in (footer toggle, persisted, or `?theme=dark`).
+- **Accent.** Gold `#F4B63D` is used for fills only. Text-level accents on cream use `#8A5A00` for contrast.
+- **No prices.** The offers are inquiry-led. `tests/content.test.ts` fails if any public source carries a price.
+- **Booking confirmation copy.** Email only. SMS needs a provider that isn't in this stack.

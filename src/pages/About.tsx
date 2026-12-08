@@ -1,86 +1,65 @@
-import type { CSSProperties } from 'react';
-
-// Copy is verbatim from the design spec.
-
-const eyebrow: CSSProperties = {
-  fontSize: 12,
-  letterSpacing: '0.22em',
-  textTransform: 'uppercase',
-  color: 'var(--label)',
-  fontWeight: 600,
-};
-
-const body: CSSProperties = { fontSize: 18, color: 'var(--t4)' };
+import { CtaButton } from '../components/Chrome';
+import { LOCATION } from '../config';
 
 export default function About() {
   return (
-    <main style={{ maxWidth: 1000, margin: '0 auto', padding: 'clamp(44px,8cqw,72px) 20px clamp(60px,9cqw,96px)' }}>
-      <div style={{ ...eyebrow, marginBottom: 16 }}>About</div>
-      <h1 style={{ fontSize: 'clamp(34px,5.4cqw,58px)', margin: '0 0 56px', maxWidth: '22ch' }}>
-        Who you're actually hiring.
-      </h1>
-      <div
-        style={{
-          display: 'grid',
-          gridTemplateColumns: 'repeat(auto-fit,minmax(280px,1fr))',
-          gap: 48,
-          alignItems: 'start',
-        }}
-      >
-        {/* Placeholder frame, exactly as the design leaves it. Drop a
-            portrait at public/cristopher.jpg and swap this for an <img>. */}
-        <div
-          style={{
-            aspectRatio: '4/5',
-            background: 'var(--color-surface)',
-            border: '1px solid var(--color-divider)',
-            borderRadius: 16,
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            textAlign: 'center',
-            padding: 24,
-          }}
-        >
-          <span style={{ fontSize: 14, color: 'var(--t6)', lineHeight: 1.5 }}>
-            Photo of Cristopher
-            <br />— drop a portrait here
-          </span>
-        </div>
-        <div>
-          <h2 style={{ fontSize: 30, margin: '0 0 20px' }}>Cristopher Marquez</h2>
-          <p style={{ fontSize: 18, color: 'var(--t2)' }}>
-            I'm a young founder in Sandy, Utah, and I work with local owners directly — no account team, no handoff
-            after the sale.
-          </p>
-          <p style={body}>
-            What I actually do is build systems. Before I touch a post or a campaign, I want to understand your unit
-            economics, your positioning, and where people fall out of your funnel. That diagnostic is the same one every
-            client gets, and it's why the work looks different for a food truck than for a barbershop.
-          </p>
-          <p style={body}>
-            I also build Masterminds by MARQ, the platform this all runs on — which is how you get a live dashboard
-            instead of a monthly PDF you have to take my word for.
-          </p>
-          <p style={body}>
-            If you're deciding whether to trust me with your marketing: start with the free audit. It costs you five
-            minutes, and you'll learn something either way.
-          </p>
-          <a
-            href="#/audit"
-            className="btn btn-primary"
+    <main className="page">
+      <div className="wrap">
+        <div className="eyebrow">About</div>
+        <h1>Who you’re actually hiring.</h1>
+
+        <div className="grid-2" style={{ alignItems: 'start', marginTop: 'clamp(28px,4vw,48px)' }}>
+          {/* No portrait yet. Rather than ship an empty "photo goes here"
+              frame, this panel carries the studio's one-line positioning.
+              Swap in an approved portrait when there is one. */}
+          <div
+            className="on-charcoal"
             style={{
-              marginTop: 14,
-              fontFamily: 'var(--font-heading)',
-              fontWeight: 700,
-              fontSize: 17,
-              padding: '0 26px',
-              minHeight: 56,
-              borderRadius: 12,
+              padding: 'clamp(28px,4vw,48px)',
+              display: 'flex',
+              flexDirection: 'column',
+              gap: 22,
+              justifyContent: 'space-between',
+              minHeight: 'min(70vw, 420px)',
             }}
           >
-            Start the free audit
-          </a>
+            <img src="/brand/wordmark-cream.png" alt="" width={220} height={51} style={{ height: 'auto' }} />
+            <p
+              style={{
+                fontFamily: 'var(--font-display)',
+                fontSize: 'clamp(26px,2.6vw,36px)',
+                lineHeight: 1.15,
+                letterSpacing: '-0.02em',
+                margin: 0,
+              }}
+            >
+              Independent web design and business growth studio.
+            </p>
+            <div style={{ height: 4, width: 62, background: 'var(--gold)' }} />
+          </div>
+
+          <div>
+            <h2>Cristopher Marquez</h2>
+            <p className="lede" style={{ marginTop: 0 }}>
+              I’m the founder of Made by Marq, based in {LOCATION}. I work with owners directly: no account team, no
+              handoff after the sale.
+            </p>
+            <p className="muted">
+              I design and build websites, storefronts and the marketing around them. Just as often, the job is the
+              system behind the site: how a lead gets followed up, how an order moves, which task someone repeats
+              every week that a small automation could take over.
+            </p>
+            <p className="muted">
+              Before I suggest anything, I want to understand how your business makes money, who your customers are,
+              and where people drop off. That’s why every project starts with the same questionnaire, and why the work
+              looks different for a shop than for a service business.
+            </p>
+            <p className="muted" style={{ marginBottom: 30 }}>
+              If you’re deciding whether to work with me, start a project. It takes a few minutes, and you’ll come
+              away with a clearer picture of your business either way.
+            </p>
+            <CtaButton href="#/audit">Start a project</CtaButton>
+          </div>
         </div>
       </div>
     </main>
