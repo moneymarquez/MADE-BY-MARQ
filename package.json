@@ -20,7 +20,9 @@
     "ops:status": "node --enable-source-maps dist-server/ops.js migrate:status",
     "ops:serve": "node --enable-source-maps dist-server/ops.js serve",
     "ops:worker": "node --enable-source-maps dist-server/ops.js worker",
-    "test:ops": "vitest run tests/ops"
+    "test:ops": "vitest run tests/ops",
+    "build:ops": "tsc -p tsconfig.ops-app.json --noEmit && vite build --config vite.ops.config.ts && npm run build:ops-server",
+    "dev:ops": "vite --config vite.ops.config.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^0.115.0",
@@ -39,6 +41,7 @@
     "@types/react": "^19.2.17",
     "@types/react-dom": "^19.2.3",
     "@vitejs/plugin-react": "^6.0.4",
+    "axe-core": "^4.14.1",
     "oxlint": "^1.75.0",
     "typescript": "~6.0.2",
     "vite": "^8.2.0",

@@ -1,0 +1,164 @@
+import { createRequire } from 'node:module';
+import { existsSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { fixtureTotp } from '../../server/ops/auth/idp';
+import { harness, TEST_DB, type Harness } from './harness';
+
+// A04 (and C04 portal): the built UI in a real browser at three viewport
+// classes, with axe accessibility checks. Needs TEST_DATABASE_URL, a built
+// dist-ops (npm run build:ops) and Playwright. Skips cleanly otherwise.
+
+const DIST = join(process.cwd(), 'dist-ops');
+const PORT = 3197;
+const ORIGIN = `http://localhost:${PORT}`;
+type PW = typeof import('playwright');
+const pw: PW | null = (() => {
+  try {
+    return createRequire(import.meta.url)('playwright') as PW;
+  } catch {
+    return null;
+  }
+})();
+const ready = Boolean(TEST_DB && pw && existsSync(join(DIST, 'index.html')));
+const AXE = ready ? readFileSync(createRequire(import.meta.url).resolve('axe-core/axe.min.js'), 'utf8') : '';
+
+const VIEWPORTS = [
+  { name: 'phone', width: 390, height: 844 },
+  { name: 'tablet', width: 820, height: 1180 },
+  { name: 'desktop', width: 1366, height: 900 },
+] as const;
+
+(ready ? describe : describe.skip)('ops UI in a browser', () => {
+  let h: Harness;
+  let browser: import('playwright').Browser;
+  let clientId: string;
+  let qToken: string;
+
+  beforeAll(async () => {
+    h = await harness({ OPS_PUBLIC_ORIGIN: ORIGIN, OPS_STATIC_DIR: DIST, OPS_FLAG_EMAIL: '0', OPS_FLAG_OUTREACH: '0', OPS_FLAG_PAYMENTS: '0', OPS_FLAG_CALENDAR: '0', OPS_FLAG_AGENT_ACTIONS: '0' });
+    await h.app.listen({ port: PORT, host: '127.0.0.1' });
+    for (const [email, role] of [['owner@ui.test', 'owner'], ['staff@ui.test', 'staff']] as const) await h.user(email, role);
+    const owner = await h.user('owner2@ui.test', 'owner');
+    clientId = (await owner.post('/api/clients', { name: 'Portal Bakery' })).body.id;
+    await h.user('client@ui.test', 'client', { clientId });
+    // (Contexts use bypassCSP only so the test can inject axe; the CSP itself
+    // is asserted in the questionnaire test.)
+    // A questionnaire link for the public form.
+    const lead = (await owner.post('/api/leads', { businessName: 'Form Co', contactEmail: 'f@form.example', contactName: 'Fay' })).body;
+    const conv = (await owner.post(`/api/leads/${lead.id}/convert`, {})).body;
+    const v = (await h.db.query(`select version from ops.engagements where id=$1`, [conv.engagementId])).rows[0].version;
+    await owner.post(`/api/engagements/${conv.engagementId}/transition`, { to: 'questionnaire', expectedVersion: v, idempotencyKey: 'ui-k-000001' });
+    qToken = (await owner.post(`/api/engagements/${conv.engagementId}/questionnaire-links`, { contactId: conv.contactId })).body.url.split('#/q/')[1];
+    browser = await pw!.chromium.launch();
+  }, 60_000);
+  afterAll(async () => {
+    await browser?.close();
+    await h?.close();
+  });
+
+  async function signIn(page: import('playwright').Page, email: string, path = '/') {
+    await page.goto(ORIGIN + path);
+    await page.getByLabel('Email').fill(email);
+    await page.getByLabel('Password').fill('pw-' + email);
+    const resp = page.waitForResponse((r) => r.url().endsWith('/api/auth/login'));
+    await page.getByRole('button', { name: 'Continue' }).click();
+    const factor = (await (await resp).json()).factors[0].id as string;
+    await page.getByLabel('Authenticator code').fill(fixtureTotp(factor));
+    await page.getByRole('button', { name: 'Verify and sign in' }).click();
+  }
+
+  const shown = (l: import('playwright').Locator) => l.first().waitFor({ state: 'visible', timeout: 5000 });
+
+  async function axe(page: import('playwright').Page, where: string) {
+    await page.addScriptTag({ content: AXE });
+    const res = await page.evaluate(async () => {
+      const r = await (window as unknown as { axe: { run: (c: unknown, o: unknown) => Promise<{ violations: Array<{ id: string; impact: string; nodes: unknown[] }> }> } }).axe.run(document, { runOnly: ['wcag2a', 'wcag2aa', 'wcag21aa'] });
+      return r.violations.map((v) => ({ id: v.id, impact: v.impact, n: v.nodes.length }));
+    });
+    expect(res, `axe violations on ${where}`).toEqual([]);
+  }
+
+  async function navNames(page: import('playwright').Page) {
+    const menu = page.getByRole('button', { name: 'Menu' });
+    if (await menu.isVisible()) await menu.click();
+    return page.getByRole('navigation', { name: 'Sections' }).getByRole('link').allInnerTexts();
+  }
+
+  for (const vp of VIEWPORTS) {
+    it(`owner sees all six sections, each accessible (${vp.name})`, async () => {
+      const ctx = await browser.newContext({ bypassCSP: true, viewport: { width: vp.width, height: vp.height } });
+      const page = await ctx.newPage();
+      await signIn(page, 'owner@ui.test');
+      await expect.poll(() => navNames(page)).toEqual(['Overview', 'CRM & outreach', 'Onboarding', 'Projects', 'Team', 'Analytics']);
+      for (const s of ['overview', 'crm/pipeline', 'crm/leads', 'onboarding', 'projects', 'team', 'analytics']) {
+        await page.goto(`${ORIGIN}/#/${s}`);
+        await page.locator('main [role=status]').first().waitFor({ state: 'detached', timeout: 5000 }).catch(() => {});
+        await page.waitForLoadState('networkidle');
+        expect(await page.locator('main .state.failure').count()).toBe(0);
+        await axe(page, `${s} (${vp.name})`);
+      }
+      await page.screenshot({ path: join(process.cwd(), 'test-results', `ops-owner-${vp.name}.png`), fullPage: true }).catch(() => {});
+      await ctx.close();
+    }, 60_000);
+
+    it(`staff nav omits Analytics and a direct link is denied (${vp.name})`, async () => {
+      const ctx = await browser.newContext({ bypassCSP: true, viewport: { width: vp.width, height: vp.height } });
+      const page = await ctx.newPage();
+      await signIn(page, 'staff@ui.test');
+      await expect.poll(() => navNames(page)).toEqual(['Overview', 'CRM & outreach', 'Onboarding', 'Projects', 'Team']);
+      await page.goto(`${ORIGIN}/#/analytics`);
+      await shown(page.getByText('You don’t have access to this'));
+      await axe(page, `staff denied (${vp.name})`);
+      await ctx.close();
+    }, 60_000);
+  }
+
+  it('owner adds and converts a lead through the UI', async () => {
+    const ctx = await browser.newContext({ bypassCSP: true, viewport: { width: 1366, height: 900 } });
+    const page = await ctx.newPage();
+    await signIn(page, 'owner@ui.test');
+    await page.goto(`${ORIGIN}/#/crm/leads`);
+    await page.getByLabel('Business name').fill('Clicky Florist');
+    await page.getByLabel('Contact email').fill('c@clicky.example');
+    await page.getByRole('button', { name: 'Add lead' }).click();
+    await shown(page.getByText('Lead added.'));
+    await page.getByRole('row', { name: /Clicky Florist/ }).getByRole('button', { name: 'Convert' }).click();
+    await shown(page.getByRole('heading', { name: 'Clicky Florist' }));
+    await shown(page.getByRole('button', { name: 'Move to questionnaire' }));
+    await ctx.close();
+  }, 60_000);
+
+  it('client portal shows only its own company and is accessible (phone)', async () => {
+    const ctx = await browser.newContext({ bypassCSP: true, viewport: { width: 390, height: 844 } });
+    const page = await ctx.newPage();
+    await signIn(page, 'client@ui.test', '/portal.html');
+    await shown(page.getByRole('heading', { name: 'Portal Bakery', level: 1 }));
+    await axe(page, 'portal');
+    // The internal app redirects a client to the portal.
+    await page.goto(ORIGIN + '/');
+    await page.waitForURL(/portal\.html/);
+    await ctx.close();
+  }, 60_000);
+
+  it('public questionnaire autosaves and submits without an account', async () => {
+    const ctx = await browser.newContext({ bypassCSP: true, viewport: { width: 820, height: 1180 } });
+    const page = await ctx.newPage();
+    const resp = await page.goto(`${ORIGIN}/portal.html#/q/${qToken}`);
+    expect(resp!.headers()['content-security-policy']).toMatch(/script-src 'self'/);
+    await shown(page.getByRole('heading', { name: 'Business questionnaire' }));
+    await axe(page, 'questionnaire');
+    const inputs = page.locator('form input:not([type=file]), form textarea, form select');
+    const n = await inputs.count();
+    for (let i = 0; i < n; i++) {
+      const el = inputs.nth(i);
+      const tag = await el.evaluate((e) => e.tagName);
+      if (tag === 'SELECT') await el.selectOption({ index: 1 });
+      else await el.fill((await el.getAttribute('type')) === 'number' ? '5' : 'answer');
+    }
+    await shown(page.getByText(/last saved/));
+    await page.getByRole('button', { name: 'Submit answers' }).click();
+    await shown(page.getByText('Thank you — your answers are in.'));
+    await ctx.close();
+  }, 60_000);
+});

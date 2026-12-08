@@ -98,7 +98,7 @@ export async function harness(over: Record<string, string> = {}): Promise<Harnes
   await seedAcademy(db, 'made-by-marq');
 
   const request = async (cookie: string, method: string, url: string, body?: unknown, headers: Record<string, string> = {}) => {
-    const r = await app.inject({ method: method as 'GET', url, headers: { cookie, origin: ORIGIN, ...(body !== undefined || method !== 'GET' ? { 'content-type': 'application/json' } : {}), ...headers }, payload: body === undefined ? (method === 'GET' ? undefined : '{}') : JSON.stringify(body) });
+    const r = await app.inject({ method: method as 'GET', url, headers: { cookie, origin: cfg.publicOrigin, ...(body !== undefined || method !== 'GET' ? { 'content-type': 'application/json' } : {}), ...headers }, payload: body === undefined ? (method === 'GET' ? undefined : '{}') : JSON.stringify(body) });
     let parsed: unknown;
     try { parsed = r.json(); } catch { parsed = r.body; }
     return { status: r.statusCode, body: parsed as any, headers: r.headers };
