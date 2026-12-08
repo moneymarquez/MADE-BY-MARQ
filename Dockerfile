@@ -9,7 +9,7 @@
 #   deps     install the exact dependency tree from package-lock.json
 #   build    type-check, build frontend + server, run the test suite —
 #            a failing test fails the image build
-#   runtime  Node + two build directories. No node_modules, no source, no
+#   runtime  Node + build output (site, server, ops UI + migrations). No node_modules, no source, no
 #            compilers, no secrets. Runs as the unprivileged `node` user.
 #
 # Build:   docker build --build-arg APP_VERSION=$(git rev-parse --short HEAD) -t made-by-marq .
@@ -33,6 +33,7 @@ COPY --from=deps /app/node_modules ./node_modules
 COPY . .
 RUN npm run build \
  && npm run build:server \
+ && npm run build:ops \
  && npm test
 
 # ── runtime ───────────────────────────────────────────────────────────────
@@ -61,6 +62,11 @@ WORKDIR /app
 # Root-owned and read-only to the app user: the server only ever reads them.
 COPY --from=build /app/dist ./dist
 COPY --from=build /app/dist-server ./dist-server
+# Internal ops service (second Dokploy app, same image, different command:
+#   node --enable-source-maps dist-server/ops.js serve   — see ops/README.md).
+# It reads its UI from dist-ops and its migrations from ops/db/migrations.
+COPY --from=build /app/dist-ops ./dist-ops
+COPY --from=build /app/ops/db/migrations ./ops/db/migrations
 
 USER node
 EXPOSE 3000

@@ -12,7 +12,13 @@ import { harness, TEST_DB, type Harness } from './harness';
 const DIST = join(process.cwd(), 'dist-ops');
 const PORT = 3197;
 const ORIGIN = `http://localhost:${PORT}`;
-type PW = typeof import('playwright');
+// Playwright is optional (not a project dependency), so its types are not
+// available to tsc; these aliases cover what this file uses.
+/* eslint-disable @typescript-eslint/no-explicit-any */
+type Browser = any;
+type Page = any;
+type Locator = any;
+type PW = { chromium: { launch(): Promise<Browser> } };
 const pw: PW | null = (() => {
   try {
     return createRequire(import.meta.url)('playwright') as PW;
@@ -31,7 +37,7 @@ const VIEWPORTS = [
 
 (ready ? describe : describe.skip)('ops UI in a browser', () => {
   let h: Harness;
-  let browser: import('playwright').Browser;
+  let browser: Browser;
   let clientId: string;
   let qToken: string;
 
@@ -57,29 +63,31 @@ const VIEWPORTS = [
     await h?.close();
   });
 
-  async function signIn(page: import('playwright').Page, email: string, path = '/') {
+  async function signIn(page: Page, email: string, path = '/') {
     await page.goto(ORIGIN + path);
     await page.getByLabel('Email').fill(email);
     await page.getByLabel('Password').fill('pw-' + email);
-    const resp = page.waitForResponse((r) => r.url().endsWith('/api/auth/login'));
+    const resp = page.waitForResponse((r: { url(): string }) => r.url().endsWith('/api/auth/login'));
     await page.getByRole('button', { name: 'Continue' }).click();
     const factor = (await (await resp).json()).factors[0].id as string;
     await page.getByLabel('Authenticator code').fill(fixtureTotp(factor));
     await page.getByRole('button', { name: 'Verify and sign in' }).click();
   }
 
-  const shown = (l: import('playwright').Locator) => l.first().waitFor({ state: 'visible', timeout: 5000 });
+  const shown = (l: Locator) => l.first().waitFor({ state: 'visible', timeout: 5000 });
 
-  async function axe(page: import('playwright').Page, where: string) {
+  async function axe(page: Page, where: string) {
     await page.addScriptTag({ content: AXE });
+    // Runs in the browser page (DOM globals are not in this file's lib).
     const res = await page.evaluate(async () => {
-      const r = await (window as unknown as { axe: { run: (c: unknown, o: unknown) => Promise<{ violations: Array<{ id: string; impact: string; nodes: unknown[] }> }> } }).axe.run(document, { runOnly: ['wcag2a', 'wcag2aa', 'wcag21aa'] });
+      const g = globalThis as any;
+      const r = await (g.axe as { run: (c: unknown, o: unknown) => Promise<{ violations: Array<{ id: string; impact: string; nodes: unknown[] }> }> }).run(g.document, { runOnly: ['wcag2a', 'wcag2aa', 'wcag21aa'] });
       return r.violations.map((v) => ({ id: v.id, impact: v.impact, n: v.nodes.length }));
     });
     expect(res, `axe violations on ${where}`).toEqual([]);
   }
 
-  async function navNames(page: import('playwright').Page) {
+  async function navNames(page: Page) {
     const menu = page.getByRole('button', { name: 'Menu' });
     if (await menu.isVisible()) await menu.click();
     return page.getByRole('navigation', { name: 'Sections' }).getByRole('link').allInnerTexts();
@@ -152,7 +160,7 @@ const VIEWPORTS = [
     const n = await inputs.count();
     for (let i = 0; i < n; i++) {
       const el = inputs.nth(i);
-      const tag = await el.evaluate((e) => e.tagName);
+      const tag = await el.evaluate((e: { tagName: string }) => e.tagName);
       if (tag === 'SELECT') await el.selectOption({ index: 1 });
       else await el.fill((await el.getAttribute('type')) === 'number' ? '5' : 'answer');
     }

@@ -40,7 +40,36 @@ jobs:
       - run: npm run lint
       - run: npm run build
       - run: npm run build:server
+      - run: npm run build:ops
       - run: npm test
+
+  # The ops service's database suites need Postgres; they are skipped in
+  # the job above and in the Docker build. Fixture providers only: no
+  # secrets, no network calls to providers, nothing is sent to anyone.
+  ops:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      TEST_DATABASE_URL: postgres://postgres:postgres@localhost:5432/postgres
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - run: sudo apt-get update && sudo apt-get install -y postgresql-client
+      - name: Playwright (browser suite only; not a project dependency)
+        run: npm i --no-save --no-audit --no-fund playwright@1.63.0 && npx playwright install --with-deps chromium
+      - run: npm run build:ops
+      - run: npx vitest run tests/ops
 
   image:
     needs: test
