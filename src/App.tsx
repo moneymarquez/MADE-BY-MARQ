@@ -1,6 +1,6 @@
 import { lazy, Suspense, useEffect } from 'react';
 import { Header, Footer } from './components/Chrome';
-import { useHashRoute, useTheme } from './hooks';
+import { useHashRoute, useRetireLegacyTheme } from './hooks';
 import { applyMeta } from './applyMeta';
 import Home from './pages/Home';
 import Work from './pages/Work';
@@ -28,7 +28,7 @@ const ROUTES: Record<string, () => React.JSX.Element | null> = {
 
 export default function App() {
   const route = useHashRoute();
-  const [theme, toggleTheme] = useTheme();
+  useRetireLegacyTheme();
 
   useEffect(() => applyMeta(route), [route]);
 
@@ -40,7 +40,6 @@ export default function App() {
     // container-type keeps the audit and results pages' `cqw` type scale
     // resolving against the app's own width.
     <div
-      className={theme === 'dark' ? 'mbm-dark' : ''}
       style={{
         containerType: 'inline-size',
         minHeight: '100vh',
@@ -53,8 +52,8 @@ export default function App() {
       <a className="skip-link" href="#main" onClick={skipToMain}>
         Skip to content
       </a>
-      {/* Home renders the header inside its gold scene, so the masthead and
-          hero read as one composition. Every other page gets it here. */}
+      {/* Home renders its own header inside the hero, as the approved
+          reference draws it. Every other page gets it here. */}
       {!isHome && <Header route={route} />}
       <div id="main" tabIndex={-1} style={{ flex: 1, outline: 'none' }}>
         {isPay ? (
@@ -67,7 +66,7 @@ export default function App() {
           <Page />
         )}
       </div>
-      <Footer theme={theme} onToggleTheme={toggleTheme} />
+      <Footer variant={isHome ? 'home' : 'full'} />
     </div>
   );
 }

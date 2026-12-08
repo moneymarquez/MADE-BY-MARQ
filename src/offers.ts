@@ -8,7 +8,9 @@ export interface Offer {
   id: 'revamp' | 'build-scale' | 'full-scale';
   name: string;
   icon: string;
-  /** One or two sentences, used on Home. */
+  /** One sentence, used on Home. Wording and line breaks are the approved
+   *  mockup's; `summary` is the same text on one line. */
+  summaryLines: [string, string, string];
   summary: string;
   /** Who it tends to suit, used on Services. */
   fit: string;
@@ -21,7 +23,8 @@ export const OFFERS: Offer[] = [
     id: 'revamp',
     name: 'Revamp',
     icon: '/brand/icon-revamp.png',
-    summary: 'Refresh your existing website and social profiles so they look sharper, read clearer, and work better.',
+    summaryLines: ['Refresh and refine your existing', 'site to look sharper, work better,', 'and support growth.'],
+    summary: 'Refresh and refine your existing site to look sharper, work better, and support growth.',
     fit: 'You already have a website and social presence. They need to look current, be easier to find, and take less of your time.',
     covers: [
       'A refresh of your existing website’s design and copy',
@@ -34,7 +37,8 @@ export const OFFERS: Offer[] = [
     id: 'build-scale',
     name: 'Build & Scale',
     icon: '/brand/icon-build-scale.png',
-    summary: 'A new website built to bring in leads, or a starter storefront, with tracking and a first campaign.',
+    summaryLines: ['A custom website and growth', 'foundation designed to attract,', 'convert, and grow with you.'],
+    summary: 'A custom website and growth foundation designed to attract, convert, and grow with you.',
     fit: 'You need a site that does a job: bring in inquiries or start selling online, and show you what is working.',
     covers: [
       'A custom website built for lead generation, or a starter storefront',
@@ -46,7 +50,8 @@ export const OFFERS: Offer[] = [
     id: 'full-scale',
     name: 'Full Scale',
     icon: '/brand/icon-full-scale.png',
-    summary: 'One coordinated project across your website or store, your marketing, and the follow-up behind them.',
+    summaryLines: ['A complete web, marketing, and', 'automation system to run and', 'grow your business more effectively.'],
+    summary: 'A complete web, marketing, and automation system to run and grow your business more effectively.',
     fit: 'Several parts of the business need to work together, and you want one person accountable for how they connect.',
     covers: [
       'Website or commerce, planned as part of a larger system',

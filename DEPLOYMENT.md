@@ -50,7 +50,7 @@ This guide moves the site from Cloudflare Workers to a Docker container managed 
 
 | Feature | Disabled behaviour |
 | --- | --- |
-| All pages, design, theme toggle, deep links | ✅ Works normally |
+| All pages, design, deep links | ✅ Works normally |
 | Audit questionnaire (all 23 questions) | ✅ Works. The question set is served from code. |
 | Autosave | Saved in the visitor's browser only. The page shows "Saved on this device." Reloading resumes from the local draft. |
 | Submit | The answers stay on the device and the page shows: *"Online audits aren't switched on for this site yet. Your answers are saved on this device — email cristopher@madebymarq.com and we'll take it from there."* |
@@ -189,7 +189,7 @@ curl -s -o /dev/null -w '%{http_code}\n' $STAGING/assets/nope.js        # 404
 
 **Manual checks in a browser**
 
-- [ ] Home, How it works, About and Contact render as they do on the live site, in both dark and light themes (footer toggle).
+- [ ] Home matches `docs/revamp/fidelity/reference-approved.jpg` (cream hero, even for a browser that visited the old site), and How it works, About and Contact render as expected.
 - [ ] Refreshing on any page (`#/about`, `#/audit` …) keeps you on that page.
 - [ ] The audit shows all 23 questions. Answers show "Saved on this device." and survive a reload.
 - [ ] "See what I found" shows the "Online audits aren't switched on…" message, with no crash and no blank page.

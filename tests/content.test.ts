@@ -62,4 +62,39 @@ describe('public content', () => {
     expect(home).toContain('<span>Good design.</span>');
     expect(home).toContain('<span>Better business.</span>');
   });
+
+  it('uses the reference copy for the three offers, line breaks included', () => {
+    expect(OFFERS.map((o) => o.summaryLines)).toEqual([
+      ['Refresh and refine your existing', 'site to look sharper, work better,', 'and support growth.'],
+      ['A custom website and growth', 'foundation designed to attract,', 'convert, and grow with you.'],
+      ['A complete web, marketing, and', 'automation system to run and', 'grow your business more effectively.'],
+    ]);
+    for (const o of OFFERS) expect(o.summary).toBe(o.summaryLines.join(' '));
+  });
+
+  it('keeps the reference text on the home page', () => {
+    const home = readFileSync(join(root, 'src/pages/Home.tsx'), 'utf8');
+    expect(home).toContain('Websites, marketing, and automation for businesses ready to grow.');
+    expect(home).toContain('Start a project');
+    expect(home).toContain('View the work');
+    expect(home).toContain('Featured work');
+    expect(home).toContain('Ways to work together');
+    expect(home).toContain('Tell me what you’re building.');
+    // Reference navigation: Work, Services, About.
+    expect(home).toMatch(/\['\/work', 'Work'\],\s*\['\/services', 'Services'\],\s*\['\/about', 'About'\],\s*\]/);
+  });
+
+  it('labels Canyon Supply as a concept, never a client', () => {
+    const config = readFileSync(join(root, 'src/config.ts'), 'utf8');
+    expect(config).toContain("label: 'Storefront concept'");
+    expect(config).toContain('isConcept: true');
+  });
+
+  it('has retired the charcoal theme that hid the approved cream hero', () => {
+    const css = readFileSync(join(root, 'src/index.css'), 'utf8');
+    const app = readFileSync(join(root, 'src/App.tsx'), 'utf8');
+    expect(css).not.toContain('.mbm-dark');
+    expect(app).not.toContain('mbm-dark');
+    expect(app).toContain('useRetireLegacyTheme()');
+  });
 });

@@ -111,8 +111,8 @@ src/
   seo.ts             Per-route titles and descriptions (applyMeta.ts sets them)
   api.ts             Typed client for /api/* (same origin)
   auditStore.ts      localStorage: session token, draft, submitted result
-  hooks.ts           Hash routing + theme
-  index.css          Design tokens (cream base, .mbm-dark override) and components
+  hooks.ts           Hash routing; clears the retired theme preference
+  index.css          Design tokens, components, and the reference-scaled home layout (.ref)
   components/        Chrome (header, footer, wordmark, CTA button), Sweep (results page)
   pages/             Home, Work, Services, HowItWorks, About, Contact, Audit, Results
 server/              Node.js runtime (the Docker image)
@@ -165,7 +165,7 @@ Confirmations are **email only**. The design promised "email and text"; SMS need
 
 The site follows the approved cream, gold and charcoal homepage. The audit, inventory, asset list and open owner decisions are in [docs/REVAMP.md](docs/REVAMP.md), with screenshots in `docs/revamp/`.
 
-- **Theme default.** Cream is the first-visit theme. Charcoal is an opt-in (footer toggle, persisted, or `?theme=dark`).
+- **One theme.** The approved cream, gold and charcoal design. The earlier charcoal theme switch is retired; a stored preference from the old site is cleared.
 - **Accent.** Gold `#F4B63D` is used for fills only. Text-level accents on cream use `#8A5A00` for contrast.
 - **No prices.** The offers are inquiry-led. `tests/content.test.ts` fails if any public source carries a price.
 - **Booking confirmation copy.** Email only. SMS needs a provider that isn't in this stack.

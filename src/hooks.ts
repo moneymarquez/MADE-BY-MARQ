@@ -33,46 +33,20 @@ export function navigate(path: string): void {
   window.location.hash = `#${path}`;
 }
 
-export type Theme = 'dark' | 'light';
-
-/** Cream is the first-visit experience.
+/** The site has one theme: the approved cream, gold and charcoal design.
  *
- *  The approved direction is warm cream, gold and charcoal, so a first-time
- *  visitor sees cream whatever their OS prefers. Charcoal stays available:
- *  an explicit choice (the footer toggle, persisted) or `?theme=dark`
- *  overrides the default. Stored values from the earlier site ('dark' /
- *  'light') keep working, so a returning visitor keeps their choice. */
-export function useTheme(): [Theme, () => void] {
-  const [theme, setTheme] = useState<Theme>(() => {
-    try {
-      const fromQuery = new URLSearchParams(window.location.search).get('theme');
-      if (fromQuery === 'light' || fromQuery === 'dark') return fromQuery;
-      const stored = localStorage.getItem('mbm-theme');
-      if (stored === 'light' || stored === 'dark') return stored;
-    } catch {
-      // Private-mode localStorage throws on access; fall through.
-    }
-    return 'light';
-  });
-
+ *  An earlier version defaulted to an all-charcoal theme and remembered a
+ *  visitor's choice in localStorage ('mbm-theme'). That stored value made
+ *  returning visitors see a black hero instead of the approved cream one, so
+ *  the theme switch is retired: the key is cleared and nothing reads it. */
+export function useRetireLegacyTheme(): void {
   useEffect(() => {
-    // Painted on <body> as well as the app wrapper so the area beyond the
-    // app's own height (overscroll, short pages) matches the theme.
-    document.body.classList.toggle('mbm-dark', theme === 'dark');
-    document.documentElement.style.colorScheme = theme;
-  }, [theme]);
-
-  const toggle = () => {
-    setTheme((t) => {
-      const next = t === 'light' ? 'dark' : 'light';
-      try {
-        localStorage.setItem('mbm-theme', next);
-      } catch {
-        // Non-fatal — the toggle still works for this session.
-      }
-      return next;
-    });
-  };
-
-  return [theme, toggle];
+    try {
+      localStorage.removeItem('mbm-theme');
+    } catch {
+      // Private-mode localStorage throws on access; nothing to clear.
+    }
+    document.body.classList.remove('mbm-dark', 'mbm-light');
+    document.documentElement.style.colorScheme = 'light';
+  }, []);
 }
