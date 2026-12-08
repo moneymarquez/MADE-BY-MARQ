@@ -16,7 +16,7 @@ Claims are marked **confirmed** (checked directly), **inferred** (deduced from c
 | Deployed commits | Not checked. `/healthz` reports the version, but it was unreachable from here. | **unverified** |
 | Backend mode | The code supports `auto`, `disabled` and `live`. The docs say fresh-start staging runs `disabled` and production on Cloudflare has a working backend. | inferred from docs; live mode **unverified** |
 | EcoDeMarq billing mode | Test mode by default. Live needs four variables plus an approval flag (`docs/LIVE-BILLING-READINESS.md`). Staging is documented as test-only. | documented; running mode **unverified** |
-| Local build of this branch | `npm run build`, `npm run build:server`, `npm run lint` and `npm test` (76 tests) pass. The Node server was run locally with the backend disabled for every screenshot and check below. | confirmed |
+| Local build of this branch | `npm run build`, `npm run build:server`, `npm run lint` and `npm test` (77 tests) pass. The Node server was run locally with the backend disabled for every screenshot and check below. | confirmed |
 
 Production behaviour was not inferred from `main`.
 
@@ -90,7 +90,7 @@ The Services page adds "who it suits" and "what it can cover" for each offer (`s
 | `npm run build` (tsc for app, worker and server, plus vite) | pass |
 | `npm run build:server` | pass |
 | `npm run lint` (oxlint) | pass, 0 warnings |
-| `npm test` | 76/76 pass (51 existing + 25 new content guards) |
+| `npm test` | 77/77 pass (51 existing + 26 new content guards) |
 | Screenshots at 390, 768 and 1440 px for Home, Work, Services, How it works, About, Contact and Audit, plus Home in the charcoal theme | `docs/revamp/*.jpg`; no horizontal overflow, no console errors |
 | Link crawl of every route | every `href` resolves to a known route or a valid `mailto:`; every eager image loads (200, correct MIME) |
 | Keyboard order on Home | Skip link → wordmark → Work → Services → About → Contact → Start a project → View the work → See the concept; the focus ring is visible |
