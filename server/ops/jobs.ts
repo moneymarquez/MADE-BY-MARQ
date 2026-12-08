@@ -1,0 +1,79 @@
+import type { Db } from './db';
+import { one } from './db';
+import type { OpsConfig } from './config';
+import type { Providers } from './providers';
+import { ProviderError } from './providers';
+import type { Ctx } from './context';
+import { PermanentJobError, type JobHandler, type OutboxJob } from './outbox';
+import { executeDelivery, markDeliveryFailed } from './deliveries';
+import { executeReserve, markReserveFailed } from './appointments';
+import { executeAgreementSend, executeCheckout } from './commercial';
+
+// Outbox job handlers. Each handler is idempotent: it re-reads state, does
+// nothing if the effect already happened, and passes a stable idempotency
+// key to the provider so a retried or resumed job cannot double-send,
+// double-book or double-charge.
+
+export function systemCtx(db: Db, cfg: OpsConfig, providers: Providers, job: OutboxJob): Ctx {
+  return { db, cfg, providers, correlationId: job.correlation_id, now: () => new Date(), principal: { kind: 'system', organizationId: job.organization_id, reason: job.kind } };
+}
+
+const lastAttempt = (job: OutboxJob) => job.attempts >= job.max_attempts;
+
+export function handlers(cfg: OpsConfig, providers: Providers): Record<string, JobHandler> {
+  const wrapProvider = async (job: OutboxJob, fn: () => Promise<void>, onFinalFailure?: (err: unknown) => Promise<void>) => {
+    try {
+      await fn();
+    } catch (err) {
+      if (err instanceof ProviderError && !err.retryable) {
+        await onFinalFailure?.(err);
+        throw new PermanentJobError(err.message);
+      }
+      if (lastAttempt(job) || err instanceof PermanentJobError) await onFinalFailure?.(err);
+      throw err;
+    }
+  };
+  return {
+    'delivery.send': async (job, { db }) => {
+      const ctx = systemCtx(db, cfg, providers, job);
+      const id = String(job.payload.deliveryId);
+      await wrapProvider(job, async () => {
+        await executeDelivery(ctx, id);
+      }, (err) => markDeliveryFailed(db, id, (err as Error).message));
+    },
+    'calendar.reserve': async (job, { db }) => {
+      const ctx = systemCtx(db, cfg, providers, job);
+      const id = String(job.payload.appointmentId);
+      await wrapProvider(job, () => executeReserve(ctx, id), (err) => markReserveFailed(ctx, id, err));
+    },
+    'calendar.cancel': async (job) => {
+      await wrapProvider(job, () => providers.calendar.cancel(String(job.payload.externalId)));
+    },
+    'agreement.send': async (job, { db }) => {
+      await wrapProvider(job, () => executeAgreementSend(systemCtx(db, cfg, providers, job), String(job.payload.agreementId)));
+    },
+    'agreement.cancel': async (job) => {
+      await wrapProvider(job, () => providers.esign.cancel(String(job.payload.externalId)));
+    },
+    'billing.checkout': async (job, { db }) => {
+      await wrapProvider(job, () => executeCheckout(systemCtx(db, cfg, providers, job), String(job.payload.installmentId)));
+    },
+    'questionnaire.analyze': async (job, { db }) => {
+      const id = String(job.payload.submissionId);
+      const s = await one<{ answers: Record<string, string>; analysis_status: string }>(db, `select answers, analysis_status from ops.questionnaire_submissions where id=$1`, [id]);
+      if (!s || s.analysis_status !== 'pending') return;
+      try {
+        const a = await providers.analyzer.analyze(s.answers);
+        await db.query(`update ops.questionnaire_submissions set analysis_status='done', analysis=$2 where id=$1 and analysis_status='pending'`, [id, JSON.stringify(a)]);
+      } catch (err) {
+        // Honest fallback: after the last attempt the submission is marked
+        // "analysis unavailable" — the answers themselves are already saved.
+        if (lastAttempt(job)) {
+          await db.query(`update ops.questionnaire_submissions set analysis_status='unavailable' where id=$1 and analysis_status='pending'`, [id]);
+          return;
+        }
+        throw err;
+      }
+    },
+  };
+}

@@ -14,18 +14,28 @@
     "lint": "oxlint",
     "preview": "vite preview",
     "dev:api": "wrangler dev",
-    "dev:node": "npm run build:all && node --enable-source-maps --env-file-if-exists=.env dist-server/server.js"
+    "dev:node": "npm run build:all && node --enable-source-maps --env-file-if-exists=.env dist-server/server.js",
+    "build:ops-server": "vite build --config vite.ops-server.config.ts",
+    "ops:migrate": "node --enable-source-maps dist-server/ops.js migrate",
+    "ops:status": "node --enable-source-maps dist-server/ops.js migrate:status",
+    "ops:serve": "node --enable-source-maps dist-server/ops.js serve",
+    "ops:worker": "node --enable-source-maps dist-server/ops.js worker",
+    "test:ops": "vitest run tests/ops"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^0.115.0",
     "@fontsource-variable/fraunces": "^5.3.1",
     "@fontsource-variable/inter": "^5.3.1",
     "@stripe/stripe-js": "^10.5.0",
+    "fastify": "^5.12.8",
+    "pg": "^8.23.1",
     "react": "^19.2.8",
-    "react-dom": "^19.2.8"
+    "react-dom": "^19.2.8",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@types/node": "^24.13.3",
+    "@types/pg": "^8.23.1",
     "@types/react": "^19.2.17",
     "@types/react-dom": "^19.2.3",
     "@vitejs/plugin-react": "^6.0.4",

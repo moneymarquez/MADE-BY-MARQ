@@ -1,0 +1,65 @@
+import { cp, mkdtemp, readFile, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterAll, beforeAll, expect, it } from 'vitest';
+import { createDb, migrate, migrationStatus, readMigrations, rollbackTo, MIGRATIONS_DIR, type Db } from '../../server/ops/db';
+import { createTestDatabase, describeDb } from './harness';
+
+// A01/E03: versioned, checksummed, reversible migrations; concurrent migrators;
+// drift detection; tenant integrity enforced by the database itself.
+
+describeDb('migrations', () => {
+  let db: Db;
+  let drop: () => Promise<void>;
+  beforeAll(async () => {
+    const t = await createTestDatabase();
+    drop = t.drop;
+    db = createDb(t.url, 5);
+  });
+  afterAll(async () => { await db?.end(); await drop?.(); });
+
+  it('every up migration has a down migration', async () => {
+    const files = await readMigrations();
+    expect(files.length).toBeGreaterThanOrEqual(5);
+    for (const f of files) expect(f.down, `${f.id} has no .down.sql`).toBeTruthy();
+  });
+
+  it('two concurrent migrators apply each migration exactly once', async () => {
+    const [a, b] = await Promise.all([migrate(db), migrate(db)]);
+    const files = await readMigrations();
+    expect([...a, ...b].sort()).toEqual(files.map((f) => f.id).sort());
+    const st = await migrationStatus(db);
+    expect(st.pending).toEqual([]);
+    expect(st.drift).toEqual([]);
+    expect(await migrate(db)).toEqual([]); // idempotent
+  });
+
+  it('rolls all the way down and back up cleanly', async () => {
+    const rolled = await rollbackTo(db, null);
+    expect(rolled.length).toBeGreaterThanOrEqual(5);
+    const s = await db.query(`select count(*)::int n from information_schema.schemata where schema_name='ops'`);
+    expect(s.rows[0].n).toBe(0);
+    await migrate(db);
+    expect((await migrationStatus(db)).pending).toEqual([]);
+  });
+
+  it('refuses to run when an applied migration changed on disk', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'ops-mig-'));
+    await cp(MIGRATIONS_DIR, dir, { recursive: true });
+    const first = (await readMigrations(dir))[0];
+    const path = join(dir, `${first.id}.sql`);
+    await writeFile(path, (await readFile(path, 'utf8')) + '\n-- edited after release\n');
+    expect((await migrationStatus(db, dir)).drift).toEqual([first.id]);
+    await expect(migrate(db, dir)).rejects.toThrow(/changed on disk/);
+  });
+
+  it('composite tenant keys stop cross-organization references', async () => {
+    const o1 = (await db.query(`insert into ops.organizations (slug,name) values ('t1','T1') returning id`)).rows[0].id;
+    const o2 = (await db.query(`insert into ops.organizations (slug,name) values ('t2','T2') returning id`)).rows[0].id;
+    const c2 = (await db.query(`insert into ops.clients (organization_id, name, normalized_name) values ($1,'C','c') returning id`, [o2])).rows[0].id;
+    await expect(db.query(`insert into ops.engagements (organization_id, client_id, sequence, title) values ($1,$2,1,'E')`, [o1, c2])).rejects.toThrow(/foreign key/);
+    // One open engagement per client.
+    await db.query(`insert into ops.engagements (organization_id, client_id, sequence, title) values ($1,$2,1,'E')`, [o2, c2]);
+    await expect(db.query(`insert into ops.engagements (organization_id, client_id, sequence, title) values ($1,$2,2,'E2')`, [o2, c2])).rejects.toThrow(/engagements_one_open/);
+  });
+});

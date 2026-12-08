@@ -1,0 +1,448 @@
+import type { Tx } from './db';
+import { one, many, tx } from './db';
+import type { Ctx } from './context';
+import { assertClientAccess, requireOwnerStepUp } from './authz';
+import { audit, emitEvent } from './audit';
+import { conflict, invalid, notFound } from './errors';
+import { contentHash } from './crypto';
+import { enqueue, PermanentJobError } from './outbox';
+import { advanceIfAt } from './lifecycle';
+import { ProviderError, type StripeLikeEvent } from './providers';
+
+// Proposal → Agreement → Payment → Onboarding (C01–C04).
+// Sources: ecodemarq billing transition/recovery (livemode isolation,
+// assertMode, never double-charge after restart; agreements prepare →
+// owner approve → send once, timeout = ambiguous). See PROVENANCE.md.
+//
+// Money rules: amounts and terms come only from the owner-approved
+// proposal stored here. Browser input never sets an amount. A return URL
+// never changes payment or countersign state — only signed provider
+// receipts do.
+
+export interface LineItem { description: string; quantity: number; unitMinor: number }
+export interface PlanStep { label: string; percent: number; dueDays: number }
+
+export function priceProposal(lineItems: LineItem[], plan: PlanStep[]) {
+  if (!lineItems.length) throw invalid('Add at least one line item.');
+  let total = 0;
+  for (const li of lineItems) {
+    if (!Number.isInteger(li.quantity) || li.quantity < 1 || !Number.isInteger(li.unitMinor) || li.unitMinor < 0) throw invalid('Quantities and prices must be whole, non-negative numbers (minor units).');
+    total += li.quantity * li.unitMinor;
+  }
+  if (!Number.isSafeInteger(total)) throw invalid('Total is too large.');
+  if (!plan.length || plan.reduce((s, p) => s + p.percent, 0) !== 100 || plan.some((p) => !Number.isInteger(p.percent) || p.percent <= 0)) {
+    throw invalid('Payment plan percentages must be whole numbers that add up to 100.');
+  }
+  let allocated = 0;
+  const installments = plan.map((p, i) => {
+    const amount = i === plan.length - 1 ? total - allocated : Math.floor((total * p.percent) / 100);
+    allocated += amount;
+    return { sequence: i + 1, label: p.label, amountMinor: amount, dueDays: p.dueDays };
+  });
+  return { totalMinor: total, installments };
+}
+
+// ── Proposals ───────────────────────────────────────────────────────────
+export async function createProposalVersion(ctx: Ctx, engagementId: string, i: { currency: string; lineItems: LineItem[]; paymentPlan: PlanStep[]; scope: string; internalNotes?: string; expiresAt?: string | null }) {
+  const currency = i.currency.toLowerCase();
+  if (!/^[a-z]{3}$/.test(currency)) throw invalid('Use a three-letter currency code.');
+  const priced = priceProposal(i.lineItems, i.paymentPlan);
+  return tx(ctx.db, async (c) => {
+    const e = await one<{ client_id: string; organization_id: string; stage: string }>(c, `select client_id, organization_id, stage from ops.engagements where id=$1 for update`, [engagementId]);
+    if (!e) throw notFound('engagement');
+    const m = await assertClientAccess(ctx, c, e.client_id);
+    if (await one(c, `select 1 from ops.proposal_versions where engagement_id=$1 and status='accepted'`, [engagementId])) throw conflict('accepted', 'A proposal was already accepted for this engagement. Start a new engagement for new work.');
+    const n = (await one<{ n: number }>(c, `select coalesce(max(version),0)+1 n from ops.proposal_versions where engagement_id=$1`, [engagementId]))!.n;
+    const content = { currency, lineItems: i.lineItems, paymentPlan: i.paymentPlan, scope: i.scope, totalMinor: priced.totalMinor, expiresAt: i.expiresAt ?? null };
+    // Any earlier draft/approved/sent version is superseded: approval binds one exact version.
+    await c.query(`update ops.proposal_versions set status='superseded' where engagement_id=$1 and status in ('draft','approved','sent')`, [engagementId]);
+    await c.query(`update ops.approvals set status='invalidated', decided_at=now(), reason='superseded by a newer version' where subject_type='proposal_version' and status='pending'
+                    and subject_id in (select id from ops.proposal_versions where engagement_id=$1)`, [engagementId]);
+    const row = (await one<{ id: string }>(c,
+      `insert into ops.proposal_versions (organization_id, client_id, engagement_id, version, currency, line_items, total_minor, scope, internal_notes, content_hash, expires_at, created_by)
+       values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) returning id`,
+      [m.organizationId, e.client_id, engagementId, n, currency, JSON.stringify({ items: i.lineItems, plan: i.paymentPlan }), priced.totalMinor, i.scope, i.internalNotes ?? null, contentHash(content), i.expiresAt ?? null, m.id]))!;
+    await audit(c, ctx, { action: 'proposal.version_create', subjectType: 'proposal_version', subjectId: row.id, outcome: 'succeeded', version: n, metadata: { total_minor: priced.totalMinor, currency } });
+    return { id: row.id, version: n, totalMinor: priced.totalMinor, installments: priced.installments };
+  });
+}
+
+export async function requestApproval(c: Tx, ctx: Ctx, i: { organizationId: string; kind: string; subjectType: string; subjectId: string; subjectHash: string; recipientScope?: Record<string, unknown> }) {
+  const existing = await one<{ id: string; subject_hash: string }>(c, `select id, subject_hash from ops.approvals where organization_id=$1 and kind=$2 and subject_id=$3 and status='pending'`, [i.organizationId, i.kind, i.subjectId]);
+  if (existing) {
+    if (existing.subject_hash === i.subjectHash) return { id: existing.id, replayed: true };
+    await c.query(`update ops.approvals set status='invalidated', decided_at=now(), reason='subject changed' where id=$1`, [existing.id]);
+  }
+  const actor = ctx.principal.kind === 'user' ? ctx.principal.membership?.id : ctx.principal.kind === 'agent' ? ctx.principal.agentId : null;
+  const row = (await one<{ id: string }>(c,
+    `insert into ops.approvals (organization_id, kind, subject_type, subject_id, subject_hash, recipient_scope, requested_by, requested_by_kind) values ($1,$2,$3,$4,$5,$6,$7,$8) returning id`,
+    [i.organizationId, i.kind, i.subjectType, i.subjectId, i.subjectHash, JSON.stringify(i.recipientScope ?? {}), actor ?? null, ctx.principal.kind === 'agent' ? 'agent' : ctx.principal.kind === 'user' ? 'user' : 'system']))!;
+  await emitEvent(c, { organizationId: i.organizationId, name: 'approval.requested', dedupeKey: `approval.requested:${row.id}`, props: { kind: i.kind } });
+  return { id: row.id, replayed: false };
+}
+
+export async function submitProposal(ctx: Ctx, proposalId: string) {
+  return tx(ctx.db, async (c) => {
+    const p = await one<{ client_id: string; organization_id: string; status: string; content_hash: string }>(c, `select client_id, organization_id, status, content_hash from ops.proposal_versions where id=$1`, [proposalId]);
+    if (!p) throw notFound('proposal');
+    await assertClientAccess(ctx, c, p.client_id);
+    if (p.status !== 'draft') throw conflict('bad_state', `This proposal is ${p.status}.`);
+    return requestApproval(c, ctx, { organizationId: p.organization_id, kind: 'proposal', subjectType: 'proposal_version', subjectId: proposalId, subjectHash: p.content_hash });
+  });
+}
+
+/** Client acceptance of ONE approved version (portal or recorded by staff). */
+export async function acceptProposal(c: Tx, ctx: Ctx, proposalId: string, contentHashSeen: string, acceptedByContactId: string | null) {
+  const p = await one<{ id: string; organization_id: string; client_id: string; engagement_id: string; status: string; content_hash: string; approved_hash: string | null; expires_at: Date | null }>(
+    c, `select * from ops.proposal_versions where id=$1 for update`, [proposalId]);
+  if (!p) throw notFound('proposal');
+  if (p.status === 'accepted') {
+    if (p.content_hash === contentHashSeen) return { ok: true, replayed: true };
+    throw conflict('changed', 'A different version was accepted.');
+  }
+  if (!['approved', 'sent'].includes(p.status) || p.approved_hash !== p.content_hash) throw conflict('not_approved', 'This proposal is not available for acceptance.');
+  if (contentHashSeen !== p.content_hash) throw conflict('changed', 'This proposal changed — review the latest version.');
+  if (p.expires_at && p.expires_at <= ctx.now()) throw conflict('expired', 'This proposal has expired. Ask us for an updated one.');
+  await c.query(`update ops.proposal_versions set status='accepted', accepted_at=now(), accepted_hash=content_hash, accepted_by_contact_id=$2 where id=$1`, [proposalId, acceptedByContactId]);
+  await c.query(`update ops.proposal_versions set status='superseded' where engagement_id=$1 and id<>$2 and status in ('draft','approved','sent')`, [p.engagement_id, proposalId]);
+  await audit(c, ctx, { action: 'proposal.accept', subjectType: 'proposal_version', subjectId: proposalId, outcome: 'succeeded', organizationId: p.organization_id });
+  await emitEvent(c, { organizationId: p.organization_id, name: 'proposal.accepted', dedupeKey: `proposal.accepted:${proposalId}`, engagementId: p.engagement_id, clientId: p.client_id });
+  return { ok: true, replayed: false };
+}
+
+export async function recordAcceptance(ctx: Ctx, proposalId: string, contentHashSeen: string, contactId: string) {
+  return tx(ctx.db, async (c) => {
+    const p = await one<{ client_id: string }>(c, `select client_id from ops.proposal_versions where id=$1`, [proposalId]);
+    if (!p) throw notFound('proposal');
+    await assertClientAccess(ctx, c, p.client_id);
+    return acceptProposal(c, ctx, proposalId, contentHashSeen, contactId);
+  });
+}
+
+// ── Agreements (DocuSeal adapter) ───────────────────────────────────────
+export async function createAgreementDraft(ctx: Ctx, proposalId: string, i: { templateRef: string; templateVersion: string; agencySignerName: string; agencySignerEmail: string }) {
+  return tx(ctx.db, async (c) => {
+    const p = await one<{ id: string; organization_id: string; client_id: string; engagement_id: string; status: string; content_hash: string }>(c, `select * from ops.proposal_versions where id=$1`, [proposalId]);
+    if (!p) throw notFound('proposal');
+    const m = await assertClientAccess(ctx, c, p.client_id);
+    if (p.status !== 'accepted') throw conflict('not_accepted', 'An agreement is created from an accepted proposal only.');
+    const contact = await one<{ full_name: string; email: string | null }>(c,
+      `select k.full_name, k.email from ops.engagements e join ops.contacts k on k.id=e.primary_contact_id where e.id=$1`, [p.engagement_id]);
+    if (!contact?.email) throw conflict('no_signer', 'Set a primary contact with an email address as the client signer.');
+    const parties = [{ role: 'Client', name: contact.full_name, email: contact.email }, { role: 'Agency', name: i.agencySignerName, email: i.agencySignerEmail.toLowerCase() }];
+    const live = await one(c, `select 1 from ops.agreement_versions where engagement_id=$1 and status not in ('cancelled','declined','expired')`, [p.engagement_id]);
+    if (live) throw conflict('agreement_exists', 'This engagement already has an active agreement.');
+    const n = (await one<{ n: number }>(c, `select coalesce(max(version),0)+1 n from ops.agreement_versions where engagement_id=$1`, [p.engagement_id]))!.n;
+    const hash = contentHash({ proposal: p.content_hash, templateRef: i.templateRef, templateVersion: i.templateVersion, parties });
+    const row = (await one<{ id: string }>(c,
+      `insert into ops.agreement_versions (organization_id, client_id, engagement_id, proposal_version_id, version, template_ref, template_version, parties, content_hash, provider, provider_account, environment, created_by)
+       values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13) returning id`,
+      [m.organizationId, p.client_id, p.engagement_id, p.id, n, i.templateRef, i.templateVersion, JSON.stringify(parties), hash,
+        ctx.providers.mode === 'fixture' ? 'fixture' : 'docuseal', ctx.providers.esign.account, ctx.providers.environment, m.id]))!;
+    const appr = await requestApproval(c, ctx, { organizationId: m.organizationId, kind: 'agreement_send', subjectType: 'agreement_version', subjectId: row.id, subjectHash: hash, recipientScope: { signers: parties.map((x) => x.role) } });
+    await audit(c, ctx, { action: 'agreement.draft', subjectType: 'agreement_version', subjectId: row.id, outcome: 'succeeded', version: n });
+    return { id: row.id, version: n, approvalId: appr.id };
+  });
+}
+
+/** Outbox handler: send once. Re-validates the approval when a retry
+ *  resumes, so a changed or expired approval is rejected, never sent. */
+export async function executeAgreementSend(ctx: Ctx, agreementId: string): Promise<void> {
+  const a = await one<{ id: string; organization_id: string; status: string; content_hash: string; approved_hash: string | null; template_ref: string; parties: Array<{ role: string; name: string; email: string }>; proposal_version_id: string; external_id: string | null }>(
+    ctx.db, `select * from ops.agreement_versions where id=$1`, [agreementId]);
+  if (!a || a.status === 'sent' || a.external_id) return;
+  const p = await one<{ status: string; expires_at: Date | null }>(ctx.db, `select status, expires_at from ops.proposal_versions where id=$1`, [a.proposal_version_id]);
+  if (a.status !== 'approved' && a.status !== 'sending') throw new PermanentJobError(`agreement is ${a.status}`);
+  if (a.approved_hash !== a.content_hash || p?.status !== 'accepted') {
+    await ctx.db.query(`update ops.agreement_versions set status='cancelled' where id=$1`, [a.id]);
+    throw new PermanentJobError('approval no longer matches the agreement or proposal');
+  }
+  await ctx.db.query(`update ops.agreement_versions set status='sending' where id=$1 and status='approved'`, [a.id]);
+  try {
+    const res = await ctx.providers.esign.createSubmission({ templateRef: a.template_ref, parties: a.parties, idempotencyKey: `agreement:${a.id}` });
+    await tx(ctx.db, async (c) => {
+      await c.query(`update ops.agreement_versions set status='sent', external_id=$2, sent_at=now() where id=$1`, [a.id, res.externalId]);
+      await emitEvent(c, { organizationId: a.organization_id, name: 'agreement.sent', dedupeKey: `agreement.sent:${a.id}` });
+    });
+  } catch (err) {
+    if (err instanceof ProviderError && err.ambiguous) {
+      await ctx.db.query(`update ops.agreement_versions set status='ambiguous' where id=$1`, [a.id]);
+      throw new PermanentJobError('send outcome unknown — owner must reconcile in DocuSeal before retrying');
+    }
+    await ctx.db.query(`update ops.agreement_versions set status='approved' where id=$1 and status='sending'`, [a.id]);
+    throw err;
+  }
+}
+
+export async function cancelAgreement(ctx: Ctx, agreementId: string, reason: string) {
+  return tx(ctx.db, async (c) => {
+    const m = await requireOwnerStepUp(ctx, c, 'agreement.cancel');
+    const a = await one<{ status: string; external_id: string | null; organization_id: string }>(c, `select status, external_id, organization_id from ops.agreement_versions where id=$1 and organization_id=$2 for update`, [agreementId, m.organizationId]);
+    if (!a) throw notFound('agreement');
+    if (['client_signed', 'countersigned'].includes(a.status)) throw conflict('signed', 'A signed agreement cannot be cancelled here.');
+    await c.query(`update ops.agreement_versions set status='cancelled' where id=$1`, [agreementId]);
+    if (a.external_id) await enqueue(c, { organizationId: a.organization_id, kind: 'agreement.cancel', dedupeKey: `agreement:${agreementId}:cancel`, payload: { externalId: a.external_id }, correlationId: ctx.correlationId });
+    await audit(c, ctx, { action: 'agreement.cancel', subjectType: 'agreement_version', subjectId: agreementId, outcome: 'succeeded', metadata: { reason } });
+    return { ok: true };
+  });
+}
+
+// ── Inbox: provider receipts ────────────────────────────────────────────
+async function recordReceipt(c: Tx, r: { organizationId: string; provider: string; account: string; environment: string; externalId: string; kind: string; payload: Record<string, unknown> }): Promise<string | null> {
+  const row = await one<{ id: string }>(c,
+    `insert into ops.provider_receipts (organization_id, provider, provider_account, environment, external_id, kind, signature_verified, payload_redacted)
+     values ($1,$2,$3,$4,$5,$6,true,$7) on conflict (provider, provider_account, environment, external_id) do nothing returning id`,
+    [r.organizationId, r.provider, r.account, r.environment, r.externalId, r.kind, JSON.stringify(r.payload)]);
+  return row?.id ?? null;
+}
+
+async function finishReceipt(c: Tx, id: string, outcome: string, reason: string | null, subject?: { type: string; id: string }) {
+  await c.query(`update ops.provider_receipts set processed_at=now(), outcome=$2, outcome_reason=$3, subject_type=$4, subject_id=$5 where id=$1`, [id, outcome, reason, subject?.type ?? null, subject?.id ?? null]);
+}
+
+export type ReceiptOutcome = 'applied' | 'ignored_duplicate' | 'ignored_stale' | 'rejected' | 'needs_reconciliation';
+
+/** DocuSeal webhook (already signature-verified by the route). */
+export async function handleSignatureEvent(ctx: Ctx, orgId: string, ev: { id: string; type: string; submissionId: string; role?: string }): Promise<ReceiptOutcome> {
+  const sys = { ...ctx, principal: { kind: 'provider' as const, organizationId: orgId, provider: 'docuseal' } };
+  return tx(ctx.db, async (c) => {
+    const rid = await recordReceipt(c, { organizationId: orgId, provider: ctx.providers.mode === 'fixture' ? 'fixture' : 'docuseal', account: ctx.providers.esign.account, environment: ctx.providers.environment, externalId: ev.id, kind: ev.type, payload: { type: ev.type, submission: ev.submissionId, role: ev.role ?? null } });
+    if (!rid) return 'ignored_duplicate';
+    const a = await one<{ id: string; status: string; engagement_id: string; client_id: string }>(c,
+      `select id, status, engagement_id, client_id from ops.agreement_versions where organization_id=$1 and provider_account=$2 and environment=$3 and external_id=$4 for update`,
+      [orgId, ctx.providers.esign.account, ctx.providers.environment, ev.submissionId]);
+    if (!a) { await finishReceipt(c, rid, 'needs_reconciliation', 'unknown submission'); return 'needs_reconciliation'; }
+    const subject = { type: 'agreement_version', id: a.id };
+    const clientSigned = (ev.type === 'form.completed' && (ev.role ?? 'Client') === 'Client') || ev.type === 'submission.completed';
+    if (clientSigned) {
+      if (a.status !== 'sent' && a.status !== 'ambiguous') { await finishReceipt(c, rid, 'ignored_stale', `agreement is ${a.status}`, subject); return 'ignored_stale'; }
+      await c.query(`update ops.agreement_versions set status='client_signed', client_signed_at=now() where id=$1`, [a.id]);
+      await emitEvent(c, { organizationId: orgId, name: 'agreement.client_signed', dedupeKey: `agreement.client_signed:${a.id}`, engagementId: a.engagement_id, clientId: a.client_id });
+      await advanceIfAt(c, sys, a.engagement_id, 'agreement', 'payment', `auto:payment:${a.id}`);
+      await createBillingSchedule(c, sys, a.id);
+      await finishReceipt(c, rid, 'applied', null, subject);
+      return 'applied';
+    }
+    if (ev.type === 'form.declined' || ev.type === 'submission.declined' || ev.type === 'submission.expired') {
+      if (['client_signed', 'countersigned', 'cancelled'].includes(a.status)) { await finishReceipt(c, rid, 'ignored_stale', `agreement is ${a.status}`, subject); return 'ignored_stale'; }
+      await c.query(`update ops.agreement_versions set status=$2 where id=$1`, [a.id, ev.type === 'submission.expired' ? 'expired' : 'declined']);
+      await finishReceipt(c, rid, 'applied', null, subject);
+      return 'applied';
+    }
+    await finishReceipt(c, rid, 'ignored_stale', 'event type not used', subject);
+    return 'ignored_stale';
+  });
+}
+
+// ── Billing ─────────────────────────────────────────────────────────────
+async function createBillingSchedule(c: Tx, ctx: Ctx, agreementId: string) {
+  const a = (await one<{ organization_id: string; client_id: string; engagement_id: string; proposal_version_id: string }>(c, `select organization_id, client_id, engagement_id, proposal_version_id from ops.agreement_versions where id=$1`, [agreementId]))!;
+  const p = (await one<{ currency: string; total_minor: string; line_items: { items: LineItem[]; plan: PlanStep[] } }>(c, `select currency, total_minor, line_items from ops.proposal_versions where id=$1`, [a.proposal_version_id]))!;
+  const priced = priceProposal(p.line_items.items, p.line_items.plan);
+  const s = await one<{ id: string }>(c,
+    `insert into ops.billing_schedules (organization_id, client_id, engagement_id, agreement_version_id, currency, total_minor, merchant_account, livemode)
+     values ($1,$2,$3,$4,$5,$6,$7,$8) on conflict (organization_id, agreement_version_id) do nothing returning id`,
+    [a.organization_id, a.client_id, a.engagement_id, agreementId, p.currency, priced.totalMinor, ctx.providers.payments.account, ctx.providers.payments.livemode]);
+  if (!s) return;
+  for (const inst of priced.installments) {
+    if (inst.amountMinor <= 0) continue;
+    await c.query(`insert into ops.billing_installments (organization_id, schedule_id, sequence, amount_minor, currency, due_at, livemode, status)
+                   values ($1,$2,$3,$4,$5, now() + make_interval(days => $6), $7, $8)`,
+      [a.organization_id, s.id, inst.sequence, inst.amountMinor, p.currency, inst.dueDays, ctx.providers.payments.livemode, inst.sequence === 1 ? 'open' : 'pending']);
+  }
+  if (ctx.cfg.flags.payments) {
+    const first = (await one<{ id: string }>(c, `select id from ops.billing_installments where schedule_id=$1 and sequence=1`, [s.id]))!;
+    await enqueue(c, { organizationId: a.organization_id, kind: 'billing.checkout', dedupeKey: `checkout:${first.id}`, payload: { installmentId: first.id }, correlationId: ctx.correlationId });
+  }
+}
+
+/** Outbox handler: create (or re-fetch, idempotently) the checkout for an
+ *  open installment. Amount and currency come from the stored schedule. */
+export async function executeCheckout(ctx: Ctx, installmentId: string): Promise<void> {
+  if (!ctx.cfg.flags.payments) throw new PermanentJobError('payments are off (OPS_FLAG_PAYMENTS)');
+  const i = await one<{ id: string; status: string; amount_minor: string; currency: string; livemode: boolean; checkout_ref: string | null; sequence: number }>(ctx.db, `select * from ops.billing_installments where id=$1`, [installmentId]);
+  if (!i || i.status !== 'open' || i.checkout_ref) return;
+  if (i.livemode !== ctx.providers.payments.livemode) throw new PermanentJobError('mode_mismatch: installment and payment provider modes differ');
+  const res = await ctx.providers.payments.createCheckout({ installmentId: i.id, amountMinor: Number(i.amount_minor), currency: i.currency, description: `Made by Marq — installment ${i.sequence}`, idempotencyKey: `checkout:${i.id}` });
+  await ctx.db.query(`update ops.billing_installments set checkout_ref=$2 where id=$1 and checkout_ref is null`, [i.id, res.checkoutRef]);
+}
+
+export async function checkoutUrlFor(ctx: Ctx, installmentId: string): Promise<string | null> {
+  const i = await one<{ checkout_ref: string | null; amount_minor: string; currency: string; status: string }>(ctx.db, `select checkout_ref, amount_minor, currency, status from ops.billing_installments where id=$1`, [installmentId]);
+  if (!i?.checkout_ref || i.status !== 'open') return null;
+  return ctx.providers.mode === 'fixture' ? `https://checkout.fixture.invalid/${i.checkout_ref}` : null;
+}
+
+/** Stripe webhook (signature verified by the route on the raw body). */
+export async function handlePaymentEvent(ctx: Ctx, orgId: string, ev: StripeLikeEvent): Promise<ReceiptOutcome> {
+  const pay = ctx.providers.payments;
+  const sys = { ...ctx, principal: { kind: 'provider' as const, organizationId: orgId, provider: 'stripe' } };
+  return tx(ctx.db, async (c) => {
+    const environment = ev.livemode ? 'live' : ctx.providers.environment === 'fixture' ? 'fixture' : 'sandbox';
+    const rid = await recordReceipt(c, { organizationId: orgId, provider: ctx.providers.mode === 'fixture' ? 'fixture' : 'stripe', account: pay.account, environment, externalId: ev.id, kind: ev.type,
+      payload: { type: ev.type, object: ev.data.object.id, livemode: ev.livemode, amount: ev.data.object.amount_total ?? ev.data.object.amount ?? null, currency: ev.data.object.currency ?? null } });
+    if (!rid) return 'ignored_duplicate';
+    // Wrong mode or wrong merchant account: reject without touching state.
+    if (ev.livemode !== pay.livemode || (ev.account && ev.account !== pay.account)) {
+      await finishReceipt(c, rid, 'rejected', ev.livemode !== pay.livemode ? 'mode_mismatch' : 'account_mismatch');
+      return 'rejected';
+    }
+    const obj = ev.data.object;
+    const instId = obj.metadata?.installment_id;
+    const inst = instId
+      ? await one<{ id: string; status: string; amount_minor: string; currency: string; livemode: boolean; checkout_ref: string | null; schedule_id: string; sequence: number }>(c, `select * from ops.billing_installments where id=$1 and organization_id=$2 for update`, [instId, orgId])
+      : await one<{ id: string; status: string; amount_minor: string; currency: string; livemode: boolean; checkout_ref: string | null; schedule_id: string; sequence: number }>(c, `select * from ops.billing_installments where organization_id=$1 and (receipt_ref=$2 or checkout_ref=$2) for update`, [orgId, obj.payment_intent ?? obj.id]);
+    if (!inst) { await finishReceipt(c, rid, 'needs_reconciliation', 'no matching installment'); return 'needs_reconciliation'; }
+    const subject = { type: 'billing_installment', id: inst.id };
+    const sched = (await one<{ engagement_id: string; client_id: string; merchant_account: string; livemode: boolean }>(c, `select engagement_id, client_id, merchant_account, livemode from ops.billing_schedules where id=$1`, [inst.schedule_id]))!;
+    const mark = async (status: string, reason: string) => {
+      await c.query(`update ops.billing_installments set status=$2, last_reason=$3 where id=$1`, [inst.id, status, reason]);
+      await finishReceipt(c, rid, status === 'needs_reconciliation' ? 'needs_reconciliation' : 'applied', reason, subject);
+    };
+    switch (ev.type) {
+      case 'checkout.session.completed': {
+        if (inst.status === 'paid') { await finishReceipt(c, rid, 'ignored_duplicate', 'already paid', subject); return 'ignored_duplicate'; }
+        const amount = obj.amount_total;
+        if (obj.id !== inst.checkout_ref || amount !== Number(inst.amount_minor) || obj.currency !== inst.currency || sched.merchant_account !== pay.account || sched.livemode !== ev.livemode) {
+          await mark('needs_reconciliation', 'checkout does not match the expected installment (amount, currency, account, mode or reference)');
+          return 'needs_reconciliation';
+        }
+        if (!['open', 'expired', 'failed'].includes(inst.status)) { await mark('needs_reconciliation', `payment arrived while installment was ${inst.status}`); return 'needs_reconciliation'; }
+        await c.query(`update ops.billing_installments set status='paid', paid_at=now(), receipt_ref=$2, last_reason=null where id=$1`, [inst.id, obj.payment_intent ?? obj.id]);
+        await c.query(`insert into ops.ledger_entries (organization_id, kind, amount_minor, currency, livemode, subject_type, subject_id, dedupe_key) values ($1,'payment',$2,$3,$4,'billing_installment',$5,$6) on conflict do nothing`,
+          [orgId, amount, inst.currency, ev.livemode, inst.id, `pay:${inst.id}`]);
+        await emitEvent(c, { organizationId: orgId, name: 'payment.received', dedupeKey: `payment.received:${inst.id}`, engagementId: sched.engagement_id, clientId: sched.client_id, props: { sequence: inst.sequence, amount_minor: amount, currency: inst.currency } });
+        await finishReceipt(c, rid, 'applied', null, subject);
+        // Open the next installment's checkout later; onboarding waits for countersign.
+        await c.query(`update ops.billing_installments set status='open' where schedule_id=$1 and sequence=$2 and status='pending'`, [inst.schedule_id, inst.sequence + 1]);
+        await advanceIfAt(c, sys, sched.engagement_id, 'payment', 'onboarding', `auto:onboarding:${sched.engagement_id}`);
+        return 'applied';
+      }
+      case 'checkout.session.expired':
+        if (inst.status !== 'open' || obj.id !== inst.checkout_ref) { await finishReceipt(c, rid, 'ignored_stale', `installment is ${inst.status}`, subject); return 'ignored_stale'; }
+        await c.query(`update ops.billing_installments set status='expired', checkout_ref=null, last_reason='checkout expired' where id=$1`, [inst.id]);
+        await finishReceipt(c, rid, 'applied', null, subject);
+        return 'applied';
+      case 'payment_intent.payment_failed':
+        if (inst.status === 'paid') { await finishReceipt(c, rid, 'ignored_stale', 'already paid', subject); return 'ignored_stale'; }
+        await mark('failed', 'payment declined');
+        return 'applied';
+      case 'charge.refunded':
+        if (inst.status !== 'paid') { await mark('needs_reconciliation', 'refund for an installment not recorded as paid'); return 'needs_reconciliation'; }
+        await mark('refunded', 'refunded at provider');
+        await c.query(`insert into ops.ledger_entries (organization_id, kind, amount_minor, currency, livemode, subject_type, subject_id, dedupe_key) values ($1,'refund',$2,$3,$4,'billing_installment',$5,$6) on conflict do nothing`,
+          [orgId, -Number(inst.amount_minor), inst.currency, ev.livemode, inst.id, `refund:${ev.id}`]);
+        return 'applied';
+      case 'charge.dispute.created':
+        await mark('disputed', 'dispute opened at provider');
+        return 'applied';
+      default:
+        await finishReceipt(c, rid, 'ignored_stale', 'event type not used', subject);
+        return 'ignored_stale';
+    }
+  });
+}
+
+/** Owner countersign. Proposed sequence: client signature → first
+ *  installment verified paid → owner countersign (owner task OT-STRIPE-02
+ *  confirms this). Only stored, provider-verified state is consulted. */
+export async function countersign(ctx: Ctx, agreementId: string) {
+  return tx(ctx.db, async (c) => {
+    const m = await requireOwnerStepUp(ctx, c, 'agreement.countersign');
+    const a = await one<{ id: string; status: string; engagement_id: string; client_id: string; organization_id: string }>(c, `select * from ops.agreement_versions where id=$1 and organization_id=$2 for update`, [agreementId, m.organizationId]);
+    if (!a) throw notFound('agreement');
+    if (a.status === 'countersigned') return { ok: true, replayed: true };
+    if (a.status !== 'client_signed') throw conflict('not_client_signed', 'The client has not signed yet.');
+    const paid = await one(c, `select 1 from ops.billing_installments i join ops.billing_schedules s on s.id=i.schedule_id where s.agreement_version_id=$1 and i.sequence=1 and i.status='paid' and i.livemode = s.livemode`, [a.id]);
+    if (!paid) {
+      await audit(ctx.db, ctx, { action: 'agreement.countersign', subjectType: 'agreement_version', subjectId: a.id, outcome: 'denied', metadata: { reason: 'first_installment_unpaid' } });
+      throw conflict('unpaid', 'The first installment is not verified as paid yet.');
+    }
+    await c.query(`update ops.agreement_versions set status='countersigned', countersigned_at=now(), countersigned_by=$2 where id=$1`, [a.id, m.id]);
+    await c.query(`insert into ops.approvals (organization_id, kind, subject_type, subject_id, subject_hash, status, requested_by, decided_by, decided_at)
+                   select organization_id, 'countersign', 'agreement_version', id, content_hash, 'approved', $2, $2, now() from ops.agreement_versions where id=$1`, [a.id, m.id]);
+    await audit(c, ctx, { action: 'agreement.countersign', subjectType: 'agreement_version', subjectId: a.id, outcome: 'succeeded' });
+    await emitEvent(c, { organizationId: a.organization_id, name: 'agreement.countersigned', dedupeKey: `agreement.countersigned:${a.id}`, engagementId: a.engagement_id, clientId: a.client_id });
+    const sys = { ...ctx, principal: { kind: 'system' as const, organizationId: a.organization_id, reason: 'countersign' } };
+    await advanceIfAt(c, sys, a.engagement_id, 'payment', 'onboarding', `auto:onboarding:${a.engagement_id}`);
+    await ensureOnboarding(c, a.engagement_id, 'payment_verified', { agreement_id: a.id });
+    return { ok: true, replayed: false };
+  });
+}
+
+// ── Onboarding (C04) ────────────────────────────────────────────────────
+export const CLIENT_ONBOARDING_ITEMS = [
+  { key: 'brand-assets', title: 'Logo and brand assets', audience: 'client' },
+  { key: 'access', title: 'Access to social accounts / website', audience: 'client' },
+  { key: 'goals', title: 'Confirm goals and success measures', audience: 'client' },
+  { key: 'kickoff', title: 'Kickoff call scheduled', audience: 'staff' },
+  { key: 'workspace', title: 'Project workspace prepared', audience: 'staff' },
+] as const;
+
+/** Exactly one checklist per engagement (unique constraint). */
+export async function ensureOnboarding(c: Tx, engagementId: string, basis: 'payment_verified' | 'manual_authorized', basisRef: Record<string, unknown>) {
+  const e = (await one<{ organization_id: string; client_id: string }>(c, `select organization_id, client_id from ops.engagements where id=$1`, [engagementId]))!;
+  const cl = await one<{ id: string }>(c,
+    `insert into ops.onboarding_checklists (organization_id, client_id, engagement_id, basis, basis_ref) values ($1,$2,$3,$4,$5)
+     on conflict (organization_id, engagement_id) do nothing returning id`, [e.organization_id, e.client_id, engagementId, basis, JSON.stringify(basisRef)]);
+  if (!cl) return false;
+  for (const it of CLIENT_ONBOARDING_ITEMS) {
+    await c.query(`insert into ops.onboarding_items (organization_id, checklist_id, key, title, audience) values ($1,$2,$3,$4,$5)`, [e.organization_id, cl.id, it.key, it.title, it.audience]);
+  }
+  await emitEvent(c, { organizationId: e.organization_id, name: 'onboarding.started', dedupeKey: `onboarding.started:${engagementId}`, engagementId, clientId: e.client_id, props: { basis } });
+  return true;
+}
+
+/** Authorized manual onboarding path (no payment gate): owner + reason. */
+export async function authorizeManualOnboarding(ctx: Ctx, engagementId: string, reason: string) {
+  if (reason.trim().length < 5) throw invalid('Give the reason for skipping the payment gate.');
+  return tx(ctx.db, async (c) => {
+    const m = await requireOwnerStepUp(ctx, c, 'onboarding.manual');
+    const e = await one<{ stage: string; version: number; organization_id: string }>(c, `select stage, version, organization_id from ops.engagements where id=$1 and organization_id=$2 for update`, [engagementId, m.organizationId]);
+    if (!e) throw notFound('engagement');
+    await c.query(`update ops.engagements set payment_gate=false, manual_onboarding_reason=$2, manual_onboarding_by=$3 where id=$1`, [engagementId, reason, m.id]);
+    await c.query(`insert into ops.approvals (organization_id, kind, subject_type, subject_id, subject_hash, status, requested_by, decided_by, decided_at, reason)
+                   values ($1,'manual_onboarding','engagement',$2,$3,'approved',$4,$4,now(),$5)`, [m.organizationId, engagementId, String(e.version), m.id, reason]);
+    await audit(c, ctx, { action: 'onboarding.manual', subjectType: 'engagement', subjectId: engagementId, outcome: 'succeeded', metadata: { reason } });
+    return { ok: true };
+  });
+}
+
+export async function startOnboarding(ctx: Ctx, engagementId: string) {
+  return tx(ctx.db, async (c) => {
+    const e = await one<{ client_id: string; stage: string; payment_gate: boolean; manual_onboarding_reason: string | null }>(c, `select client_id, stage, payment_gate, manual_onboarding_reason from ops.engagements where id=$1`, [engagementId]);
+    if (!e) throw notFound('engagement');
+    await assertClientAccess(ctx, c, e.client_id);
+    if (e.stage !== 'onboarding') throw conflict('not_onboarding', 'Move the engagement to onboarding first.');
+    const created = await ensureOnboarding(c, engagementId, e.payment_gate ? 'payment_verified' : 'manual_authorized', e.payment_gate ? {} : { reason: e.manual_onboarding_reason });
+    return { created };
+  });
+}
+
+export async function setOnboardingItem(ctx: Ctx, itemId: string, status: 'accepted' | 'waived' | 'returned' | 'submitted', note?: string) {
+  return tx(ctx.db, async (c) => {
+    const it = await one<{ checklist_id: string; client_id: string; engagement_id: string }>(c,
+      `select i.checklist_id, ch.client_id, ch.engagement_id from ops.onboarding_items i join ops.onboarding_checklists ch on ch.id=i.checklist_id where i.id=$1`, [itemId]);
+    if (!it) throw notFound('onboarding item');
+    const m = await assertClientAccess(ctx, c, it.client_id);
+    if (status === 'waived' && m.role === 'staff') throw invalid('Only an owner or manager can waive a requirement.');
+    await c.query(`update ops.onboarding_items set status=$2, note=coalesce($3, note), updated_by=$4, updated_at=now() where id=$1`, [itemId, status, note ?? null, m.id]);
+    const open = await one<{ n: number }>(c, `select count(*)::int n from ops.onboarding_items where checklist_id=$1 and required and status not in ('accepted','waived')`, [it.checklist_id]);
+    await c.query(`update ops.onboarding_checklists set completed_at = case when $2 then coalesce(completed_at, now()) else null end where id=$1`, [it.checklist_id, open!.n === 0]);
+    await audit(c, ctx, { action: 'onboarding.item', subjectType: 'onboarding_item', subjectId: itemId, outcome: 'succeeded', metadata: { status } });
+    return { ok: true, checklistComplete: open!.n === 0 };
+  });
+}
+
+export async function commercialFor(ctx: Ctx, engagementId: string) {
+  const e = await one<{ client_id: string }>(ctx.db, `select client_id from ops.engagements where id=$1`, [engagementId]);
+  if (!e) throw notFound('engagement');
+  await assertClientAccess(ctx, ctx.db, e.client_id);
+  const [proposals, agreements, installments, onboarding] = await Promise.all([
+    many(ctx.db, `select * from ops.proposal_versions where engagement_id=$1 order by version desc`, [engagementId]),
+    many(ctx.db, `select id, version, status, template_ref, template_version, parties, external_id, sent_at, client_signed_at, countersigned_at, content_hash, approved_hash from ops.agreement_versions where engagement_id=$1 order by version desc`, [engagementId]),
+    many(ctx.db, `select i.*, s.merchant_account from ops.billing_installments i join ops.billing_schedules s on s.id=i.schedule_id where s.engagement_id=$1 order by i.sequence`, [engagementId]),
+    many(ctx.db, `select i.*, ch.completed_at as checklist_completed_at, ch.basis from ops.onboarding_items i join ops.onboarding_checklists ch on ch.id=i.checklist_id where ch.engagement_id=$1 order by i.audience, i.key`, [engagementId]),
+  ]);
+  return { proposals, agreements, installments, onboarding };
+}
