@@ -1,4 +1,5 @@
 import { handleApi } from './router';
+import { handlePay, parsePayConfig, RateLimiter } from './lib/pay';
 import type { Env as ApiEnv } from './lib/supabase';
 
 // Cloudflare Worker entry point for Made by Marq.
@@ -17,11 +18,30 @@ import type { Env as ApiEnv } from './lib/supabase';
 // belt-and-braces.
 interface Env extends ApiEnv {
   ASSETS: { fetch: (request: Request) => Promise<Response> };
+  ECODEMARQ_BILLING_URL?: string;
+  ECODEMARQ_BROKER_SECRET?: string;
+  PAY_PUBLIC_ORIGIN?: string;
+  PAY_STRIPE_MODE?: string;
 }
+
+// Per-isolate only, so weaker than the Node server's limiter; the Worker is
+// the rollback path, and EcoDeMarq applies its own limits as well.
+const limiter = new RateLimiter();
 
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     const url = new URL(request.url);
+    if (url.pathname.startsWith('/api/pay/')) {
+      const problems: string[] = [];
+      const pay = parsePayConfig(env as unknown as Record<string, string | undefined>, problems);
+      if (problems.length) console.error(JSON.stringify({ msg: 'pay config invalid', problems }));
+      const ip = request.headers.get('cf-connecting-ip') ?? 'unknown';
+      return handlePay(request, problems.length ? null : pay, ip, {
+        fetch: (input, init) => fetch(input, init),
+        limiter,
+        log: (m) => console.log(JSON.stringify(m)),
+      });
+    }
     if (url.pathname.startsWith('/api/')) return handleApi(request, env);
     return env.ASSETS.fetch(request);
   },

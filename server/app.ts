@@ -3,6 +3,7 @@ import { handleApi } from '../worker/router';
 import type { ServerConfig } from './config';
 import { createStaticHandler } from './static';
 import { disabledApiHandler } from './disabled';
+import { handlePay, RateLimiter, type PayDeps } from '../worker/lib/pay';
 
 // The Node.js HTTP server: one process serves the compiled frontend and the
 // /api/* routes from the same origin, exactly as the Cloudflare Worker did.
@@ -75,6 +76,15 @@ async function writeResponse(res: ServerResponse, response: Response, method: st
   res.end(body ?? undefined);
 }
 
+/** The visitor's address for rate limiting. Behind Traefik the last
+ *  X-Forwarded-For entry is the one the proxy itself appended; earlier
+ *  entries are whatever the client claimed, so they're ignored. */
+function clientKey(req: IncomingMessage): string {
+  const xff = req.headers['x-forwarded-for'];
+  const list = (Array.isArray(xff) ? xff.join(',') : (xff ?? '')).split(',').map((s) => s.trim()).filter(Boolean);
+  return list.at(-1) ?? req.socket.remoteAddress ?? 'unknown';
+}
+
 export interface Logger {
   info(msg: Record<string, unknown>): void;
   error(msg: Record<string, unknown>): void;
@@ -110,6 +120,8 @@ export interface AppOptions {
    *  handler when the backend is disabled). */
   apiHandler?: typeof handleApi;
   version?: string;
+  /** Injected in tests: the fetch the payment broker uses. */
+  payFetch?: typeof fetch;
 }
 
 export async function createApp(cfg: ServerConfig, opts: AppOptions = {}): Promise<Server> {
@@ -120,6 +132,13 @@ export async function createApp(cfg: ServerConfig, opts: AppOptions = {}): Promi
   if (!statics.ready) logger.error({ msg: 'index.html not found', staticDir: cfg.staticDir });
 
   const startedAt = Date.now();
+  const payDeps: PayDeps = {
+    // Looked up per call so the outbound guard installed in main.ts (which
+    // lets only the EcoDeMarq origin through) applies.
+    fetch: opts.payFetch ?? ((input, init) => globalThis.fetch(input, init)),
+    limiter: new RateLimiter(),
+    log: (m) => logger.info(m),
+  };
 
   async function route(req: IncomingMessage, res: ServerResponse): Promise<void> {
     const method = req.method ?? 'GET';
@@ -145,6 +164,7 @@ export async function createApp(cfg: ServerConfig, opts: AppOptions = {}): Promi
         features: {
           ai_diagnosis: Boolean(cfg.env.ANTHROPIC_API_KEY),
           email: Boolean(cfg.env.RESEND_API_KEY && cfg.env.RESEND_FROM_EMAIL),
+          payments: cfg.pay ? cfg.pay.stripeMode : 'off',
         },
       });
     }
@@ -169,7 +189,9 @@ export async function createApp(cfg: ServerConfig, opts: AppOptions = {}): Promi
         headers: toHeaders(req),
         body: body && body.length ? new Uint8Array(body) : undefined,
       });
-      const response = await apiHandler(request, cfg.env);
+      const response = path.startsWith('/api/pay/')
+        ? await handlePay(request, cfg.pay, clientKey(req), payDeps)
+        : await apiHandler(request, cfg.env);
       return writeResponse(res, response, method);
     }
 

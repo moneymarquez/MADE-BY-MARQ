@@ -60,7 +60,7 @@ describe('backend disabled (no credentials)', () => {
       status: 'ok',
       backend: 'disabled',
       checks: { static: 'ok', supabase: 'disabled' },
-      features: { ai_diagnosis: false, email: false },
+      features: { ai_diagnosis: false, email: false, payments: 'off' },
     });
     expect(fake.calls).toHaveLength(0);
   });
@@ -110,7 +110,7 @@ describe('backend disabled (no credentials)', () => {
     await post('/api/audit/submit', { answers: SAMPLE_ANSWERS, contact: SAMPLE_CONTACT });
     await fetch(`${base}/api/booking/slots`);
     const ready = (await (await fetch(`${base}/readyz`)).json()) as { features: object };
-    expect(ready.features).toEqual({ ai_diagnosis: false, email: false });
+    expect(ready.features).toEqual({ ai_diagnosis: false, email: false, payments: 'off' });
     expect(fake.calls).toHaveLength(0);
   });
 });
