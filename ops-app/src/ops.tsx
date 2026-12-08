@@ -3,9 +3,10 @@ import { createRoot } from 'react-dom/client';
 import './styles.css';
 import { SignIn } from './signin';
 import {
-  ApiError, Dialog, Empty, Failure, Field, Loading, View, day, get, label, money, onSignedOut, onStepUp, patch, post, useAction, useHashRoute, useResource, when,
+  ApiError, Badge, Dialog, Empty, Failure, Table, Field, Loading, View, day, get, label, money, onSignedOut, onStepUp, patch, post, useAction, useHashRoute, useResource, when,
   type ApiFailure,
 } from './lib';
+import { AgentsPanel, CommercialPanel, MeetingsPanel, PlanRevision, ProjectWork, ServicePanel, StartProject } from './panels';
 
 // Internal operations app. Six sections; the nav and every screen are
 // filtered by role here for clarity, and enforced again by the server on
@@ -167,7 +168,7 @@ function StepUp({ email }: { email: string }) {
 function Section({ name, rest, me, go, refresh }: { name: string; rest: string[]; me: Me; go: (r: string) => void; refresh: () => void }) {
   switch (name) {
     case 'overview': return <Overview me={me} />;
-    case 'crm': return rest[0] === 'client' && rest[1] ? <ClientDetail id={rest[1]} me={me} /> : <Crm tab={rest[0] ?? 'pipeline'} me={me} go={go} />;
+    case 'crm': return rest[0] === 'client' && rest[1] ? <ClientDetail id={rest[1]} me={me} go={go} /> : <Crm tab={rest[0] ?? 'pipeline'} me={me} go={go} />;
     case 'onboarding': return <Onboarding />;
     case 'projects': return rest[0] ? <ProjectDetail id={rest[0]} me={me} /> : <Projects />;
     case 'team': return <Team me={me} refresh={refresh} />;
@@ -176,19 +177,6 @@ function Section({ name, rest, me, go, refresh }: { name: string; rest: string[]
   }
 }
 
-function Table({ cols, rows, empty }: { cols: Array<[string, (r: any) => ReactNode]>; rows: any[]; empty: string }) {
-  if (!rows.length) return <Empty title={empty} />;
-  return (
-    <div className="table-wrap">
-      <table>
-        <thead><tr>{cols.map(([h]) => <th key={h} scope="col">{h}</th>)}</tr></thead>
-        <tbody>{rows.map((r, i) => <tr key={r.id ?? i}>{cols.map(([h, f]) => <td key={h} data-label={h}>{f(r)}</td>)}</tr>)}</tbody>
-      </table>
-    </div>
-  );
-}
-
-const Badge = ({ v }: { v: string }) => <span className={`badge b-${v}`}>{label(v)}</span>;
 
 // ── Overview ────────────────────────────────────────────────────────────
 function Overview({ me }: { me: Me }) {
@@ -269,7 +257,7 @@ function Crm({ tab, me, go }: { tab: string; me: Me; go: (r: string) => void }) 
       <div className="tabs" role="navigation" aria-label="CRM views">
         {visible.map(([k, l]) => <a key={k} href={`#/crm/${k}`} aria-current={tab === k ? 'page' : undefined}>{l}</a>)}
       </div>
-      {tab === 'leads' ? <Leads go={go} /> : tab === 'companies' ? <Companies /> : <Pipeline />}
+      {tab === 'leads' ? <><Leads go={go} />{me.membership!.role === 'owner' ? <LegacyImport /> : null}</> : tab === 'companies' ? <Companies /> : <Pipeline />}
     </>
   );
 }
@@ -349,6 +337,40 @@ function Leads({ go }: { go: (r: string) => void }) {
   );
 }
 
+/** Owner-only additive import of the website's existing leads: dry run →
+ *  review the manifest → apply (step-up) → optional rollback (step-up). */
+function LegacyImport() {
+  const a = useAction();
+  const [batch, setBatch] = useState<{ batchId: string; status: string; manifest: any } | null>(null);
+  const dry = () => void a.run(async () => { setBatch(await post('/api/imports/dry-run', { source: 'website_legacy' })); }, 'Dry run ready. Review the counts before applying.');
+  const apply = () => batch && void a.run(async () => { await post(`/api/imports/${batch.batchId}/apply`, {}); setBatch({ ...batch, status: 'applied' }); }, 'Imported. The leads are in the inbox.');
+  const undo = () => batch && void a.run(async () => { await post(`/api/imports/${batch.batchId}/rollback`, {}); setBatch({ ...batch, status: 'rejected' }); }, 'Import rolled back.');
+  const m = batch?.manifest;
+  return (
+    <section className="card" aria-labelledby="ld-imp">
+      <h2 id="ld-imp">Import website leads</h2>
+      <p className="muted">Reads the website’s existing leads without changing them. Nothing is imported until you apply the dry run.</p>
+      <div className="row">
+        <button type="button" className="secondary" disabled={a.busy} onClick={dry}>Dry run</button>
+        {batch && batch.status === 'dry_run' ? <button type="button" disabled={a.busy || !m?.accepted} onClick={apply}>Apply {m?.accepted ?? 0} leads</button> : null}
+        {batch && batch.status === 'applied' ? <button type="button" className="secondary" disabled={a.busy} onClick={undo}>Roll back this import</button> : null}
+      </div>
+      {m ? (
+        <dl className="facts">
+          <dt>Rows read</dt><dd>{m.total}</dd>
+          <dt>Accepted</dt><dd>{m.accepted}</dd>
+          <dt>Rejected</dt><dd>{m.rejected?.length ?? 0}</dd>
+          <dt>Already imported</dt><dd>{m.already_imported ?? 0}</dd>
+          <dt>Duplicates in batch</dt><dd>{m.duplicates_within_batch}</dd>
+          <dt>By website status</dt><dd>{Object.entries(m.by_legacy_status ?? {}).map(([k, v]) => `${k}: ${v}`).join(', ') || '—'}</dd>
+          <dt>Batch status</dt><dd>{label(batch!.status)}</dd>
+        </dl>
+      ) : null}
+      {a.node}
+    </section>
+  );
+}
+
 function Companies() {
   const [q, setQ] = useState('');
   const [r, reload] = useResource<any[]>(`/api/clients${q ? `?q=${encodeURIComponent(q)}` : ''}`);
@@ -367,7 +389,7 @@ function Companies() {
   );
 }
 
-function ClientDetail({ id, me }: { id: string; me: Me }) {
+function ClientDetail({ id, me, go }: { id: string; me: Me; go: (r: string) => void }) {
   const [r, reload] = useResource<any>(`/api/clients/${id}`);
   const [tl, reloadTl] = useResource<any[]>(`/api/clients/${id}/timeline`);
   const a = useAction();
@@ -381,7 +403,7 @@ function ClientDetail({ id, me }: { id: string; me: Me }) {
           <section className="card wide" aria-labelledby="cd-h">
             <h2 id="cd-h">{d.client.name}</h2>
             <p className="muted">{d.client.domain ?? 'No website on file'} · owner {d.client.owner_name ?? 'unassigned'}</p>
-            {d.engagements.map((e: any) => <Engagement key={e.id} e={e} contacts={d.contacts} me={me} onChange={both} />)}
+            {d.engagements.map((e: any) => <Engagement key={e.id} e={e} contacts={d.contacts} me={me} onChange={both} go={go} />)}
           </section>
           <section className="card" aria-labelledby="cd-c">
             <h2 id="cd-c">Contacts</h2>
@@ -411,7 +433,7 @@ function ClientDetail({ id, me }: { id: string; me: Me }) {
   );
 }
 
-function Engagement({ e, contacts, me, onChange }: { e: any; contacts: any[]; me: Me; onChange: () => void }) {
+function Engagement({ e, contacts, me, onChange, go }: { e: any; contacts: any[]; me: Me; onChange: () => void; go: (r: string) => void }) {
   const open = e.status === 'open' || e.status === 'paused';
   const [b, reloadB] = useResource<{ next: string | null; reasons: string[] }>(open ? `/api/engagements/${e.id}/blockers` : null);
   const a = useAction();
@@ -438,6 +460,13 @@ function Engagement({ e, contacts, me, onChange }: { e: any; contacts: any[]; me
         <button type="button" className="secondary" disabled={a.busy} onClick={() => void a.run(async () => { const l = await post(`/api/engagements/${e.id}/questionnaire-links`, { contactId: primary.id }); window.prompt('Questionnaire link (a send draft was created too):', `${window.location.origin}${l.url}`); onChange(); })}>Create questionnaire link</button>
       ) : null}
       {a.node}
+      {e.status === 'open' || e.status === 'paused' || e.status === 'won' ? (
+        <>
+          <MeetingsPanel e={e} clientId={e.client_id} contacts={contacts} onChange={onChange} />
+          <CommercialPanel e={e} contacts={contacts} role={me.membership!.role as 'owner' | 'manager' | 'staff'} onChange={onChange} />
+          {STAGES.indexOf(e.stage) >= STAGES.indexOf('onboarding') ? <StartProject e={e} go={go} /> : null}
+        </>
+      ) : null}
     </article>
   );
 }
@@ -559,9 +588,18 @@ function ProjectDetail({ id, me }: { id: string; me: Me }) {
       <section className="card" aria-labelledby="pj-p">
         <h2 id="pj-p">Scaling plan</h2>
         <View r={plan} retry={reloadP}>
-          {(d) => <Table empty="No plan yet." rows={d.versions ?? []} cols={[['Version', (v) => v.version], ['Status', (v) => <Badge v={v.status} />], ['Change', (v) => v.change_summary ?? '—'], ['Created', (v) => day(v.created_at)]]} />}
+          {(d) => (
+            <>
+              <Table empty="No plan yet." rows={d.versions ?? []} cols={[['Version', (v) => v.version], ['Status', (v) => <Badge v={v.status} />], ['Change', (v) => v.change_summary ?? '—'], ['Created', (v) => day(v.created_at)],
+                ['Action', (v) => v.status === 'draft' && canTriage ? <button type="button" disabled={a.busy} onClick={() => void a.run(async () => { await post(`/api/plans/${v.id}/submit`, {}); reloadP(); }, 'Sent to the owner for approval.')}>Submit for approval</button> : '—']]} />
+              {d.linkedTasks?.length ? <p className="small">Milestone tasks: {d.linkedTasks.map((t: any) => `${t.milestone_key} → ${label(t.status)}`).join(' · ')}</p> : null}
+              {canTriage && d.versions?.length ? <PlanRevision key={d.versions[0].id} projectId={id} latest={d.versions[0]} onDone={reloadP} /> : null}
+            </>
+          )}
         </View>
       </section>
+      <ProjectWork projectId={id} role={me.membership!.role as 'owner' | 'manager' | 'staff'} tasks={tasks.state === 'ready' ? tasks.data : []} onDone={reloadT} />
+      <ServicePanel projectId={id} role={me.membership!.role as 'owner' | 'manager' | 'staff'} />
     </div>
   );
 }
@@ -677,6 +715,7 @@ function Academy({ owner }: { owner: boolean }) {
                 </div>
               )],
             ]} />
+            <AgentsPanel d={d} owner={owner} onDone={reload} />
           </>
         )}
       </View>

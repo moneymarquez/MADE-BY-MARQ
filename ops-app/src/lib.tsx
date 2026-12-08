@@ -206,3 +206,18 @@ export const when = (iso: string | null | undefined, tz?: string) =>
   iso ? new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short', ...(tz ? { timeZone: tz } : {}) }).format(new Date(iso)) : '—';
 export const day = (iso: string | null | undefined) => (iso ? new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' }).format(new Date(iso)) : '—');
 export const label = (s: string) => s.replace(/_/g, ' ');
+
+/** Responsive table (cards on phones via data-label) with an explicit empty state. */
+export function Table({ cols, rows, empty }: { cols: Array<[string, (r: any) => ReactNode]>; rows: any[]; empty: string }) {
+  if (!rows.length) return <Empty title={empty} />;
+  return (
+    <div className="table-wrap">
+      <table>
+        <thead><tr>{cols.map(([h]) => <th key={h} scope="col">{h}</th>)}</tr></thead>
+        <tbody>{rows.map((r, i) => <tr key={r.id ?? i}>{cols.map(([h, f]) => <td key={h} data-label={h}>{f(r)}</td>)}</tr>)}</tbody>
+      </table>
+    </div>
+  );
+}
+
+export const Badge = ({ v }: { v: string }) => <span className={`badge b-${v}`}>{label(v)}</span>;

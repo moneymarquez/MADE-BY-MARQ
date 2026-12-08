@@ -160,6 +160,29 @@ describeDb('outbox, deliveries, consent, imports', () => {
     expect((await h.db.query(`select count(*)::int n from ops.leads where import_batch_id=$1`, [dry.batchId])).rows[0].n).toBe(0);
   });
 
+  it('website legacy import reads public.leads read-only, keeps audit refs, and maps statuses', async () => {
+    // Minimal copy of the website tables (supabase/schema.sql) in this file's throwaway DB.
+    await h.db.query(`create table public.leads (id uuid primary key, business_name text not null, contact_name text, contact_email text, contact_phone text, status text not null default 'new', created_at timestamptz not null default now());
+      create table public.audits (id uuid primary key default gen_random_uuid(), lead_id uuid references public.leads(id), audit_ref text, created_at timestamptz not null default now());
+      create table public.bookings (id uuid primary key default gen_random_uuid(), lead_id uuid references public.leads(id), scheduled_at timestamptz, status text);`);
+    const a = '00000000-0000-4000-8000-0000000000a1', b = '00000000-0000-4000-8000-0000000000b2';
+    await h.db.query(`insert into public.leads (id, business_name, contact_email, status, created_at) values ($1,'Web Bakery','w@web.example','booked','2026-03-01T10:00:00Z'), ($2,'Lost Cafe','l@lost.example','lost','2026-02-01T10:00:00Z')`, [a, b]);
+    await h.db.query(`insert into public.audits (lead_id, audit_ref) values ($1,'MBM-ABCDE')`, [a]);
+    await h.db.query(`insert into public.bookings (lead_id, scheduled_at, status) values ($1, now(), 'booked')`, [a]);
+    const before = (await h.db.query(`select md5(string_agg(t::text, ',' order by id)) d from public.leads t`)).rows[0].d;
+    const dry = ok(await manager.post('/api/imports/dry-run', { source: 'website_legacy' }));
+    expect(dry.manifest).toMatchObject({ total: 2, accepted: 2, by_legacy_status: { booked: 1, lost: 1 } });
+    await owner.stepUp();
+    ok(await owner.post(`/api/imports/${dry.batchId}/apply`, {}));
+    const rows = (await h.db.query(`select l.business_name, l.status, l.submitted_snapshot->>'audit_ref' ref, m.source_id from ops.leads l join ops.external_id_map m on m.target_id=l.id where l.import_batch_id=$1 order by l.business_name`, [dry.batchId])).rows;
+    expect(rows).toEqual([
+      { business_name: 'Lost Cafe', status: 'disqualified', ref: null, source_id: b },
+      { business_name: 'Web Bakery', status: 'reviewing', ref: 'MBM-ABCDE', source_id: a },
+    ]);
+    // The website's own rows are untouched.
+    expect((await h.db.query(`select md5(string_agg(t::text, ',' order by id)) d from public.leads t`)).rows[0].d).toBe(before);
+  });
+
   it('a closed engagement allows a repeat engagement for the same company, keeping history', async () => {
     const lead = ok(await manager.post('/api/leads', { businessName: 'Repeat Co', contactEmail: 'r@repeat.example' }));
     const conv = ok(await manager.post(`/api/leads/${lead.id}/convert`, {}));

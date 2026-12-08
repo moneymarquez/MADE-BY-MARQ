@@ -103,3 +103,13 @@ dialog::backdrop { background: rgb(0 0 0 / .45); }
   td::before { content: attr(data-label) ': '; font-weight: 600; color: var(--muted); }
   h1 { font-size: 1.35rem; }
 }
+
+/* Key/value facts (import manifest) */
+.facts { display: grid; grid-template-columns: max-content 1fr; gap: 0.35rem 1rem; margin: 1rem 0 0; }
+.facts dt { color: var(--muted, inherit); }
+.facts dd { margin: 0; font-variant-numeric: tabular-nums; }
+
+/* Record panels (meetings, commercial) */
+details.panel { border-top: 1px solid var(--line); margin-top: 1rem; padding-top: .5rem; }
+details.panel > summary { cursor: pointer; min-height: 44px; display: flex; align-items: center; font-weight: 600; }
+details.panel h4 { margin: 1rem 0 .25rem; }

@@ -137,6 +137,81 @@ const VIEWPORTS = [
     await ctx.close();
   }, 60_000);
 
+  it('owner runs a website import dry run from the lead inbox; staff never see it', async () => {
+    const ctx = await browser.newContext({ bypassCSP: true, viewport: { width: 820, height: 1180 } });
+    const page = await ctx.newPage();
+    await signIn(page, 'owner@ui.test');
+    await page.goto(`${ORIGIN}/#/crm/leads`);
+    await page.getByRole('button', { name: 'Dry run' }).click();
+    await shown(page.getByText('Dry run ready. Review the counts before applying.'));
+    // This test database has no website tables: nothing to import, so apply stays disabled.
+    expect(await page.getByRole('button', { name: 'Apply 0 leads' }).isDisabled()).toBe(true);
+    await axe(page, 'import dry run (tablet)');
+    await ctx.close();
+    const sctx = await browser.newContext({ bypassCSP: true, viewport: { width: 390, height: 844 } });
+    const sp = await sctx.newPage();
+    await signIn(sp, 'staff@ui.test');
+    await sp.goto(`${ORIGIN}/#/crm/leads`);
+    await sp.waitForLoadState('networkidle');
+    expect(await sp.getByRole('heading', { name: 'Import website leads' }).count()).toBe(0);
+    await sctx.close();
+  }, 60_000);
+
+  it('staff drafts a proposal and requests a meeting from the client record', async () => {
+    const ctx = await browser.newContext({ bypassCSP: true, viewport: { width: 1366, height: 900 } });
+    const page = await ctx.newPage();
+    await signIn(page, 'owner@ui.test');
+    await page.goto(`${ORIGIN}/#/crm/leads`);
+    await page.getByLabel('Business name').fill('Panel Plumbing');
+    await page.getByLabel('Contact email').fill('p@panel.example');
+    await page.getByRole('button', { name: 'Add lead' }).click();
+    await page.getByRole('row', { name: /Panel Plumbing/ }).getByRole('button', { name: 'Convert' }).click();
+    await shown(page.getByRole('heading', { name: 'Panel Plumbing' }));
+    await page.getByText('Proposal, agreement and payment').click();
+    await page.getByLabel('Scope (client-visible)').fill('Local SEO and booking funnel.');
+    await page.getByLabel('Line items').fill('Website rebuild | 1 | 2400\nMonthly SEO | 3 | 500');
+    await page.getByRole('button', { name: 'Save proposal draft' }).click();
+    await shown(page.getByText('Proposal draft saved.'));
+    await shown(page.getByRole('cell', { name: '$3,900.00' }));
+    await page.getByRole('button', { name: 'Submit for approval' }).click();
+    await shown(page.getByText('Sent to the owner for approval.'));
+    await page.getByText('Meetings').first().click();
+    await page.getByLabel(/^Start/).fill('2027-03-10T10:00');
+    await page.getByRole('button', { name: 'Request meeting' }).click();
+    await shown(page.getByText('Meeting requested.'));
+    await axe(page, 'client record panels (desktop)');
+    await ctx.close();
+  }, 60_000);
+
+  it('project page: plan revision, work assignment, service and agents render for the owner (tablet)', async () => {
+    // The lifecycle to reach a project is covered by tests/ops/lifecycle.test.ts;
+    // here a project row is inserted directly so the screen itself is tested.
+    const o = await h.user('owner3@ui.test', 'owner');
+    const lead = (await o.post('/api/leads', { businessName: 'Project Pantry', contactEmail: 'pp@pantry.example' })).body;
+    const conv = (await o.post(`/api/leads/${lead.id}/convert`, {})).body;
+    const pid = (await h.db.query(`insert into ops.projects (organization_id, client_id, engagement_id, name, created_by)
+        select c.organization_id, c.id, $2, 'Project Pantry scaling', m.id from ops.clients c, ops.memberships m where c.id=$1 and m.organization_id=c.organization_id and m.role='owner' limit 1 returning id`, [conv.clientId, conv.engagementId])).rows[0].id;
+    const ctx = await browser.newContext({ bypassCSP: true, viewport: { width: 820, height: 1180 } });
+    const page = await ctx.newPage();
+    await signIn(page, 'owner@ui.test');
+    await page.goto(`${ORIGIN}/#/projects/${pid}`);
+    await shown(page.getByRole('heading', { name: 'Assign work' }));
+    await page.getByLabel('Task', { exact: true }).fill('Audit Google Business Profile');
+    await page.getByRole('button', { name: 'Add task' }).click();
+    await shown(page.getByText('Task added.'));
+    await shown(page.getByRole('cell', { name: 'Audit Google Business Profile' }));
+    await page.getByRole('button', { name: 'Start service plan' }).click();
+    await shown(page.getByText('Service plan created.'));
+    await page.getByRole('button', { name: 'Activate service' }).click();
+    await shown(page.getByText('Service is active.'));
+    await page.getByRole('button', { name: 'Schedule next cycle' }).click();
+    await shown(page.getByText('Next cycle scheduled.'));
+    await axe(page, 'project detail (tablet)');
+    await page.goto(`${ORIGIN}/#/team`);
+    await shown(page.getByRole('heading', { name: 'Agents' }));
+    await ctx.close();
+  }, 60_000);
+
   it('client portal shows only its own company and is accessible (phone)', async () => {
     const ctx = await browser.newContext({ bypassCSP: true, viewport: { width: 390, height: 844 } });
     const page = await ctx.newPage();
