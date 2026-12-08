@@ -1,4 +1,3 @@
-import type { Theme } from '../hooks';
 import { CONTACT_EMAIL, LOCATION, SITE_NAME } from '../config';
 
 // Header, footer, and the wordmark they share.
@@ -58,7 +57,28 @@ export function Header({ route }: { route: string }) {
   );
 }
 
-export function Footer({ theme, onToggleTheme }: { theme: Theme; onToggleTheme: () => void }) {
+/** Footer. Home uses the reference's compact footer (wordmark, line, three
+ *  links); inner pages keep the fuller footer so How it works and Contact
+ *  stay reachable from every page. */
+export function Footer({ variant = 'full' }: { variant?: 'home' | 'full' }) {
+  if (variant === 'home') {
+    return (
+      <footer className="ref-foot">
+        <div className="ref-frame ref-foot__frame">
+          <hr className="ref-foot__rule" />
+          <a href="#/" className="ref-foot__home" aria-label={`${SITE_NAME}, home`}>
+            <img className="wordmark" src="/brand/wordmark-cream.png" alt={SITE_NAME} width={640} height={148} />
+          </a>
+          <p className="ref-foot__tag">Independent web design and business growth studio.</p>
+          <nav className="ref-foot__nav" aria-label="Footer">
+            <a href="#/work">Work</a>
+            <a href="#/services">Services</a>
+            <a href="#/about">About</a>
+          </nav>
+        </div>
+      </footer>
+    );
+  }
   return (
     <footer className="site-footer on-charcoal">
       <div className="wrap">
@@ -79,9 +99,6 @@ export function Footer({ theme, onToggleTheme }: { theme: Theme; onToggleTheme: 
           <span>
             {LOCATION} · <a href={`mailto:${CONTACT_EMAIL}`}>{CONTACT_EMAIL}</a>
           </span>
-          <button type="button" onClick={onToggleTheme} aria-pressed={theme === 'dark'}>
-            {theme === 'dark' ? 'Use cream theme' : 'Use charcoal theme'}
-          </button>
         </div>
       </div>
     </footer>

@@ -33,7 +33,7 @@ Production behaviour was not inferred from `main`.
 | `#/audit` | Intake (questionnaire) | Autosave, resume, submit, disabled-mode fallback | Logic untouched. Restyled through the shared tokens. The load-error screen now gives an email path. |
 | `#/results` | Diagnosis and booking | Diagnosis, slot picker, booking | Logic untouched. Restyled through tokens. Marked `noindex`. |
 | Header | Navigation | — | Work · Services · About · Contact. All four are real routes, and How it works highlights Services. |
-| Footer | Links and theme | Contact, How it works, theme toggle | Charcoal footer with the cream wordmark, the tagline, all routes, location, email, and the theme toggle (now labelled "Use charcoal theme" / "Use cream theme", with `aria-pressed`). |
+| Footer | Links and theme | Contact, How it works, theme toggle | Home: the reference footer (wordmark, rule, tagline, Work, Services, About). Inner pages: charcoal footer with the tagline, all routes, location and email. The theme toggle is retired (see [Reference fidelity](#reference-fidelity-correction)). |
 
 ### Copy removed because it was unverified or conflicts with the brief
 
@@ -47,7 +47,7 @@ Production behaviour was not inferred from `main`.
 - Contact email (`CONTACT_EMAIL`), the hidden phone (`CONTACT_PHONE` empty), `SHOW_PROOF = false`, and the placeholder case study, which stays off. A test now asserts that `SHOW_PROOF` stays off.
 - All hash routes and deep links: `#/`, `#/how-it-works`, `#/about`, `#/contact`, `#/audit`, `#/results`. Unknown routes still fall back to Home.
 - Audit drafts, the resume token, idempotent submit, booking, and the disabled-backend 503 path are unchanged. The server, worker and API code are untouched.
-- The theme toggle and its stored preference. Cream is now the first-visit theme. A visitor who stored `dark` keeps it, and `?theme=dark` still works.
+- ~~The theme toggle and its stored preference.~~ Retired in the reference fidelity correction: a stored `dark` value from the old site showed returning visitors a black hero.
 
 ## 3. Design implementation
 
@@ -66,10 +66,12 @@ Production behaviour was not inferred from `main`.
 | --- | --- | --- |
 | `public/brand/wordmark-charcoal.png`, `wordmark-cream.png` | Supplied wordmark (`Made-by-Marq-Stripe.png`) | White background keyed to transparent, recoloured to charcoal and cream, 640 px wide |
 | `public/brand/icon-revamp.png`, `icon-build-scale.png`, `icon-full-scale.png` | Supplied package icons | Cream background keyed to transparent, cropped and squared, 192 px |
-| `public/work/canyon-supply-hero-{760,1200}.webp` | Approved homepage mockup, hero region | Baked-in nav text and rule inpainted out, resized and sharpened, WebP |
+| `public/work/canyon-supply-hero-{760,1200}.webp` | Approved homepage mockup, hero region | Baked-in nav text and rule inpainted out, resized and sharpened, WebP. Used on the Work page. |
+| `public/work/hero-scene-{760,1100,1680}.webp` | Approved homepage mockup, hero region from x = 190 | As above, widened to include the diagonal edge, ledge and plant; the cream area is transparent. Used on Home. |
 | `public/work/canyon-supply-feature-{800,1400}.webp` | Approved homepage mockup, Featured Work region | Cropped, resized, WebP |
 | `public/og-image.jpg` | Hero art on gold | 1200×630 |
 | Fraunces, Inter | Google Fonts via Fontsource | SIL Open Font License 1.1 |
+| Roboto Serif (headline only) | Google Fonts, instanced at wght 700 / wdth 50 / opsz 144 and subset to Latin (`public/fonts/`, 12 KB) | SIL Open Font License 1.1 (`public/fonts/roboto-serif-OFL.txt`) |
 
 **Resolution caveat:** the Canyon Supply images are crops of a 1024×1536 mockup. They read well at the sizes used, but the featured image is upscaled about 2× on wide screens. Replace both with the original high-resolution renders when available. Canyon Supply is fictional and is shown only as a concept.
 
@@ -91,7 +93,7 @@ The Services page adds "who it suits" and "what it can cover" for each offer (`s
 | `npm run build:server` | pass |
 | `npm run lint` (oxlint) | pass, 0 warnings |
 | `npm test` | 77/77 pass (51 existing + 26 new content guards) |
-| Screenshots at 390, 768 and 1440 px for Home, Work, Services, How it works, About, Contact and Audit, plus Home in the charcoal theme | `docs/revamp/*.jpg`; no horizontal overflow, no console errors |
+| Screenshots at 390, 768 and 1440 px for Home, Work, Services, How it works, About, Contact and Audit | `docs/revamp/*.jpg`; no horizontal overflow, no console errors |
 | Link crawl of every route | every `href` resolves to a known route or a valid `mailto:`; every eager image loads (200, correct MIME) |
 | Keyboard order on Home | Skip link → wordmark → Work → Services → About → Contact → Start a project → View the work → See the concept; the focus ring is visible |
 | Disabled-backend behaviour | unchanged; covered by the existing `tests/disabled.test.ts` |
@@ -108,3 +110,32 @@ The Services page adds "who it suits" and "what it can cover" for each offer (`s
 7. **Terms.** Confirm before any of these return to the site: "No long-term contracts", any reporting or dashboard promise, and any turnaround time.
 8. **Location line.** "Sandy, Utah" is kept from the old site. Confirm it should stay public.
 9. **Intake naming.** The questionnaire is still the business audit underneath, at the same URL and with the same questions. Public CTAs now say "Start a project". Should the question set itself be revised for website and commerce projects? That would be a separate change to `worker/lib/questions.ts`, which also feeds the diagnosis prompt.
+
+## Reference fidelity correction
+
+The owner reported that the deployed homepage showed a black hero with white type and a yellow button instead of the approved cream design, and supplied the approved screenshot again. That screenshot is the handoff's `Approved-Homepage-Mockup.png` (1024 × 1536; mean pixel difference about 5/255), kept here as `fidelity/reference-approved.jpg`.
+
+**Cause (confirmed locally, staging not reachable from the build sandbox).** The old site defaulted to an all-charcoal theme and stored the visitor's choice in `localStorage` (`mbm-theme`). The revamp kept honouring a stored `dark`, so a returning visitor saw the charcoal theme: black hero, white headline, gold button (`fidelity/before-1440-stored-dark-theme.jpg`). The theme switch is retired; the key is cleared on load.
+
+**What changed on Home.** From 900 px up, every element sits at its coordinates in the 1024 px reference, scaled by `--u` (one reference pixel, capped at a 1440 px page). Section heights match the reference exactly (624 / 333 / 356 / 160 / 63 at 1024; 2160 px total at 1440), and measured element boxes are within 0–3 px except where the type differs (below). Below 900 px the same markup reflows into a stacked layout; there is no approved reference for those sizes.
+
+| Area | Correction |
+|---|---|
+| Header | Wordmark, Work / Services / About, and the thin rule at the reference positions; nav right-aligned to the rule |
+| Hero | Wider art that includes the diagonal edge, ledge and plant; cream left area; condensed headline at the reference size; exact subtitle wrap; button and arrow box at 238 + 51 × 55 reference px; underlined "View the work" |
+| Featured work | 340 / 684 column split, photo inset 16 px top and 15 px bottom, eyebrow, two-line heading, italic "Storefront concept", two-line description, gold accent |
+| Services | Reference copy and line breaks, three centred columns with thin dividers, icons redrawn as SVG from the reference (the supplied icon PNGs differ from it), plain "&" |
+| Closing CTA and footer | Centred heading, gold button at 219 × 49.5, compact footer with wordmark, tagline and three links |
+
+**Remaining differences (honest list).**
+
+- **Headline face.** No font file was supplied, and no open font is as condensed as the reference's headline serif. Roboto Serif (condensed, bold, high optical size) is compressed horizontally to the measured line widths. Line boxes match within about 1 px, but letterforms differ: ascenders sit higher, and stroke contrast is a little lower.
+- **Secondary headings** use Fraunces, which is close but not identical ("Supply" is about 10 px narrower at 1024).
+- **Body text** uses Inter. Line widths differ by up to about 13 px; line breaks are fixed to the reference's.
+- **Arrow box** is cream (`#FEF3E1`) as sampled from the reference, not white.
+- **Images** are crops of the 1024 px mockup, upscaled about 1.6× at 1440. Original renders would be sharper.
+- **Above 1440 px** the composition stops growing and the bands continue left (cream) and right (gold).
+- **Tablet and phone** layouts are new; there is no approved reference for them.
+
+Evidence: `fidelity/compare-1440.jpg`, `fidelity/overlay-1024.jpg`, `fidelity/difference-1024.jpg`, `fidelity/before-after-hero.jpg`, and `fidelity/after-{1440,1280,1024,768,390}.jpg`.
+
