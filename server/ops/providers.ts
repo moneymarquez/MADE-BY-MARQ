@@ -349,8 +349,43 @@ function stripe(cfg: OpsConfig, fetchImpl: typeof fetch): PaymentsProvider {
   };
 }
 
+/** Private object storage in the ops Supabase project (UNVERIFIED against a
+ *  live bucket; covered by tests/ops/storage.test.ts with a stubbed fetch).
+ *  The bucket must be private: objects are only ever read server-side and
+ *  streamed to an authorized principal, never exposed by public URL. */
+export function supabaseStorage(cfg: OpsConfig, fetchImpl: typeof fetch): StorageProvider {
+  const base = `${cfg.storage.supabaseUrl}/storage/v1/object/${encodeURIComponent(cfg.storage.bucket!)}`;
+  const auth = { Authorization: `Bearer ${cfg.storage.serviceRoleKey}`, apikey: cfg.storage.serviceRoleKey! };
+  const path = (key: string) => key.split('/').map(encodeURIComponent).join('/');
+  const call = async (url: string, init: RequestInit) => {
+    try {
+      return await fetchImpl(url, { ...init, signal: AbortSignal.timeout(20_000) });
+    } catch {
+      throw new ProviderError('storage', true, 'storage unreachable', true);
+    }
+  };
+  return {
+    async put(key, body, mime) {
+      const res = await call(`${base}/${path(key)}`, { method: 'POST', headers: { ...auth, 'Content-Type': mime, 'x-upsert': 'false', 'cache-control': 'no-store' }, body: new Uint8Array(body) });
+      // 409 = this exact key already exists: keys are content-addressed per version, so a retry is a success.
+      if (res.status === 409 || res.ok) return { key, sha256: sha256hex(body), size: body.length };
+      if (res.status >= 500 || res.status === 429) throw new ProviderError('storage', true, `storage ${res.status}`);
+      throw new ProviderError('storage', false, `storage rejected ${res.status}`);
+    },
+    async get(key) {
+      const res = await call(`${base}/${path(key)}`, { method: 'GET', headers: auth });
+      if (res.status === 404 || res.status === 400) return null;
+      if (!res.ok) throw new ProviderError('storage', true, `storage ${res.status}`);
+      return { body: Buffer.from(await res.arrayBuffer()), mime: res.headers.get('content-type') ?? 'application/octet-stream' };
+    },
+  };
+}
+
 export function buildProviders(cfg: OpsConfig, fetchImpl: typeof fetch = globalThis.fetch): Providers {
   const fx = fixtureProviders();
+  // Storage follows OPS_STORAGE_MODE in every provider mode: files must
+  // survive restarts wherever real people use the app.
+  if (cfg.storage.mode === 'supabase') fx.storage = supabaseStorage(cfg, fetchImpl);
   if (cfg.providerMode === 'fixture') return fx;
   const env = cfg.providerMode;
   return {
