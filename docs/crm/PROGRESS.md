@@ -43,6 +43,27 @@ All four were found by reading code and were not executed (labelled **confirmed*
 - The owner authorizes Phase 0 (DEV-001…009), DEV-010 and DEV-020 (OT-REVIEW-01).
 - Issue #12 (domain docs) is `claude-ready` and is not yet done.
 
+## 2026-12-09: DEV-006, DEV-008, DEV-009 (owner tools)
+
+### Done
+
+- **DEV-006 audit log and system status (owner only).**
+  - `GET /api/audit`: filters by outcome, action prefix, actor and date range; pages with `before`. It only returns the owner's own organization and shows the actor's name. Staff and managers get 403.
+  - `GET /api/system`: environment, version, provider/Stripe/auth/storage modes, feature switches, migrations (applied, pending, changed since applied), background queue and per-provider webhook health. Names and states only, never secret values.
+  - Team page: new owner-only **Audit** and **System** sections.
+- **DEV-008 rollback approval gate.** `rollback` now needs `--approval-ref <ref>` and `--confirm <target>`. In production, `OPS_ROLLBACK_APPROVAL_REF` must hold the same reference. Each attempt is recorded as a `migration.rollback` audit row (best effort, because a rollback past 0001 removes the audit table).
+- **DEV-009 onboarding file download.** `GET /api/onboarding-items/:id/file` lets staff download a client's upload when the company is in their scope. Anyone else gets the same 404 as a missing file, and the denial is audited. Downloads are audited, sent as attachments with `Cache-Control: no-store`. The onboarding table shows a "Download the client’s file" link.
+
+### Evidence
+
+- `tests/ops/owner-tools.test.ts` (6 tests): rollback refusals and production check; audit is owner-only, shows scoped denials with names, filters, pages, rejects bad filters and excludes the other organization; system status shape with no secrets; file download in scope, out of scope (404 + audited denial), no file (404), audited download.
+- `tests/ops/browser.test.ts`: the owner sees Audit and System on Team at desktop with no axe violations. The six-sections test caught a horizontal-scroll accessibility issue on phone and tablet (long audit details); fixed by wrapping.
+- Full suite: 18 files, 245 tests passed locally with Postgres 16 and Chromium. Lint (no new kinds of warning), `tsc -b`, the server typecheck, `npm run build` and `npm run build:ops` pass.
+
+### Outstanding
+
+- Not checked against live storage: the download uses the same storage adapter as the portal, which is fixture-tested only.
+
 ## 2026-12-09: Partner Login hardening (issue #10, review of #8)
 
 **Branch:** `claude/partner-login-hardening` (PR #13). *Status updated 2026-12-09: merged into `main` (`bbb60aa`); not deployed.*
@@ -138,24 +159,3 @@ All four were found by reading code and were not executed (labelled **confirmed*
 1. The owner reviews the PR and approves or requests changes.
 2. Complete OT-STAGING-01 (database and migrations, including `0007`), OT-AUTH-01 (Supabase, then `bootstrap-owner … --username fluffyzebra`, then private password setup) and OT-LOGIN-01 (domain and build variable).
 3. Run the staging verification in OT-AUTH-01 and OT-LOGIN-01 and record evidence there.
-
-## 2026-12-09: DEV-006, DEV-008, DEV-009 (owner tools)
-
-### Done
-
-- **DEV-006 audit log and system status (owner only).**
-  - `GET /api/audit`: filters by outcome, action prefix, actor and date range; pages with `before`. It only returns the owner's own organization and shows the actor's name. Staff and managers get 403.
-  - `GET /api/system`: environment, version, provider/Stripe/auth/storage modes, feature switches, migrations (applied, pending, changed since applied), background queue and per-provider webhook health. Names and states only, never secret values.
-  - Team page: new owner-only **Audit** and **System** sections.
-- **DEV-008 rollback approval gate.** `rollback` now needs `--approval-ref <ref>` and `--confirm <target>`. In production, `OPS_ROLLBACK_APPROVAL_REF` must hold the same reference. Each attempt is recorded as a `migration.rollback` audit row (best effort, because a rollback past 0001 removes the audit table).
-- **DEV-009 onboarding file download.** `GET /api/onboarding-items/:id/file` lets staff download a client's upload when the company is in their scope. Anyone else gets the same 404 as a missing file, and the denial is audited. Downloads are audited, sent as attachments with `Cache-Control: no-store`. The onboarding table shows a "Download the client’s file" link.
-
-### Evidence
-
-- `tests/ops/owner-tools.test.ts` (6 tests): rollback refusals and production check; audit is owner-only, shows scoped denials with names, filters, pages, rejects bad filters and excludes the other organization; system status shape with no secrets; file download in scope, out of scope (404 + audited denial), no file (404), audited download.
-- `tests/ops/browser.test.ts`: the owner sees Audit and System on Team at desktop with no axe violations. The six-sections test caught a horizontal-scroll accessibility issue on phone and tablet (long audit details); fixed by wrapping.
-- Full suite: 18 files, 245 tests passed locally with Postgres 16 and Chromium. Lint (no new kinds of warning), `tsc -b`, the server typecheck, `npm run build` and `npm run build:ops` pass.
-
-### Outstanding
-
-- Not checked against live storage: the download uses the same storage adapter as the portal, which is fixture-tested only.
