@@ -1,0 +1,99 @@
+# Operations CRM — identities and permissions
+
+Every rule below is enforced **on the server, on every request** (`server/ops/authz.ts` and the module that owns the action). The UI hides what a role cannot do, but hiding is only for clarity: a direct link or a hand-made request gets the same denial. Evidence for each row is in the tests named in the last column.
+
+## Identities
+
+| Identity | How it authenticates | Scope |
+|---|---|---|
+| **Owner** | Supabase password + TOTP (`aal2`), server session cookie | Everything in the organization. Sensitive changes need a **fresh step-up**: the authenticator code re-entered within `OPS_STEP_UP_MINUTES` (default 10). |
+| **Manager** | Same | All companies, pipeline and projects. Prepares commercial and delivery work. Cannot change rates once approved, contracts, payments, access, roles or agent capabilities. |
+| **Staff** | Same | Only companies they own, were explicitly granted (`client_access`), or have open assigned tasks in. Same "not found" answer for missing and forbidden records (no existence oracle). |
+| **Client** | Same account type, membership role `client` bound to one company | Portal projection of their own company only (`/api/portal*`). Never the staff API. Never sees internal notes, tasks, scores, transcripts, team paperwork or other clients' ids. |
+| **Agent** | No login. A service identity (`agent_identities`) invoked by an owner/manager on a task | Project-scoped (`agent_assignments`), capability-scoped (`agent_capabilities` tied to an approved SOP version and a passing, human-accepted evaluation), budget-capped. Drafts only; no side effects, no privilege changes. |
+| **Guest** | Public questionnaire token (hashed, expiring, rotatable) | Read its questions, autosave, submit once. Nothing else. |
+| **Provider** | Webhook signature (`stripe-signature` HMAC with timestamp tolerance; DocuSeal shared header) | Its own receipt route. Deduplicated per provider, account, environment and event id. |
+
+Human and agent identities are separate tables and separate principal kinds; audit events record `actor_kind` (`user`, `agent`, `system`, `provider`, `guest`).
+
+## Membership lifecycle
+
+`invited` → claim (email-bound, hashed, single-use, expiring token; one winner in a race) → `review_requested` → owner activates → `active` ↔ `suspended` → `offboarded`.
+
+- Suspended, offboarded and review-requested members get an explicit denial on every request.
+- Role change, suspension, offboarding and access revocation take effect **on the next request**: authorization reads the membership row each time, and sessions of offboarded or suspended members are revoked.
+- MFA is required before any internal workflow. A password-only session (`aal1`) can only finish enrollment or verification.
+
+## Action matrix
+
+`✓` allowed · `step-up` owner with fresh step-up · `scoped` staff only within their company scope · `—` denied
+
+| Area | Action | Owner | Manager | Staff | Tests |
+|---|---|---|---|---|---|
+| Team | Invite, revoke invitation | step-up | — | — | auth-team |
+| | Change role, suspend, offboard, reactivate | step-up | — | — | auth-team |
+| | Grant or revoke company access | step-up | — | — | auth-team |
+| | Own checklist and profile | ✓ | ✓ | ✓ | auth-team |
+| CRM | Read and edit companies, contacts, notes, follow-ups | ✓ | ✓ | scoped | auth-team, outbox-crm |
+| | Lead inbox | ✓ | ✓ | scoped (converted leads of their companies) | outbox-crm |
+| | Add a lead | ✓ | ✓ | ✓ | outbox-crm |
+| | Convert lead to company + engagement | ✓ | ✓ | — | outbox-crm |
+| | Record consent or suppression | ✓ | ✓ | ✓ | outbox-crm |
+| | Lift a suppression | ✓ | ✓ | — | outbox-crm |
+| | Import dry run | ✓ | ✓ | — | outbox-crm |
+| | Import apply, import rollback | step-up | — | — | outbox-crm |
+| Lifecycle | Stage transition (validated, versioned, idempotent) | ✓ | ✓ | scoped | lifecycle |
+| | Skip questionnaire (override with reason) | ✓ | ✓ | — | lifecycle |
+| Questionnaires | Create or publish a version | ✓ | ✓ | — | lifecycle |
+| | Create or rotate a client link | ✓ | ✓ | scoped | lifecycle |
+| Meetings | Request, reschedule, cancel, outcome, calendar link draft | ✓ | ✓ | scoped | lifecycle |
+| Sends | Approve a document, calendar or questionnaire send | ✓ | ✓ | scoped | outbox-crm |
+| | Approve an outreach send | ✓ | — | — | outbox-crm |
+| Commercial | Draft and submit a proposal version | ✓ | ✓ | scoped | lifecycle |
+| | Approve a proposal, agreement send, plan, release or capability (approval queue) | step-up | — | — | lifecycle |
+| | Record client acceptance (exact approved hash) | ✓ | ✓ | scoped | lifecycle |
+| | Create agreement draft | ✓ | ✓ | scoped | lifecycle |
+| | Countersign (after verified first installment) | step-up | — | — | lifecycle |
+| | Cancel an agreement | step-up | — | — | lifecycle |
+| | Authorize manual onboarding (no payment gate, reason recorded) | step-up | — | — | lifecycle |
+| Onboarding | Start checklist (once), accept or return items | ✓ | ✓ | scoped | lifecycle |
+| | Waive a requirement | ✓ | ✓ | — | lifecycle |
+| Projects | Create the project (once) | ✓ | ✓ | scoped | lifecycle |
+| | Revise or submit the plan | ✓ | ✓ | scoped | lifecycle |
+| | Create tasks | ✓ | ✓ | scoped | lifecycle |
+| | Assign or reassign tasks | ✓ | ✓ | — | lifecycle |
+| | Move own task (evidence and prerequisites enforced) | ✓ | ✓ | own only | lifecycle |
+| | Finish a task out of review | ✓ | ✓ | — | lifecycle |
+| | Capture, triage dispatch (triage creates an unassigned draft task) | ✓ | ✓ | scoped | lifecycle |
+| | Artifact versions, submit for release | ✓ | ✓ | scoped | lifecycle |
+| Service | Create plan, change status (activate, pause, resume, cancel) | ✓ | ✓ | — | lifecycle |
+| | Schedule the next cycle, complete a cycle, open an issue | ✓ | ✓ | scoped | lifecycle |
+| Academy | View, run fixture evaluation, review evaluation | ✓ | ✓ | — | academy |
+| | Create SOP version (always a draft) | ✓ | ✓ | — | academy |
+| | Approve an SOP version | step-up | — | — | academy |
+| | Create agent | step-up | — | — | academy |
+| | Request a capability (goes to the approval queue) | ✓ | ✓ | — | academy |
+| | Pause an agent | ✓ | — | — | academy |
+| | Activate or revoke an agent | step-up | — | — | academy |
+| | Assign an agent to a project, revoke a capability | ✓ | — | — | academy |
+| | Run an agent on its assigned task | ✓ | ✓ | — | academy |
+| Analytics | Funnel, sources, latency, billing, agents, operations | ✓ | ✓ | — | lifecycle (E02), browser |
+| | Replay a dead-lettered job | ✓ | — | — | outbox-crm |
+
+Client portal actions (accept the proposal version shown, by its hash; submit onboarding items and files; download published files) are scoped to the client's own company. Another client's ids return 404 (`lifecycle` test "portal is isolated to its own company").
+
+## Agent gates
+
+An agent run produces an effect (a draft attached to the task, moved to review) only if **all** of these hold at run time:
+
+1. `OPS_FLAG_AGENT_ACTIONS` is on.
+2. The agent is `active` (not pending, paused or revoked).
+3. It is assigned to the task's project and the task is assigned to it.
+4. It holds an `active` capability for the action, whose SOP version is still `approved` and whose evaluation is `passed` and human-`accepted`. A newer SOP version, or a failed re-evaluation, suspends the capability.
+5. The estimated cost fits its remaining budget.
+
+Otherwise the run is recorded as `refused` with the reason. Output that proposes a side effect, or follows instructions found in client-supplied text, fails evaluation. Every run logs model, prompt version, SOP version, cost and outcome.
+
+## Audit
+
+Every elevated action, and every denial of one, writes an `audit_events` row: actor, organization, correlation id, subject, outcome and redacted metadata. Denials are written outside the failing transaction so a rollback cannot erase them. The table is append-only: migration `0006_audit_append_only` rejects update, delete and truncate (`migrations` test).

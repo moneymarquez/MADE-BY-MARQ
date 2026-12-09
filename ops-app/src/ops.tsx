@@ -1,0 +1,802 @@
+import { StrictMode, useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { createRoot } from 'react-dom/client';
+import './styles.css';
+import { SignIn } from './signin';
+import {
+  ApiError, Badge, Dialog, Empty, Failure, Table, Field, Loading, View, day, get, label, money, onSignedOut, onStepUp, patch, post, useAction, useHashRoute, useResource, when,
+  type ApiFailure,
+} from './lib';
+import { AgentsPanel, CommercialPanel, MeetingsPanel, PlanRevision, ProjectWork, ServicePanel, StartProject } from './panels';
+
+// Internal operations app. Six sections; the nav and every screen are
+// filtered by role here for clarity, and enforced again by the server on
+// every request (a direct link to a forbidden screen shows "denied").
+
+type Role = 'owner' | 'manager' | 'staff' | 'client';
+interface Me {
+  email: string;
+  aal: string;
+  membership: { id: string; role: Role; status: string; displayName: string | null; clientId: string | null } | null;
+  organization: { name: string; slug: string } | null;
+  steppedUpUntil: string | null;
+  flags: Record<string, boolean>;
+  providerMode: string;
+}
+
+const SECTIONS: Array<{ key: string; label: string; roles: Role[] }> = [
+  { key: 'overview', label: 'Overview', roles: ['owner', 'manager', 'staff'] },
+  { key: 'crm', label: 'CRM & outreach', roles: ['owner', 'manager', 'staff'] },
+  { key: 'onboarding', label: 'Onboarding', roles: ['owner', 'manager', 'staff'] },
+  { key: 'projects', label: 'Projects', roles: ['owner', 'manager', 'staff'] },
+  { key: 'team', label: 'Team', roles: ['owner', 'manager', 'staff'] },
+  { key: 'analytics', label: 'Analytics', roles: ['owner', 'manager'] },
+];
+
+const STAGES = ['lead', 'questionnaire', 'meeting', 'proposal', 'agreement', 'payment', 'onboarding', 'scaling_project', 'execution', 'owner_approval', 'delivery', 'ongoing_service'];
+
+// ── Root: session, claim links and sign-in ──────────────────────────────
+function App() {
+  const [route, go] = useHashRoute();
+  const [me, setMe] = useState<Me | null | 'loading' | { failure: ApiFailure }>('loading');
+  const refresh = useCallback(() => {
+    get<Me>('/api/me').then(setMe, (e: unknown) => {
+      if (e instanceof ApiError && e.failure.kind === 'unauthenticated') setMe(null);
+      else setMe({ failure: e instanceof ApiError ? e.failure : { kind: 'unavailable', message: 'Could not reach the server.' } });
+    });
+  }, []);
+  useEffect(refresh, [refresh]);
+  useEffect(() => onSignedOut(() => setMe(null)), []);
+
+  const claim = /^\/claim\/([A-Za-z0-9_-]{20,})$/.exec(route)?.[1];
+
+  if (me === 'loading') return <main id="main" className="center"><Loading label="Checking your session" /></main>;
+  if (me && 'failure' in me) return <main id="main" className="center"><Failure failure={me.failure} retry={refresh} /><button type="button" onClick={refresh}>Try again</button></main>;
+  if (!me) return <SignIn onDone={refresh} claimPending={Boolean(claim)} />;
+  if (claim) return <Claim token={claim} onDone={() => { go('/overview'); refresh(); }} />;
+  if (!me.membership) return <Gate title="No team access yet" me={me}>Ask the owner for an invitation link, then open it while signed in as <strong>{me.email}</strong>.</Gate>;
+  if (me.membership.role === 'client') {
+    window.location.replace('/portal.html');
+    return <main id="main" className="center"><Loading label="Opening your client portal" /></main>;
+  }
+  if (me.membership.status === 'review_requested') return <Gate title="Waiting for owner review" me={me}>Your account is set up. The owner will review and activate your access.</Gate>;
+  if (me.membership.status !== 'active') return <Gate title="Access unavailable" me={me}>Your access is {label(me.membership.status)}. Contact the owner.</Gate>;
+  return <Shell me={me} route={route} go={go} refresh={refresh} />;
+}
+
+function Gate({ title, me, children }: { title: string; me: Me; children: ReactNode }) {
+  return (
+    <main id="main" className="center narrow">
+      <h1>{title}</h1>
+      <p>{children}</p>
+      <SignOut /> <span className="muted small">Signed in as {me.email}</span>
+    </main>
+  );
+}
+
+function SignOut() {
+  return (
+    <button type="button" className="secondary" onClick={() => post('/api/auth/logout').finally(() => window.location.reload())}>
+      Sign out
+    </button>
+  );
+}
+
+function Claim({ token, onDone }: { token: string; onDone: () => void }) {
+  const a = useAction();
+  return (
+    <main id="main" className="center narrow">
+      <h1>Accept invitation</h1>
+      <p>This link joins your signed-in account to the team. It works once and expires.</p>
+      <button type="button" disabled={a.busy} onClick={() => void a.run(async () => { await post('/api/team/claim', { token }); onDone(); })}>Accept invitation</button>
+      {a.node}
+    </main>
+  );
+}
+
+// ── Shell: navigation, step-up dialog, sections ─────────────────────────
+function Shell({ me, route, go, refresh }: { me: Me; route: string; go: (r: string) => void; refresh: () => void }) {
+  const role = me.membership!.role;
+  const nav = SECTIONS.filter((s) => s.roles.includes(role));
+  const [, section = 'overview', ...rest] = route.split('/');
+  const current = SECTIONS.find((s) => s.key === section);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const heading = useRef<HTMLHeadingElement>(null);
+  useEffect(() => { heading.current?.focus(); setMenuOpen(false); }, [section]);
+
+  return (
+    <div className="shell">
+      <a className="skip" href="#main">Skip to content</a>
+      <header className="topbar">
+        <span className="brand">Made by Marq</span>
+        <button type="button" className="menu-btn secondary" aria-expanded={menuOpen} aria-controls="nav" onClick={() => setMenuOpen((x) => !x)}>Menu</button>
+        <span className="who muted small">{me.membership!.displayName ?? me.email} · {role}{me.providerMode !== 'live' ? ` · ${me.providerMode} providers` : ''}</span>
+        <SignOut />
+      </header>
+      <nav id="nav" aria-label="Sections" className={menuOpen ? 'open' : ''}>
+        <ul>
+          {nav.map((s) => (
+            <li key={s.key}><a href={`#/${s.key}`} aria-current={s.key === section ? 'page' : undefined}>{s.label}</a></li>
+          ))}
+        </ul>
+      </nav>
+      <main id="main" tabIndex={-1}>
+        <h1 ref={heading} tabIndex={-1}>{current?.label ?? 'Not found'}</h1>
+        {!current ? <Failure failure={{ kind: 'not_found', message: 'That page does not exist.' }} />
+          : !current.roles.includes(role) ? <Failure failure={{ kind: 'denied', message: 'This section is for the owner and managers.' }} />
+            : <Section name={section} rest={rest} me={me} go={go} refresh={refresh} />}
+      </main>
+      <StepUp email={me.email} />
+    </div>
+  );
+}
+
+function StepUp({ email }: { email: string }) {
+  const [open, setOpen] = useState(false);
+  const resolver = useRef<((ok: boolean) => void) | null>(null);
+  const [password, setPassword] = useState('');
+  const [code, setCode] = useState('');
+  const a = useAction();
+  useEffect(() => {
+    onStepUp(() => new Promise<boolean>((resolve) => { resolver.current = resolve; setPassword(''); setCode(''); a.setMsg(null); setOpen(true); }));
+    return () => onStepUp(null);
+  }, [a]);
+  const finish = (ok: boolean) => { setOpen(false); resolver.current?.(ok); resolver.current = null; };
+  const submit = (e: FormEvent) => {
+    e.preventDefault();
+    void a.run(async () => {
+      const r = await post<{ pending: string; factors: Array<{ id: string }> }>('/api/auth/login', { email, password });
+      await post('/api/auth/mfa/verify', { pending: r.pending, factorId: r.factors[0]?.id, code, purpose: 'step_up' });
+      finish(true);
+    });
+  };
+  return (
+    <Dialog open={open} title="Confirm it’s you" onClose={() => finish(false)}>
+      <p>This change needs a fresh confirmation (valid for a few minutes).</p>
+      <form onSubmit={submit} className="stack">
+        <Field label="Password"><input type="password" autoComplete="current-password" required value={password} onChange={(e) => setPassword(e.target.value)} /></Field>
+        <Field label="Authenticator code"><input inputMode="numeric" autoComplete="one-time-code" pattern="\d{6}" maxLength={6} required value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, ''))} /></Field>
+        <div className="row">
+          <button type="submit" disabled={a.busy}>Confirm</button>
+          <button type="button" className="secondary" onClick={() => finish(false)}>Cancel</button>
+        </div>
+      </form>
+      {a.node}
+    </Dialog>
+  );
+}
+
+function Section({ name, rest, me, go, refresh }: { name: string; rest: string[]; me: Me; go: (r: string) => void; refresh: () => void }) {
+  switch (name) {
+    case 'overview': return <Overview me={me} />;
+    case 'crm': return rest[0] === 'client' && rest[1] ? <ClientDetail id={rest[1]} me={me} go={go} /> : <Crm tab={rest[0] ?? 'pipeline'} me={me} go={go} />;
+    case 'onboarding': return <Onboarding />;
+    case 'projects': return rest[0] ? <ProjectDetail id={rest[0]} me={me} /> : <Projects />;
+    case 'team': return <Team me={me} refresh={refresh} />;
+    case 'analytics': return <Analytics owner={me.membership!.role === 'owner'} />;
+    default: return null;
+  }
+}
+
+
+// ── Overview ────────────────────────────────────────────────────────────
+function Overview({ me }: { me: Me }) {
+  const [r, reload] = useResource<any>('/api/overview');
+  return (
+    <View r={r} retry={reload}>
+      {(d) => (
+        <div className="grid">
+          {me.membership!.role !== 'staff' ? (
+            <section className="card wide" aria-labelledby="ov-appr">
+              <h2 id="ov-appr">Waiting for approval</h2>
+              <Approvals rows={d.approvals} owner={me.membership!.role === 'owner'} onDone={reload} />
+            </section>
+          ) : null}
+          <section className="card" aria-labelledby="ov-tasks">
+            <h2 id="ov-tasks">My tasks</h2>
+            <Table empty="No open tasks assigned to you." rows={d.myTasks} cols={[['Task', (t) => <a href={`#/projects/${t.project_id}`}>{t.title}</a>], ['Company', (t) => t.client_name], ['Status', (t) => <Badge v={t.status} />], ['Due', (t) => day(t.due_at)]]} />
+          </section>
+          <section className="card" aria-labelledby="ov-fu">
+            <h2 id="ov-fu">Follow-ups</h2>
+            <Table empty="No follow-ups due." rows={d.followUps} cols={[['Follow-up', (f) => f.title], ['Company', (f) => <a href={`#/crm/client/${f.client_id}`}>{f.client_name}</a>], ['Due', (f) => day(f.due_at)]]} />
+          </section>
+          <section className="card" aria-labelledby="ov-meet">
+            <h2 id="ov-meet">Upcoming meetings</h2>
+            <Table empty="No meetings scheduled." rows={d.meetings} cols={[['When', (m) => when(m.starts_at, m.timezone)], ['Company', (m) => m.client_name], ['Status', (m) => <Badge v={m.status} />]]} />
+          </section>
+          {d.blocked.length ? (
+            <section className="card" aria-labelledby="ov-blk">
+              <h2 id="ov-blk">Needs attention</h2>
+              <Table empty="" rows={d.blocked} cols={[['Company', (e) => <a href={`#/crm/client/${e.client_id}`}>{e.client_name}</a>], ['Stage', (e) => label(e.stage)], ['Next action', (e) => e.next_action ?? '—'], ['Due', (e) => day(e.next_action_due)]]} />
+            </section>
+          ) : null}
+          <section className="card" aria-labelledby="ov-conn">
+            <h2 id="ov-conn">Connections</h2>
+            <ul className="kv">
+              {Object.entries(d.connectors).filter(([k]) => k !== 'degraded').map(([k, v]) => <li key={k}><span>{label(k)}</span><Badge v={String(v)} /></li>)}
+            </ul>
+            {d.connectors.degraded ? <p className="note err" role="alert">Some background work failed or needs reconciliation. Check Analytics → Operations.</p> : null}
+          </section>
+        </div>
+      )}
+    </View>
+  );
+}
+
+function Approvals({ rows, owner, onDone }: { rows: any[]; owner: boolean; onDone: () => void }) {
+  const a = useAction();
+  if (!rows.length) return <Empty title="Nothing is waiting for a decision." />;
+  const decide = (x: any, approve: boolean) => void a.run(async () => {
+    const reason = approve ? null : window.prompt('Reason for rejecting (shown to the requester):') ?? null;
+    await post(`/api/approvals/${x.id}/decide`, { approve, subjectHash: x.subject_hash, reason });
+    onDone();
+  }, approve ? 'Approved.' : 'Rejected.');
+  return (
+    <>
+      <Table empty="" rows={rows} cols={[
+        ['Request', (x) => label(x.kind)],
+        ['Requested by', (x) => x.requested_by_name],
+        ['Since', (x) => when(x.requested_at)],
+        ['Decision', (x) => owner ? (
+          <div className="row">
+            <button type="button" disabled={a.busy} onClick={() => decide(x, true)}>Approve</button>
+            <button type="button" className="secondary" disabled={a.busy} onClick={() => decide(x, false)}>Reject</button>
+          </div>
+        ) : <span className="muted">Owner decides</span>],
+      ]} />
+      {a.node}
+    </>
+  );
+}
+
+// ── CRM & outreach ──────────────────────────────────────────────────────
+function Crm({ tab, me, go }: { tab: string; me: Me; go: (r: string) => void }) {
+  const tabs: Array<[string, string]> = [['pipeline', 'Pipeline'], ['leads', 'Lead inbox'], ['companies', 'Companies']];
+  const visible = me.membership!.role === 'staff' ? tabs.filter(([k]) => k !== 'leads') : tabs;
+  return (
+    <>
+      <div className="tabs" role="navigation" aria-label="CRM views">
+        {visible.map(([k, l]) => <a key={k} href={`#/crm/${k}`} aria-current={tab === k ? 'page' : undefined}>{l}</a>)}
+      </div>
+      {tab === 'leads' ? <><Leads go={go} />{me.membership!.role === 'owner' ? <LegacyImport /> : null}</> : tab === 'companies' ? <Companies /> : <Pipeline />}
+    </>
+  );
+}
+
+function Pipeline() {
+  const [stage, setStage] = useState('');
+  const [r, reload] = useResource<any[]>(`/api/pipeline${stage ? `?stage=${stage}` : ''}`);
+  return (
+    <>
+      <div className="row filters">
+        <Field label="Stage">
+          <select value={stage} onChange={(e) => setStage(e.target.value)}>
+            <option value="">All open</option>
+            {STAGES.map((s) => <option key={s} value={s}>{label(s)}</option>)}
+          </select>
+        </Field>
+      </div>
+      <View r={r} retry={reload}>
+        {(rows) => <Table empty="No open engagements match." rows={rows} cols={[
+          ['Company', (e) => <a href={`#/crm/client/${e.client_id}`}>{e.client_name}</a>],
+          ['Engagement', (e) => e.title],
+          ['Stage', (e) => <Badge v={e.stage} />],
+          ['Next action', (e) => e.next_action ?? <span className="muted">none</span>],
+          ['Due', (e) => day(e.next_action_due)],
+          ['Owner', (e) => e.owner_name ?? '—'],
+        ]} />}
+      </View>
+    </>
+  );
+}
+
+function Leads({ go }: { go: (r: string) => void }) {
+  const [r, reload] = useResource<any[]>('/api/leads');
+  const a = useAction();
+  const [f, setF] = useState({ businessName: '', contactName: '', contactEmail: '', channel: 'referral' });
+  const add = (e: FormEvent) => {
+    e.preventDefault();
+    void a.run(async () => {
+      const res = await post('/api/leads', { businessName: f.businessName, contactName: f.contactName || null, contactEmail: f.contactEmail || null, attribution: { channel: f.channel } });
+      setF({ ...f, businessName: '', contactName: '', contactEmail: '' });
+      reload();
+      return res;
+    }, 'Lead added.');
+  };
+  return (
+    <div className="grid">
+      <section className="card wide" aria-labelledby="ld-in">
+        <h2 id="ld-in">Inbox</h2>
+        <View r={r} retry={reload}>
+          {(rows) => <Table empty="No leads yet." rows={rows} cols={[
+            ['Business', (l) => l.business_name],
+            ['Contact', (l) => l.contact_name ?? l.contact_email ?? '—'],
+            ['Source', (l) => l.first_source ?? l.source],
+            ['Status', (l) => <><Badge v={l.status} />{l.suppressed ? <> <Badge v="suppressed" /></> : null}</>],
+            ['Received', (l) => day(l.received_at)],
+            ['Action', (l) => l.status === 'new' || l.status === 'reviewing' ? (
+              <div className="row">
+                <button type="button" disabled={a.busy} onClick={() => void a.run(async () => { const c = await post(`/api/leads/${l.id}/convert`, {}); go(`/crm/client/${c.clientId}`); })}>Convert</button>
+                <button type="button" className="secondary" disabled={a.busy} onClick={() => { const reason = window.prompt('Why disqualify?'); if (reason) void a.run(async () => { await post(`/api/leads/${l.id}/disqualify`, { reason }); reload(); }); }}>Disqualify</button>
+              </div>
+            ) : l.client_id ? <a href={`#/crm/client/${l.client_id}`}>Open company</a> : '—'],
+          ]} />}
+        </View>
+        {a.node}
+      </section>
+      <section className="card" aria-labelledby="ld-new">
+        <h2 id="ld-new">Add a lead</h2>
+        <form onSubmit={add} className="stack">
+          <Field label="Business name"><input required value={f.businessName} onChange={(e) => setF({ ...f, businessName: e.target.value })} /></Field>
+          <Field label="Contact name"><input value={f.contactName} onChange={(e) => setF({ ...f, contactName: e.target.value })} /></Field>
+          <Field label="Contact email"><input type="email" value={f.contactEmail} onChange={(e) => setF({ ...f, contactEmail: e.target.value })} /></Field>
+          <Field label="Source"><select value={f.channel} onChange={(e) => setF({ ...f, channel: e.target.value })}>{['referral', 'website', 'social', 'event', 'outbound', 'other'].map((c) => <option key={c}>{c}</option>)}</select></Field>
+          <button type="submit" disabled={a.busy}>Add lead</button>
+        </form>
+      </section>
+    </div>
+  );
+}
+
+/** Owner-only additive import of the website's existing leads: dry run →
+ *  review the manifest → apply (step-up) → optional rollback (step-up). */
+function LegacyImport() {
+  const a = useAction();
+  const [batch, setBatch] = useState<{ batchId: string; status: string; manifest: any } | null>(null);
+  const dry = () => void a.run(async () => { setBatch(await post('/api/imports/dry-run', { source: 'website_legacy' })); }, 'Dry run ready. Review the counts before applying.');
+  const apply = () => batch && void a.run(async () => { await post(`/api/imports/${batch.batchId}/apply`, {}); setBatch({ ...batch, status: 'applied' }); }, 'Imported. The leads are in the inbox.');
+  const undo = () => batch && void a.run(async () => { await post(`/api/imports/${batch.batchId}/rollback`, {}); setBatch({ ...batch, status: 'rejected' }); }, 'Import rolled back.');
+  const m = batch?.manifest;
+  return (
+    <section className="card" aria-labelledby="ld-imp">
+      <h2 id="ld-imp">Import website leads</h2>
+      <p className="muted">Reads the website’s existing leads without changing them. Nothing is imported until you apply the dry run.</p>
+      <div className="row">
+        <button type="button" className="secondary" disabled={a.busy} onClick={dry}>Dry run</button>
+        {batch && batch.status === 'dry_run' ? <button type="button" disabled={a.busy || !m?.accepted} onClick={apply}>Apply {m?.accepted ?? 0} leads</button> : null}
+        {batch && batch.status === 'applied' ? <button type="button" className="secondary" disabled={a.busy} onClick={undo}>Roll back this import</button> : null}
+      </div>
+      {m ? (
+        <dl className="facts">
+          <dt>Rows read</dt><dd>{m.total}</dd>
+          <dt>Accepted</dt><dd>{m.accepted}</dd>
+          <dt>Rejected</dt><dd>{m.rejected?.length ?? 0}</dd>
+          <dt>Already imported</dt><dd>{m.already_imported ?? 0}</dd>
+          <dt>Duplicates in batch</dt><dd>{m.duplicates_within_batch}</dd>
+          <dt>By website status</dt><dd>{Object.entries(m.by_legacy_status ?? {}).map(([k, v]) => `${k}: ${v}`).join(', ') || '—'}</dd>
+          <dt>Batch status</dt><dd>{label(batch!.status)}</dd>
+        </dl>
+      ) : null}
+      {a.node}
+    </section>
+  );
+}
+
+function Companies() {
+  const [q, setQ] = useState('');
+  const [r, reload] = useResource<any[]>(`/api/clients${q ? `?q=${encodeURIComponent(q)}` : ''}`);
+  return (
+    <>
+      <div className="row filters"><Field label="Search companies"><input type="search" value={q} onChange={(e) => setQ(e.target.value)} /></Field></div>
+      <View r={r} retry={reload}>
+        {(rows) => <Table empty="No companies you can see." rows={rows} cols={[
+          ['Company', (c) => <a href={`#/crm/client/${c.id}`}>{c.name}</a>],
+          ['Status', (c) => <Badge v={c.status ?? 'prospect'} />],
+          ['Stage', (c) => c.stage ? label(c.stage) : '—'],
+          ['Owner', (c) => c.owner_name ?? '—'],
+        ]} />}
+      </View>
+    </>
+  );
+}
+
+function ClientDetail({ id, me, go }: { id: string; me: Me; go: (r: string) => void }) {
+  const [r, reload] = useResource<any>(`/api/clients/${id}`);
+  const [tl, reloadTl] = useResource<any[]>(`/api/clients/${id}/timeline`);
+  const a = useAction();
+  const [note, setNote] = useState('');
+  const [contact, setContact] = useState({ fullName: '', email: '' });
+  const both = () => { reload(); reloadTl(); };
+  return (
+    <View r={r} retry={reload}>
+      {(d) => (
+        <div className="grid">
+          <section className="card wide" aria-labelledby="cd-h">
+            <h2 id="cd-h">{d.client.name}</h2>
+            <p className="muted">{d.client.domain ?? 'No website on file'} · owner {d.client.owner_name ?? 'unassigned'}</p>
+            {d.engagements.map((e: any) => <Engagement key={e.id} e={e} contacts={d.contacts} me={me} onChange={both} go={go} />)}
+          </section>
+          <section className="card" aria-labelledby="cd-c">
+            <h2 id="cd-c">Contacts</h2>
+            <Table empty="No contacts yet." rows={d.contacts.filter((c: any) => !c.archived_at)} cols={[['Name', (c) => <>{c.full_name}{c.is_primary ? <> <Badge v="primary" /></> : null}</>], ['Email', (c) => c.email ?? '—']]} />
+            <form className="stack" onSubmit={(e) => { e.preventDefault(); void a.run(async () => { await post(`/api/clients/${id}/contacts`, { fullName: contact.fullName, email: contact.email || null }); setContact({ fullName: '', email: '' }); both(); }, 'Contact saved.'); }}>
+              <Field label="Contact name"><input required value={contact.fullName} onChange={(e) => setContact({ ...contact, fullName: e.target.value })} /></Field>
+              <Field label="Email"><input type="email" value={contact.email} onChange={(e) => setContact({ ...contact, email: e.target.value })} /></Field>
+              <button type="submit" disabled={a.busy}>Add contact</button>
+            </form>
+          </section>
+          <section className="card" aria-labelledby="cd-t">
+            <h2 id="cd-t">History</h2>
+            <form className="stack" onSubmit={(e) => { e.preventDefault(); void a.run(async () => { await post(`/api/clients/${id}/notes`, { body: note }); setNote(''); both(); }, 'Note added.'); }}>
+              <Field label="Add a note"><textarea required rows={3} value={note} onChange={(e) => setNote(e.target.value)} /></Field>
+              <button type="submit" disabled={a.busy}>Save note</button>
+            </form>
+            {a.node}
+            <View r={tl} retry={reloadTl}>
+              {(rows) => rows.length ? (
+                <ol className="timeline">{rows.map((t, i) => <li key={i}><span className="muted small">{when(t.at)} · {label(t.kind)}</span><br />{t.summary}</li>)}</ol>
+              ) : <Empty title="No history yet." />}
+            </View>
+          </section>
+        </div>
+      )}
+    </View>
+  );
+}
+
+function Engagement({ e, contacts, me, onChange, go }: { e: any; contacts: any[]; me: Me; onChange: () => void; go: (r: string) => void }) {
+  const open = e.status === 'open' || e.status === 'paused';
+  const [b, reloadB] = useResource<{ next: string | null; reasons: string[] }>(open ? `/api/engagements/${e.id}/blockers` : null);
+  const a = useAction();
+  const next = b.state === 'ready' ? b.data.next : null;
+  const move = (to: string, extra: Record<string, unknown> = {}) => void a.run(async () => {
+    await post(`/api/engagements/${e.id}/transition`, { to, expectedVersion: e.version, idempotencyKey: `ui-${crypto.randomUUID()}`, ...extra });
+    onChange(); reloadB();
+  }, `Moved to ${label(to)}.`);
+  const primary = contacts.find((c) => c.id === e.primary_contact_id);
+  return (
+    <article className="engagement" aria-label={`Engagement ${e.title}`}>
+      <h3>{e.title} <Badge v={e.stage} /> {e.status !== 'open' ? <Badge v={e.status} /> : null}</h3>
+      <ol className="stages" aria-label="Lifecycle">{STAGES.map((s) => <li key={s} className={s === e.stage ? 'now' : STAGES.indexOf(s) < STAGES.indexOf(e.stage) ? 'done' : ''}>{label(s)}</li>)}</ol>
+      <p className="small">Primary contact: {primary ? `${primary.full_name} (${primary.email ?? 'no email'})` : 'none'}</p>
+      {open && next ? (
+        b.state === 'ready' && b.data.reasons.length ? (
+          <div className="note warn"><strong>Next: {label(next)} — blocked</strong><ul>{b.data.reasons.map((x) => <li key={x}>{x}</li>)}</ul></div>
+        ) : <button type="button" disabled={a.busy} onClick={() => move(next)}>Move to {label(next)}</button>
+      ) : null}
+      {open && e.stage === 'questionnaire' && me.membership!.role !== 'staff' ? (
+        <button type="button" className="secondary" disabled={a.busy} onClick={() => { const reason = window.prompt('Reason for skipping the questionnaire:'); if (reason) move('meeting', { override: true, reason }); }}>Skip questionnaire (override)</button>
+      ) : null}
+      {open && e.stage === 'questionnaire' && primary ? (
+        <button type="button" className="secondary" disabled={a.busy} onClick={() => void a.run(async () => { const l = await post(`/api/engagements/${e.id}/questionnaire-links`, { contactId: primary.id }); window.prompt('Questionnaire link (a send draft was created too):', `${window.location.origin}${l.url}`); onChange(); })}>Create questionnaire link</button>
+      ) : null}
+      {a.node}
+      {e.status === 'open' || e.status === 'paused' || e.status === 'won' ? (
+        <>
+          <MeetingsPanel e={e} clientId={e.client_id} contacts={contacts} onChange={onChange} />
+          <CommercialPanel e={e} contacts={contacts} role={me.membership!.role as 'owner' | 'manager' | 'staff'} onChange={onChange} />
+          {STAGES.indexOf(e.stage) >= STAGES.indexOf('onboarding') ? <StartProject e={e} go={go} /> : null}
+        </>
+      ) : null}
+    </article>
+  );
+}
+
+// ── Onboarding ──────────────────────────────────────────────────────────
+function Onboarding() {
+  const [r, reload] = useResource<any[]>('/api/pipeline?stage=onboarding');
+  return (
+    <View r={r} retry={reload}>
+      {(rows) => rows.length ? rows.map((e) => <OnboardingCard key={e.id} e={e} />) : <Empty title="No clients are onboarding right now." />}
+    </View>
+  );
+}
+
+function OnboardingCard({ e }: { e: any }) {
+  const [r, reload] = useResource<any>(`/api/engagements/${e.id}/commercial`);
+  const a = useAction();
+  return (
+    <section className="card" aria-label={`Onboarding ${e.client_name}`}>
+      <h2><a href={`#/crm/client/${e.client_id}`}>{e.client_name}</a></h2>
+      <View r={r} retry={reload}>
+        {(d) => d.onboarding.length ? (
+          <Table empty="" rows={d.onboarding} cols={[
+            ['Item', (i) => i.title],
+            ['For', (i) => i.audience],
+            ['Status', (i) => <Badge v={i.status} />],
+            ['Action', (i) => i.status === 'accepted' || i.status === 'waived' ? '✓' : (
+              <div className="row">
+                <button type="button" disabled={a.busy} onClick={() => void a.run(async () => { await post(`/api/onboarding-items/${i.id}`, { status: 'accepted' }); reload(); })}>Accept</button>
+                {i.audience === 'client' ? <button type="button" className="secondary" disabled={a.busy} onClick={() => { const note = window.prompt('What needs to change?'); if (note) void a.run(async () => { await post(`/api/onboarding-items/${i.id}`, { status: 'returned', note }); reload(); }); }}>Return</button> : null}
+              </div>
+            )],
+          ]} />
+        ) : (
+          <div><p>The checklist starts once payment is verified and the owner countersigns.</p>
+            <button type="button" disabled={a.busy} onClick={() => void a.run(async () => { await post(`/api/engagements/${e.id}/onboarding`, {}); reload(); })}>Start onboarding checklist</button></div>
+        )}
+      </View>
+      {a.node}
+    </section>
+  );
+}
+
+// ── Projects ────────────────────────────────────────────────────────────
+function Projects() {
+  const [r, reload] = useResource<any[]>('/api/projects');
+  return (
+    <View r={r} retry={reload}>
+      {(rows) => <Table empty="No projects you can see yet." rows={rows} cols={[
+        ['Project', (p) => <a href={`#/projects/${p.id}`}>{p.name}</a>],
+        ['Company', (p) => p.client_name ?? '—'],
+        ['Status', (p) => <Badge v={p.status} />],
+        ['Open tasks', (p) => p.open_tasks ?? '—'],
+      ]} />}
+    </View>
+  );
+}
+
+function ProjectDetail({ id, me }: { id: string; me: Me }) {
+  const [tasks, reloadT] = useResource<any[]>(`/api/tasks?projectId=${id}`);
+  const [caps, reloadC] = useResource<any[]>(`/api/projects/${id}/captures`);
+  const [arts, reloadA] = useResource<any[]>(`/api/projects/${id}/artifacts`);
+  const [plan, reloadP] = useResource<any>(`/api/projects/${id}/plan`);
+  const a = useAction();
+  const [capture, setCapture] = useState('');
+  const canTriage = me.membership!.role !== 'staff';
+  return (
+    <div className="grid">
+      <section className="card wide" aria-labelledby="pj-t">
+        <h2 id="pj-t">Tasks</h2>
+        <View r={tasks} retry={reloadT}>
+          {(rows) => <Table empty="No tasks yet. Approve a plan or triage a capture." rows={rows} cols={[
+            ['Task', (t) => t.title],
+            ['Assignee', (t) => t.assignee_name ?? (t.assignee_id ? label(t.assignee_kind) : <span className="muted">unassigned</span>)],
+            ['Status', (t) => <Badge v={t.status} />],
+            ['Move', (t) => (
+              <select aria-label={`Move ${t.title}`} value={t.status} disabled={a.busy} onChange={(ev) => {
+                const status = ev.target.value;
+                const evidence = status === 'done' && t.evidence_required ? [{ label: 'evidence', ref: window.prompt('Link or reference proving this is done:') ?? '' }] : undefined;
+                void a.run(async () => { await post(`/api/tasks/${t.id}/move`, { status, expectedVersion: t.version, evidence }); reloadT(); });
+              }}>
+                {['todo', 'in_progress', 'blocked', 'in_review', 'done', 'cancelled'].map((s) => <option key={s} value={s}>{label(s)}</option>)}
+              </select>
+            )],
+          ]} />}
+        </View>
+        {a.node}
+      </section>
+      <section className="card" aria-labelledby="pj-d">
+        <h2 id="pj-d">Dispatch</h2>
+        <form className="stack" onSubmit={(e) => { e.preventDefault(); void a.run(async () => { await post(`/api/projects/${id}/captures`, { body: capture }); setCapture(''); reloadC(); }, 'Captured.'); }}>
+          <Field label="Capture a request or note"><textarea required rows={3} value={capture} onChange={(e) => setCapture(e.target.value)} /></Field>
+          <button type="submit" disabled={a.busy}>Capture</button>
+        </form>
+        <View r={caps} retry={reloadC}>
+          {(rows) => <Table empty="Nothing captured." rows={rows} cols={[
+            ['Capture', (c) => c.body.split('\n')[0]],
+            ['Status', (c) => <Badge v={c.status} />],
+            ['Triage', (c) => c.status === 'new' && canTriage ? (
+              <div className="row">
+                <button type="button" disabled={a.busy} onClick={() => void a.run(async () => { await post(`/api/captures/${c.id}/triage`, { decision: 'draft' }); reloadC(); reloadT(); })}>Make task</button>
+                <button type="button" className="secondary" disabled={a.busy} onClick={() => void a.run(async () => { await post(`/api/captures/${c.id}/triage`, { decision: 'discard' }); reloadC(); })}>Discard</button>
+              </div>
+            ) : '—'],
+          ]} />}
+        </View>
+      </section>
+      <section className="card" aria-labelledby="pj-a">
+        <h2 id="pj-a">Deliverables</h2>
+        <View r={arts} retry={reloadA}>
+          {(rows) => <Table empty="No deliverables yet." rows={rows} cols={[
+            ['Title', (x) => x.title],
+            ['Version', (x) => x.version ?? x.latest_version ?? '—'],
+            ['Status', (x) => <Badge v={x.status ?? x.latest_status ?? 'draft'} />],
+            ['Release', (x) => (x.status ?? x.latest_status) === 'draft' && x.version_id ? <button type="button" disabled={a.busy} onClick={() => void a.run(async () => { await post(`/api/artifact-versions/${x.version_id}/submit`, {}); reloadA(); }, 'Sent for owner approval.')}>Submit for approval</button> : '—'],
+          ]} />}
+        </View>
+      </section>
+      <section className="card" aria-labelledby="pj-p">
+        <h2 id="pj-p">Scaling plan</h2>
+        <View r={plan} retry={reloadP}>
+          {(d) => (
+            <>
+              <Table empty="No plan yet." rows={d.versions ?? []} cols={[['Version', (v) => v.version], ['Status', (v) => <Badge v={v.status} />], ['Change', (v) => v.change_summary ?? '—'], ['Created', (v) => day(v.created_at)],
+                ['Action', (v) => v.status === 'draft' && canTriage ? <button type="button" disabled={a.busy} onClick={() => void a.run(async () => { await post(`/api/plans/${v.id}/submit`, {}); reloadP(); }, 'Sent to the owner for approval.')}>Submit for approval</button> : '—']]} />
+              {d.linkedTasks?.length ? <p className="small">Milestone tasks: {d.linkedTasks.map((t: any) => `${t.milestone_key} → ${label(t.status)}`).join(' · ')}</p> : null}
+              {canTriage && d.versions?.length ? <PlanRevision key={d.versions[0].id} projectId={id} latest={d.versions[0]} onDone={reloadP} /> : null}
+            </>
+          )}
+        </View>
+      </section>
+      <ProjectWork projectId={id} role={me.membership!.role as 'owner' | 'manager' | 'staff'} tasks={tasks.state === 'ready' ? tasks.data : []} onDone={reloadT} />
+      <ServicePanel projectId={id} role={me.membership!.role as 'owner' | 'manager' | 'staff'} />
+    </div>
+  );
+}
+
+// ── Team (and Academy) ──────────────────────────────────────────────────
+function Team({ me, refresh }: { me: Me; refresh: () => void }) {
+  const role = me.membership!.role;
+  return (
+    <div className="grid">
+      <MyChecklist />
+      {role !== 'staff' ? <TeamAdmin owner={role === 'owner'} /> : null}
+      {role !== 'staff' ? <Academy owner={role === 'owner'} /> : null}
+      <Profile me={me} refresh={refresh} />
+    </div>
+  );
+}
+
+function MyChecklist() {
+  const [r, reload] = useResource<any>('/api/me/checklist');
+  const a = useAction();
+  return (
+    <section className="card" aria-labelledby="tm-me">
+      <h2 id="tm-me">My onboarding</h2>
+      <View r={r} retry={reload}>
+        {(d) => (
+          <ul className="checklist">
+            {d.items.map((i: any) => (
+              <li key={i.key}>
+                <label><input type="checkbox" checked={Boolean(i.doneAt)} disabled={Boolean(i.doneAt) || a.busy} onChange={() => void a.run(async () => { await post('/api/me/checklist', { key: i.key }); reload(); })} /> {i.title}</label>
+              </li>
+            ))}
+          </ul>
+        )}
+      </View>
+      {a.node}
+    </section>
+  );
+}
+
+function TeamAdmin({ owner }: { owner: boolean }) {
+  const [r, reload] = useResource<any>('/api/team');
+  const a = useAction();
+  const [inv, setInv] = useState({ email: '', role: 'staff' });
+  const [link, setLink] = useState<string | null>(null);
+  return (
+    <section className="card wide" aria-labelledby="tm-t">
+      <h2 id="tm-t">Team</h2>
+      <View r={r} retry={reload}>
+        {(d) => (
+          <>
+            <Table empty="No team members." rows={d.members} cols={[
+              ['Person', (m) => <>{m.display_name ?? m.email}<br /><span className="muted small">{m.email}</span></>],
+              ['Role', (m) => m.role],
+              ['Status', (m) => <Badge v={m.status} />],
+              ['Readiness', (m) => `${m.readiness}%`],
+              ['Open tasks', (m) => m.open_tasks],
+              ['Access', (m) => owner && m.role !== 'owner' ? (
+                <div className="row">
+                  {m.status !== 'active' && m.status !== 'offboarded' ? <button type="button" disabled={a.busy} onClick={() => void a.run(async () => { await post(`/api/team/members/${m.id}/status`, { status: 'active', reason: 'owner review' }); reload(); }, 'Activated.')}>Activate</button> : null}
+                  {m.status === 'active' ? <button type="button" className="secondary" disabled={a.busy} onClick={() => { const reason = window.prompt('Reason for suspending:'); if (reason) void a.run(async () => { await post(`/api/team/members/${m.id}/status`, { status: 'suspended', reason }); reload(); }, 'Suspended; sessions ended.'); }}>Suspend</button> : null}
+                  {m.status !== 'offboarded' ? <button type="button" className="danger" disabled={a.busy} onClick={() => { const reason = window.prompt('Reason for offboarding (this ends all access):'); if (reason) void a.run(async () => { await post(`/api/team/members/${m.id}/status`, { status: 'offboarded', reason }); reload(); }, 'Offboarded.'); }}>Offboard</button> : null}
+                </div>
+              ) : '—'],
+            ]} />
+            {owner ? (
+              <form className="row wrap" onSubmit={(e) => { e.preventDefault(); void a.run(async () => { const res = await post('/api/team/invitations', inv); setLink(`${window.location.origin}/${res.claimUrl.replace(/^\//, '')}`); setInv({ ...inv, email: '' }); reload(); }, 'Invitation created. Share the link privately.'); }}>
+                <Field label="Invite by email"><input type="email" required value={inv.email} onChange={(e) => setInv({ ...inv, email: e.target.value })} /></Field>
+                <Field label="Role"><select value={inv.role} onChange={(e) => setInv({ ...inv, role: e.target.value })}><option value="staff">staff</option><option value="manager">manager</option></select></Field>
+                <button type="submit" disabled={a.busy}>Create invitation</button>
+              </form>
+            ) : null}
+            {link ? <p className="mono small break">One-time link: {link}</p> : null}
+            <h3>Invitations</h3>
+            <Table empty="No invitations." rows={d.invitations} cols={[['Email', (i) => i.email], ['Role', (i) => i.role], ['State', (i) => <Badge v={i.state} />], ['Expires', (i) => when(i.expires_at)]]} />
+          </>
+        )}
+      </View>
+      {a.node}
+    </section>
+  );
+}
+
+function Academy({ owner }: { owner: boolean }) {
+  const [r, reload] = useResource<any>('/api/academy');
+  const a = useAction();
+  return (
+    <section className="card wide" aria-labelledby="tm-ac">
+      <h2 id="tm-ac">Academy</h2>
+      <p className="muted small">Imported instructions are candidates until the owner approves a version and a human accepts a passing evaluation. Agent actions are {r.state === 'ready' && r.data.flags.agentActions ? 'on' : 'off'}.</p>
+      <View r={r} retry={reload}>
+        {(d) => (
+          <>
+            <Table empty="No role folders." rows={d.folders} cols={[
+              ['Role', (f) => <>{f.title}<br /><span className="muted small">{f.role_key} · {label(f.disposition)}</span></>],
+              ['SOP versions', (f) => f.sops.length ? f.sops.map((s: any) => (
+                <div key={s.id} className="row">
+                  <span>v{s.version} <Badge v={s.status} /></span>
+                  <button type="button" className="secondary" disabled={a.busy} onClick={() => void a.run(async () => { const ev = await post(`/api/academy/sops/${s.id}/evaluate`, {}); reload(); return ev; }, 'Evaluation recorded.')}>Evaluate</button>
+                  {owner && s.status === 'draft' ? <button type="button" disabled={a.busy} onClick={() => void a.run(async () => { await post(`/api/academy/sops/${s.id}/approve`, {}); reload(); }, 'Approved.')}>Approve</button> : null}
+                </div>
+              )) : <span className="muted">none</span>],
+              ['Agents', (f) => f.agents.length ? f.agents.map((x: any) => <div key={x.id}>{x.name} <Badge v={x.status} /> <span className="muted small">{money(x.spent_minor)} / {money(x.budget_minor)}</span></div>) : '—'],
+            ]} />
+            <h3>Evaluations</h3>
+            <Table empty="No evaluations yet." rows={d.evaluations} cols={[
+              ['When', (e) => when(e.created_at)],
+              ['Result', (e) => <Badge v={e.status} />],
+              ['Score', (e) => Number(e.score).toFixed(2)],
+              ['Review', (e) => e.review_decision ? <Badge v={e.review_decision} /> : (
+                <div className="row">
+                  <button type="button" disabled={a.busy} onClick={() => void a.run(async () => { await post(`/api/academy/evaluations/${e.id}/review`, { decision: 'accepted' }); reload(); })}>Accept</button>
+                  <button type="button" className="secondary" disabled={a.busy} onClick={() => void a.run(async () => { await post(`/api/academy/evaluations/${e.id}/review`, { decision: 'rejected' }); reload(); })}>Reject</button>
+                </div>
+              )],
+            ]} />
+            <AgentsPanel d={d} owner={owner} onDone={reload} />
+          </>
+        )}
+      </View>
+      {a.node}
+    </section>
+  );
+}
+
+function Profile({ me, refresh }: { me: Me; refresh: () => void }) {
+  const [name, setName] = useState(me.membership!.displayName ?? '');
+  const a = useAction();
+  return (
+    <section className="card" aria-labelledby="tm-p">
+      <h2 id="tm-p">Profile</h2>
+      <form className="stack" onSubmit={(e) => { e.preventDefault(); void a.run(async () => { await patch('/api/me/profile', { displayName: name }); refresh(); }, 'Saved.'); }}>
+        <Field label="Display name"><input required value={name} onChange={(e) => setName(e.target.value)} /></Field>
+        <button type="submit" disabled={a.busy}>Save</button>
+      </form>
+      {a.node}
+    </section>
+  );
+}
+
+// ── Analytics ───────────────────────────────────────────────────────────
+function Analytics({ owner }: { owner: boolean }) {
+  const op = useAction();
+  const iso = (d: Date) => d.toISOString().slice(0, 10);
+  const [from, setFrom] = useState(() => iso(new Date(Date.now() - 90 * 86400_000)));
+  const [to, setTo] = useState(() => iso(new Date(Date.now() + 86400_000)));
+  const [demo, setDemo] = useState(false);
+  const q = `from=${encodeURIComponent(new Date(from).toISOString())}&to=${encodeURIComponent(new Date(to).toISOString())}${demo ? '&includeDemo=true' : ''}`;
+  const [r, reload] = useResource<any>(`/api/analytics?${q}`);
+  return (
+    <>
+      <div className="row filters wrap">
+        <Field label="From"><input type="date" value={from} onChange={(e) => setFrom(e.target.value)} /></Field>
+        <Field label="To"><input type="date" value={to} onChange={(e) => setTo(e.target.value)} /></Field>
+        <label className="check"><input type="checkbox" checked={demo} onChange={(e) => setDemo(e.target.checked)} /> Include demo data</label>
+      </div>
+      <View r={r} retry={reload}>
+        {(d) => (
+          <div className="grid">
+            <section className="card wide" aria-labelledby="an-f">
+              <h2 id="an-f">Funnel</h2>
+              <p className="muted small">{d.funnel.cohort} engagements opened in range · metrics {d.metricsVersion} · see the metric dictionary for definitions</p>
+              <Table empty="" rows={d.funnel.stages} cols={[['Stage', (s) => label(s.stage)], ['Engagements', (s) => s.engagements], ['Of cohort', (s) => `${Math.round((s.rate ?? 0) * 100)}%`]]} />
+            </section>
+            <section className="card" aria-labelledby="an-s">
+              <h2 id="an-s">Lead sources</h2>
+              <Table empty="No leads in range." rows={d.sources} cols={[['Source', (s) => s.source], ['Leads', (s) => s.leads], ['Converted', (s) => s.converted]]} />
+            </section>
+            <section className="card" aria-labelledby="an-b">
+              <h2 id="an-b">Billing</h2>
+              <Table empty="No billing activity in range." rows={Array.isArray(d.billing) ? d.billing : d.billing.rows ?? []} cols={[['Kind', (b) => label(b.kind)], ['Currency', (b) => (b.currency ?? '').toUpperCase()], ['Total', (b) => money(b.total_minor ?? b.amount_minor ?? 0, b.currency ?? 'usd')]]} />
+            </section>
+            <section className="card" aria-labelledby="an-o">
+              <h2 id="an-o">Operations</h2>
+              <ul className="kv">
+                <li><span>Queue pending</span><span>{d.operations.queue.pending}</span></li>
+                <li><span>Dead-lettered</span><span>{d.operations.queue.dead}</span></li>
+                <li><span>Needs reconciliation</span><span>{d.operations.receipts.reconcile}</span></li>
+                <li><span>Retrying</span><span>{d.operations.queue.retrying}</span></li>
+                <li><span>Oldest pending job</span><span>{d.operations.queue.oldest_s == null ? '—' : `${Math.round(d.operations.queue.oldest_s / 60)} min`}</span></li>
+                <li><span>Webhooks unprocessed / rejected (30 days)</span><span>{d.operations.receipts.unprocessed} / {d.operations.receipts.rejected}</span></li>
+              </ul>
+              <h3>Dead-lettered jobs</h3>
+              <Table empty="No failed jobs." rows={d.operations.deadJobs} cols={[
+                ['Job', (j) => label(j.kind)], ['Attempts', (j) => j.attempts], ['Last error', (j) => j.last_error ?? '—'], ['Created', (j) => when(j.created_at)],
+                ['Action', (j) => owner ? <button type="button" disabled={op.busy} onClick={() => void op.run(async () => { await post(`/api/outbox/${j.id}/replay`, {}); reload(); }, 'Job queued again.')}>Replay</button> : '—'],
+              ]} />
+              <h3>Needs reconciliation</h3>
+              <Table empty="Nothing to reconcile." rows={d.operations.reconciliation} cols={[
+                ['Provider', (x) => x.provider], ['Event', (x) => x.kind], ['Reason', (x) => x.outcome_reason ?? '—'], ['Received', (x) => when(x.received_at)],
+              ]} />
+              {op.node}
+            </section>
+          </div>
+        )}
+      </View>
+    </>
+  );
+}
+
+createRoot(document.getElementById('root')!).render(<StrictMode><App /></StrictMode>);

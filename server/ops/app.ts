@@ -1,0 +1,546 @@
+import Fastify, { type FastifyInstance, type FastifyReply, type FastifyRequest } from 'fastify';
+import { randomUUID } from 'node:crypto';
+import { z, ZodError, type ZodType } from 'zod';
+import type { OpsConfig } from './config';
+import { runManifest } from './config';
+import type { Db } from './db';
+import { migrationStatus, one } from './db';
+import type { Ctx, Principal } from './context';
+import type { Providers } from './providers';
+import { FIXTURE_DOCUSEAL_SECRET, FIXTURE_STRIPE_SECRET, signStripeLike } from './providers';
+import { ApiError, fromPg, unauthenticated } from './errors';
+import { createVerifier, type VerifyAccessToken } from './auth/jwt';
+import { IdpError, type IdentityProvider } from './auth/idp';
+import { clearCookie, cookieName, createSession, markSteppedUp, membershipFor, resolveSession, revokeSession, sessionCookie } from './auth/sessions';
+import { audit } from './audit';
+import { RateLimiter } from '../../worker/lib/pay';
+import { createStaticHandler } from '../static';
+import * as crm from './crm';
+import * as team from './team';
+import * as qn from './questionnaires';
+import * as appt from './appointments';
+import * as dl from './deliveries';
+import * as com from './commercial';
+import * as del from './delivery';
+import * as acad from './academy';
+import * as appr from './approvals';
+import * as an from './analytics';
+import * as portal from './portal';
+import { transition, blockers, nextStage, STAGES, type EngagementRow } from './lifecycle';
+import { replay } from './outbox';
+import { assertClientAccess, member, requireRole } from './authz';
+
+// The ops HTTP surface. Same-origin JSON API under /api, the ops SPA
+// (index.html) and the client portal (portal.html) from OPS_STATIC_DIR.
+//
+// Request safety:
+//   - every body/param/query is parsed with a Zod schema (typed validation)
+//   - state-changing requests must come from OPS_PUBLIC_ORIGIN (Origin
+//     header) and be JSON; provider webhooks are the only exception and are
+//     authenticated by signature instead
+//   - the session is an HttpOnly cookie; membership is re-read per request
+//   - errors never echo internals; 5xx are logged with a correlation id
+
+export interface OpsAppDeps {
+  db: Db;
+  cfg: OpsConfig;
+  providers: Providers;
+  idp: IdentityProvider;
+  verify?: VerifyAccessToken;
+  now?: () => Date;
+  log?: (m: Record<string, unknown>) => void;
+}
+
+declare module 'fastify' {
+  interface FastifyRequest {
+    rawBody?: string;
+    ctx: Ctx;
+  }
+}
+
+const uuid = z.string().regex(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i, 'must be an id');
+const idParams = z.object({ id: uuid });
+const versioned = z.object({ expectedVersion: z.number().int().min(1) });
+const iso = z.string().refine((s) => !Number.isNaN(Date.parse(s)), 'must be a date-time');
+const email = z.string().trim().max(254).regex(/^[^\s@]+@[^\s@]+\.[^\s@]+$/, 'must be an email address');
+const shortText = (max = 200) => z.string().trim().min(1).max(max);
+const empty = z.object({}).strict();
+
+const SECURITY_HEADERS: Record<string, string> = {
+  'X-Content-Type-Options': 'nosniff',
+  'Referrer-Policy': 'no-referrer',
+  'X-Frame-Options': 'DENY',
+  'Content-Security-Policy': "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
+  'Permissions-Policy': 'camera=(), microphone=(), geolocation=()',
+  'Cross-Origin-Opener-Policy': 'same-origin',
+};
+
+function parse<T>(schema: ZodType<T>, value: unknown): T {
+  try {
+    return schema.parse(value ?? {});
+  } catch (err) {
+    if (err instanceof ZodError) {
+      throw new ApiError(400, 'invalid', 'Some fields are missing or not valid.', { fields: err.issues.map((i) => ({ path: i.path.join('.'), message: i.message })) });
+    }
+    throw err;
+  }
+}
+
+function readCookie(req: FastifyRequest, name: string): string | undefined {
+  const raw = req.headers.cookie ?? '';
+  for (const part of raw.split(';')) {
+    const [k, ...v] = part.trim().split('=');
+    if (k === name) return v.join('=');
+  }
+  return undefined;
+}
+
+export async function buildOpsApp(deps: OpsAppDeps): Promise<FastifyInstance> {
+  const { db, cfg, providers, idp } = deps;
+  const now = deps.now ?? (() => new Date());
+  const log = deps.log ?? ((m) => console.log(JSON.stringify({ time: new Date().toISOString(), ...m })));
+  const verify = deps.verify ?? createVerifier(
+    cfg.auth.mode === 'fixture'
+      ? { hsSecret: cfg.auth.fixtureSecret }
+      : {
+          hsSecret: cfg.auth.jwtSecret,
+          issuer: `${cfg.auth.supabaseUrl}/auth/v1`,
+          jwks: cfg.auth.jwksUrl
+            ? async () => {
+                const r = await fetch(cfg.auth.jwksUrl!, { signal: AbortSignal.timeout(5000) });
+                return ((await r.json()) as { keys: never[] }).keys;
+              }
+            : undefined,
+        },
+  );
+  const loginLimiter = new RateLimiter(10, 60_000);
+  // Per-factor limit stops code guessing; the per-IP ceiling stops spraying.
+  const ipLimiter = new RateLimiter(cfg.environment === 'test' ? 100_000 : 120, 60_000);
+  const guestLimiter = new RateLimiter(60, 60_000);
+  const statics = await createStaticHandler(cfg.staticDir);
+
+  const app = Fastify({ logger: false, bodyLimit: 8 * 1024 * 1024, trustProxy: true, genReqId: (req) => String(req.headers['x-request-id'] ?? randomUUID()).slice(0, 64) });
+
+  app.addContentTypeParser('application/json', { parseAs: 'string' }, (req, body, done) => {
+    (req as FastifyRequest).rawBody = body as string;
+    if (!body) return done(null, {});
+    try {
+      done(null, JSON.parse(body as string));
+    } catch {
+      done(new ApiError(400, 'invalid_json', 'The request body is not valid JSON.'), undefined);
+    }
+  });
+
+  app.addHook('onRequest', async (req, reply) => {
+    for (const [k, v] of Object.entries(SECURITY_HEADERS)) reply.header(k, v);
+    if (req.url.startsWith('/api/')) reply.header('Cache-Control', 'no-store');
+    const isWebhook = req.url.startsWith('/api/webhooks/');
+    if (req.method !== 'GET' && req.method !== 'HEAD' && req.url.startsWith('/api/') && !isWebhook) {
+      const origin = req.headers.origin;
+      if (origin !== cfg.publicOrigin) throw new ApiError(403, 'bad_origin', 'Cross-site request refused.');
+      const ct = String(req.headers['content-type'] ?? '');
+      if (!ct.startsWith('application/json')) throw new ApiError(415, 'json_only', 'Send JSON.');
+    }
+  });
+
+  app.decorateRequest('ctx', null as unknown as Ctx);
+  app.addHook('preHandler', async (req) => {
+    let principal: Principal = { kind: 'guest', organizationId: '', scope: 'anonymous' };
+    if (req.url.startsWith('/api/') && !req.url.startsWith('/api/webhooks/')) {
+      const p = await resolveSession(db, cfg, readCookie(req, cookieName(cfg)), req.headers['x-ops-org'] as string | undefined);
+      if (p) principal = p;
+    }
+    req.ctx = { db, cfg, providers, principal, correlationId: String(req.id), now };
+  });
+
+  app.setErrorHandler(async (err, req, reply) => {
+    const api = err instanceof ApiError ? err : fromPg(err);
+    if (api) return reply.status(api.status).send({ error: api.message, code: api.code, ...(api.details ? { details: api.details } : {}), correlation_id: req.id });
+    const fe = err as { statusCode?: number; code?: string };
+    if (fe.statusCode && fe.statusCode < 500) return reply.status(fe.statusCode).send({ error: 'Request not accepted.', code: fe.code ?? 'bad_request', correlation_id: req.id });
+    log({ level: 'error', msg: 'unhandled', path: req.url.replace(/[0-9a-f-]{36}/gi, ':id').replace(/\/(q|claim)\/[^/]+/, '/$1/:token'), correlation_id: req.id, error: (err as Error).message });
+    return reply.status(500).send({ error: 'Something went wrong. Try again; if it keeps happening, share this reference with the owner.', code: 'internal', correlation_id: req.id });
+  });
+
+  app.addHook('onResponse', async (req, reply) => {
+    if (req.url.startsWith('/api/')) {
+      log({ level: 'info', msg: 'request', method: req.method, path: req.url.split('?')[0].replace(/[0-9a-f-]{36}/gi, ':id').replace(/\/(q|claim)\/[^/]+/, '/$1/:token'), status: reply.statusCode, ms: Math.round(reply.elapsedTime), correlation_id: req.id });
+    }
+  });
+
+  // Small route helper: typed params/body/query → handler(ctx, input).
+  type H<P, B, Q> = (ctx: Ctx, input: { params: P; body: B; query: Q; req: FastifyRequest; reply: FastifyReply }) => Promise<unknown>;
+  function route<P, B, Q>(method: 'GET' | 'POST' | 'PATCH' | 'DELETE', url: string, s: { params?: ZodType<P>; body?: ZodType<B>; query?: ZodType<Q> }, h: H<P, B, Q>) {
+    app.route({
+      method,
+      url,
+      handler: async (req, reply) => {
+        const params = s.params ? parse(s.params, req.params) : (undefined as P);
+        const body = s.body ? parse(s.body, req.body) : (undefined as B);
+        const query = s.query ? parse(s.query, req.query) : (undefined as Q);
+        const out = await h(req.ctx, { params, body, query, req, reply });
+        if (reply.sent) return reply;
+        return reply.send(out ?? { ok: true });
+      },
+    });
+  }
+
+  // ── Health ────────────────────────────────────────────────────────────
+  app.get('/healthz', async () => ({ status: 'ok', version: cfg.version }));
+  app.get('/readyz', async (_req, reply) => {
+    let database = 'ok';
+    let migrations: { pending: string[]; drift: string[]; applied: number } | null = null;
+    try {
+      const s = await migrationStatus(db);
+      migrations = { pending: s.pending, drift: s.drift, applied: s.applied.length };
+      if (s.pending.length || s.drift.length) database = 'migrations_pending';
+    } catch {
+      database = 'unreachable';
+    }
+    const ok = database === 'ok' && statics.ready;
+    return reply.status(ok ? 200 : 503).send({ status: ok ? 'ok' : 'unavailable', checks: { database, static: statics.ready ? 'ok' : 'missing' }, migrations, manifest: runManifest(cfg) });
+  });
+
+  // ── Auth ──────────────────────────────────────────────────────────────
+  route('GET', '/api/auth/config', {}, async () => ({ mode: cfg.auth.mode, environment: cfg.environment, providerMode: cfg.providerMode }));
+
+  const authFail = (err: unknown): never => {
+    if (err instanceof IdpError) {
+      const status = err.code === 'unavailable' ? 503 : err.code === 'exists' ? 409 : 401;
+      throw new ApiError(status, err.code, err.code === 'unavailable' ? 'Sign-in is temporarily unavailable. Try again in a minute.' : err.message);
+    }
+    throw err;
+  };
+
+  route('POST', '/api/auth/login', { body: z.object({ email, password: z.string().min(1).max(200) }) }, async (ctx, { body, req }) => {
+    if (!loginLimiter.allow(`${req.ip}:${body.email.toLowerCase()}`)) throw new ApiError(429, 'rate_limited', 'Too many attempts. Wait a minute and try again.');
+    const r = await idp.signIn(body.email, body.password).catch(authFail);
+    const verified = r.factors.filter((f) => f.status === 'verified');
+    await audit(db, { ...ctx, principal: { kind: 'guest', organizationId: '', scope: 'login' } }, { action: 'auth.password', outcome: 'succeeded', organizationId: null, metadata: { email: body.email } });
+    return { next: verified.length ? 'verify' : 'enroll', pending: r.accessToken, factors: verified.map((f) => ({ id: f.id })) };
+  });
+
+  route('POST', '/api/auth/signup', { body: z.object({ email, password: z.string().min(12, 'Use at least 12 characters.').max(200) }) }, async (_ctx, { body, req }) => {
+    if (!loginLimiter.allow(`${req.ip}:signup`)) throw new ApiError(429, 'rate_limited', 'Too many attempts. Wait a minute and try again.');
+    const r = await idp.signUp(body.email, body.password).catch(authFail);
+    return r.confirmationRequired ? { next: 'confirm_email' } : { next: 'enroll', pending: r.accessToken };
+  });
+
+  route('POST', '/api/auth/mfa/enroll', { body: z.object({ pending: z.string().min(20).max(4096) }) }, async (_ctx, { body }) => {
+    await verify(body.pending).catch(() => {
+      throw unauthenticated('Your sign-in step expired. Start again.');
+    });
+    return idp.enrollTotp(body.pending).catch(authFail);
+  });
+
+  route('POST', '/api/auth/mfa/verify', {
+    body: z.object({ pending: z.string().min(20).max(4096), factorId: z.string().min(1).max(100), code: z.string().regex(/^\d{6}$/, 'Enter the 6-digit code.'), purpose: z.enum(['login', 'step_up']).default('login') }),
+  }, async (ctx, { body, reply, req }) => {
+    if (!loginLimiter.allow(`mfa:${body.factorId}`) || !ipLimiter.allow(`${req.ip}:mfa`)) throw new ApiError(429, 'rate_limited', 'Too many attempts. Wait a minute and try again.');
+    const r = await idp.verifyTotp(body.pending, body.factorId, body.code).catch(authFail);
+    const claims = await verify(r.accessToken).catch(() => {
+      throw unauthenticated('Could not confirm your sign-in. Start again.');
+    });
+    if (claims.aal !== 'aal2') throw new ApiError(401, 'mfa_required', 'Authenticator verification did not complete.');
+    if (body.purpose === 'step_up') {
+      const p = ctx.principal;
+      if (p.kind !== 'user' || p.userId !== claims.sub) throw new ApiError(401, 'step_up_mismatch', 'Confirm with the account you are signed in as.');
+      await markSteppedUp(db, p.sessionId, p.userId, now());
+      await audit(db, ctx, { action: 'auth.step_up', outcome: 'succeeded' });
+      return { ok: true, steppedUpUntil: new Date(now().getTime() + cfg.session.stepUpMinutes * 60_000).toISOString() };
+    }
+    const s = await createSession(db, cfg, { sub: claims.sub, email: claims.email, aal: 'aal2' }, now());
+    reply.header('Set-Cookie', sessionCookie(cfg, s.token, cfg.session.maxHours * 3600));
+    const m = await membershipFor(db, claims.sub);
+    await audit(db, { ...ctx, principal: { kind: 'user', userId: claims.sub, email: claims.email, sessionId: s.id, aal: 'aal2', steppedUpAt: now(), membership: m } }, { action: 'auth.session', outcome: 'succeeded', organizationId: m?.organizationId ?? null });
+    return { ok: true, membership: m ? { role: m.role, status: m.status } : null };
+  });
+
+  route('POST', '/api/auth/logout', { body: empty.optional() }, async (ctx, { reply }) => {
+    if (ctx.principal.kind === 'user') await revokeSession(db, ctx.principal.sessionId, 'logout');
+    reply.header('Set-Cookie', clearCookie(cfg));
+    return { ok: true };
+  });
+
+  route('GET', '/api/me', {}, async (ctx) => {
+    const p = ctx.principal;
+    if (p.kind !== 'user') throw unauthenticated();
+    const steppedUntil = p.steppedUpAt ? new Date(new Date(p.steppedUpAt).getTime() + cfg.session.stepUpMinutes * 60_000) : null;
+    const org = p.membership ? await one<{ name: string; slug: string }>(db, 'select name, slug from ops.organizations where id=$1', [p.membership.organizationId]) : null;
+    return {
+      email: p.email,
+      aal: p.aal,
+      membership: p.membership ? { id: p.membership.id, role: p.membership.role, status: p.membership.status, displayName: p.membership.displayName, clientId: p.membership.clientId } : null,
+      organization: org,
+      steppedUpUntil: steppedUntil && steppedUntil > now() ? steppedUntil.toISOString() : null,
+      flags: cfg.flags,
+      providerMode: cfg.providerMode,
+      environment: cfg.environment,
+    };
+  });
+
+  // ── Team ──────────────────────────────────────────────────────────────
+  route('POST', '/api/team/claim', { body: z.object({ token: z.string().min(20).max(100) }) }, (ctx, { body }) => team.claimInvitation(ctx, body.token));
+  route('GET', '/api/team', {}, (ctx) => team.teamOverview(ctx));
+  route('GET', '/api/team/assignable', {}, (ctx) => team.listAssignable(ctx));
+  route('GET', '/api/me/checklist', {}, (ctx) => team.myChecklist(ctx));
+  route('POST', '/api/me/checklist', { body: z.object({ key: shortText(40) }) }, (ctx, { body }) => team.completeChecklistItem(ctx, body.key));
+  route('PATCH', '/api/me/profile', { body: z.object({ displayName: shortText(80) }) }, (ctx, { body }) => team.updateProfile(ctx, body.displayName));
+  route('POST', '/api/team/invitations', { body: z.object({ email, role: z.enum(['owner', 'manager', 'staff', 'client']), clientId: uuid.nullish() }) }, (ctx, { body }) => team.createInvitation(ctx, body));
+  route('POST', '/api/team/invitations/:id/revoke', { params: idParams, body: empty.optional() }, (ctx, { params }) => team.revokeInvitation(ctx, params.id));
+  route('POST', '/api/team/members/:id/status', { params: idParams, body: z.object({ status: z.enum(['active', 'suspended', 'offboarded']), reason: shortText(500) }) }, (ctx, { params, body }) => team.setMembershipStatus(ctx, params.id, body.status, body.reason));
+  route('POST', '/api/team/members/:id/role', { params: idParams, body: z.object({ role: z.enum(['owner', 'manager', 'staff']) }) }, (ctx, { params, body }) => team.setRole(ctx, params.id, body.role));
+  route('POST', '/api/team/members/:id/access', { params: idParams, body: z.object({ clientId: uuid, grant: z.boolean() }) }, (ctx, { params, body }) => team.grantClientAccess(ctx, params.id, body.clientId, body.grant));
+
+  // ── CRM: companies, contacts, notes, follow-ups ───────────────────────
+  route('GET', '/api/clients', { query: z.object({ q: z.string().max(100).optional(), owner: uuid.optional(), status: z.enum(['prospect', 'active', 'former']).optional(), stage: z.enum([...STAGES, 'closed']).optional(), archived: z.enum(['true', 'false']).optional() }) },
+    (ctx, { query }) => crm.listClients(ctx, { ...query, archived: query.archived === 'true' }));
+  route('POST', '/api/clients', { body: z.object({ name: shortText(), domain: z.string().max(200).nullish(), ownerMembershipId: uuid.nullish(), isDemo: z.boolean().optional() }) }, (ctx, { body }) => crm.createClient(ctx, body));
+  route('GET', '/api/clients/:id', { params: idParams }, (ctx, { params }) => crm.getClient(ctx, params.id));
+  route('PATCH', '/api/clients/:id', { params: idParams, body: versioned.extend({ name: shortText().optional(), domain: z.string().max(200).nullish(), ownerMembershipId: uuid.optional(), status: z.enum(['prospect', 'active', 'former']).optional() }) },
+    (ctx, { params, body }) => crm.updateClient(ctx, params.id, body.expectedVersion, body));
+  route('POST', '/api/clients/:id/archive', { params: idParams, body: z.object({ archived: z.boolean() }) }, (ctx, { params, body }) => crm.archiveClient(ctx, params.id, body.archived));
+  route('GET', '/api/clients/:id/timeline', { params: idParams }, (ctx, { params }) => crm.timeline(ctx, params.id));
+  route('POST', '/api/clients/:id/contacts', { params: idParams, body: z.object({ id: uuid.optional(), expectedVersion: z.number().int().optional(), fullName: shortText(), email: z.string().max(254).nullish(), phone: z.string().max(40).nullish(), title: z.string().max(100).nullish(), isPrimary: z.boolean().optional() }) },
+    (ctx, { params, body }) => crm.upsertContact(ctx, params.id, body));
+  route('POST', '/api/clients/:id/contacts/:contactId/archive', { params: z.object({ id: uuid, contactId: uuid }), body: empty.optional() }, (ctx, { params }) => crm.archiveContact(ctx, params.id, params.contactId));
+  route('POST', '/api/clients/:id/notes', { params: idParams, body: z.object({ body: shortText(10000), engagementId: uuid.nullish() }) }, (ctx, { params, body }) => crm.addNote(ctx, params.id, body.body, body.engagementId));
+  route('POST', '/api/clients/:id/follow-ups', { params: idParams, body: z.object({ title: shortText(), dueAt: iso, assigneeMembershipId: uuid.optional(), engagementId: uuid.nullish() }) }, (ctx, { params, body }) => crm.addFollowUp(ctx, params.id, body));
+  route('POST', '/api/clients/:id/follow-ups/:fid/done', { params: z.object({ id: uuid, fid: uuid }), body: empty.optional() }, (ctx, { params }) => crm.completeFollowUp(ctx, params.id, params.fid));
+  route('POST', '/api/clients/:id/engagements', { params: idParams, body: z.object({ title: shortText(), primaryContactId: uuid.nullish() }) }, (ctx, { params, body }) => crm.createEngagement(ctx, params.id, body));
+  route('GET', '/api/clients/:id/deliveries', { params: idParams }, (ctx, { params }) => dl.deliveriesFor(ctx, params.id));
+  route('GET', '/api/clients/:id/appointments', { params: idParams }, (ctx, { params }) => appt.appointmentsFor(ctx, params.id));
+  route('POST', '/api/clients/:id/deliveries', { params: idParams, body: z.object({ engagementId: uuid.nullish(), contactId: uuid, kind: z.enum(['document', 'calendar_link', 'outreach']), subject: shortText(200), text: shortText(20000), subjectType: z.enum(['proposal_version', 'artifact_version', 'appointment']).optional(), subjectId: uuid.optional(), idempotencyKey: z.string().min(8).max(120) }) },
+    (ctx, { params, body }) => dl.draftDelivery(ctx, params.id, body));
+
+  // ── Pipeline & lifecycle ──────────────────────────────────────────────
+  route('GET', '/api/pipeline', { query: z.object({ q: z.string().max(100).optional(), owner: uuid.optional(), stage: z.enum([...STAGES, 'closed']).optional(), status: z.enum(['open', 'paused', 'won', 'lost', 'completed']).optional(), nextActionDue: z.enum(['overdue', 'week', 'none']).optional() }) },
+    (ctx, { query }) => crm.pipeline(ctx, query));
+  route('PATCH', '/api/engagements/:id', { params: idParams, body: versioned.extend({ nextAction: z.string().max(300).nullish(), nextActionDue: iso.nullish(), primaryContactId: uuid.nullish(), ownerMembershipId: uuid.nullish(), status: z.enum(['open', 'paused', 'won', 'completed']).optional() }) },
+    (ctx, { params, body }) => crm.updateEngagement(ctx, params.id, body.expectedVersion, body));
+  route('GET', '/api/engagements/:id/blockers', { params: idParams }, async (ctx, { params }) => {
+    member(ctx);
+    const e = await one<EngagementRow>(db, `select * from ops.engagements where id=$1`, [params.id]);
+    if (!e) throw new ApiError(404, 'not_found', 'That engagement does not exist.');
+    await assertClientAccess(ctx, db, e.client_id);
+    const next = nextStage(e.stage);
+    return { stage: e.stage, next, reasons: next ? await blockers(db, e, next) : [] };
+  });
+  route('POST', '/api/engagements/:id/transition', { params: idParams, body: versioned.extend({ to: z.enum([...STAGES, 'closed']), idempotencyKey: z.string().min(8).max(120), reason: z.string().max(500).optional(), override: z.boolean().optional() }) },
+    (ctx, { params, body }) => transition(ctx, { engagementId: params.id, ...body }));
+  route('GET', '/api/engagements/:id/commercial', { params: idParams }, (ctx, { params }) => com.commercialFor(ctx, params.id));
+  route('GET', '/api/engagements/:id/questionnaires', { params: idParams }, (ctx, { params }) => qn.submissionsFor(ctx, params.id));
+
+  // ── Leads, consent, imports ───────────────────────────────────────────
+  route('GET', '/api/leads', { query: z.object({ status: z.enum(['new', 'reviewing', 'converted', 'disqualified', 'duplicate']).optional(), source: z.string().max(40).optional() }) }, (ctx, { query }) => crm.leadInbox(ctx, query));
+  route('POST', '/api/leads', { body: z.object({ businessName: shortText(), contactName: z.string().max(200).nullish(), contactEmail: z.string().max(254).nullish(), contactPhone: z.string().max(40).nullish(), domain: z.string().max(200).nullish(), attribution: z.object({ channel: shortText(40), campaign: z.string().max(100).optional() }).optional(), isDemo: z.boolean().optional() }) },
+    (ctx, { body }) => crm.createManualLead(ctx, body));
+  route('POST', '/api/leads/:id/convert', { params: idParams, body: z.object({ clientId: uuid.optional() }) }, (ctx, { params, body }) => crm.convertLead(ctx, params.id, body));
+  route('POST', '/api/leads/:id/disqualify', { params: idParams, body: z.object({ reason: shortText(300) }) }, (ctx, { params, body }) => crm.disqualifyLead(ctx, params.id, body.reason));
+  route('POST', '/api/consents', { body: z.object({ email, channel: z.enum(['email', 'sms', 'phone', 'all']), kind: z.enum(['consent', 'suppression']), reason: shortText(300), source: shortText(60) }) }, (ctx, { body }) => crm.recordConsent(ctx, body));
+  route('POST', '/api/consents/:id/lift', { params: idParams, body: empty.optional() }, (ctx, { params }) => crm.liftSuppression(ctx, params.id));
+  const importRow = z.object({ sourceRef: shortText(100), businessName: z.string().max(200).default(''), contactName: z.string().max(200).nullish(), contactEmail: z.string().max(254).nullish(), contactPhone: z.string().max(40).nullish(), domain: z.string().max(200).nullish(), legacyStatus: z.string().max(30).optional(), receivedAt: iso.optional(), organizationSlug: z.string().max(63).optional() });
+  route('POST', '/api/imports/dry-run', { body: z.object({ source: z.enum(['csv', 'website_legacy']), rows: z.array(importRow).max(5000).optional() }) }, async (ctx, { body }) => {
+    requireRole(ctx, 'owner', 'manager');
+    const rows = body.source === 'website_legacy' ? await crm.readLegacyWebsite(db) : (body.rows ?? []);
+    return crm.importDryRun(ctx, body.source, rows);
+  });
+  route('POST', '/api/imports/:id/apply', { params: idParams, body: empty.optional() }, (ctx, { params }) => crm.importApply(ctx, params.id));
+  route('POST', '/api/imports/:id/rollback', { params: idParams, body: empty.optional() }, (ctx, { params }) => crm.importRollback(ctx, params.id));
+
+  // ── Questionnaires (staff) ────────────────────────────────────────────
+  route('GET', '/api/questionnaires', {}, (ctx) => qn.listTemplates(ctx));
+  route('POST', '/api/questionnaires', { body: z.object({ key: z.string().regex(/^[a-z0-9][a-z0-9-]{1,62}$/), name: shortText(), questions: z.array(z.object({ key: z.string().max(41), prompt: shortText(500), type: z.enum(['text', 'long', 'number', 'choice', 'contact']), category: z.string().max(80).optional(), options: z.array(z.string().max(200)).max(20).optional(), required: z.boolean().optional() })).min(1).max(80) }) },
+    (ctx, { body }) => qn.createVersion(ctx, body.key, body.name, body.questions));
+  route('POST', '/api/questionnaires/versions/:id/publish', { params: idParams, body: empty.optional() }, (ctx, { params }) => qn.publishVersion(ctx, params.id));
+  route('POST', '/api/engagements/:id/questionnaire-links', { params: idParams, body: z.object({ contactId: uuid, versionId: uuid.optional() }) }, (ctx, { params, body }) => qn.createLink(ctx, params.id, body.contactId, body.versionId));
+  route('POST', '/api/questionnaire-links/:id/rotate', { params: idParams, body: empty.optional() }, (ctx, { params }) => qn.rotateLink(ctx, params.id));
+
+  // ── Questionnaires (guest, scoped link) ───────────────────────────────
+  const token = z.object({ token: z.string().min(20).max(100) });
+  const guestGuard = (req: FastifyRequest) => {
+    if (!guestLimiter.allow(req.ip)) throw new ApiError(429, 'rate_limited', 'Slow down a little and try again.');
+  };
+  route('GET', '/api/q/:token', { params: token }, async (_ctx, { params, req }) => { guestGuard(req); return qn.guestLoad(db, params.token); });
+  route('POST', '/api/q/:token/autosave', { params: token, body: z.object({ answers: z.record(z.string(), z.unknown()) }) }, async (ctx, { params, body, req }) => { guestGuard(req); return qn.guestAutosave(ctx, params.token, body.answers); });
+  route('POST', '/api/q/:token/submit', { params: token, body: z.object({ answers: z.record(z.string(), z.unknown()) }) }, async (ctx, { params, body, req }) => { guestGuard(req); return qn.guestSubmit(ctx, params.token, body.answers); });
+
+  // ── Appointments & deliveries ─────────────────────────────────────────
+  const apptBody = z.object({ startsAt: iso, durationMinutes: z.number().int().min(10).max(240), timezone: shortText(60), idempotencyKey: z.string().min(8).max(120) });
+  route('POST', '/api/engagements/:id/appointments', { params: idParams, body: apptBody.extend({ contactId: uuid.nullish(), organizerMembershipId: uuid.optional() }) }, (ctx, { params, body }) => appt.requestAppointment(ctx, params.id, body));
+  route('POST', '/api/appointments/:id/cancel', { params: idParams, body: z.object({ reason: shortText(300) }) }, (ctx, { params, body }) => appt.cancelAppointment(ctx, params.id, body.reason));
+  route('POST', '/api/appointments/:id/reschedule', { params: idParams, body: apptBody }, (ctx, { params, body }) => appt.rescheduleAppointment(ctx, params.id, body));
+  route('POST', '/api/appointments/:id/outcome', { params: idParams, body: z.object({ attended: z.boolean(), outcome: shortText(2000), nextAction: z.string().max(300).optional() }) }, (ctx, { params, body }) => appt.recordOutcome(ctx, params.id, body));
+  route('POST', '/api/appointments/:id/calendar-link', { params: idParams, body: empty.optional() }, (ctx, { params }) => appt.draftCalendarLink(ctx, params.id));
+  route('POST', '/api/deliveries/:id/approve', { params: idParams, body: z.object({ payloadHash: z.string().length(64) }) }, (ctx, { params, body }) => dl.approveDelivery(ctx, params.id, body.payloadHash));
+  route('POST', '/api/deliveries/:id/cancel', { params: idParams, body: empty.optional() }, (ctx, { params }) => dl.cancelDelivery(ctx, params.id));
+  route('POST', '/api/deliveries/:id/retry', { params: idParams, body: empty.optional() }, (ctx, { params }) => dl.retryDelivery(ctx, params.id));
+
+  // ── Proposals, agreements, billing, onboarding ────────────────────────
+  route('POST', '/api/engagements/:id/proposals', { params: idParams, body: z.object({
+    currency: z.string().length(3), scope: shortText(20000), internalNotes: z.string().max(5000).optional(), expiresAt: iso.nullish(),
+    lineItems: z.array(z.object({ description: shortText(300), quantity: z.number().int().min(1).max(1000), unitMinor: z.number().int().min(0).max(1e10) }).strict()).min(1).max(50),
+    paymentPlan: z.array(z.object({ label: shortText(80), percent: z.number().int().min(1).max(100), dueDays: z.number().int().min(0).max(365) }).strict()).min(1).max(12),
+  // strict: a browser-sent total, amount or discount is refused, not silently ignored.
+  }).strict() }, (ctx, { params, body }) => com.createProposalVersion(ctx, params.id, body));
+  route('POST', '/api/proposals/:id/submit', { params: idParams, body: empty.optional() }, (ctx, { params }) => com.submitProposal(ctx, params.id));
+  route('POST', '/api/proposals/:id/record-acceptance', { params: idParams, body: z.object({ contentHash: z.string().length(64), contactId: uuid }) }, (ctx, { params, body }) => com.recordAcceptance(ctx, params.id, body.contentHash, body.contactId));
+  route('POST', '/api/proposals/:id/agreement', { params: idParams, body: z.object({ templateRef: shortText(60), templateVersion: shortText(40), agencySignerName: shortText(), agencySignerEmail: email }) }, (ctx, { params, body }) => com.createAgreementDraft(ctx, params.id, body));
+  route('POST', '/api/agreements/:id/countersign', { params: idParams, body: empty.optional() }, (ctx, { params }) => com.countersign(ctx, params.id));
+  route('POST', '/api/agreements/:id/cancel', { params: idParams, body: z.object({ reason: shortText(300) }) }, (ctx, { params, body }) => com.cancelAgreement(ctx, params.id, body.reason));
+  route('POST', '/api/engagements/:id/manual-onboarding', { params: idParams, body: z.object({ reason: shortText(500) }) }, (ctx, { params, body }) => com.authorizeManualOnboarding(ctx, params.id, body.reason));
+  route('POST', '/api/engagements/:id/onboarding', { params: idParams, body: empty.optional() }, (ctx, { params }) => com.startOnboarding(ctx, params.id));
+  route('POST', '/api/onboarding-items/:id', { params: idParams, body: z.object({ status: z.enum(['accepted', 'waived', 'returned', 'submitted']), note: z.string().max(1000).optional() }) }, (ctx, { params, body }) => com.setOnboardingItem(ctx, params.id, body.status, body.note));
+
+  // ── Projects, plans, tasks, dispatch, artifacts, service ──────────────
+  route('GET', '/api/projects', {}, (ctx) => del.projectsList(ctx));
+  route('POST', '/api/engagements/:id/project', { params: idParams, body: z.object({ name: shortText().optional() }) }, (ctx, { params, body }) => del.createProject(ctx, params.id, body.name));
+  route('GET', '/api/projects/:id/plan', { params: idParams }, (ctx, { params }) => del.planView(ctx, params.id));
+  route('POST', '/api/projects/:id/plan', { params: idParams, body: z.object({
+    basedOnVersion: z.number().int().min(1), objectives: z.array(shortText(300)).max(20), baseline: z.record(z.string(), z.unknown()),
+    targets: z.array(z.object({ kpi: shortText(100), from: z.number().nullish(), to: z.number(), by: z.string().max(40).nullish() })).max(20), strategy: z.string().max(20000),
+    priorities: z.array(shortText(200)).max(20), deliverables: z.array(shortText(200)).max(50), budgetMinor: z.number().int().min(0).nullish(),
+    milestones: z.array(z.object({ key: z.string().regex(/^[a-z0-9][a-z0-9-]{0,62}$/), title: shortText(), dueAt: iso.nullish(), ownerMembershipId: uuid.nullish(), budgetMinor: z.number().int().min(0).nullish(), dependsOn: z.array(z.string()).max(20).optional() })).max(50),
+    changeSummary: shortText(500),
+  }) }, (ctx, { params, body }) => del.revisePlan(ctx, params.id, body));
+  route('POST', '/api/plans/:id/submit', { params: idParams, body: empty.optional() }, (ctx, { params }) => del.submitPlan(ctx, params.id));
+  route('GET', '/api/tasks', { query: z.object({ projectId: uuid.optional(), mine: z.enum(['true', 'false']).optional(), status: z.string().max(20).optional() }) }, (ctx, { query }) => del.tasksFor(ctx, { ...query, mine: query.mine === 'true' }));
+  const assignee = z.object({ kind: z.enum(['membership', 'agent']), id: uuid }).nullable();
+  route('POST', '/api/projects/:id/tasks', { params: idParams, body: z.object({ title: shortText(), description: z.string().max(10000).optional(), assignee: assignee.optional(), dueAt: iso.nullish(), evidenceRequired: z.boolean().optional(), dependsOn: z.array(uuid).max(20).optional() }) },
+    (ctx, { params, body }) => del.createTask(ctx, params.id, body));
+  route('POST', '/api/tasks/:id/assign', { params: idParams, body: versioned.extend({ assignee }) }, (ctx, { params, body }) => del.assignTask(ctx, params.id, body.assignee, body.expectedVersion));
+  route('POST', '/api/tasks/:id/move', { params: idParams, body: versioned.extend({ status: z.enum(['todo', 'in_progress', 'blocked', 'in_review', 'done', 'cancelled']), evidence: z.array(z.object({ label: shortText(100), ref: shortText(500) })).max(10).optional() }) },
+    (ctx, { params, body }) => del.moveTask(ctx, params.id, body.status, body.expectedVersion, body.evidence));
+  route('GET', '/api/projects/:id/captures', { params: idParams }, (ctx, { params }) => del.capturesFor(ctx, params.id));
+  route('POST', '/api/projects/:id/captures', { params: idParams, body: z.object({ body: shortText(5000), source: z.enum(['manual', 'meeting_note', 'simulated_agent']).optional() }) }, (ctx, { params, body }) => del.capture(ctx, params.id, body.body, body.source));
+  route('POST', '/api/captures/:id/triage', { params: idParams, body: z.object({ decision: z.enum(['draft', 'discard']), title: z.string().max(200).optional() }) }, (ctx, { params, body }) => del.triageCapture(ctx, params.id, body.decision, body.title));
+  route('GET', '/api/projects/:id/artifacts', { params: idParams }, (ctx, { params }) => del.artifactsFor(ctx, params.id));
+  route('POST', '/api/projects/:id/artifacts', { params: idParams, body: z.object({ artifactId: uuid.optional(), title: z.string().max(200).optional(), kind: z.enum(['deliverable', 'document', 'report', 'asset']).optional(), taskId: uuid.optional(), content: z.string().min(1).max(2_000_000), mime: z.enum(['text/plain', 'text/markdown']), summary: z.string().max(500).optional() }) },
+    (ctx, { params, body }) => del.addArtifactVersion(ctx, params.id, body));
+  route('POST', '/api/artifact-versions/:id/submit', { params: idParams, body: empty.optional() }, (ctx, { params }) => del.submitForRelease(ctx, params.id));
+  route('GET', '/api/projects/:id/service', { params: idParams }, (ctx, { params }) => del.serviceFor(ctx, params.id));
+  route('POST', '/api/projects/:id/service', { params: idParams, body: z.object({ cadence: z.enum(['weekly', 'monthly', 'quarterly']), checklist: z.array(shortText(200)).max(30), timezone: shortText(60), anchorDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), billingScheduleId: uuid.nullish() }) },
+    (ctx, { params, body }) => del.createServicePlan(ctx, params.id, body));
+  route('POST', '/api/service/:id/status', { params: idParams, body: z.object({ status: z.enum(['active', 'paused', 'cancelled', 'failed']), reason: z.string().max(300).optional() }) }, (ctx, { params, body }) => del.setServiceStatus(ctx, params.id, body.status, body.reason));
+  route('POST', '/api/service/:id/cycles', { params: idParams, body: empty.optional() }, (ctx, { params }) => del.scheduleNextCycle(ctx, params.id));
+  route('POST', '/api/service/:id/cycles/:seq/complete', { params: z.object({ id: uuid, seq: z.coerce.number().int().min(1) }), body: z.object({ healthReview: shortText(5000), invoiceRef: z.string().max(100).nullish(), artifactVersionIds: z.array(uuid).max(20).optional(), checklistState: z.record(z.string(), z.boolean()).optional() }) },
+    (ctx, { params, body }) => del.completeCycle(ctx, params.id, params.seq, body));
+  route('POST', '/api/service/:id/issues', { params: idParams, body: z.object({ title: shortText(), severity: z.enum(['low', 'medium', 'high']) }) }, (ctx, { params, body }) => del.openIssue(ctx, params.id, body.title, body.severity));
+
+  // ── Approvals ─────────────────────────────────────────────────────────
+  route('GET', '/api/approvals', {}, (ctx) => appr.pendingApprovals(ctx));
+  route('POST', '/api/approvals/:id/decide', { params: idParams, body: z.object({ approve: z.boolean(), reason: z.string().max(1000).nullish(), subjectHash: z.string().min(1).max(64) }) },
+    (ctx, { params, body }) => appr.decide(ctx, params.id, body.approve, body.reason ?? null, body.subjectHash));
+
+  // ── Academy & agents ──────────────────────────────────────────────────
+  route('GET', '/api/academy', {}, (ctx) => acad.academyOverview(ctx));
+  const scenario = z.object({ key: z.string().regex(/^[a-z0-9][a-z0-9-]{0,40}$/), description: shortText(300), fixture: z.record(z.string(), z.unknown()), expected: z.record(z.string(), z.unknown()) });
+  route('POST', '/api/academy/sops', { body: z.object({
+    roleKey: shortText(40), title: shortText(200), body: shortText(20000),
+    provenance: z.object({ source_repo: shortText(200), revision: shortText(64), path: shortText(300), sanitized: z.boolean(), evidence: shortText(1000) }),
+    requiredTools: z.array(shortText(60)).max(20), allowedObjects: z.array(shortText(60)).max(20), prohibitedActions: z.array(shortText(60)).max(40),
+    expectations: shortText(5000), rejectionCriteria: shortText(5000), passThreshold: z.number().min(0.5).max(1).optional(), scenarios: z.array(scenario).min(1).max(30),
+  }) }, (ctx, { body }) => acad.createSopVersion(ctx, body));
+  route('POST', '/api/academy/sops/:id/approve', { params: idParams, body: empty.optional() }, (ctx, { params }) => acad.approveSop(ctx, params.id));
+  route('POST', '/api/academy/sops/:id/evaluate', { params: idParams, body: z.object({ agentId: uuid.nullish() }) }, (ctx, { params, body }) => acad.runEvaluation(ctx, params.id, body.agentId));
+  route('POST', '/api/academy/evaluations/:id/review', { params: idParams, body: z.object({ decision: z.enum(['accepted', 'rejected']) }) }, (ctx, { params, body }) => acad.reviewEvaluation(ctx, params.id, body.decision));
+  route('POST', '/api/agents', { body: z.object({ roleKey: shortText(40), name: shortText(80), budgetMinor: z.number().int().min(0).max(1_000_000) }) }, (ctx, { body }) => acad.createAgent(ctx, body.roleKey, body.name, body.budgetMinor));
+  route('POST', '/api/agents/:id/capabilities', { params: idParams, body: z.object({ capability: z.enum(['draft_task_output', 'draft_proposal', 'draft_outreach', 'capture_dispatch', 'summarize']), sopVersionId: uuid, evaluationId: uuid }) },
+    (ctx, { params, body }) => acad.requestCapability(ctx, params.id, body.capability, body.sopVersionId, body.evaluationId));
+  route('POST', '/api/agents/:id/status', { params: idParams, body: z.object({ status: z.enum(['active', 'paused', 'revoked']) }) }, (ctx, { params, body }) => acad.setAgentStatus(ctx, params.id, body.status));
+  route('POST', '/api/agents/:id/projects', { params: idParams, body: z.object({ projectId: uuid, assign: z.boolean() }) }, (ctx, { params, body }) => acad.assignAgentToProject(ctx, params.id, body.projectId, body.assign));
+  route('POST', '/api/agent-capabilities/:id/revoke', { params: idParams, body: empty.optional() }, (ctx, { params }) => acad.revokeCapability(ctx, params.id));
+  route('POST', '/api/tasks/:id/agent-run', { params: idParams, body: z.object({ agentId: uuid, capability: z.enum(['draft_task_output']).optional(), idempotencyKey: z.string().min(8).max(120).optional() }) },
+    (ctx, { params, body }) => acad.runAgentTask(ctx, body.agentId, params.id, body.capability, body.idempotencyKey));
+
+  // ── Overview & analytics ──────────────────────────────────────────────
+  route('GET', '/api/overview', {}, (ctx) => an.overview(ctx));
+  const range = z.object({ from: iso, to: iso, includeDemo: z.enum(['true', 'false']).optional(), currency: z.string().length(3).optional() });
+  route('GET', '/api/analytics', { query: range }, async (ctx, { query }) => {
+    const r = { from: query.from, to: query.to, includeDemo: query.includeDemo === 'true', currency: query.currency?.toLowerCase() };
+    const [funnel, sources, latencies, billing, agents, operations] = await Promise.all([an.funnel(ctx, r), an.sources(ctx, r), an.latencies(ctx, r), an.billingOutcomes(ctx, r), an.agentQuality(ctx, r), an.operations(ctx)]);
+    return { metricsVersion: an.METRICS_VERSION, funnel, sources, latencies, billing, agents, operations };
+  });
+  route('POST', '/api/outbox/:id/replay', { params: idParams, body: empty.optional() }, async (ctx, { params }) => {
+    const m = requireRole(ctx, 'owner');
+    try {
+      const id = await replay(db, m.organizationId, params.id, ctx.correlationId);
+      await audit(db, ctx, { action: 'outbox.replay', subjectType: 'outbox_job', subjectId: params.id, outcome: 'succeeded' });
+      return { id };
+    } catch (err) {
+      const msg = (err as Error).message;
+      if (msg === 'not_found') throw new ApiError(404, 'not_found', 'No such job.');
+      if (msg === 'not_dead') throw new ApiError(409, 'not_dead', 'Only dead-lettered jobs can be replayed.');
+      throw err;
+    }
+  });
+
+  // ── Client portal ─────────────────────────────────────────────────────
+  route('GET', '/api/portal', {}, (ctx) => portal.portalHome(ctx));
+  route('POST', '/api/portal/proposals/:id/accept', { params: idParams, body: z.object({ contentHash: z.string().length(64) }) }, (ctx, { params, body }) => portal.portalAcceptProposal(ctx, params.id, body.contentHash));
+  route('POST', '/api/portal/onboarding-items/:id', { params: idParams, body: z.object({ note: z.string().max(2000).optional(), file: z.object({ filename: z.string().max(120), mime: z.enum(['application/pdf', 'image/png', 'image/jpeg', 'text/plain']), base64: z.string().max(7_000_000) }).nullish() }) },
+    (ctx, { params, body }) => portal.portalSubmitItem(ctx, params.id, body.file ?? null, body.note));
+  route('GET', '/api/portal/files/:id', { params: idParams }, async (ctx, { params, reply }) => {
+    const f = await portal.portalDownload(ctx, params.id);
+    reply.header('Content-Type', f.mime).header('Content-Disposition', 'attachment');
+    return reply.send(f.body);
+  });
+
+  // ── Provider webhooks (signature-authenticated, raw body) ─────────────
+  const orgBySlug = async (slug: string) => {
+    const o = await one<{ id: string }>(db, `select id from ops.organizations where slug=$1`, [slug]);
+    if (!o) throw new ApiError(404, 'not_found', 'Unknown endpoint.');
+    return o.id;
+  };
+  route('POST', '/api/webhooks/stripe/:org', { params: z.object({ org: z.string().max(63) }) }, async (ctx, { params, req, reply }) => {
+    const orgId = await orgBySlug(params.org);
+    const ev = providers.payments.verifyWebhook(req.rawBody ?? '', req.headers['stripe-signature'] as string | undefined);
+    if (!ev) return reply.status(400).send({ error: 'invalid signature' });
+    if (!cfg.flags.payments) return reply.status(503).send({ error: 'payments disabled' }); // provider retries later
+    return { outcome: await com.handlePaymentEvent(ctx, orgId, ev) };
+  });
+  route('POST', '/api/webhooks/docuseal/:org', { params: z.object({ org: z.string().max(63) }) }, async (ctx, { params, req, reply }) => {
+    const orgId = await orgBySlug(params.org);
+    const ev = providers.esign.verifyWebhook(req.rawBody ?? '', req.headers as Record<string, string | undefined>);
+    if (!ev) return reply.status(400).send({ error: 'invalid signature' });
+    const role = (() => {
+      try {
+        return (JSON.parse(req.rawBody ?? '{}') as { data?: { role?: string } }).data?.role;
+      } catch {
+        return undefined;
+      }
+    })();
+    return { outcome: await com.handleSignatureEvent(ctx, orgId, { ...ev, role }) };
+  });
+
+  // ── Fixture simulation (development/test with fixture providers only) ─
+  if (cfg.providerMode === 'fixture' && (cfg.environment === 'development' || cfg.environment === 'test')) {
+    route('POST', '/api/dev/simulate/signature', { body: z.object({ agreementId: uuid, type: z.enum(['form.completed', 'form.declined']).default('form.completed') }) }, async (ctx, { body }) => {
+      const m = requireRole(ctx, 'owner', 'manager');
+      const a = await one<{ external_id: string | null }>(db, `select external_id from ops.agreement_versions where id=$1 and organization_id=$2`, [body.agreementId, m.organizationId]);
+      if (!a?.external_id) throw new ApiError(409, 'not_sent', 'The agreement has not been sent yet (run the worker).');
+      const raw = JSON.stringify({ event_type: body.type, timestamp: new Date().toISOString(), data: { submission_id: a.external_id, role: 'Client' } });
+      const ev = providers.esign.verifyWebhook(raw, { 'x-mbm-webhook-secret': FIXTURE_DOCUSEAL_SECRET })!;
+      return { outcome: await com.handleSignatureEvent(ctx, m.organizationId, { ...ev, role: 'Client' }) };
+    });
+    route('POST', '/api/dev/simulate/payment', { body: z.object({ installmentId: uuid }) }, async (ctx, { body }) => {
+      const m = requireRole(ctx, 'owner', 'manager');
+      const i = await one<{ checkout_ref: string | null; amount_minor: string; currency: string }>(db, `select checkout_ref, amount_minor, currency from ops.billing_installments where id=$1 and organization_id=$2`, [body.installmentId, m.organizationId]);
+      if (!i?.checkout_ref) throw new ApiError(409, 'no_checkout', 'No checkout yet (turn on payments and run the worker).');
+      const raw = JSON.stringify({ id: `evt_fx_${randomUUID()}`, type: 'checkout.session.completed', livemode: false, created: Math.floor(Date.now() / 1000), data: { object: { id: i.checkout_ref, amount_total: Number(i.amount_minor), currency: i.currency, payment_intent: `pi_fx_${randomUUID()}`, metadata: { installment_id: body.installmentId } } } });
+      const ev = providers.payments.verifyWebhook(raw, signStripeLike(FIXTURE_STRIPE_SECRET, raw, Math.floor(Date.now() / 1000)))!;
+      return { outcome: await com.handlePaymentEvent(ctx, m.organizationId, ev) };
+    });
+  }
+
+  // ── Static: ops SPA (index.html) and portal (portal.html) ─────────────
+  app.setNotFoundHandler(async (req, reply) => {
+    if (req.url.startsWith('/api/')) return reply.status(404).send({ error: 'Not found.', code: 'not_found' });
+    if (req.method !== 'GET' && req.method !== 'HEAD') return reply.status(405).send({ error: 'Method not allowed.' });
+    reply.hijack();
+    for (const [k, v] of Object.entries(SECURITY_HEADERS)) reply.raw.setHeader(k, v);
+    await statics.handle(req.raw, reply.raw);
+  });
+
+  return app;
+}

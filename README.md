@@ -4,6 +4,14 @@ The marketing and client-intake site for **Made by Marq** — Cristopher Marquez
 
 Completely standalone: its own repo, its own Supabase project, its own deployment, its own secrets. It shares no code, no database, and no deployment with any other project.
 
+## Operations CRM (internal)
+
+The internal CRM for running client work (lead inbox → questionnaire → meeting → proposal → agreement → payment → onboarding → scaling project → delivery → ongoing service) is a separate service in this repository: `server/ops/` (API), `ops-app/` (staff app and client portal) and `ops/db/migrations/` (its own `ops` schema). It runs from the same Docker image as a second application with its own origin and credentials. The public site and its routes are unchanged.
+
+- **Owner setup checklist: [`ops/owner-tasks/README.md`](ops/owner-tasks/README.md)** (accounts, secrets, callbacks and approvals only the owner can do)
+- Operator handoff (deploy, migrate, roll back, back up, restore): [`ops/README.md`](ops/README.md)
+- Permissions, provenance, metrics and agent inventory: [`docs/crm/`](docs/crm/)
+
 ## Architecture
 
 > **Hosting is moving from Cloudflare Workers to a Docker container on Dokploy (Hetzner).** See [DEPLOYMENT.md](DEPLOYMENT.md). Both runtimes share the same API code (`worker/router.ts`), and the Worker stays deployable as the rollback path until the cutover is verified.

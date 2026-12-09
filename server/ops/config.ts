@@ -1,0 +1,286 @@
+// Configuration for the operations surface (the internal CRM).
+//
+// The ops surface is a SEPARATE process from the public website
+// (server/main.ts). It is deployed as its own Dokploy application from the
+// same image (`node dist-server/ops.js`) on its own origin, e.g.
+// https://ops.madebymarquez.com. The public container never receives any
+// OPS_* value, so a compromise of the public site cannot reach the CRM
+// database or provider credentials.
+//
+// Zero-side-effect defaults (checkpoint A01): with no flags set, the ops
+// process
+//   - uses fixture providers for e-signature, payments, calendar, email,
+//     storage and agent models (no network calls),
+//   - has every outbound-capable feature flag OFF (outreach, payments,
+//     email, calendar, agent actions), and
+//   - refuses `live` provider mode unless the environment is production AND
+//     an owner approval reference is configured.
+// Every exact variable name below is listed in ops/owner-tasks/README.md.
+
+export type OpsEnvironment = 'development' | 'test' | 'staging' | 'production';
+export type ProviderMode = 'fixture' | 'sandbox' | 'live';
+export type AuthMode = 'fixture' | 'supabase';
+
+export interface OpsFlags {
+  /** Outreach drafts may be queued for sending (still owner-approved). */
+  outreach: boolean;
+  /** Payment links / checkout creation and payment webhooks are processed. */
+  payments: boolean;
+  /** Email deliveries leave the outbox (otherwise they stay queued). */
+  email: boolean;
+  /** Calendar provider calls (booking links, reconciliation). */
+  calendar: boolean;
+  /** Agents may produce side-effecting actions (always approval-bound). */
+  agentActions: boolean;
+}
+
+export interface OpsConfig {
+  environment: OpsEnvironment;
+  port: number;
+  host: string;
+  staticDir: string;
+  databaseUrl: string;
+  /** Exact origin the ops SPA is served from; state-changing requests must
+   *  carry this Origin. */
+  publicOrigin: string;
+  /** Public website origin, used only to build links to public routes. */
+  siteOrigin: string;
+  auth: {
+    mode: AuthMode;
+    supabaseUrl?: string;
+    supabaseAnonKey?: string;
+    jwtSecret?: string;
+    jwksUrl?: string;
+    /** Fixture IdP signing secret (test/development only). */
+    fixtureSecret?: string;
+  };
+  session: { idleMinutes: number; maxHours: number; stepUpMinutes: number };
+  inviteTtlHours: number;
+  questionnaireLinkTtlHours: number;
+  providerMode: ProviderMode;
+  liveApprovalRef?: string;
+  flags: OpsFlags;
+  email: { from?: string; replyTo?: string; allowedRecipients: string[]; resendApiKey?: string };
+  stripe: { secretKey?: string; webhookSecret?: string; accountId?: string; mode: 'test' | 'live' };
+  docuseal: { apiUrl?: string; apiKey?: string; webhookSecret?: string; account?: string };
+  storage: { mode: 'fixture' | 'supabase'; bucket?: string; serviceRoleKey?: string; supabaseUrl?: string };
+  /** Run the outbox worker inside the API process (small deployments). */
+  embeddedWorker: boolean;
+  version: string;
+}
+
+export class OpsConfigError extends Error {}
+
+type RawEnv = Record<string, string | undefined>;
+
+function opt(raw: RawEnv, name: string): string | undefined {
+  const v = raw[name]?.trim();
+  return v ? v : undefined;
+}
+
+function flag(raw: RawEnv, name: string): boolean {
+  return ['1', 'true', 'on', 'yes'].includes((opt(raw, name) ?? '').toLowerCase());
+}
+
+function int(raw: RawEnv, name: string, def: number, problems: string[], min = 1, max = 1_000_000): number {
+  const v = opt(raw, name);
+  if (v === undefined) return def;
+  const n = Number(v);
+  if (!Number.isInteger(n) || n < min || n > max) {
+    problems.push(`${name} must be an integer between ${min} and ${max}`);
+    return def;
+  }
+  return n;
+}
+
+function origin(raw: RawEnv, name: string, problems: string[], def?: string): string {
+  const v = opt(raw, name) ?? def;
+  if (!v) {
+    problems.push(`${name} is required (e.g. https://ops.madebymarquez.com)`);
+    return '';
+  }
+  try {
+    const u = new URL(v);
+    if (u.origin !== v.replace(/\/+$/, '')) throw new Error('not an origin');
+    return u.origin;
+  } catch {
+    problems.push(`${name} must be a bare origin like https://ops.madebymarquez.com`);
+    return '';
+  }
+}
+
+export const FLAG_ENV = {
+  outreach: 'OPS_FLAG_OUTREACH',
+  payments: 'OPS_FLAG_PAYMENTS',
+  email: 'OPS_FLAG_EMAIL',
+  calendar: 'OPS_FLAG_CALENDAR',
+  agentActions: 'OPS_FLAG_AGENT_ACTIONS',
+} as const satisfies Record<keyof OpsFlags, string>;
+
+export function loadOpsConfig(raw: RawEnv = process.env): OpsConfig {
+  const problems: string[] = [];
+
+  const environment = (opt(raw, 'OPS_ENVIRONMENT') ?? '') as OpsEnvironment;
+  if (!['development', 'test', 'staging', 'production'].includes(environment)) {
+    problems.push('OPS_ENVIRONMENT must be development, test, staging or production');
+  }
+  const hosted = environment === 'staging' || environment === 'production';
+
+  const databaseUrl = opt(raw, 'OPS_DATABASE_URL') ?? '';
+  if (!databaseUrl) problems.push('OPS_DATABASE_URL is required (a dedicated Postgres database for this environment)');
+
+  const authMode = (opt(raw, 'OPS_AUTH_MODE') ?? (hosted ? 'supabase' : 'fixture')) as AuthMode;
+  if (authMode !== 'fixture' && authMode !== 'supabase') problems.push('OPS_AUTH_MODE must be fixture or supabase');
+  if (authMode === 'fixture' && hosted) problems.push('OPS_AUTH_MODE=fixture is refused on staging and production');
+  const auth: OpsConfig['auth'] = { mode: authMode };
+  if (authMode === 'supabase') {
+    auth.supabaseUrl = opt(raw, 'OPS_SUPABASE_URL')?.replace(/\/+$/, '');
+    auth.supabaseAnonKey = opt(raw, 'OPS_SUPABASE_ANON_KEY');
+    auth.jwtSecret = opt(raw, 'OPS_SUPABASE_JWT_SECRET');
+    auth.jwksUrl = opt(raw, 'OPS_SUPABASE_JWKS_URL');
+    if (!auth.supabaseUrl) problems.push('OPS_SUPABASE_URL is required when OPS_AUTH_MODE=supabase');
+    if (!auth.supabaseAnonKey) problems.push('OPS_SUPABASE_ANON_KEY is required when OPS_AUTH_MODE=supabase');
+    if (!auth.jwtSecret && !auth.jwksUrl) {
+      problems.push('Set OPS_SUPABASE_JWKS_URL (asymmetric signing keys) or OPS_SUPABASE_JWT_SECRET (legacy HS256)');
+    }
+  } else {
+    auth.fixtureSecret = opt(raw, 'OPS_FIXTURE_AUTH_SECRET') ?? 'fixture-only-secret-not-for-hosted-use';
+  }
+
+  const providerMode = (opt(raw, 'OPS_PROVIDER_MODE') ?? 'fixture') as ProviderMode;
+  if (!['fixture', 'sandbox', 'live'].includes(providerMode)) problems.push('OPS_PROVIDER_MODE must be fixture, sandbox or live');
+  const liveApprovalRef = opt(raw, 'OPS_LIVE_APPROVAL_REF');
+  if (providerMode === 'live' && (environment !== 'production' || !liveApprovalRef)) {
+    problems.push('OPS_PROVIDER_MODE=live requires OPS_ENVIRONMENT=production and OPS_LIVE_APPROVAL_REF (the owner approval record)');
+  }
+  if (providerMode === 'sandbox' && !hosted && environment !== 'development') {
+    problems.push('OPS_PROVIDER_MODE=sandbox is only for development or an authorized staging environment');
+  }
+
+  const stripeMode = (opt(raw, 'OPS_STRIPE_MODE') ?? 'test') as 'test' | 'live';
+  if (stripeMode !== 'test' && stripeMode !== 'live') problems.push('OPS_STRIPE_MODE must be test or live');
+  if (stripeMode === 'live' && providerMode !== 'live') problems.push('OPS_STRIPE_MODE=live requires OPS_PROVIDER_MODE=live');
+  const stripeKey = opt(raw, 'OPS_STRIPE_SECRET_KEY');
+  if (stripeKey && stripeMode === 'test' && !/^(sk|rk)_test_/.test(stripeKey)) {
+    problems.push('OPS_STRIPE_SECRET_KEY is not a test-mode key but OPS_STRIPE_MODE=test');
+  }
+  if (stripeKey && stripeMode === 'live' && !/^(sk|rk)_live_/.test(stripeKey)) {
+    problems.push('OPS_STRIPE_SECRET_KEY is not a live-mode key but OPS_STRIPE_MODE=live');
+  }
+
+  const storageMode = (opt(raw, 'OPS_STORAGE_MODE') ?? 'fixture') as 'fixture' | 'supabase';
+  if (storageMode !== 'fixture' && storageMode !== 'supabase') problems.push('OPS_STORAGE_MODE must be fixture or supabase');
+  if (storageMode === 'fixture' && environment === 'production') problems.push('OPS_STORAGE_MODE=fixture is refused on production');
+
+  const flags: OpsFlags = {
+    outreach: flag(raw, FLAG_ENV.outreach),
+    payments: flag(raw, FLAG_ENV.payments),
+    email: flag(raw, FLAG_ENV.email),
+    calendar: flag(raw, FLAG_ENV.calendar),
+    agentActions: flag(raw, FLAG_ENV.agentActions),
+  };
+
+  // Hosted sessions use the __Host- cookie prefix, which browsers only
+  // accept over https; an http origin there would silently break sign-in.
+  const pubRaw = opt(raw, 'OPS_PUBLIC_ORIGIN');
+  if (hosted && pubRaw && !pubRaw.startsWith('https://')) problems.push('OPS_PUBLIC_ORIGIN must use https in staging and production');
+
+  const cfg: OpsConfig = {
+    environment,
+    port: int(raw, 'OPS_PORT', 3100, problems, 0, 65535),
+    host: opt(raw, 'OPS_HOST') ?? '0.0.0.0',
+    staticDir: opt(raw, 'OPS_STATIC_DIR') ?? 'dist-ops',
+    databaseUrl,
+    publicOrigin: origin(raw, 'OPS_PUBLIC_ORIGIN', problems, hosted ? undefined : 'http://localhost:3100'),
+    siteOrigin: origin(raw, 'OPS_SITE_ORIGIN', problems, 'https://madebymarquez.com'),
+    auth,
+    session: {
+      idleMinutes: int(raw, 'OPS_SESSION_IDLE_MINUTES', 120, problems, 5, 24 * 60),
+      maxHours: int(raw, 'OPS_SESSION_MAX_HOURS', 12, problems, 1, 72),
+      stepUpMinutes: int(raw, 'OPS_STEP_UP_MINUTES', 10, problems, 1, 60),
+    },
+    inviteTtlHours: int(raw, 'OPS_INVITE_TTL_HOURS', 72, problems, 1, 24 * 14),
+    questionnaireLinkTtlHours: int(raw, 'OPS_QUESTIONNAIRE_LINK_TTL_HOURS', 24 * 7, problems, 1, 24 * 60),
+    providerMode,
+    liveApprovalRef,
+    flags,
+    email: {
+      from: opt(raw, 'OPS_EMAIL_FROM'),
+      replyTo: opt(raw, 'OPS_EMAIL_REPLY_TO'),
+      resendApiKey: opt(raw, 'OPS_RESEND_API_KEY'),
+      allowedRecipients: (opt(raw, 'OPS_EMAIL_ALLOWED_RECIPIENTS') ?? '')
+        .split(',')
+        .map((s) => s.trim().toLowerCase())
+        .filter(Boolean),
+    },
+    stripe: {
+      secretKey: stripeKey,
+      webhookSecret: opt(raw, 'OPS_STRIPE_WEBHOOK_SECRET'),
+      accountId: opt(raw, 'OPS_STRIPE_ACCOUNT_ID'),
+      mode: stripeMode,
+    },
+    docuseal: {
+      apiUrl: opt(raw, 'OPS_DOCUSEAL_API_URL'),
+      apiKey: opt(raw, 'OPS_DOCUSEAL_API_KEY'),
+      webhookSecret: opt(raw, 'OPS_DOCUSEAL_WEBHOOK_SECRET'),
+      account: opt(raw, 'OPS_DOCUSEAL_ACCOUNT'),
+    },
+    storage: {
+      mode: storageMode,
+      bucket: opt(raw, 'OPS_STORAGE_BUCKET'),
+      serviceRoleKey: opt(raw, 'OPS_STORAGE_SERVICE_ROLE_KEY'),
+      supabaseUrl: opt(raw, 'OPS_SUPABASE_URL')?.replace(/\/+$/, ''),
+    },
+    embeddedWorker: flag(raw, 'OPS_EMBEDDED_WORKER'),
+    version: opt(raw, 'APP_VERSION') ?? 'dev',
+  };
+
+  // Sandbox/live providers need their credentials; fixture mode needs none.
+  if (providerMode !== 'fixture') {
+    if (flags.payments && (!cfg.stripe.secretKey || !cfg.stripe.webhookSecret || !cfg.stripe.accountId)) {
+      problems.push('OPS_FLAG_PAYMENTS with a non-fixture provider needs OPS_STRIPE_SECRET_KEY, OPS_STRIPE_WEBHOOK_SECRET and OPS_STRIPE_ACCOUNT_ID');
+    }
+    if (flags.email && (!cfg.email.resendApiKey || !cfg.email.from)) {
+      problems.push('OPS_FLAG_EMAIL with a non-fixture provider needs OPS_RESEND_API_KEY and OPS_EMAIL_FROM');
+    }
+    if (providerMode === 'sandbox' && flags.email && cfg.email.allowedRecipients.length === 0) {
+      problems.push('Sandbox email needs OPS_EMAIL_ALLOWED_RECIPIENTS (synthetic inbox addresses only)');
+    }
+  }
+  if (storageMode === 'supabase' && (!cfg.storage.bucket || !cfg.storage.serviceRoleKey || !cfg.storage.supabaseUrl)) {
+    problems.push('OPS_STORAGE_MODE=supabase needs OPS_STORAGE_BUCKET, OPS_STORAGE_SERVICE_ROLE_KEY and OPS_SUPABASE_URL');
+  }
+
+  if (problems.length) throw new OpsConfigError(`Invalid ops configuration:\n  - ${problems.join('\n  - ')}`);
+  return cfg;
+}
+
+/** The A01 run manifest: what this process is, where its state lives and
+ *  what it may do. Contains no secret values — only names and booleans. */
+export function runManifest(cfg: OpsConfig): Record<string, unknown> {
+  let dbHost = 'unparseable';
+  try {
+    const u = new URL(cfg.databaseUrl);
+    dbHost = `${u.hostname}/${u.pathname.replace(/^\//, '')}`;
+  } catch {
+    // keep 'unparseable'
+  }
+  return {
+    service: 'made-by-marq-ops',
+    repo: 'moneymarquez/MADE-BY-MARQ',
+    version: cfg.version,
+    environment: cfg.environment,
+    data_store: { kind: 'postgres', target: dbHost, schema: 'ops' },
+    origin: cfg.publicOrigin,
+    auth_mode: cfg.auth.mode,
+    provider_mode: cfg.providerMode,
+    storage_mode: cfg.storage.mode,
+    stripe_mode: cfg.stripe.mode,
+    flags: cfg.flags,
+    embedded_worker: cfg.embeddedWorker,
+    allowable_tools: {
+      outbound_http: cfg.providerMode === 'fixture' ? 'none (fixture providers)' : 'configured providers only',
+      agent_side_effects: cfg.flags.agentActions ? 'approval-bound' : 'disabled',
+    },
+  };
+}

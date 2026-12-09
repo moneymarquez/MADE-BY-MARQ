@@ -1,0 +1,357 @@
+import { useState, type FormEvent } from 'react';
+import { Badge, Field, Table, View, day, label, money, post, useAction, useResource, when } from './lib';
+
+// Record-level panels for the commercial path, meetings, projects, service
+// and agents. Every button maps to one server action that re-checks role,
+// scope, state and step-up; the UI only decides what is worth showing.
+
+type Role = 'owner' | 'manager' | 'staff';
+const key = () => `ui-${crypto.randomUUID()}`;
+const lines = (s: string) => s.split('\n').map((x) => x.trim()).filter(Boolean);
+
+const PLANS: Record<string, Array<{ label: string; percent: number; dueDays: number }>> = {
+  full: [{ label: 'Payment in full', percent: 100, dueDays: 0 }],
+  half: [{ label: 'Deposit', percent: 50, dueDays: 0 }, { label: 'Balance', percent: 50, dueDays: 30 }],
+  thirds: [{ label: 'First payment', percent: 34, dueDays: 0 }, { label: 'Second payment', percent: 33, dueDays: 30 }, { label: 'Third payment', percent: 33, dueDays: 60 }],
+};
+
+/** "Description | quantity | unit price" per line → line items in minor units. */
+function parseItems(text: string) {
+  return lines(text).map((l) => {
+    const [d, q, u] = l.split('|').map((x) => x.trim());
+    const unit = Math.round(Number((u ?? '').replace(/[^0-9.]/g, '')) * 100);
+    if (!d || !Number.isFinite(unit)) throw new Error(`Line “${l}” needs: description | quantity | unit price`);
+    return { description: d, quantity: Math.max(1, Number(q) || 1), unitMinor: unit };
+  });
+}
+
+// ── Proposals, agreements, payments ─────────────────────────────────────
+export function CommercialPanel({ e, contacts, role, onChange }: { e: any; contacts: any[]; role: Role; onChange: () => void }) {
+  const [r, reload] = useResource<any>(`/api/engagements/${e.id}/commercial`);
+  const a = useAction();
+  const [draft, setDraft] = useState({ currency: 'usd', scope: '', items: '', plan: 'half', notes: '' });
+  const [agr, setAgr] = useState({ templateRef: '', templateVersion: '1', agencySignerName: '', agencySignerEmail: '' });
+  const primary = contacts.find((c) => c.id === e.primary_contact_id);
+  const done = () => { reload(); onChange(); };
+  const create = (ev: FormEvent) => {
+    ev.preventDefault();
+    let lineItems: ReturnType<typeof parseItems>;
+    try { lineItems = parseItems(draft.items); } catch (err) { a.setMsg({ ok: false, text: (err as Error).message }); return; }
+    void a.run(async () => {
+      await post(`/api/engagements/${e.id}/proposals`, { currency: draft.currency, scope: draft.scope, internalNotes: draft.notes || undefined, lineItems, paymentPlan: PLANS[draft.plan] });
+      setDraft({ ...draft, scope: '', items: '', notes: '' });
+      reload();
+    }, 'Proposal draft saved. Submit it for owner approval when ready.');
+  };
+  return (
+    <details className="panel" aria-label="Proposal, agreement and payment">
+      <summary>Proposal, agreement and payment</summary>
+      <View r={r} retry={reload}>
+        {(d) => (
+          <>
+            <h4>Proposals</h4>
+            <Table empty="No proposal yet." rows={d.proposals} cols={[
+              ['Version', (p) => `v${p.version}`],
+              ['Status', (p) => <Badge v={p.status} />],
+              ['Total', (p) => money(p.total_minor, p.currency)],
+              ['Expires', (p) => day(p.expires_at)],
+              ['Action', (p) => p.status === 'draft' ? (
+                <button type="button" disabled={a.busy} onClick={() => void a.run(async () => { await post(`/api/proposals/${p.id}/submit`, {}); done(); }, 'Sent to the owner for approval.')}>Submit for approval</button>
+              ) : (p.status === 'approved' || p.status === 'sent') && primary ? (
+                <button type="button" className="secondary" disabled={a.busy} onClick={() => { if (window.confirm(`Record that ${primary.full_name} accepted v${p.version} exactly as approved?`)) void a.run(async () => { await post(`/api/proposals/${p.id}/record-acceptance`, { contentHash: p.approved_hash ?? p.content_hash, contactId: primary.id }); done(); }, 'Acceptance recorded.'); }}>Record acceptance</button>
+              ) : '—'],
+            ]} />
+            {d.proposals.some((p: any) => p.status === 'accepted') && !d.agreements.some((x: any) => !['cancelled', 'declined', 'expired'].includes(x.status)) ? (
+              <form className="stack" onSubmit={(ev) => { ev.preventDefault(); const p = d.proposals.find((x: any) => x.status === 'accepted'); void a.run(async () => { await post(`/api/proposals/${p.id}/agreement`, agr); done(); }, 'Agreement draft created. The owner approves the send.'); }}>
+                <h4>Create the agreement</h4>
+                <div className="row wrap">
+                  <Field label="DocuSeal template id"><input required value={agr.templateRef} onChange={(x) => setAgr({ ...agr, templateRef: x.target.value })} /></Field>
+                  <Field label="Template version"><input required value={agr.templateVersion} onChange={(x) => setAgr({ ...agr, templateVersion: x.target.value })} /></Field>
+                  <Field label="Agency signer name"><input required value={agr.agencySignerName} onChange={(x) => setAgr({ ...agr, agencySignerName: x.target.value })} /></Field>
+                  <Field label="Agency signer email"><input required type="email" value={agr.agencySignerEmail} onChange={(x) => setAgr({ ...agr, agencySignerEmail: x.target.value })} /></Field>
+                </div>
+                <button type="submit" disabled={a.busy}>Create agreement draft</button>
+              </form>
+            ) : null}
+            <h4>Agreements</h4>
+            <Table empty="No agreement yet." rows={d.agreements} cols={[
+              ['Version', (x) => `v${x.version}`],
+              ['Status', (x) => <Badge v={x.status} />],
+              ['Client signed', (x) => when(x.client_signed_at)],
+              ['Countersigned', (x) => when(x.countersigned_at)],
+              ['Action', (x) => role !== 'owner' ? '—' : x.status === 'client_signed' ? (
+                <button type="button" disabled={a.busy} onClick={() => void a.run(async () => { await post(`/api/agreements/${x.id}/countersign`, {}); done(); }, 'Countersigned. The onboarding checklist was created.')}>Countersign</button>
+              ) : ['draft', 'awaiting_approval', 'approved', 'sent'].includes(x.status) ? (
+                <button type="button" className="secondary" disabled={a.busy} onClick={() => { const reason = window.prompt('Reason for cancelling this agreement:'); if (reason) void a.run(async () => { await post(`/api/agreements/${x.id}/cancel`, { reason }); done(); }); }}>Cancel</button>
+              ) : '—'],
+            ]} />
+            <h4>Payments</h4>
+            <Table empty="No billing schedule yet. It starts when the client signs." rows={d.installments} cols={[
+              ['#', (i) => i.sequence],
+              ['Amount', (i) => money(i.amount_minor, i.currency)],
+              ['Due', (i) => day(i.due_at)],
+              ['Status', (i) => <><Badge v={i.status} />{i.livemode ? null : <> <span className="muted small">test</span></>}</>],
+              ['Note', (i) => i.last_reason ?? '—'],
+            ]} />
+            <p className="muted small">Payments are marked paid only by a signed provider event. A client returning from checkout changes nothing.</p>
+            {role === 'owner' && !d.onboarding.length ? (
+              <button type="button" className="secondary" disabled={a.busy} onClick={() => { const reason = window.prompt('Reason for onboarding without the payment gate (recorded):'); if (reason) void a.run(async () => { await post(`/api/engagements/${e.id}/manual-onboarding`, { reason }); done(); }, 'Manual onboarding authorized.'); }}>Authorize manual onboarding</button>
+            ) : null}
+          </>
+        )}
+      </View>
+      <form className="stack" onSubmit={create}>
+        <h4>New proposal version</h4>
+        <Field label="Scope (client-visible)"><textarea required rows={3} value={draft.scope} onChange={(x) => setDraft({ ...draft, scope: x.target.value })} /></Field>
+        <Field label="Line items" hint="One per line: description | quantity | unit price"><textarea required rows={3} value={draft.items} onChange={(x) => setDraft({ ...draft, items: x.target.value })} /></Field>
+        <div className="row wrap">
+          <Field label="Currency"><select value={draft.currency} onChange={(x) => setDraft({ ...draft, currency: x.target.value })}><option value="usd">USD</option></select></Field>
+          <Field label="Payment plan"><select value={draft.plan} onChange={(x) => setDraft({ ...draft, plan: x.target.value })}><option value="full">In full</option><option value="half">50% / 50% (30 days)</option><option value="thirds">Three monthly</option></select></Field>
+        </div>
+        <Field label="Internal notes (never shown to the client)"><textarea rows={2} value={draft.notes} onChange={(x) => setDraft({ ...draft, notes: x.target.value })} /></Field>
+        <button type="submit" disabled={a.busy}>Save proposal draft</button>
+      </form>
+      {a.node}
+    </details>
+  );
+}
+
+// ── Meetings ────────────────────────────────────────────────────────────
+export function MeetingsPanel({ e, clientId, contacts, onChange }: { e: any; clientId: string; contacts: any[]; onChange: () => void }) {
+  const [r, reload] = useResource<any[]>(`/api/clients/${clientId}/appointments`);
+  const a = useAction();
+  const tz = Intl.DateTimeFormat().resolvedOptions().timeZone || 'America/Denver';
+  const [f, setF] = useState({ startsAt: '', durationMinutes: 30 });
+  const done = () => { reload(); onChange(); };
+  const book = (ev: FormEvent) => {
+    ev.preventDefault();
+    void a.run(async () => {
+      await post(`/api/engagements/${e.id}/appointments`, { startsAt: new Date(f.startsAt).toISOString(), durationMinutes: f.durationMinutes, timezone: tz, contactId: e.primary_contact_id ?? contacts[0]?.id ?? null, idempotencyKey: key() });
+      done();
+    }, 'Meeting requested. The calendar adapter confirms it.');
+  };
+  return (
+    <details className="panel" aria-label="Meetings">
+      <summary>Meetings</summary>
+      <View r={r} retry={reload}>
+        {(rows) => <Table empty="No meetings yet." rows={rows.filter((x) => x.engagement_id === e.id)} cols={[
+          ['When', (x) => when(x.starts_at, x.timezone)],
+          ['Timezone', (x) => x.timezone],
+          ['Status', (x) => <Badge v={x.status} />],
+          ['Outcome', (x) => x.outcome ?? '—'],
+          ['Action', (x) => ['requested', 'reserved', 'confirmed'].includes(x.status) ? (
+            <div className="row wrap">
+              <button type="button" className="secondary" disabled={a.busy} onClick={() => void a.run(async () => { await post(`/api/appointments/${x.id}/calendar-link`, {}); done(); }, 'Calendar link drafted. Approve the send in the client record.')}>Draft calendar link</button>
+              <button type="button" className="secondary" disabled={a.busy} onClick={() => { const v = window.prompt('New start (YYYY-MM-DD HH:MM, your local time):'); if (v) void a.run(async () => { await post(`/api/appointments/${x.id}/reschedule`, { startsAt: new Date(v.replace(' ', 'T')).toISOString(), durationMinutes: 30, timezone: x.timezone, idempotencyKey: key() }); done(); }, 'Rescheduled.'); }}>Reschedule</button>
+              <button type="button" className="secondary" disabled={a.busy} onClick={() => { const reason = window.prompt('Reason for cancelling:'); if (reason) void a.run(async () => { await post(`/api/appointments/${x.id}/cancel`, { reason }); done(); }, 'Cancelled.'); }}>Cancel</button>
+              <button type="button" disabled={a.busy} onClick={() => { const outcome = window.prompt('Outcome and notes:'); if (outcome) void a.run(async () => { await post(`/api/appointments/${x.id}/outcome`, { attended: window.confirm('Did the client attend? (OK = yes)'), outcome }); done(); }, 'Outcome recorded.'); }}>Record outcome</button>
+            </div>
+          ) : '—'],
+        ]} />}
+      </View>
+      <form className="row wrap" onSubmit={book}>
+        <Field label={`Start (${tz})`}><input required type="datetime-local" value={f.startsAt} onChange={(x) => setF({ ...f, startsAt: x.target.value })} /></Field>
+        <Field label="Minutes"><input type="number" min={10} max={240} value={f.durationMinutes} onChange={(x) => setF({ ...f, durationMinutes: Number(x.target.value) })} /></Field>
+        <button type="submit" disabled={a.busy}>Request meeting</button>
+      </form>
+      {a.node}
+    </details>
+  );
+}
+
+/** Start the one scaling project for an engagement (idempotent). */
+export function StartProject({ e, go }: { e: any; go: (r: string) => void }) {
+  const a = useAction();
+  return (
+    <>
+      <button type="button" className="secondary" disabled={a.busy} onClick={() => void a.run(async () => { const p = await post<{ id: string }>(`/api/engagements/${e.id}/project`, {}); go(`/projects/${p.id}`); })}>Open scaling project</button>
+      {a.node}
+    </>
+  );
+}
+
+// ── Plan revisions ──────────────────────────────────────────────────────
+export function PlanRevision({ projectId, latest, onDone }: { projectId: string; latest: any | null; onDone: () => void }) {
+  const a = useAction();
+  const ms = (latest?.milestones ?? []) as any[];
+  const [f, setF] = useState(() => ({
+    objectives: (latest?.objectives ?? []).join('\n'),
+    strategy: latest?.strategy ?? '',
+    milestones: ms.map((m) => `${m.key} | ${m.title}${m.depends_on?.length ? ` | ${m.depends_on.join(',')}` : ''}`).join('\n'),
+    change: '',
+  }));
+  const submit = (ev: FormEvent) => {
+    ev.preventDefault();
+    void a.run(async () => {
+      const milestones = lines(f.milestones).map((l) => {
+        const [k, t, deps] = l.split('|').map((x) => x.trim());
+        const prev = ms.find((m) => m.key === k);
+        return { key: k, title: t || k, dueAt: prev?.due_at ?? null, ownerMembershipId: prev?.owner_membership_id ?? null, budgetMinor: prev?.budget_minor ?? null, dependsOn: deps ? deps.split(',').map((x) => x.trim()).filter(Boolean) : [] };
+      });
+      await post(`/api/projects/${projectId}/plan`, {
+        basedOnVersion: latest?.version ?? 1, objectives: lines(f.objectives), baseline: latest?.baseline ?? {}, targets: latest?.targets ?? [], strategy: f.strategy,
+        priorities: latest?.priorities ?? [], deliverables: latest?.deliverables ?? [], budgetMinor: latest?.budget_minor ?? null, milestones, changeSummary: f.change,
+      });
+      setF({ ...f, change: '' });
+      onDone();
+    }, 'New plan revision saved as a draft.');
+  };
+  return (
+    <form className="stack" onSubmit={submit} aria-label="Revise the scaling plan">
+      <h3>Revise the plan</h3>
+      <Field label="Objectives" hint="One per line"><textarea rows={3} value={f.objectives} onChange={(x) => setF({ ...f, objectives: x.target.value })} /></Field>
+      <Field label="Strategy"><textarea rows={3} value={f.strategy} onChange={(x) => setF({ ...f, strategy: x.target.value })} /></Field>
+      <Field label="Milestones" hint="One per line: key | title | depends-on keys (comma-separated)"><textarea rows={4} value={f.milestones} onChange={(x) => setF({ ...f, milestones: x.target.value })} /></Field>
+      <Field label="What changed"><input required value={f.change} onChange={(x) => setF({ ...f, change: x.target.value })} /></Field>
+      <button type="submit" disabled={a.busy}>Save revision</button>
+      {a.node}
+    </form>
+  );
+}
+
+// ── Recurring service ───────────────────────────────────────────────────
+export function ServicePanel({ projectId, role }: { projectId: string; role: Role }) {
+  const [r, reload] = useResource<any[]>(`/api/projects/${projectId}/service`);
+  const a = useAction();
+  const [f, setF] = useState({ cadence: 'monthly', checklist: 'Review KPIs\nCheck listings and reviews\nSend health summary', anchorDate: new Date().toISOString().slice(0, 10) });
+  const manager = role !== 'staff';
+  const tz = Intl.DateTimeFormat().resolvedOptions().timeZone || 'America/Denver';
+  return (
+    <section className="card wide" aria-labelledby="pj-s">
+      <h2 id="pj-s">Ongoing service</h2>
+      <View r={r} retry={reload}>
+        {(plans) => plans.length ? plans.map((s) => (
+          <div key={s.id} className="stack">
+            <p><Badge v={s.status} /> {label(s.cadence)} · {s.timezone}</p>
+            <Table empty="No cycles yet." rows={s.cycles} cols={[
+              ['#', (c) => c.sequence],
+              ['Period', (c) => `${day(c.period_start)} – ${day(c.period_end)}`],
+              ['Status', (c) => <Badge v={c.status} />],
+              ['Invoice', (c) => c.invoice_ref ?? '—'],
+              ['Action', (c) => c.status !== 'completed' && c.status !== 'skipped' ? (
+                <button type="button" disabled={a.busy} onClick={() => { const healthReview = window.prompt('Health review summary:'); if (healthReview) void a.run(async () => { await post(`/api/service/${s.id}/cycles/${c.sequence}/complete`, { healthReview, invoiceRef: window.prompt('Invoice reference (optional):') || null }); reload(); }, 'Cycle completed.'); }}>Complete</button>
+              ) : '—'],
+            ]} />
+            <div className="row wrap">
+              {manager && s.status === 'active' ? <button type="button" className="secondary" disabled={a.busy} onClick={() => void a.run(async () => { await post(`/api/service/${s.id}/cycles`, {}); reload(); }, 'Next cycle scheduled.')}>Schedule next cycle</button> : null}
+              {manager && s.status === 'active' ? <button type="button" className="secondary" disabled={a.busy} onClick={() => { const reason = window.prompt('Reason for pausing:'); if (reason) void a.run(async () => { await post(`/api/service/${s.id}/status`, { status: 'paused', reason }); reload(); }); }}>Pause</button> : null}
+              {manager && ['pending', 'paused', 'failed'].includes(s.status) ? <button type="button" disabled={a.busy} onClick={() => void a.run(async () => { await post(`/api/service/${s.id}/status`, { status: 'active' }); reload(); }, 'Service is active.')}>{s.status === 'pending' ? 'Activate service' : 'Resume'}</button> : null}
+              {manager && s.status !== 'cancelled' ? <button type="button" className="danger" disabled={a.busy} onClick={() => { const reason = window.prompt('Reason for cancelling the service:'); if (reason) void a.run(async () => { await post(`/api/service/${s.id}/status`, { status: 'cancelled', reason }); reload(); }); }}>Cancel service</button> : null}
+              <button type="button" className="secondary" disabled={a.busy} onClick={() => { const title = window.prompt('Issue title:'); if (title) void a.run(async () => { await post(`/api/service/${s.id}/issues`, { title, severity: 'medium' }); reload(); }, 'Issue opened.'); }}>Open issue</button>
+            </div>
+            {s.issues.length ? <ul className="small">{s.issues.map((i: any) => <li key={i.id}>{i.title} <Badge v={i.status ?? i.severity} /></li>)}</ul> : null}
+          </div>
+        )) : manager ? (
+          <form className="stack" onSubmit={(ev) => { ev.preventDefault(); void a.run(async () => { await post(`/api/projects/${projectId}/service`, { cadence: f.cadence, checklist: lines(f.checklist), timezone: tz, anchorDate: f.anchorDate }); reload(); }, 'Service plan created. Activate it to start scheduling cycles.'); }}>
+            <div className="row wrap">
+              <Field label="Cadence"><select value={f.cadence} onChange={(x) => setF({ ...f, cadence: x.target.value })}><option value="weekly">Weekly</option><option value="monthly">Monthly</option><option value="quarterly">Quarterly</option></select></Field>
+              <Field label="First period starts"><input type="date" value={f.anchorDate} onChange={(x) => setF({ ...f, anchorDate: x.target.value })} /></Field>
+            </div>
+            <Field label="Recurring checklist" hint="One item per line"><textarea rows={3} value={f.checklist} onChange={(x) => setF({ ...f, checklist: x.target.value })} /></Field>
+            <button type="submit" disabled={a.busy}>Start service plan</button>
+          </form>
+        ) : <p className="muted">No service plan yet. An owner or manager sets it up.</p>}
+      </View>
+      {a.node}
+    </section>
+  );
+}
+
+// ── Agents (owner/manager) ──────────────────────────────────────────────
+export function AgentsPanel({ d, owner, onDone }: { d: any; owner: boolean; onDone: () => void }) {
+  const a = useAction();
+  const [f, setF] = useState({ roleKey: d.folders[0]?.role_key ?? '', name: '', budget: '20' });
+  const agents = d.folders.flatMap((x: any) => x.agents.map((ag: any) => ({ ...ag, role_key: x.role_key, sops: x.sops })));
+  const accepted = (sops: any[]) => d.evaluations.filter((ev: any) => ev.status === 'passed' && ev.review_decision === 'accepted' && sops.some((s) => s.id === ev.sop_version_id && s.status === 'approved'));
+  return (
+    <>
+      <h3>Agents</h3>
+      {!d.flags?.agentActions ? <p className="note warn">Agent actions are switched off for this environment (OPS_FLAG_AGENT_ACTIONS). Agents can be set up but run nothing.</p> : null}
+      <Table empty="No agents yet." rows={agents} cols={[
+        ['Agent', (ag) => <>{ag.name}<br /><span className="muted small">{ag.role_key}</span></>],
+        ['Status', (ag) => <Badge v={ag.status} />],
+        ['Budget', (ag) => `${money(ag.spent_minor)} of ${money(ag.budget_minor)}`],
+        ['Capabilities', (ag) => d.capabilities.filter((c: any) => c.agent_id === ag.id).map((c: any) => (
+          <div key={c.id} className="row">{label(c.capability)} <Badge v={c.status} />{owner && c.status === 'active' ? <button type="button" className="danger" disabled={a.busy} onClick={() => void a.run(async () => { await post(`/api/agent-capabilities/${c.id}/revoke`, {}); onDone(); }, 'Capability revoked.')}>Revoke</button> : null}</div>
+        ))],
+        ['Action', (ag) => (
+          <div className="row wrap">
+            {accepted(ag.sops).slice(0, 1).map((ev: any) => (
+              <button key={ev.id} type="button" className="secondary" disabled={a.busy} onClick={() => void a.run(async () => { await post(`/api/agents/${ag.id}/capabilities`, { capability: 'draft_task_output', sopVersionId: ev.sop_version_id, evaluationId: ev.id }); onDone(); }, 'Capability requested. The owner decides in the approval queue.')}>Request drafting capability</button>
+            ))}
+            {owner && ag.status === 'active' ? <button type="button" className="secondary" disabled={a.busy} onClick={() => void a.run(async () => { await post(`/api/agents/${ag.id}/status`, { status: 'paused' }); onDone(); }, 'Agent paused.')}>Pause</button> : null}
+            {owner && ag.status === 'paused' ? <button type="button" disabled={a.busy} onClick={() => void a.run(async () => { await post(`/api/agents/${ag.id}/status`, { status: 'active' }); onDone(); }, 'Agent resumed.')}>Resume</button> : null}
+            {owner && ag.status !== 'revoked' ? <button type="button" className="danger" disabled={a.busy} onClick={() => { if (window.confirm(`Revoke ${ag.name}? All its capabilities stop.`)) void a.run(async () => { await post(`/api/agents/${ag.id}/status`, { status: 'revoked' }); onDone(); }, 'Agent revoked.'); }}>Revoke</button> : null}
+          </div>
+        )],
+      ]} />
+      {d.assignments.length ? <p className="small">Assigned: {d.assignments.map((x: any) => `${x.agent_name} → ${x.project_name}`).join('; ')}</p> : null}
+      {owner ? (
+        <form className="row wrap" onSubmit={(ev) => { ev.preventDefault(); void a.run(async () => { await post('/api/agents', { roleKey: f.roleKey, name: f.name, budgetMinor: Math.round(Number(f.budget) * 100) }); setF({ ...f, name: '' }); onDone(); }, 'Agent created (pending until a capability is approved).'); }}>
+          <Field label="Role"><select value={f.roleKey} onChange={(x) => setF({ ...f, roleKey: x.target.value })}>{d.folders.map((x: any) => <option key={x.role_key} value={x.role_key}>{x.title}</option>)}</select></Field>
+          <Field label="Agent name"><input required value={f.name} onChange={(x) => setF({ ...f, name: x.target.value })} /></Field>
+          <Field label="Budget (USD)"><input type="number" min={0} max={10000} value={f.budget} onChange={(x) => setF({ ...f, budget: x.target.value })} /></Field>
+          <button type="submit" disabled={a.busy}>Create agent</button>
+        </form>
+      ) : null}
+      {a.node}
+    </>
+  );
+}
+
+// ── Project work: new tasks, agent assignment and supervised agent runs ─
+export function ProjectWork({ projectId, role, tasks, onDone }: { projectId: string; role: Role; tasks: any[]; onDone: () => void }) {
+  const manager = role !== 'staff';
+  const [people] = useResource<any[]>(manager ? '/api/team/assignable' : null);
+  const [acad, reloadAcad] = useResource<any>(manager ? '/api/academy' : null);
+  const a = useAction();
+  const [f, setF] = useState({ title: '', assignee: '', evidence: true });
+  const agents: any[] = acad.state === 'ready' ? acad.data.folders.flatMap((x: any) => x.agents) : [];
+  const onProject = acad.state === 'ready' ? acad.data.assignments.filter((x: any) => x.project_id === projectId) : [];
+  const projectAgents = agents.filter((ag) => onProject.some((x: any) => x.agent_id === ag.id));
+  const agentTasks = tasks.filter((t) => t.assignee_kind === 'agent' && !['done', 'cancelled'].includes(t.status));
+  const add = (ev: FormEvent) => {
+    ev.preventDefault();
+    const [kind, id] = f.assignee ? f.assignee.split(':') : [];
+    void a.run(async () => {
+      await post(`/api/projects/${projectId}/tasks`, { title: f.title, evidenceRequired: f.evidence, assignee: kind ? { kind, id } : null });
+      setF({ ...f, title: '' });
+      onDone();
+    }, 'Task added.');
+  };
+  if (!manager) return null;
+  return (
+    <section className="card" aria-labelledby="pj-w">
+      <h2 id="pj-w">Assign work</h2>
+      <form className="stack" onSubmit={add}>
+        <Field label="Task"><input required value={f.title} onChange={(x) => setF({ ...f, title: x.target.value })} /></Field>
+        <Field label="Assignee">
+          <select value={f.assignee} onChange={(x) => setF({ ...f, assignee: x.target.value })}>
+            <option value="">Unassigned</option>
+            {people.state === 'ready' ? people.data.map((p) => <option key={p.id} value={`membership:${p.id}`}>{p.display_name ?? p.email} ({p.role})</option>) : null}
+            {projectAgents.map((ag) => <option key={ag.id} value={`agent:${ag.id}`}>Agent: {ag.name}</option>)}
+          </select>
+        </Field>
+        <label className="check"><input type="checkbox" checked={f.evidence} onChange={(x) => setF({ ...f, evidence: x.target.checked })} /> Evidence required to finish</label>
+        <button type="submit" disabled={a.busy}>Add task</button>
+      </form>
+      {agentTasks.length ? (
+        <>
+          <h3>Agent drafts</h3>
+          <ul className="stack">{agentTasks.map((t) => (
+            <li key={t.id} className="row wrap">{t.title}
+              <button type="button" className="secondary" disabled={a.busy} onClick={() => void a.run(async () => { const r = await post<{ status: string; refusalReason?: string | null }>(`/api/tasks/${t.id}/agent-run`, { agentId: t.assignee_id }); onDone(); return r; }, 'Agent run finished. Its draft is waiting for review.')}>Ask agent for a draft</button>
+            </li>
+          ))}</ul>
+        </>
+      ) : null}
+      {role === 'owner' && agents.length ? (
+        <form className="row wrap" onSubmit={(ev) => { ev.preventDefault(); const id = (ev.currentTarget.elements.namedItem('agent') as HTMLSelectElement).value; void a.run(async () => { await post(`/api/agents/${id}/projects`, { projectId, assign: true }); reloadAcad(); }, 'Agent assigned to this project.'); }}>
+          <Field label="Give an agent access to this project"><select name="agent">{agents.filter((ag) => ag.status !== 'revoked').map((ag) => <option key={ag.id} value={ag.id}>{ag.name} ({ag.status})</option>)}</select></Field>
+          <button type="submit" className="secondary" disabled={a.busy}>Assign agent</button>
+        </form>
+      ) : null}
+      {a.node}
+    </section>
+  );
+}

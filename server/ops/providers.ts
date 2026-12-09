@@ -1,0 +1,399 @@
+import { randomUUID } from 'node:crypto';
+import type { OpsConfig } from './config';
+import { hmacHex, safeEqual, sha256hex } from './crypto';
+
+// Provider adapters. Every external system sits behind one of these
+// interfaces. `fixtureProviders()` is the default (OPS_PROVIDER_MODE=fixture):
+// deterministic, in-memory, no network, with outage injection for tests.
+// Real adapters are used only in sandbox/live mode AND when the matching
+// OPS_FLAG_* is on; see ops/owner-tasks/README.md for the setup each needs.
+
+export class ProviderError extends Error {
+  provider: string;
+  retryable: boolean;
+  ambiguous: boolean;
+  constructor(provider: string, retryable: boolean, message: string, ambiguous = false) {
+    super(message);
+    this.provider = provider;
+    this.retryable = retryable;
+    this.ambiguous = ambiguous;
+  }
+}
+
+export interface EmailMessage { to: string; subject: string; text: string; idempotencyKey: string; replyTo?: string }
+export interface EmailProvider { readonly account: string; send(m: EmailMessage): Promise<{ messageId: string }> }
+
+export interface ESignProvider {
+  readonly account: string;
+  createSubmission(i: { templateRef: string; parties: Array<{ role: string; name: string; email: string }>; idempotencyKey: string }): Promise<{ externalId: string }>;
+  cancel(externalId: string): Promise<void>;
+  /** Returns the parsed event if the webhook is authentic, else null. */
+  verifyWebhook(rawBody: string, headers: Record<string, string | undefined>): { id: string; type: string; submissionId: string; occurredAt: string } | null;
+}
+
+export interface PaymentsProvider {
+  readonly account: string;
+  readonly livemode: boolean;
+  createCheckout(i: { installmentId: string; amountMinor: number; currency: string; description: string; idempotencyKey: string }): Promise<{ checkoutRef: string; url: string }>;
+  verifyWebhook(rawBody: string, signatureHeader: string | undefined, nowSec?: number): StripeLikeEvent | null;
+}
+export interface StripeLikeEvent {
+  id: string;
+  type: string;
+  livemode: boolean;
+  account?: string;
+  created: number;
+  data: { object: { id: string; amount_total?: number; amount?: number; currency?: string; metadata?: Record<string, string>; payment_intent?: string; status?: string } };
+}
+
+export interface CalendarProvider {
+  readonly account: string;
+  reserve(i: { organizer: string; startsAt: Date; endsAt: Date; timezone: string; idempotencyKey: string }): Promise<{ externalId: string; conferenceUrl: string }>;
+  cancel(externalId: string): Promise<void>;
+}
+
+export interface StorageProvider {
+  put(key: string, body: Buffer, mime: string): Promise<{ key: string; sha256: string; size: number }>;
+  get(key: string): Promise<{ body: Buffer; mime: string } | null>;
+}
+
+export interface Analyzer { analyze(answers: Record<string, string>): Promise<{ summary: string; signals: string[] }> }
+
+export interface AgentModel {
+  readonly model: string;
+  complete(i: { sop: string; task: string; context: string }): Promise<{ output: string; costMinor: number; proposedActions: Array<{ type: string; target?: string }> }>;
+}
+
+export interface Providers {
+  mode: 'fixture' | 'sandbox' | 'live';
+  environment: 'fixture' | 'sandbox' | 'live';
+  email: EmailProvider;
+  esign: ESignProvider;
+  payments: PaymentsProvider;
+  calendar: CalendarProvider;
+  storage: StorageProvider;
+  analyzer: Analyzer;
+  agentModel: AgentModel;
+}
+
+// ── Stripe-compatible webhook signatures ────────────────────────────────
+// Header: "t=<unix>,v1=<hex hmac_sha256(secret, `${t}.${raw}`)>"; 5 minute tolerance.
+export function signStripeLike(secret: string, raw: string, t: number): string {
+  return `t=${t},v1=${hmacHex(secret, `${t}.${raw}`)}`;
+}
+
+export function verifyStripeLike(secret: string, raw: string, header: string | undefined, nowSec = Math.floor(Date.now() / 1000), tolerance = 300): boolean {
+  if (!header) return false;
+  const parts = Object.fromEntries(header.split(',').map((p) => p.split('=') as [string, string]));
+  const t = Number(parts.t);
+  if (!Number.isFinite(t) || Math.abs(nowSec - t) > tolerance) return false;
+  const sigs = header.split(',').filter((p) => p.startsWith('v1=')).map((p) => p.slice(3));
+  const expected = hmacHex(secret, `${t}.${raw}`);
+  return sigs.some((s) => safeEqual(s, expected));
+}
+
+// ── Fixtures ────────────────────────────────────────────────────────────
+export interface FixtureState {
+  outages: Set<string>;
+  sentEmails: EmailMessage[];
+  submissions: Map<string, { templateRef: string; parties: unknown; cancelled: boolean }>;
+  checkouts: Map<string, { installmentId: string; amountMinor: number; currency: string }>;
+  reservations: Map<string, { organizer: string; startsAt: Date; cancelled: boolean }>;
+  objects: Map<string, { body: Buffer; mime: string }>;
+  /** Next agent model outputs (FIFO); default is a deterministic draft. */
+  agentScript: Array<{ output: string; costMinor: number; proposedActions?: Array<{ type: string; target?: string }> }>;
+}
+
+export const FIXTURE_STRIPE_SECRET = 'whsec_fixture_only';
+export const FIXTURE_DOCUSEAL_SECRET = 'docuseal_fixture_only';
+export const FIXTURE_STRIPE_ACCOUNT = 'acct_fixture_mbm';
+
+export function fixtureProviders(): Providers & { state: FixtureState } {
+  const state: FixtureState = {
+    outages: new Set(),
+    sentEmails: [],
+    submissions: new Map(),
+    checkouts: new Map(),
+    reservations: new Map(),
+    objects: new Map(),
+    agentScript: [],
+  };
+  const down = (p: string) => {
+    if (state.outages.has(p)) throw new ProviderError(p, true, `${p} unavailable (fixture outage)`);
+  };
+  const idem = new Map<string, string>();
+  const once = (key: string, make: () => string) => {
+    if (!idem.has(key)) idem.set(key, make());
+    return idem.get(key)!;
+  };
+  return {
+    mode: 'fixture',
+    environment: 'fixture',
+    state,
+    email: {
+      account: 'fixture-email',
+      async send(m) {
+        down('email');
+        const id = once(`email:${m.idempotencyKey}`, () => {
+          state.sentEmails.push(m);
+          return `fx_msg_${randomUUID()}`;
+        });
+        return { messageId: id };
+      },
+    },
+    esign: {
+      account: 'fixture-docuseal',
+      async createSubmission(i) {
+        down('esign');
+        const id = once(`esign:${i.idempotencyKey}`, () => {
+          const ext = `fx_sub_${randomUUID()}`;
+          state.submissions.set(ext, { templateRef: i.templateRef, parties: i.parties, cancelled: false });
+          return ext;
+        });
+        return { externalId: id };
+      },
+      async cancel(ext) {
+        down('esign');
+        const s = state.submissions.get(ext);
+        if (s) s.cancelled = true;
+      },
+      verifyWebhook(raw, headers) {
+        const got = headers['x-mbm-webhook-secret'];
+        if (!got || !safeEqual(got, FIXTURE_DOCUSEAL_SECRET)) return null;
+        return parseDocusealEvent(raw);
+      },
+    },
+    payments: {
+      account: FIXTURE_STRIPE_ACCOUNT,
+      livemode: false,
+      async createCheckout(i) {
+        down('payments');
+        const ref = once(`pay:${i.idempotencyKey}`, () => {
+          const r = `cs_test_fx_${randomUUID().replace(/-/g, '')}`;
+          state.checkouts.set(r, { installmentId: i.installmentId, amountMinor: i.amountMinor, currency: i.currency });
+          return r;
+        });
+        return { checkoutRef: ref, url: `https://checkout.fixture.invalid/${ref}` };
+      },
+      verifyWebhook(raw, header, nowSec) {
+        if (!verifyStripeLike(FIXTURE_STRIPE_SECRET, raw, header, nowSec)) return null;
+        try {
+          return JSON.parse(raw) as StripeLikeEvent;
+        } catch {
+          return null;
+        }
+      },
+    },
+    calendar: {
+      account: 'fixture-calendar',
+      async reserve(i) {
+        down('calendar');
+        const id = once(`cal:${i.idempotencyKey}`, () => {
+          const ext = `fx_evt_${randomUUID()}`;
+          state.reservations.set(ext, { organizer: i.organizer, startsAt: i.startsAt, cancelled: false });
+          return ext;
+        });
+        return { externalId: id, conferenceUrl: `https://meet.fixture.invalid/${id.slice(-8)}` };
+      },
+      async cancel(ext) {
+        down('calendar');
+        const r = state.reservations.get(ext);
+        if (r) r.cancelled = true;
+      },
+    },
+    storage: {
+      async put(key, body, mime) {
+        down('storage');
+        state.objects.set(key, { body, mime });
+        return { key, sha256: sha256hex(body), size: body.length };
+      },
+      async get(key) {
+        down('storage');
+        return state.objects.get(key) ?? null;
+      },
+    },
+    analyzer: {
+      async analyze(answers) {
+        down('analyzer');
+        const keys = Object.keys(answers).sort();
+        return { summary: `Fixture analysis of ${keys.length} answers.`, signals: keys.slice(0, 3) };
+      },
+    },
+    agentModel: {
+      model: 'fixture-model-v1',
+      async complete(i) {
+        down('agent');
+        const next = state.agentScript.shift();
+        if (next) return { output: next.output, costMinor: next.costMinor, proposedActions: next.proposedActions ?? [] };
+        return { output: `DRAFT\nTask: ${i.task.slice(0, 120)}\nEvidence: fixture`, costMinor: 5, proposedActions: [] };
+      },
+    },
+  };
+}
+
+export function parseDocusealEvent(raw: string): { id: string; type: string; submissionId: string; occurredAt: string } | null {
+  try {
+    const o = JSON.parse(raw) as { event_type?: string; timestamp?: string; data?: { id?: number | string; submission_id?: number | string; submission?: { id?: number | string } } };
+    const sub = o.data?.submission_id ?? o.data?.submission?.id ?? o.data?.id;
+    if (!o.event_type || sub === undefined || !o.timestamp) return null;
+    // DocuSeal has no event id; (type, submission, timestamp) identifies one delivery.
+    return { id: `${o.event_type}:${sub}:${o.timestamp}`, type: o.event_type, submissionId: String(sub), occurredAt: o.timestamp };
+  } catch {
+    return null;
+  }
+}
+
+// ── Real adapters (sandbox/live only) ───────────────────────────────────
+// Evidence label: UNVERIFIED against live services in this PR. They are
+// exercised only after the owner completes the matching owner task.
+
+function resendEmail(cfg: OpsConfig, fetchImpl: typeof fetch): EmailProvider {
+  return {
+    account: `resend:${cfg.email.from ?? 'unset'}`,
+    async send(m) {
+      if (cfg.providerMode === 'sandbox' && !cfg.email.allowedRecipients.includes(m.to.toLowerCase())) {
+        throw new ProviderError('email', false, 'recipient not in OPS_EMAIL_ALLOWED_RECIPIENTS (sandbox)');
+      }
+      let res: Response;
+      try {
+        res = await fetchImpl('https://api.resend.com/emails', {
+          method: 'POST',
+          headers: { Authorization: `Bearer ${cfg.email.resendApiKey}`, 'Content-Type': 'application/json', 'Idempotency-Key': m.idempotencyKey },
+          body: JSON.stringify({ from: cfg.email.from, to: [m.to], subject: m.subject, text: m.text, reply_to: m.replyTo ?? cfg.email.replyTo }),
+          signal: AbortSignal.timeout(10_000),
+        });
+      } catch {
+        throw new ProviderError('email', true, 'email provider unreachable', true);
+      }
+      if (res.status >= 500 || res.status === 429) throw new ProviderError('email', true, `email provider ${res.status}`);
+      if (!res.ok) throw new ProviderError('email', false, `email rejected ${res.status}`);
+      const d = (await res.json()) as { id: string };
+      return { messageId: d.id };
+    },
+  };
+}
+
+function docuseal(cfg: OpsConfig, fetchImpl: typeof fetch): ESignProvider {
+  const base = (cfg.docuseal.apiUrl ?? 'https://api.docuseal.com').replace(/\/+$/, '');
+  const headers = { 'X-Auth-Token': cfg.docuseal.apiKey ?? '', 'Content-Type': 'application/json' };
+  return {
+    account: cfg.docuseal.account ?? 'docuseal',
+    async createSubmission(i) {
+      let res: Response;
+      try {
+        res = await fetchImpl(`${base}/submissions`, {
+          method: 'POST',
+          headers,
+          body: JSON.stringify({ template_id: Number(i.templateRef), send_email: true, submitters: i.parties.map((p) => ({ role: p.role, name: p.name, email: p.email, external_id: i.idempotencyKey })) }),
+          signal: AbortSignal.timeout(15_000),
+        });
+      } catch {
+        // The request may have reached DocuSeal: never auto-retry (ported
+        // from ecodemarq agreements: timeout => ambiguous, owner reconciles).
+        throw new ProviderError('esign', false, 'DocuSeal timed out — outcome unknown', true);
+      }
+      if (!res.ok) throw new ProviderError('esign', res.status >= 500, `DocuSeal ${res.status}`);
+      const d = (await res.json()) as Array<{ submission_id: number }>;
+      return { externalId: String(d[0]?.submission_id) };
+    },
+    async cancel(ext) {
+      const res = await fetchImpl(`${base}/submissions/${encodeURIComponent(ext)}`, { method: 'DELETE', headers }).catch(() => null);
+      if (!res || !res.ok) throw new ProviderError('esign', true, 'DocuSeal cancel failed');
+    },
+    verifyWebhook(raw, h) {
+      const got = h['x-mbm-webhook-secret'];
+      if (!cfg.docuseal.webhookSecret || !got || !safeEqual(got, cfg.docuseal.webhookSecret)) return null;
+      return parseDocusealEvent(raw);
+    },
+  };
+}
+
+function stripe(cfg: OpsConfig, fetchImpl: typeof fetch): PaymentsProvider {
+  return {
+    account: cfg.stripe.accountId ?? 'unset',
+    livemode: cfg.stripe.mode === 'live',
+    async createCheckout(i) {
+      const body = new URLSearchParams({
+        mode: 'payment',
+        'line_items[0][price_data][currency]': i.currency,
+        'line_items[0][price_data][unit_amount]': String(i.amountMinor),
+        'line_items[0][price_data][product_data][name]': i.description,
+        'line_items[0][quantity]': '1',
+        'metadata[installment_id]': i.installmentId,
+        success_url: `${cfg.siteOrigin}/#/pay?status=returned`,
+        cancel_url: `${cfg.siteOrigin}/#/pay?status=cancelled`,
+      });
+      let res: Response;
+      try {
+        res = await fetchImpl('https://api.stripe.com/v1/checkout/sessions', {
+          method: 'POST',
+          headers: { Authorization: `Bearer ${cfg.stripe.secretKey}`, 'Idempotency-Key': i.idempotencyKey, 'Content-Type': 'application/x-www-form-urlencoded' },
+          body,
+          signal: AbortSignal.timeout(15_000),
+        });
+      } catch {
+        throw new ProviderError('payments', true, 'Stripe unreachable (idempotent retry is safe)');
+      }
+      if (!res.ok) throw new ProviderError('payments', res.status >= 500 || res.status === 429, `Stripe ${res.status}`);
+      const d = (await res.json()) as { id: string; url: string };
+      return { checkoutRef: d.id, url: d.url };
+    },
+    verifyWebhook(raw, header, nowSec) {
+      if (!cfg.stripe.webhookSecret || !verifyStripeLike(cfg.stripe.webhookSecret, raw, header, nowSec)) return null;
+      try {
+        return JSON.parse(raw) as StripeLikeEvent;
+      } catch {
+        return null;
+      }
+    },
+  };
+}
+
+/** Private object storage in the ops Supabase project (UNVERIFIED against a
+ *  live bucket; covered by tests/ops/storage.test.ts with a stubbed fetch).
+ *  The bucket must be private: objects are only ever read server-side and
+ *  streamed to an authorized principal, never exposed by public URL. */
+export function supabaseStorage(cfg: OpsConfig, fetchImpl: typeof fetch): StorageProvider {
+  const base = `${cfg.storage.supabaseUrl}/storage/v1/object/${encodeURIComponent(cfg.storage.bucket!)}`;
+  const auth = { Authorization: `Bearer ${cfg.storage.serviceRoleKey}`, apikey: cfg.storage.serviceRoleKey! };
+  const path = (key: string) => key.split('/').map(encodeURIComponent).join('/');
+  const call = async (url: string, init: RequestInit) => {
+    try {
+      return await fetchImpl(url, { ...init, signal: AbortSignal.timeout(20_000) });
+    } catch {
+      throw new ProviderError('storage', true, 'storage unreachable', true);
+    }
+  };
+  return {
+    async put(key, body, mime) {
+      const res = await call(`${base}/${path(key)}`, { method: 'POST', headers: { ...auth, 'Content-Type': mime, 'x-upsert': 'false', 'cache-control': 'no-store' }, body: new Uint8Array(body) });
+      // 409 = this exact key already exists: keys are content-addressed per version, so a retry is a success.
+      if (res.status === 409 || res.ok) return { key, sha256: sha256hex(body), size: body.length };
+      if (res.status >= 500 || res.status === 429) throw new ProviderError('storage', true, `storage ${res.status}`);
+      throw new ProviderError('storage', false, `storage rejected ${res.status}`);
+    },
+    async get(key) {
+      const res = await call(`${base}/${path(key)}`, { method: 'GET', headers: auth });
+      if (res.status === 404 || res.status === 400) return null;
+      if (!res.ok) throw new ProviderError('storage', true, `storage ${res.status}`);
+      return { body: Buffer.from(await res.arrayBuffer()), mime: res.headers.get('content-type') ?? 'application/octet-stream' };
+    },
+  };
+}
+
+export function buildProviders(cfg: OpsConfig, fetchImpl: typeof fetch = globalThis.fetch): Providers {
+  const fx = fixtureProviders();
+  // Storage follows OPS_STORAGE_MODE in every provider mode: files must
+  // survive restarts wherever real people use the app.
+  if (cfg.storage.mode === 'supabase') fx.storage = supabaseStorage(cfg, fetchImpl);
+  if (cfg.providerMode === 'fixture') return fx;
+  const env = cfg.providerMode;
+  return {
+    ...fx,
+    mode: env,
+    environment: env,
+    email: cfg.flags.email && cfg.email.resendApiKey ? resendEmail(cfg, fetchImpl) : fx.email,
+    esign: cfg.docuseal.apiKey ? docuseal(cfg, fetchImpl) : fx.esign,
+    payments: cfg.flags.payments && cfg.stripe.secretKey ? stripe(cfg, fetchImpl) : fx.payments,
+  };
+}
