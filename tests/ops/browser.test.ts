@@ -2,7 +2,13 @@ import { createRequire } from 'node:module';
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { randomUUID } from 'node:crypto';
+import { createServer, type Server } from 'node:http';
+import { mkdtempSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { fixtureTotp } from '../../server/ops/auth/idp';
+import { bootstrapOwner } from '../../server/ops/team';
+import { createStaticHandler } from '../../server/static';
 import { harness, TEST_DB, type Harness } from './harness';
 
 // A04 (and C04 portal): the built UI in a real browser at three viewport
@@ -72,6 +78,7 @@ const VIEWPORTS = [
     const factor = (await (await resp).json()).factors[0].id as string;
     await page.getByLabel('Authenticator code').fill(fixtureTotp(factor));
     await page.getByRole('button', { name: 'Verify and sign in' }).click();
+    if (path === '/') await page.waitForURL(`${ORIGIN}/app/overview`);
   }
 
   const shown = (l: Locator) => l.first().waitFor({ state: 'visible', timeout: 5000 });
@@ -98,9 +105,9 @@ const VIEWPORTS = [
       const ctx = await browser.newContext({ bypassCSP: true, viewport: { width: vp.width, height: vp.height } });
       const page = await ctx.newPage();
       await signIn(page, 'owner@ui.test');
-      await expect.poll(() => navNames(page)).toEqual(['Overview', 'CRM & outreach', 'Onboarding', 'Projects', 'Team', 'Analytics']);
-      for (const s of ['overview', 'crm/pipeline', 'crm/leads', 'onboarding', 'projects', 'team', 'analytics']) {
-        await page.goto(`${ORIGIN}/#/${s}`);
+      await expect.poll(() => navNames(page)).toEqual(['Overview', 'Outreach', 'Onboarding', 'Projects', 'Team', 'Analytics']);
+      for (const s of ['overview', 'outreach/pipeline', 'outreach/leads', 'onboarding', 'projects', 'team', 'analytics']) {
+        await page.goto(`${ORIGIN}/app/${s}`);
         await page.locator('main [role=status]').first().waitFor({ state: 'detached', timeout: 5000 }).catch(() => {});
         await page.waitForLoadState('networkidle');
         expect(await page.locator('main .state.failure').count()).toBe(0);
@@ -114,8 +121,8 @@ const VIEWPORTS = [
       const ctx = await browser.newContext({ bypassCSP: true, viewport: { width: vp.width, height: vp.height } });
       const page = await ctx.newPage();
       await signIn(page, 'staff@ui.test');
-      await expect.poll(() => navNames(page)).toEqual(['Overview', 'CRM & outreach', 'Onboarding', 'Projects', 'Team']);
-      await page.goto(`${ORIGIN}/#/analytics`);
+      await expect.poll(() => navNames(page)).toEqual(['Overview', 'Outreach', 'Onboarding', 'Projects', 'Team']);
+      await page.goto(`${ORIGIN}/app/analytics`);
       await shown(page.getByText('You don’t have access to this'));
       await axe(page, `staff denied (${vp.name})`);
       await ctx.close();
@@ -126,7 +133,9 @@ const VIEWPORTS = [
     const ctx = await browser.newContext({ bypassCSP: true, viewport: { width: 1366, height: 900 } });
     const page = await ctx.newPage();
     await signIn(page, 'owner@ui.test');
+    // Old #/crm links still land on the new /app/outreach paths.
     await page.goto(`${ORIGIN}/#/crm/leads`);
+    await page.waitForURL(`${ORIGIN}/app/outreach/leads`);
     await page.getByLabel('Business name').fill('Clicky Florist');
     await page.getByLabel('Contact email').fill('c@clicky.example');
     await page.getByRole('button', { name: 'Add lead' }).click();
@@ -141,7 +150,7 @@ const VIEWPORTS = [
     const ctx = await browser.newContext({ bypassCSP: true, viewport: { width: 820, height: 1180 } });
     const page = await ctx.newPage();
     await signIn(page, 'owner@ui.test');
-    await page.goto(`${ORIGIN}/#/crm/leads`);
+    await page.goto(`${ORIGIN}/app/outreach/leads`);
     await page.getByRole('button', { name: 'Dry run' }).click();
     await shown(page.getByText('Dry run ready. Review the counts before applying.'));
     // This test database has no website tables: nothing to import, so apply stays disabled.
@@ -151,7 +160,7 @@ const VIEWPORTS = [
     const sctx = await browser.newContext({ bypassCSP: true, viewport: { width: 390, height: 844 } });
     const sp = await sctx.newPage();
     await signIn(sp, 'staff@ui.test');
-    await sp.goto(`${ORIGIN}/#/crm/leads`);
+    await sp.goto(`${ORIGIN}/app/outreach/leads`);
     await sp.waitForLoadState('networkidle');
     expect(await sp.getByRole('heading', { name: 'Import website leads' }).count()).toBe(0);
     await sctx.close();
@@ -161,7 +170,7 @@ const VIEWPORTS = [
     const ctx = await browser.newContext({ bypassCSP: true, viewport: { width: 1366, height: 900 } });
     const page = await ctx.newPage();
     await signIn(page, 'owner@ui.test');
-    await page.goto(`${ORIGIN}/#/crm/leads`);
+    await page.goto(`${ORIGIN}/app/outreach/leads`);
     await page.getByLabel('Business name').fill('Panel Plumbing');
     await page.getByLabel('Contact email').fill('p@panel.example');
     await page.getByRole('button', { name: 'Add lead' }).click();
@@ -194,7 +203,7 @@ const VIEWPORTS = [
     const ctx = await browser.newContext({ bypassCSP: true, viewport: { width: 820, height: 1180 } });
     const page = await ctx.newPage();
     await signIn(page, 'owner@ui.test');
-    await page.goto(`${ORIGIN}/#/projects/${pid}`);
+    await page.goto(`${ORIGIN}/app/projects/${pid}`);
     await shown(page.getByRole('heading', { name: 'Assign work' }));
     await page.getByLabel('Task', { exact: true }).fill('Audit Google Business Profile');
     await page.getByRole('button', { name: 'Add task' }).click();
@@ -207,7 +216,7 @@ const VIEWPORTS = [
     await page.getByRole('button', { name: 'Schedule next cycle' }).click();
     await shown(page.getByText('Next cycle scheduled.'));
     await axe(page, 'project detail (tablet)');
-    await page.goto(`${ORIGIN}/#/team`);
+    await page.goto(`${ORIGIN}/app/team`);
     await shown(page.getByRole('heading', { name: 'Agents' }));
     await ctx.close();
   }, 60_000);
@@ -244,4 +253,139 @@ const VIEWPORTS = [
     await shown(page.getByText('Thank you — your answers are in.'));
     await ctx.close();
   }, 60_000);
+
+  it('Partner Login: the owner sets a private password, then signs in by username and reaches all six sections (phone)', async () => {
+    const { claimUrl } = await bootstrapOwner(h.db, ORIGIN, 'mbm-ui-owner', 'Made by Marq UI', 'zebra@ui.test', 24, 'fluffyzebra');
+    const password = `Pw-${randomUUID()}`; // generated per run, never a fixed value
+    const ctx = await browser.newContext({ bypassCSP: true, viewport: { width: 390, height: 844 } });
+    const page = await ctx.newPage();
+    await page.goto(claimUrl);
+    await shown(page.getByRole('heading', { name: 'Set up your account' }));
+    await shown(page.getByText('fluffyzebra'));
+    await axe(page, 'account setup (phone)');
+    await page.getByLabel(/^New password/).fill(password);
+    await page.getByLabel('Confirm new password').fill(password);
+    const enroll = page.waitForResponse((r: { url(): string }) => r.url().endsWith('/api/auth/mfa/enroll'));
+    await page.getByRole('button', { name: 'Create account' }).click();
+    const factorId = (await (await enroll).json()).factorId as string;
+    await shown(page.getByText(/Setup key/));
+    await page.getByLabel('Authenticator code').fill(fixtureTotp(factorId));
+    await page.getByRole('button', { name: 'Verify and sign in' }).click();
+    await page.waitForURL(`${ORIGIN}/app/overview`);
+    await shown(page.getByRole('heading', { name: 'Overview', level: 1 }));
+    // All six sections through the phone menu, with the active one marked.
+    for (const [name, path] of [['Outreach', 'outreach'], ['Onboarding', 'onboarding'], ['Projects', 'projects'], ['Team', 'team'], ['Analytics', 'analytics'], ['Overview', 'overview']]) {
+      await page.getByRole('button', { name: 'Menu' }).click();
+      await page.getByRole('navigation', { name: 'Sections' }).getByRole('link', { name }).click();
+      await page.waitForURL(`${ORIGIN}/app/${path}`);
+      await shown(page.getByRole('heading', { name, level: 1 }));
+      await page.getByRole('button', { name: 'Menu' }).click();
+      expect(await page.getByRole('navigation', { name: 'Sections' }).getByRole('link', { name }).getAttribute('aria-current')).toBe('page');
+      await page.getByRole('button', { name: 'Menu' }).click();
+    }
+    // A reload keeps the session.
+    await page.reload();
+    await shown(page.getByRole('heading', { name: 'Overview', level: 1 }));
+    await page.screenshot({ path: join(process.cwd(), 'test-results', 'partner-owner-phone.png'), fullPage: true }).catch(() => {});
+    // Sign out ends it: /app now sends you to /login.
+    await page.getByRole('button', { name: 'Sign out' }).click();
+    await page.waitForURL(`${ORIGIN}/login`);
+    await page.goto(`${ORIGIN}/app/team`);
+    await page.waitForURL(`${ORIGIN}/login?next=%2Fapp%2Fteam`);
+    await shown(page.getByRole('heading', { name: 'Partner Login' }));
+    await axe(page, 'login (phone)');
+    // Wrong password is refused; the right one plus a code lands on the requested page.
+    await page.getByLabel('Username or email').fill('fluffyzebra');
+    await page.getByLabel('Password').fill(`wrong-${randomUUID()}`);
+    await page.getByRole('button', { name: 'Continue' }).click();
+    await shown(page.getByText('Username, email or password is incorrect.'));
+    await page.getByLabel('Password').fill(password);
+    await page.getByRole('button', { name: 'Continue' }).click();
+    await page.getByLabel('Authenticator code').fill(fixtureTotp(factorId));
+    await page.getByRole('button', { name: 'Verify and sign in' }).click();
+    await page.waitForURL(`${ORIGIN}/app/team`);
+    await shown(page.getByRole('heading', { name: 'Team', level: 1 }));
+    await page.goto(`${ORIGIN}/login`);
+    await page.waitForURL(`${ORIGIN}/app/overview`);
+    await page.getByRole('button', { name: 'Sign out' }).click();
+    await page.waitForURL(`${ORIGIN}/login`);
+    // Forgotten password: request a link, then set a new password on /reset-password.
+    await page.getByRole('button', { name: 'Forgot your password?' }).click();
+    await page.getByLabel('Username or email').fill('fluffyzebra');
+    await page.getByRole('button', { name: 'Send reset link' }).click();
+    await shown(page.getByText('If that account exists, a reset link is on its way'));
+    const recovery = h.idp.recoveries.find((r) => r.email === 'zebra@ui.test')!.accessToken!;
+    await page.goto(`${ORIGIN}/reset-password#access_token=${recovery}&type=recovery`);
+    await shown(page.getByRole('heading', { name: 'Choose a new password' }));
+    expect(page.url()).toBe(`${ORIGIN}/reset-password`); // token removed from the address bar
+    await axe(page, 'reset password (phone)');
+    const next = `Pw-${randomUUID()}`;
+    await page.getByLabel(/^New password/).fill(next);
+    await page.getByLabel('Confirm new password').fill(next);
+    await page.getByLabel(/^Authenticator code/).fill(fixtureTotp(factorId));
+    await page.getByRole('button', { name: 'Save new password' }).click();
+    await shown(page.getByText('Your password was changed and every existing session was signed out.'));
+    await ctx.close();
+  }, 90_000);
+
+  it('public site footer: "Partner Login" opens the ops sign-in page at every viewport', async () => {
+    // Build the marketing site twice: once with the ops sign-in URL configured
+    // (as Cloudflare/Docker builds will be) and once without (the honest
+    // fallback page). Served by the site's own static handler.
+    const { build } = await import('vite');
+    const buildSite = async (url: string) => {
+      const outDir = mkdtempSync(join(tmpdir(), 'site-'));
+      if (url) process.env.VITE_PARTNER_LOGIN_URL = url;
+      try {
+        await build({ configFile: join(process.cwd(), 'vite.config.ts'), logLevel: 'silent', build: { outDir, emptyOutDir: true } });
+      } finally {
+        delete process.env.VITE_PARTNER_LOGIN_URL;
+      }
+      return outDir;
+    };
+    const serve = async (dir: string, port: number) => {
+      const st = await createStaticHandler(dir);
+      const srv: Server = createServer((req, res) => void st.handle(req, res));
+      await new Promise<void>((r) => srv.listen(port, '127.0.0.1', () => r()));
+      return srv;
+    };
+    const configured = await serve(await buildSite(`${ORIGIN}/login`), 3198);
+    const fallback = await serve(await buildSite(''), 3199);
+    try {
+      for (const vp of VIEWPORTS) {
+        const ctx = await browser.newContext({ bypassCSP: true, viewport: { width: vp.width, height: vp.height } });
+        const page = await ctx.newPage();
+        for (const route of ['/', '/#/contact']) {
+          await page.goto(`http://localhost:3198${route}`);
+          const link = page.getByRole('contentinfo').getByRole('link', { name: 'Partner Login', exact: true });
+          await link.scrollIntoViewIfNeeded();
+          expect(await link.isVisible(), `${route} ${vp.name}`).toBe(true);
+          expect(await link.getAttribute('href')).toBe(`${ORIGIN}/login`);
+          const box = await link.boundingBox();
+          expect(box!.height, 'tap target').toBeGreaterThanOrEqual(vp.name === 'desktop' ? 10 : 16);
+          await page.screenshot({ path: join(process.cwd(), 'test-results', `site-footer-${vp.name}-${route === '/' ? 'home' : 'inner'}.png`) }).catch(() => {});
+        }
+        // The existing footer links are all still there.
+        for (const name of ['Work', 'Services', 'About', 'How it works', 'Contact']) {
+          expect(await page.getByRole('contentinfo').getByRole('link', { name, exact: true }).count(), name).toBe(1);
+        }
+        await page.getByRole('contentinfo').getByRole('link', { name: 'Partner Login', exact: true }).click();
+        await page.waitForURL(`${ORIGIN}/login`);
+        await shown(page.getByRole('heading', { name: 'Partner Login' }));
+        await shown(page.getByLabel('Username or email'));
+        await ctx.close();
+      }
+      const ctx = await browser.newContext({ viewport: { width: 390, height: 844 } });
+      const page = await ctx.newPage();
+      await page.goto('http://localhost:3199/');
+      const link = page.getByRole('contentinfo').getByRole('link', { name: 'Partner Login', exact: true });
+      expect(await link.getAttribute('href')).toBe('#/partner-login');
+      await link.click();
+      await shown(page.getByRole('heading', { name: 'Partner sign-in isn’t connected on this site yet.' }));
+      await ctx.close();
+    } finally {
+      configured.close();
+      fallback.close();
+    }
+  }, 180_000);
 });

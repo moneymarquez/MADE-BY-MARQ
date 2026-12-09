@@ -37,7 +37,7 @@ export async function createInvitation(ctx: Ctx, i: { email: string; role: Role;
       );
       await audit(c, ctx, { action: 'invitation.create', subjectType: 'invitation', subjectId: row!.id, outcome: 'succeeded', metadata: { role: i.role, email } });
       // The token is returned exactly once; only its hash is stored.
-      return { id: row!.id, expiresAt: row!.expires_at, claimUrl: `${ctx.cfg.publicOrigin}/#/claim/${token}` };
+      return { id: row!.id, expiresAt: row!.expires_at, claimUrl: `${ctx.cfg.publicOrigin}/login#/claim/${token}` };
     });
   } catch (err) {
     throw fromPg(err) ?? err;
@@ -62,11 +62,11 @@ export async function claimInvitation(ctx: Ctx, token: string) {
   if (p.aal !== 'aal2') throw new ApiError(401, 'mfa_required', 'Set up your authenticator app before accepting.');
   if (!/^[A-Za-z0-9_-]{20,100}$/.test(token)) throw invalid('That invitation link is not valid.');
   return tx(ctx.db, async (c) => {
-    const inv = await one<{ id: string; organization_id: string; email: string; role: Role; client_id: string | null; created_by: string | null }>(
+    const inv = await one<{ id: string; organization_id: string; email: string; role: Role; client_id: string | null; created_by: string | null; username: string | null }>(
       c,
       `update ops.invitations set claimed_at = now(), claimed_user_id = $2
         where token_hash = $1 and claimed_at is null and revoked_at is null and expires_at > now() and email = $3
-        returning id, organization_id, email, role, client_id, created_by`,
+        returning id, organization_id, email, role, client_id, created_by, username`,
       [sha256(token), p.userId, p.email.toLowerCase()],
     );
     if (!inv) {
@@ -94,9 +94,9 @@ export async function claimInvitation(ctx: Ctx, token: string) {
     try {
       mem = await one<{ id: string }>(
         c,
-        `insert into ops.memberships (organization_id, user_id, email, role, client_id, status, onboarding)
-         values ($1,$2,$3,$4,$5,$6,$7) returning id`,
-        [inv.organization_id, p.userId, inv.email, inv.role, inv.client_id, status, JSON.stringify({ mfa: ctx.now().toISOString() })],
+        `insert into ops.memberships (organization_id, user_id, email, role, client_id, status, onboarding, username)
+         values ($1,$2,$3,$4,$5,$6,$7,$8) returning id`,
+        [inv.organization_id, p.userId, inv.email, inv.role, inv.client_id, status, JSON.stringify({ mfa: ctx.now().toISOString() }), inv.username],
       );
     } catch (err) {
       throw fromPg(err) ?? err;
@@ -222,18 +222,55 @@ export async function updateProfile(ctx: Ctx, displayName: string) {
 
 /** CLI bootstrap: create the organization (if needed) and a first-owner
  *  invitation. Prints the claim link once; nothing secret is stored. */
-export async function bootstrapOwner(db: Db, publicOrigin: string, slug: string, name: string, email: string, ttlHours = 24) {
+export const USERNAME_RE = /^[a-z][a-z0-9_.-]{2,31}$/;
+
+export async function bootstrapOwner(db: Db, publicOrigin: string, slug: string, name: string, email: string, ttlHours = 24, username: string | null = null) {
   const e = normalizeEmail(email);
   if (!e) throw new Error('invalid email');
+  const u = username === null ? null : username.trim().toLowerCase();
+  if (u !== null && !USERNAME_RE.test(u)) throw new Error('invalid username: 3-32 characters, lowercase letters, digits, dot, dash or underscore, starting with a letter');
   return tx(db, async (c) => {
     const org = (await one<{ id: string }>(c, `insert into ops.organizations (slug, name) values ($1,$2) on conflict (slug) do update set name = ops.organizations.name returning id`, [slug, name]))!;
     const owners = await one<{ n: number }>(c, `select count(*)::int n from ops.memberships where organization_id=$1 and role='owner' and status='active'`, [org.id]);
     if (owners!.n > 0) throw new Error('This organization already has an active owner; invite further owners from the Team section.');
     await c.query(`update ops.invitations set revoked_at=now() where organization_id=$1 and created_by is null and claimed_at is null and revoked_at is null`, [org.id]);
+    if (u !== null) {
+      const held = await one<{ email: string }>(c,
+        `select email from ops.memberships where username=$1 and status <> 'offboarded'
+         union all select email from ops.invitations where username=$1 and claimed_at is null and revoked_at is null limit 1`, [u]);
+      if (held) throw new Error('That username is already in use.');
+    }
     const token = newToken();
-    await c.query(`insert into ops.invitations (organization_id, email, role, token_hash, expires_at) values ($1,$2,'owner',$3, now() + make_interval(hours => $4))`, [org.id, e, sha256(token), ttlHours]);
+    await c.query(`insert into ops.invitations (organization_id, email, role, token_hash, expires_at, username) values ($1,$2,'owner',$3, now() + make_interval(hours => $4), $5)`, [org.id, e, sha256(token), ttlHours, u]);
     await c.query(`insert into ops.audit_events (organization_id, actor_kind, action, correlation_id, outcome, metadata) values ($1,'system','owner.bootstrap','cli','succeeded',$2)`,
-      [org.id, JSON.stringify({ email_domain: e.split('@')[1] })]);
-    return { organizationId: org.id, claimUrl: `${publicOrigin}/#/claim/${token}` };
+      [org.id, JSON.stringify({ email_domain: e.split('@')[1], username: u })]);
+    // The setup page lives at /login; the token stays in the fragment, so it
+    // never reaches a server log or a Referer header.
+    return { organizationId: org.id, claimUrl: `${publicOrigin}/login#/claim/${token}` };
   });
+}
+
+/** Maps a sign-in identifier to the email the IdP knows. An email passes
+ *  through; a username resolves only while its holder is live (a membership
+ *  that is not offboarded, or an open invitation). Returns null for an
+ *  unknown username: the caller answers exactly as for a wrong password. */
+export async function resolveLoginEmail(db: Db, identifier: string): Promise<string | null> {
+  const id = identifier.trim().toLowerCase();
+  if (id.includes('@')) return normalizeEmail(id);
+  if (!USERNAME_RE.test(id)) return null;
+  const r = await one<{ email: string }>(db,
+    `select email from ops.memberships where username=$1 and status <> 'offboarded'
+     union all
+     select email from ops.invitations where username=$1 and claimed_at is null and revoked_at is null and expires_at > now()
+     limit 1`, [id]);
+  return r?.email ?? null;
+}
+
+/** An open invitation by token, for the account-setup page and the
+ *  invitation-gated sign-up. Null when used, revoked, expired or unknown. */
+export async function openInvitation(db: Db, token: string): Promise<{ id: string; email: string; role: Role; username: string | null } | null> {
+  if (!/^[A-Za-z0-9_-]{20,100}$/.test(token)) return null;
+  return (await one<{ id: string; email: string; role: Role; username: string | null }>(db,
+    `select id, email, role, username from ops.invitations
+      where token_hash=$1 and claimed_at is null and revoked_at is null and expires_at > now()`, [sha256(token)])) ?? null;
 }

@@ -22,6 +22,7 @@ These choices block specific workflows. Everything independent of them is built 
 | OT-DOCUSEAL-01 (part) | Agreement template and signer roles | Fixture e-signature | C02 beyond fixtures |
 | OT-AGENT-01 (part) | Which imported agent roles to activate, model account and spend limits | All SOPs are drafts; all agent capabilities pending | D05 beyond fixtures |
 | OT-STAGING-02 | Rollout: pilot scope and go-live | Nothing deployed | E04, any live use |
+| OT-LOGIN-01 | Ops domain for the website's Partner Login link | Link opens the site's "not connected yet" page | Partner Login reaching the sign-in page |
 
 ---
 
@@ -34,9 +35,10 @@ These choices block specific workflows. Everything independent of them is built 
 
 1. Supabase dashboard → the Made by Marq project for this environment → **Authentication → Sign In / Providers → Email**: enabled. Turn on "Confirm email".
 2. **Authentication → Multi-Factor**: enable **TOTP** (app authenticator).
-3. **Authentication → URL Configuration**: Site URL = the ops origin (for example `https://ops.madebymarquez.com`). Add the same origin to Redirect URLs. The ops app signs in server-side, so no other redirect URL is needed.
-4. Turn off public sign-ups if you only want invited people to create accounts. Invitations are still enforced by the ops app either way: an account without a claimed invitation has no access.
-5. **Project Settings → API**: copy the values into the ops app's environment (below).
+3. **Authentication → URL Configuration**: Site URL = the ops origin's sign-in page (for example `https://ops.<your-domain>/login`). Add **`https://ops.<your-domain>/reset-password`** to Redirect URLs: the "Forgot your password?" email sends people there.
+4. **Leave "Allow new users to sign up" on.** The ops app creates the account through Supabase's sign-up endpoint, but only after it has checked an open invitation link (there is no public self-registration in the app: `/api/auth/signup` refuses any request without one). Turning it off in Supabase would block invited people too. A Supabase account without a claimed invitation has no access to anything in the ops app.
+5. **Authentication → Emails → Reset password** template: the default works (it links to the redirect URL above). Send-from address: see OT-EMAIL-01.
+6. **Project Settings → API**: copy the values into the ops app's environment (below).
 
 **Environment variables** (Dokploy → ops application → Environment):
 
@@ -52,23 +54,53 @@ These choices block specific workflows. Everything independent of them is built 
 
 **Credential placement and privilege.** Only the anon key and the JWT verification material go to the ops app. The ops app never needs the Supabase **service role** key for auth. (Storage uses a separate key: see OT-STORAGE-01.)
 
-**First owner provisioning** (after OT-STAGING-01 migrations):
+**First owner provisioning: username `fluffyzebra`** (after OT-STAGING-01 migrations, so migration 0007 is applied):
 
-```sh
-node dist-server/ops.js bootstrap-owner made-by-marq "Made by Marq" <owner-email>
-```
+No password exists anywhere until you choose it. Nobody else sees it: it goes from your browser to the ops server and straight to Supabase, which stores only a hash.
 
-Run it in the Dokploy ops application's terminal. It prints a single-use claim link (valid 24 hours) to that terminal only; only its hash is stored. Open the link, create the Supabase account, enroll the authenticator, and the owner membership is claimed.
+1. In the Dokploy ops application's **terminal** (not a chat, issue or PR), run:
+   ```sh
+   node dist-server/ops.js bootstrap-owner made-by-marq "Made by Marq" <owner-email> --username fluffyzebra
+   ```
+   `<owner-email>` is the private address you want password-reset emails sent to. The command prints a **single-use setup link** (valid 24 hours) to that terminal only. Only a hash of it is stored. Do not paste the link anywhere else; if it leaks, run the command again (that revokes the old link).
+2. Open the link **in a private window on your own device**. The page shows the username `fluffyzebra` and a masked email.
+3. Choose a new password (at least 12 characters; a passphrase is best; it must not contain the username) and type it twice. Use your password manager. **Do not reuse a password from anywhere else, and never write it in GitHub, email or chat.**
+4. If Supabase asks you to confirm your email, click the link in that email, come back to the same setup link and choose "I already have an account: sign in".
+5. Add the account to an authenticator app (scan the QR code or type the setup key) and enter the 6-digit code. The owner membership is claimed and you land on **Overview** (`/app/overview`).
+6. From then on, sign in at `https://ops.<your-domain>/login` (or the website footer's **Partner Login**) with `fluffyzebra` (or the email), your password, and an authenticator code.
+
+Losing the authenticator: there is no in-app bypass on purpose. Remove the factor in Supabase (Authentication → Users → the user → MFA factors), then sign in and enroll a new one.
 
 **Prerequisites:** OT-STAGING-01 (database and migrations). **Blocks:** every signed-in workflow on that environment.
 
 **Safe verification.**
-1. Sign in as owner, enroll TOTP, see the Overview.
+1. Sign in as owner (`fluffyzebra`), enroll TOTP, land on the Overview at `/app/overview`. Reload: you stay signed in. Sign out: `/app/overview` now sends you to `/login`. A wrong password is refused with "Username, email or password is incorrect."
+1a. Use "Forgot your password?" with `fluffyzebra`: the reset email arrives at the owner email, the link opens `/reset-password`, and after saving (with an authenticator code) every other session is signed out.
 2. Invite a second synthetic staff account (Team → Invite) and a synthetic client contact. Claim both.
 3. As staff, open a direct link to a company not assigned to them → "not available to you". As the client, `/` redirects to the portal and the portal shows only their company.
 4. As owner, change a role → you are asked for your authenticator code (step-up).
 
 **Expected result:** all four behave as described; Team → Audit shows the denials. **Evidence / date:** _none yet_
+
+---
+
+## OT-LOGIN-01 — Point the website's "Partner Login" link at the ops sign-in page
+
+- [ ] **Status:** decision needed (domain), then open
+- **Owner:** owner · **Environment:** staging, then production
+
+**Action and reason.** The public site's footer has a discreet **Partner Login** link on every page. Its target is the ops app's `/login` page, which runs on its own origin, so the site needs that URL at build time. Until it is set, the link opens the site's `#/partner-login` page, which says plainly that partner sign-in is not connected yet.
+
+**Decision needed: the domain.** The site's own docs use `madebymarq.com`; the ops examples in this repository use `ops.madebymarquez.com`. Neither is verified here. Pick the ops origin (for example `https://ops.madebymarq.com`) and use the same value for `OPS_PUBLIC_ORIGIN` (OT-AUTH-01) and below.
+
+| Where | Variable | Value | Secret? |
+|---|---|---|---|
+| Cloudflare → Workers & Pages → `made-by-marq` → Settings → Build → **Variables and secrets** (build variable, not runtime) | `VITE_PARTNER_LOGIN_URL` | `https://<ops-origin>/login` | no (it is shown in the page) |
+| Docker / Dokploy website build, if used | build arg `VITE_PARTNER_LOGIN_URL` | same | no |
+
+Only an `https://` URL is accepted (or `http://localhost` for local testing); anything else falls back to the "not connected yet" page. Rebuild the site after setting it.
+
+**Safe verification.** On the staging site, at phone and desktop widths: the footer shows **Partner Login**; clicking it opens `https://<ops-origin>/login` with the "Partner Login" heading. **Evidence / date:** _none yet_
 
 ---
 
@@ -246,7 +278,7 @@ Confirm this order, or say what should differ (for example countersign before pa
 **Action and reason.** Existing website leads (`public.leads`, `audits`, `bookings`) are brought into the CRM inbox by an **additive import** with a dry-run manifest (counts by stage, rejected rows, duplicates) and an external-id map. The website keeps working unchanged. The import reads `public.leads` from the ops database, so it only finds rows if the ops database is the same Made by Marq Postgres as the website, or a restored copy of it.
 
 1. Decide where the ops database lives (same Made by Marq Supabase Postgres in the `ops` schema, or a separate database with a restored copy of the website tables).
-2. As owner: **CRM & outreach → Lead inbox → Import website leads → Dry run**. Review the manifest (rows read, accepted, rejected, already imported, counts by website status).
+2. As owner: **Outreach → Lead inbox → Import website leads → Dry run**. Review the manifest (rows read, accepted, rejected, already imported, counts by website status).
 3. **Apply** (asks for your authenticator code). If it looks wrong, **Roll back this import** (also step-up); only leads from that batch that nobody has worked on are removed. Website statuses map as: new → new; contacted, booked, won → reviewing; lost → disqualified. Audit references (`MBM-XXXXX`) are kept in the lead's snapshot.
 
 **Blocks:** historical leads in the CRM. **Safe verification:** dry-run counts match `select status, count(*) from public.leads group by 1`. **Evidence / date:** _none yet._

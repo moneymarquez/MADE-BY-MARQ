@@ -11,7 +11,7 @@ import { FIXTURE_DOCUSEAL_SECRET, FIXTURE_STRIPE_SECRET, signStripeLike } from '
 import { ApiError, fromPg, unauthenticated } from './errors';
 import { createVerifier, type VerifyAccessToken } from './auth/jwt';
 import { IdpError, type IdentityProvider } from './auth/idp';
-import { clearCookie, cookieName, createSession, markSteppedUp, membershipFor, resolveSession, revokeSession, sessionCookie } from './auth/sessions';
+import { clearCookie, cookieName, createSession, markSteppedUp, membershipFor, resolveSession, revokeSession, revokeUserSessions, sessionCookie } from './auth/sessions';
 import { audit } from './audit';
 import { RateLimiter } from '../../worker/lib/pay';
 import { createStaticHandler } from '../static';
@@ -114,6 +114,11 @@ export async function buildOpsApp(deps: OpsAppDeps): Promise<FastifyInstance> {
         },
   );
   const loginLimiter = new RateLimiter(10, 60_000);
+  // Password attempts: per IP+identifier (above), per identifier from any IP
+  // (stops a distributed guess at one account) and per IP across identifiers.
+  const accountLimiter = new RateLimiter(cfg.environment === 'test' ? 1000 : 20, 60_000);
+  const loginIpLimiter = new RateLimiter(cfg.environment === 'test' ? 100_000 : 30, 60_000);
+  const recoverLimiter = new RateLimiter(5, 15 * 60_000);
   // Per-factor limit stops code guessing; the per-IP ceiling stops spraying.
   const ipLimiter = new RateLimiter(cfg.environment === 'test' ? 100_000 : 120, 60_000);
   const guestLimiter = new RateLimiter(60, 60_000);
@@ -206,24 +211,103 @@ export async function buildOpsApp(deps: OpsAppDeps): Promise<FastifyInstance> {
 
   const authFail = (err: unknown): never => {
     if (err instanceof IdpError) {
-      const status = err.code === 'unavailable' ? 503 : err.code === 'exists' ? 409 : 401;
+      const status = err.code === 'unavailable' ? 503 : err.code === 'exists' ? 409 : err.code === 'password_rejected' ? 400 : 401;
       throw new ApiError(status, err.code, err.code === 'unavailable' ? 'Sign-in is temporarily unavailable. Try again in a minute.' : err.message);
     }
     throw err;
   };
 
-  route('POST', '/api/auth/login', { body: z.object({ email, password: z.string().min(1).max(200) }) }, async (ctx, { body, req }) => {
-    if (!loginLimiter.allow(`${req.ip}:${body.email.toLowerCase()}`)) throw new ApiError(429, 'rate_limited', 'Too many attempts. Wait a minute and try again.');
-    const r = await idp.signIn(body.email, body.password).catch(authFail);
+  const tooMany = () => new ApiError(429, 'rate_limited', 'Too many attempts. Wait a minute and try again.');
+  const badLogin = () => new ApiError(401, 'invalid_credentials', 'Username, email or password is incorrect.');
+
+  // Sign-in accepts a username or an email. A username is only mapped to the
+  // account's email here; the IdP still checks the password, the
+  // authenticator code is still required, and the role still comes from the
+  // membership. An unknown username gets the same answer as a wrong password.
+  route('POST', '/api/auth/login', {
+    body: z.object({ identifier: z.string().trim().min(1).max(254).optional(), email: z.string().trim().min(1).max(254).optional(), password: z.string().min(1).max(200) })
+      .refine((b) => Boolean(b.identifier ?? b.email), { message: 'Enter your username or email.', path: ['identifier'] }),
+  }, async (ctx, { body, req }) => {
+    const identifier = (body.identifier ?? body.email!).toLowerCase();
+    if (!loginIpLimiter.allow(`${req.ip}:login`) || !loginLimiter.allow(`${req.ip}:${identifier}`) || !accountLimiter.allow(`acct:${identifier}`)) throw tooMany();
+    const loginEmail = await team.resolveLoginEmail(db, identifier);
+    if (!loginEmail) {
+      await audit(db, { ...ctx, principal: { kind: 'guest', organizationId: '', scope: 'login' } }, { action: 'auth.password', outcome: 'denied', organizationId: null, metadata: { reason: 'unknown_identifier' } });
+      throw badLogin();
+    }
+    const r = await idp.signIn(loginEmail, body.password).catch(async (err) => {
+      if (err instanceof IdpError && err.code === 'invalid_credentials') {
+        await audit(db, { ...ctx, principal: { kind: 'guest', organizationId: '', scope: 'login' } }, { action: 'auth.password', outcome: 'denied', organizationId: null, metadata: { reason: 'invalid_credentials' } });
+        throw badLogin();
+      }
+      return authFail(err);
+    });
     const verified = r.factors.filter((f) => f.status === 'verified');
-    await audit(db, { ...ctx, principal: { kind: 'guest', organizationId: '', scope: 'login' } }, { action: 'auth.password', outcome: 'succeeded', organizationId: null, metadata: { email: body.email } });
+    await audit(db, { ...ctx, principal: { kind: 'guest', organizationId: '', scope: 'login' } }, { action: 'auth.password', outcome: 'succeeded', organizationId: null, metadata: { email: loginEmail } });
     return { next: verified.length ? 'verify' : 'enroll', pending: r.accessToken, factors: verified.map((f) => ({ id: f.id })) };
   });
 
-  route('POST', '/api/auth/signup', { body: z.object({ email, password: z.string().min(12, 'Use at least 12 characters.').max(200) }) }, async (_ctx, { body, req }) => {
-    if (!loginLimiter.allow(`${req.ip}:signup`)) throw new ApiError(429, 'rate_limited', 'Too many attempts. Wait a minute and try again.');
-    const r = await idp.signUp(body.email, body.password).catch(authFail);
+  // Account setup is invitation-only: there is no public self-registration.
+  // The email comes from the invitation, never from the browser, and the
+  // password is chosen by the invitee on this page and sent only to the IdP.
+  const inviteToken = z.string().regex(/^[A-Za-z0-9_-]{20,100}$/, 'That link is not valid.');
+  const mask = (e: string) => {
+    const [local, domain] = e.split('@');
+    return `${local.slice(0, 1)}${'•'.repeat(Math.max(local.length - 1, 2))}@${domain}`;
+  };
+  route('POST', '/api/auth/invitation', { body: z.object({ token: inviteToken }) }, async (_ctx, { body, req }) => {
+    if (!loginIpLimiter.allow(`${req.ip}:invitation`)) throw tooMany();
+    const inv = await team.openInvitation(db, body.token);
+    if (!inv) throw new ApiError(404, 'invite_unavailable', 'This setup link has expired or was already used. Ask the owner for a new one.');
+    return { email: mask(inv.email), username: inv.username, role: inv.role };
+  });
+
+  route('POST', '/api/auth/signup', { body: z.object({ token: inviteToken, password: z.string().min(12, 'Use at least 12 characters.').max(200) }) }, async (ctx, { body, req }) => {
+    if (!loginLimiter.allow(`${req.ip}:signup`)) throw tooMany();
+    const inv = await team.openInvitation(db, body.token);
+    if (!inv) {
+      await audit(db, { ...ctx, principal: { kind: 'guest', organizationId: '', scope: 'signup' } }, { action: 'auth.signup', outcome: 'denied', organizationId: null, metadata: { reason: 'no_open_invitation' } });
+      throw new ApiError(403, 'invite_required', 'Accounts are created from an invitation link only. Ask the owner for one.');
+    }
+    if (inv.username && body.password.toLowerCase().includes(inv.username)) throw new ApiError(400, 'invalid', 'Choose a password that does not contain your username.');
+    const r = await idp.signUp(inv.email, body.password).catch(authFail);
+    await audit(db, { ...ctx, principal: { kind: 'guest', organizationId: '', scope: 'signup' } }, { action: 'auth.signup', subjectType: 'invitation', subjectId: inv.id, outcome: 'succeeded', organizationId: null, metadata: { role: inv.role } });
     return r.confirmationRequired ? { next: 'confirm_email' } : { next: 'enroll', pending: r.accessToken };
+  });
+
+  // Password recovery. The IdP emails a link to /reset-password; that page
+  // posts the recovery token back with the new password and, when the
+  // account has an authenticator, a current code. Every ops session for the
+  // account is revoked afterwards. The answer never says whether the
+  // account exists.
+  route('POST', '/api/auth/recover', { body: z.object({ identifier: z.string().trim().min(1).max(254) }) }, async (ctx, { body, req }) => {
+    const identifier = body.identifier.toLowerCase();
+    if (!recoverLimiter.allow(`${req.ip}:recover`) || !recoverLimiter.allow(`acct:${identifier}`)) throw tooMany();
+    const e = await team.resolveLoginEmail(db, identifier);
+    if (e) await idp.recover(e, `${cfg.publicOrigin}/reset-password`).catch(authFail);
+    await audit(db, { ...ctx, principal: { kind: 'guest', organizationId: '', scope: 'recover' } }, { action: 'auth.recover', outcome: e ? 'succeeded' : 'denied', organizationId: null });
+    return { ok: true, message: 'If that account exists, a reset link is on its way to the email on file.' };
+  });
+
+  route('POST', '/api/auth/reset', {
+    body: z.object({ recovery: z.string().min(20).max(4096), password: z.string().min(12, 'Use at least 12 characters.').max(200), code: z.string().regex(/^\d{6}$/, 'Enter the 6-digit code.').optional() }),
+  }, async (ctx, { body, req, reply }) => {
+    if (!loginIpLimiter.allow(`${req.ip}:reset`) || !ipLimiter.allow(`${req.ip}:mfa`)) throw tooMany();
+    const claims = await verify(body.recovery).catch(() => {
+      throw unauthenticated('This reset link has expired. Request a new one.');
+    });
+    let token = body.recovery;
+    const verified = (await idp.factors(token).catch(authFail)).filter((f) => f.status === 'verified');
+    if (verified.length) {
+      if (!body.code) throw new ApiError(400, 'code_required', 'Enter the 6-digit code from your authenticator app.');
+      if (!loginLimiter.allow(`mfa:${verified[0].id}`)) throw tooMany();
+      token = (await idp.verifyTotp(token, verified[0].id, body.code).catch(authFail)).accessToken;
+    }
+    await idp.updatePassword(token, body.password).catch(authFail);
+    const revoked = await revokeUserSessions(db, claims.sub, 'password_reset');
+    reply.header('Set-Cookie', clearCookie(cfg));
+    await audit(db, { ...ctx, principal: { kind: 'guest', organizationId: '', scope: 'reset' } }, { action: 'auth.password_reset', outcome: 'succeeded', organizationId: null, metadata: { sessions_revoked: revoked } });
+    return { ok: true };
   });
 
   route('POST', '/api/auth/mfa/enroll', { body: z.object({ pending: z.string().min(20).max(4096) }) }, async (_ctx, { body }) => {
@@ -532,6 +616,33 @@ export async function buildOpsApp(deps: OpsAppDeps): Promise<FastifyInstance> {
       return { outcome: await com.handlePaymentEvent(ctx, m.organizationId, ev) };
     });
   }
+
+  // ── Pages: /login, /reset-password and the gated /app/* shell ─────────
+  // /app/* is checked here, on the server, before any of the shell is sent:
+  // no live session → /login?next=…; a client contact → their portal. The
+  // API enforces roles again on every request, so this gate is the first
+  // line, not the only one.
+  const serveIndex = async (req: FastifyRequest, reply: FastifyReply) => {
+    reply.hijack();
+    for (const [k, v] of Object.entries(SECURITY_HEADERS)) reply.raw.setHeader(k, v);
+    await statics.handle(req.raw, reply.raw);
+  };
+  const pageSession = (req: FastifyRequest) => resolveSession(db, cfg, readCookie(req, cookieName(cfg)));
+  const appPage = async (req: FastifyRequest, reply: FastifyReply) => {
+    const path = req.url.split('?')[0];
+    const p = await pageSession(req);
+    if (!p || p.kind !== 'user') return reply.redirect(`/login?next=${encodeURIComponent(/^\/app(\/[A-Za-z0-9/_-]*)?$/.test(path) ? path : '/app/overview')}`, 302);
+    if (p.membership?.role === 'client' && p.membership.status === 'active') return reply.redirect('/portal.html', 302);
+    return serveIndex(req, reply);
+  };
+  app.get('/app', appPage);
+  app.get('/app/*', appPage);
+  app.get('/login', async (req, reply) => {
+    const p = await pageSession(req);
+    if (p?.kind === 'user' && p.membership?.status === 'active' && p.membership.role !== 'client') return reply.redirect('/app/overview', 302);
+    return serveIndex(req, reply);
+  });
+  app.get('/reset-password', serveIndex);
 
   // ── Static: ops SPA (index.html) and portal (portal.html) ─────────────
   app.setNotFoundHandler(async (req, reply) => {

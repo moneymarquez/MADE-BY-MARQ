@@ -1,4 +1,4 @@
-import { CONTACT_EMAIL, LOCATION, SITE_NAME } from '../config';
+import { CONTACT_EMAIL, LOCATION, PARTNER_LOGIN_HREF, SITE_NAME } from '../config';
 
 // Header, footer, and the wordmark they share.
 
@@ -74,6 +74,7 @@ export function Footer({ variant = 'full' }: { variant?: 'home' | 'full' }) {
             <a href="#/work">Work</a>
             <a href="#/services">Services</a>
             <a href="#/about">About</a>
+            <a href={PARTNER_LOGIN_HREF} className="ref-foot__partner">Partner Login</a>
           </nav>
         </div>
       </footer>
@@ -99,6 +100,7 @@ export function Footer({ variant = 'full' }: { variant?: 'home' | 'full' }) {
           <span>
             {LOCATION} · <a href={`mailto:${CONTACT_EMAIL}`}>{CONTACT_EMAIL}</a>
           </span>
+          <a href={PARTNER_LOGIN_HREF} className="site-footer__partner">Partner Login</a>
         </div>
       </div>
     </footer>

@@ -926,6 +926,28 @@ a:hover {
   opacity: 0.8;
 }
 
+/* Partner Login: present on every page but quieter than the site links.
+ * Muted cream on charcoal still clears 7:1. */
+/* At the reference width it sits on its own line under the site links, so
+ * the approved one-row layout above it is unchanged. */
+.ref-foot__nav .ref-foot__partner {
+  position: absolute;
+  right: 0;
+  top: calc(19 * var(--u));
+  color: #d9cfbb;
+  font-size: calc(11.5 * var(--u));
+  white-space: nowrap;
+}
+
+.site-footer .site-footer__partner {
+  color: #c9bea7;
+  padding: 0;
+}
+
+.site-footer .site-footer__partner:hover {
+  color: var(--gold);
+}
+
 .ref :focus-visible {
   outline: 3px solid var(--ref-ink);
   outline-offset: 3px;
@@ -1218,6 +1240,14 @@ a:hover {
   .ref-foot__nav {
     gap: 22px;
     font-size: 14px;
+    flex-wrap: wrap;
+  }
+
+  .ref-foot__nav .ref-foot__partner {
+    position: static;
+    font-size: 14px;
+    padding-left: 22px;
+    border-left: 1px solid rgba(255, 255, 255, 0.22);
   }
 }
 

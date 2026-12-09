@@ -28,6 +28,10 @@ RUN --mount=type=cache,target=/root/.npm \
 
 # ── build ─────────────────────────────────────────────────────────────────
 FROM ${NODE_IMAGE} AS build
+# Public, non-secret: the footer's Partner Login target (the ops app's
+# /login URL). Empty → the link opens the site's "not connected yet" page.
+ARG VITE_PARTNER_LOGIN_URL=
+ENV VITE_PARTNER_LOGIN_URL=${VITE_PARTNER_LOGIN_URL}
 WORKDIR /app
 COPY --from=deps /app/node_modules ./node_modules
 COPY . .

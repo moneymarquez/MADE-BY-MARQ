@@ -2,17 +2,19 @@
    contrast, visible focus, 44px targets, three layouts: phone (<640px),
    tablet (640–1023px), desktop (≥1024px). */
 :root {
-  --bg: #fffaf0; --panel: #ffffff; --ink: #1d1a14; --muted: #5d5547; --line: #e4dccb;
-  --accent: #7a5200; --accent-ink: #ffffff; --ok: #1f6b3a; --warn: #7a4b00; --err: #a1261b; --focus: #1a56db;
-  --radius: 10px; color-scheme: light dark;
-  font: 16px/1.5 system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
-}
-@media (prefers-color-scheme: dark) {
-  :root { --bg: #15130f; --panel: #1f1c17; --ink: #f3eee4; --muted: #b9b09f; --line: #3a352c; --accent: #f0c66b; --accent-ink: #1d1a14; --ok: #7fd49a; --warn: #f0c66b; --err: #ff9a8f; --focus: #8ab4ff; }
+  /* Made by Marq black and gold (the site's --gold #f4b63d family), one dark
+     theme for the whole internal app. Contrast on --bg: ink 17:1, muted 8:1,
+     accent 10:1; --accent-ink on --accent 10:1. */
+  --bg: #0b0a08; --panel: #15130f; --panel-2: #1c1914; --ink: #f6efe1; --muted: #b9ad96; --line: #322d24;
+  --accent: #f4b63d; --accent-ink: #120f09; --ok: #86d9a0; --warn: #f4c86a; --err: #ff9a8f; --focus: #9cc2ff;
+  --radius: 10px; color-scheme: dark;
+  --font-display: 'Fraunces Variable', 'Iowan Old Style', Georgia, serif;
+  --font-body: 'Inter Variable', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  font: 16px/1.5 var(--font-body);
 }
 * { box-sizing: border-box; }
 body { margin: 0; background: var(--bg); color: var(--ink); }
-h1 { font-size: 1.6rem; margin: 0 0 1rem; }
+h1 { font: 600 1.75rem/1.2 var(--font-display); margin: 0 0 1rem; letter-spacing: -.01em; }
 h1:focus { outline: none; }
 h2 { font-size: 1.15rem; margin: 0 0 .75rem; }
 h3 { font-size: 1rem; margin: .5rem 0; }
@@ -21,7 +23,8 @@ a { color: var(--accent); }
 .skip { position: absolute; left: -9999px; top: 0; }
 .skip:focus { left: 1rem; top: 1rem; background: var(--panel); padding: .5rem 1rem; z-index: 10; }
 .muted { color: var(--muted); } .small { font-size: .875rem; } .mono { font-family: ui-monospace, monospace; } .break { overflow-wrap: anywhere; } .prewrap { white-space: pre-wrap; }
-.brand { font-weight: 700; letter-spacing: .02em; }
+.brand { font: 600 1.05rem/1.2 var(--font-display); letter-spacing: .02em; color: var(--accent); margin: 0; }
+.eyebrow { text-transform: uppercase; letter-spacing: .16em; font-size: .75rem; color: var(--muted); margin: 0 0 .25rem; }
 button, .button {
   min-height: 44px; padding: .5rem 1rem; border-radius: 8px; border: 1px solid var(--accent);
   background: var(--accent); color: var(--accent-ink); font: inherit; font-weight: 600; cursor: pointer; text-decoration: none; display: inline-flex; align-items: center;
@@ -53,15 +56,16 @@ input, select, textarea { font: inherit; color: var(--ink); background: var(--pa
 .b-blocked, .b-review_requested, .b-returned, .b-stale, .b-fixture, .b-off { border-color: var(--warn); color: var(--warn); }
 
 /* Shell */
-.topbar { display: flex; align-items: center; gap: 1rem; padding: .5rem 1rem; border-bottom: 1px solid var(--line); background: var(--panel); position: sticky; top: 0; z-index: 5; }
+.topbar { display: flex; align-items: center; gap: 1rem; padding: .5rem 1rem; border-bottom: 1px solid var(--line); background: var(--panel); position: sticky; top: 0; z-index: 5; box-shadow: inset 0 -2px 0 color-mix(in oklab, var(--accent) 35%, transparent); }
 .topbar .who { margin-left: auto; }
 .menu-btn { display: none; }
 nav ul { list-style: none; margin: 0; padding: 0; }
 nav a { display: flex; align-items: center; min-height: 44px; padding: 0 1rem; text-decoration: none; color: var(--ink); border-radius: 8px; }
+nav a:hover { background: var(--panel-2); }
 nav a[aria-current='page'] { background: var(--accent); color: var(--accent-ink); font-weight: 700; }
 .shell { display: grid; grid-template-columns: 220px 1fr; grid-template-rows: auto 1fr; min-height: 100vh; }
 .shell .topbar { grid-column: 1 / -1; }
-.shell nav { padding: 1rem .5rem; border-right: 1px solid var(--line); }
+.shell nav { padding: 1rem .5rem; border-right: 1px solid var(--line); background: var(--panel); }
 .shell main, .portal main { padding: 1.25rem; min-width: 0; }
 .tabs { display: flex; gap: .25rem; margin-bottom: 1rem; flex-wrap: wrap; }
 .tabs a { min-height: 44px; display: inline-flex; align-items: center; padding: 0 .9rem; border: 1px solid var(--line); border-radius: 8px; text-decoration: none; color: var(--ink); }
@@ -113,3 +117,10 @@ dialog::backdrop { background: rgb(0 0 0 / .45); }
 details.panel { border-top: 1px solid var(--line); margin-top: 1rem; padding-top: .5rem; }
 details.panel > summary { cursor: pointer; min-height: 44px; display: flex; align-items: center; font-weight: 600; }
 details.panel h4 { margin: 1rem 0 .25rem; }
+
+/* Sign-in, account setup and reset pages */
+.auth { min-height: 100vh; display: grid; place-items: center; padding: 1.5rem 1rem; background: radial-gradient(ellipse at top, color-mix(in oklab, var(--accent) 14%, transparent), transparent 60%), var(--bg); }
+.auth-card { width: 100%; max-width: 440px; background: var(--panel); border: 1px solid var(--line); border-top: 3px solid var(--accent); border-radius: var(--radius); padding: 1.75rem 1.5rem; }
+.auth-card h1 { margin-top: .75rem; }
+.auth-foot { margin-top: 1rem; font-size: .875rem; color: var(--muted); }
+.qr { background: #fff; padding: .5rem; border-radius: 8px; width: 180px; height: 180px; }
