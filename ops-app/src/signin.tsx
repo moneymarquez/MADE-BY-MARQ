@@ -127,6 +127,7 @@ export function SignIn({ onDone, title = 'Partner Login', identifierLabel = 'Use
 export function AccountSetup({ token, onDone }: { token: string; onDone: () => void }) {
   const [inv, setInv] = useState<{ email: string; username: string | null; role: string } | 'loading' | { error: string }>('loading');
   const [mode, setMode] = useState<'setup' | 'signin'>('setup');
+  const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [confirm, setConfirm] = useState('');
   const [step, setStep] = useState<{ k: 'password' } | { k: 'confirm_email' } | { k: 'enroll'; e: Enroll }>({ k: 'password' });
@@ -153,7 +154,7 @@ export function AccountSetup({ token, onDone }: { token: string; onDone: () => v
       return;
     }
     void a.run(async () => {
-      const r = await post<{ next: 'enroll' | 'confirm_email'; pending?: string }>('/api/auth/signup', { token, password });
+      const r = await post<{ next: 'enroll' | 'confirm_email'; pending?: string }>('/api/auth/signup', { token, email, password });
       setPassword('');
       setConfirm('');
       if (r.next === 'confirm_email') return setStep({ k: 'confirm_email' });
@@ -172,9 +173,10 @@ export function AccountSetup({ token, onDone }: { token: string; onDone: () => v
       </ul>
       {step.k === 'password' ? (
         <form onSubmit={submit} className="stack">
-          <p>Choose a password only you know. It is sent once to the sign-in service and never shown or stored by this app.</p>
+          <p>Confirm your email, then choose a password only you know. The password is sent once to the sign-in service and never shown or stored by this app. This link creates one account only.</p>
           {/* Hidden username field so password managers save the pair. */}
           <input type="text" name="username" autoComplete="username" value={inv.username ?? ''} readOnly hidden />
+          <Field label="Email address" hint="The address this invitation was sent to."><input type="email" autoComplete="email" autoCapitalize="none" spellCheck={false} required value={email} onChange={(e) => setEmail(e.target.value)} /></Field>
           <Field label="New password" hint="At least 12 characters. A passphrase works well."><input type="password" autoComplete="new-password" minLength={12} required value={password} onChange={(e) => setPassword(e.target.value)} /></Field>
           <Field label="Confirm new password"><input type="password" autoComplete="new-password" minLength={12} required value={confirm} onChange={(e) => setConfirm(e.target.value)} /></Field>
           <button type="submit" disabled={a.busy}>{a.busy ? 'Creating…' : 'Create account'}</button>

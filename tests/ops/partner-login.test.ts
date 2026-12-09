@@ -45,10 +45,10 @@ describeDb('Partner Login: owner provisioning, username sign-in, gated /app, rec
   });
 
   it('there is no public self-registration: sign-up needs an open invitation', async () => {
-    const none = await post('/api/auth/signup', { token: 'x'.repeat(40), password: freshPassword() });
+    const none = await post('/api/auth/signup', { token: 'x'.repeat(40), email: 'walk-in@example.test', password: freshPassword() });
     expect(none.statusCode).toBe(403);
-    expect(none.json().code).toBe('invite_required');
-    // The old email-only body is refused outright.
+    expect(none.json().code).toBe('invite_unavailable');
+    // A body without an invitation token is refused outright.
     expect((await post('/api/auth/signup', { email: 'walk-in@example.test', password: freshPassword() })).statusCode).toBe(400);
   });
 
@@ -56,13 +56,13 @@ describeDb('Partner Login: owner provisioning, username sign-in, gated /app, rec
     const r = await post('/api/auth/invitation', { token });
     expect(r.statusCode).toBe(200);
     expect(r.json()).toEqual({ username: 'fluffyzebra', role: 'owner', email: expect.stringMatching(/^z•+@example\.test$/) });
-    expect((await post('/api/auth/invitation', { token: 'y'.repeat(40) })).statusCode).toBe(404);
+    expect((await post('/api/auth/invitation', { token: 'y'.repeat(40) })).statusCode).toBe(403);
   });
 
   it('the owner sets a private password, enrolls an authenticator and claims the owner role', async () => {
-    const weak = await post('/api/auth/signup', { token, password: 'short' });
+    const weak = await post('/api/auth/signup', { token, email: 'zebra.owner@example.test', password: 'short' });
     expect(weak.statusCode).toBe(400);
-    const s = await post('/api/auth/signup', { token, password });
+    const s = await post('/api/auth/signup', { token, email: 'Zebra.Owner@Example.test', password });
     expect(s.statusCode).toBe(200);
     expect(s.json().next).toBe('enroll');
     expect(s.headers['set-cookie']).toBeUndefined();
@@ -79,8 +79,8 @@ describeDb('Partner Login: owner provisioning, username sign-in, gated /app, rec
     const m = (await h.db.query(`select username from ops.memberships where email='zebra.owner@example.test'`)).rows[0];
     expect(m.username).toBe('fluffyzebra');
     // The link is single use, for sign-up as well as for claiming.
-    expect((await post('/api/auth/signup', { token, password: freshPassword() })).statusCode).toBe(403);
-    expect((await post('/api/auth/invitation', { token })).statusCode).toBe(404);
+    expect((await post('/api/auth/signup', { token, email: 'zebra.owner@example.test', password: freshPassword() })).statusCode).toBe(403);
+    expect((await post('/api/auth/invitation', { token })).statusCode).toBe(403);
   });
 
   it('signs in by username (any case) or email; a wrong password and an unknown username get the same answer', async () => {
@@ -200,6 +200,86 @@ describeDb('Partner Login: owner provisioning, username sign-in, gated /app, rec
     expect((await post('/api/auth/login', { identifier: 'fluffyzebra', password })).statusCode).toBe(401);
     expect((await post('/api/auth/login', { identifier: 'fluffyzebra', password: next })).statusCode).toBe(200);
     password = next;
+  });
+
+  it('setup link: one account only, for the invited email, one generic answer for every refusal', async () => {
+    const mk = async (slug: string, email: string) => (await bootstrapOwner(h.db, ORIGIN, slug, slug, email, 24)).claimUrl.split('/claim/')[1];
+    const generic = (r: { statusCode: number; json(): { code: string; error: string } }) => [r.statusCode, r.json().code, r.json().error];
+    const expected = [403, 'invite_unavailable', 'This setup link can’t be used. Ask the owner for a new one.'];
+
+    // Wrong email: refused, and the link is not used up by the attempt.
+    const t1 = await mk('inv-email', 'invited@example.test');
+    expect(generic(await post('/api/auth/signup', { token: t1, email: 'someone.else@example.test', password: freshPassword() }))).toEqual(expected);
+    expect((await post('/api/auth/invitation', { token: t1 })).statusCode).toBe(200);
+
+    // Two sign-ups on one link at once: exactly one account is created.
+    const both = await Promise.all([1, 2].map(() => post('/api/auth/signup', { token: t1, email: 'invited@example.test', password: freshPassword() })));
+    expect(both.map((r) => r.statusCode).sort()).toEqual([200, 403]);
+    expect(generic(both.find((r) => r.statusCode === 403)!)).toEqual(expected);
+    // Locked once used, before any claim: a later sign-up is refused too.
+    expect(generic(await post('/api/auth/signup', { token: t1, email: 'invited@example.test', password: freshPassword() }))).toEqual(expected);
+    expect(generic(await post('/api/auth/invitation', { token: t1 }))).toEqual(expected);
+    expect((await h.db.query(`select signup_started_at, claimed_at from ops.invitations where email='invited@example.test'`)).rows[0]).toMatchObject({ signup_started_at: expect.any(Date), claimed_at: null });
+
+    // Expired, revoked and claimed links get the identical answer.
+    const t2 = await mk('inv-expired', 'expired@example.test');
+    await h.db.query(`update ops.invitations set expires_at = now() - interval '1 minute' where email='expired@example.test'`);
+    expect(generic(await post('/api/auth/signup', { token: t2, email: 'expired@example.test', password: freshPassword() }))).toEqual(expected);
+    const t3 = await mk('inv-revoked', 'revoked@example.test');
+    await h.db.query(`update ops.invitations set revoked_at = now() where email='revoked@example.test'`);
+    expect(generic(await post('/api/auth/signup', { token: t3, email: 'revoked@example.test', password: freshPassword() }))).toEqual(expected);
+    // (claimed: the fluffyzebra link, claimed in an earlier test)
+    expect(generic(await post('/api/auth/signup', { token, email: 'zebra.owner@example.test', password: freshPassword() }))).toEqual(expected);
+
+    // If the IdP does not create the account, the lock is released so the
+    // invited person can try again.
+    const t4 = await mk('inv-retry', 'retry@example.test');
+    h.idp.setUnavailable(true);
+    expect((await post('/api/auth/signup', { token: t4, email: 'retry@example.test', password: freshPassword() })).statusCode).toBe(503);
+    h.idp.setUnavailable(false);
+    expect((await post('/api/auth/signup', { token: t4, email: 'retry@example.test', password: freshPassword() })).statusCode).toBe(200);
+  });
+
+  it('password reset fails closed when the authenticator cannot be confirmed', async () => {
+    const recoveryFor = async (identifier: string, email: string) => {
+      await post('/api/auth/recover', { identifier });
+      return h.idp.recoveries.filter((r) => r.email === email).at(-1)!.accessToken!;
+    };
+    const attempt = freshPassword();
+    // Signs in by email (same account; a separate rate-limit key from the
+    // many username sign-ins earlier in this file).
+    const stillWorks = async () => expect((await post('/api/auth/login', { identifier: 'zebra.owner@example.test', password })).statusCode).toBe(200);
+
+    // 1. Factor lookup errors → refused (even with a valid code), password unchanged.
+    let recovery = await recoveryFor('fluffyzebra', 'zebra.owner@example.test');
+    h.idp.setFactorLookup('error');
+    const err = await post('/api/auth/reset', { recovery, password: attempt, code: fixtureTotp(factorId) });
+    expect(err.statusCode).toBe(503);
+    expect(err.json().code).toBe('mfa_unverifiable');
+    // 2. Lookup "succeeds" but lists no factors for an MFA account → refused.
+    h.idp.setFactorLookup('empty');
+    const empty = await post('/api/auth/reset', { recovery, password: attempt });
+    expect(empty.statusCode).toBe(403);
+    expect(empty.json().code).toBe('mfa_required');
+    expect((await post('/api/auth/reset', { recovery, password: attempt, code: fixtureTotp(factorId) })).statusCode).toBe(403);
+    h.idp.setFactorLookup('normal');
+    await stillWorks();
+    const denied = (await h.db.query(`select metadata->>'reason' r from ops.audit_events where action='auth.password_reset' and outcome='denied'`)).rows.map((x) => x.r);
+    expect(denied).toEqual(expect.arrayContaining(['factors_unavailable', 'factors_missing_for_mfa_account']));
+
+    // 3. An account with no verified authenticator at all cannot reset either.
+    h.idp.addUser('nomfa@example.test', freshPassword(), { withVerifiedTotp: false });
+    const nomfa = await post('/api/auth/reset', { recovery: await recoveryFor('nomfa@example.test', 'nomfa@example.test'), password: attempt });
+    expect(nomfa.statusCode).toBe(403);
+
+    // 4. Missing or wrong code → refused; 5. happy path with a valid code.
+    recovery = await recoveryFor('fluffyzebra', 'zebra.owner@example.test');
+    expect((await post('/api/auth/reset', { recovery, password: attempt })).json().code).toBe('code_required');
+    expect((await post('/api/auth/reset', { recovery, password: attempt, code: fixtureTotp(factorId) === '000000' ? '111111' : '000000' })).statusCode).toBe(401);
+    await stillWorks();
+    expect((await post('/api/auth/reset', { recovery, password: attempt, code: fixtureTotp(factorId) })).statusCode).toBe(200);
+    expect((await post('/api/auth/login', { identifier: 'zebra.owner@example.test', password: attempt })).statusCode).toBe(200);
+    password = attempt;
   });
 
   it('audits sign-in outcomes without storing passwords', async () => {

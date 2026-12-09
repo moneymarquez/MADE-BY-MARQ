@@ -64,7 +64,7 @@ No password exists anywhere until you choose it. Nobody else sees it: it goes fr
    ```
    `<owner-email>` is the private address you want password-reset emails sent to. The command prints a **single-use setup link** (valid 24 hours) to that terminal only. Only a hash of it is stored. Do not paste the link anywhere else; if it leaks, run the command again (that revokes the old link).
 2. Open the link **in a private window on your own device**. The page shows the username `fluffyzebra` and a masked email.
-3. Choose a new password (at least 12 characters; a passphrase is best; it must not contain the username) and type it twice. Use your password manager. **Do not reuse a password from anywhere else, and never write it in GitHub, email or chat.**
+3. Type the full email address the invitation was sent to (the page shows it masked), then choose a new password (at least 12 characters; a passphrase is best; it must not contain the username) and type it twice. The link creates **one** account only: once you press "Create account" nobody else can use it, even before you finish. Use your password manager. **Do not reuse a password from anywhere else, and never write it in GitHub, email or chat.**
 4. If Supabase asks you to confirm your email, click the link in that email, come back to the same setup link and choose "I already have an account: sign in".
 5. Add the account to an authenticator app (scan the QR code or type the setup key) and enter the 6-digit code. The owner membership is claimed and you land on **Overview** (`/app/overview`).
 6. From then on, sign in at `https://ops.<your-domain>/login` (or the website footer's **Partner Login**) with `fluffyzebra` (or the email), your password, and an authenticator code.
@@ -76,6 +76,8 @@ Losing the authenticator: there is no in-app bypass on purpose. Remove the facto
 **Safe verification.**
 1. Sign in as owner (`fluffyzebra`), enroll TOTP, land on the Overview at `/app/overview`. Reload: you stay signed in. Sign out: `/app/overview` now sends you to `/login`. A wrong password is refused with "Username, email or password is incorrect."
 1a. Use "Forgot your password?" with `fluffyzebra`: the reset email arrives at the owner email, the link opens `/reset-password`, and after saving (with an authenticator code) every other session is signed out.
+1b. **Reset needs the authenticator against live Supabase.** On the same reset link, first try saving **without** a code, then with a **wrong** code: both must be refused and your old password must still work. Only a current code succeeds. If instead every reset is refused with "This reset can't be completed without your authenticator", live Supabase does not list factors for recovery links: the app is failing closed as designed. Record that here, and reset the password from the Supabase dashboard (Authentication → Users) until Claude adapts the flow.
+1c. Open an already-used setup link: it says "This setup link can't be used." A second sign-up on one link is refused.
 2. Invite a second synthetic staff account (Team → Invite) and a synthetic client contact. Claim both.
 3. As staff, open a direct link to a company not assigned to them → "not available to you". As the client, `/` redirects to the portal and the portal shows only their company.
 4. As owner, change a role → you are asked for your authenticator code (step-up).
