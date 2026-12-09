@@ -54,6 +54,9 @@ jobs:
         env:
           POSTGRES_PASSWORD: postgres
         ports: ['5432:5432']
+        # /tmp is shared so pg_dump/pg_restore can run inside this container
+        # (see "Postgres 16 client tools") on files the tests create.
+        volumes: ['/tmp:/tmp']
         options: >-
           --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 5s --health-retries 10
     env:
@@ -67,14 +70,17 @@ jobs:
       - run: npm ci --no-audit --no-fund
       # pg_dump/pg_restore must match the server's major version (16): a newer
       # pg_dump writes settings (e.g. transaction_timeout) that 16 rejects, and
-      # this runner's Ubuntu only packages 18. Run them from the same
-      # postgres:16 image as the service (host network, /tmp shared).
+      # this runner's Ubuntu only packages 18. Run them with `docker exec` in
+      # the already-running postgres:16 service container (/tmp shared).
+      # `docker run` here started a new container per call (4 per backup
+      # test, ~0.5-1.5 s each under load), which made the test flaky.
       - name: Postgres 16 client tools
+        env:
+          PG_CONTAINER: ${{ job.services.postgres.id }}
         run: |
-          docker pull -q postgres:16
           mkdir -p "$RUNNER_TEMP/pg16"
           for t in pg_dump pg_restore; do
-            printf '#!/bin/sh\nexec docker run --rm --network host -v /tmp:/tmp postgres:16 %s "$@"\n' "$t" > "$RUNNER_TEMP/pg16/$t"
+            printf '#!/bin/sh\nexec docker exec %s %s "$@"\n' "$PG_CONTAINER" "$t" > "$RUNNER_TEMP/pg16/$t"
             chmod +x "$RUNNER_TEMP/pg16/$t"
           done
           echo "$RUNNER_TEMP/pg16" >> "$GITHUB_PATH"

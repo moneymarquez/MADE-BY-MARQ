@@ -28,7 +28,10 @@ describeDb('backup and restore', () => {
     dst = await createTestDatabase();
     a = createDb(src.url, 3);
     b = createDb(dst.url, 3);
-  });
+    // Fixture setup, not the procedure under test: migrating the source
+    // database here keeps it out of the test's own time budget.
+    await migrate(a);
+  }, 30_000);
   afterAll(async () => {
     await a?.end();
     await b?.end();
@@ -36,8 +39,11 @@ describeDb('backup and restore', () => {
     await dst?.drop();
   });
 
-  it.runIf(hasPgDump)('pg_dump (custom format) of schema ops + ledger restores with identical data and no pending migrations', async () => {
-    await migrate(a);
+  // Four external processes (two dumps, two restores) against a real
+  // server. Measured in CI at 2.1-3.6 s, so vitest's 5 s default, meant for
+  // in-process tests, leaves little headroom on a loaded runner. 20 s still
+  // fails fast on a real hang.
+  it.runIf(hasPgDump)('pg_dump (custom format) of schema ops + ledger restores with identical data and no pending migrations', { timeout: 20_000 }, async () => {
     const org = (await a.query(`insert into ops.organizations (slug,name) values ('mbm','MBM') returning id`)).rows[0].id;
     await a.query(`insert into ops.clients (organization_id, name, normalized_name) values ($1,'Acme','acme'), ($1,'Bloom','bloom')`, [org]);
     const dir = await mkdtemp(join(tmpdir(), 'ops-backup-'));
