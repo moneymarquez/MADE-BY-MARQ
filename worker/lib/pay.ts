@@ -1,10 +1,16 @@
 // Same-origin broker for the private payment page (#/pay/<token>).
 //
 // The browser posts its link token to this site's own /api/pay/* routes.
-// This handler forwards it, server to server, to EcoDeMarq, which owns the
-// agreement, the price, the Stripe secret key, the webhook, and the billing
-// state. The response comes back here, gets checked, and only the fields the
-// page needs are passed through.
+// This handler forwards it, server to server, to the billing upstream, which
+// owns the agreement, the price, the Stripe secret key, the webhook, and the
+// billing state. The response comes back here, gets checked, and only the
+// fields the page needs are passed through.
+//
+// Two upstreams speak the same contract (docs/PAYMENTS.md, v1), chosen by
+// PAY_UPSTREAM:
+//   - `ecodemarq` (default): EcoDeMarq's /api/billing/embed/{summary,session}
+//   - `ops`: the Made by Marq operations app's /api/pay/{summary,session}
+//     (issue #14). Pay links are then issued from the ops CRM.
 //
 // What never happens here:
 //   - the browser supplies an amount, a term, a mode or a session ID: the
@@ -19,9 +25,12 @@
 
 export type StripeMode = 'test' | 'live';
 
+export type PayUpstream = 'ecodemarq' | 'ops';
+
 export interface PayConfig {
-  /** EcoDeMarq origin for this environment, e.g. https://staging.ecodemarq.example */
-  ecodemarqUrl: string;
+  upstream: PayUpstream;
+  /** Billing upstream origin for this environment (EcoDeMarq or the ops app). */
+  upstreamUrl: string;
   brokerSecret: string;
   /** This site's own origin, sent as X-Embed-Origin. */
   publicOrigin: string;
@@ -78,7 +87,7 @@ export interface SessionResponse {
   expiresAt?: string;
 }
 
-/** The EcoDeMarq pay token: 32 random bytes, base64url, no padding. */
+/** The pay token: 32 random bytes, base64url, no padding. */
 export const PAY_TOKEN = /^[A-Za-z0-9_-]{43}$/;
 
 const UPSTREAM_TIMEOUT_MS = 10_000;
@@ -89,7 +98,15 @@ export type PayLog = (msg: Record<string, unknown>) => void;
 
 type RawEnv = Record<string, string | undefined>;
 
-const PAY_VARS = ['ECODEMARQ_BILLING_URL', 'ECODEMARQ_BROKER_SECRET', 'PAY_PUBLIC_ORIGIN', 'PAY_STRIPE_MODE'] as const;
+const UPSTREAM_VARS: Record<PayUpstream, readonly [string, string]> = {
+  ecodemarq: ['ECODEMARQ_BILLING_URL', 'ECODEMARQ_BROKER_SECRET'],
+  ops: ['OPS_BILLING_URL', 'OPS_BROKER_SECRET'],
+};
+
+const UPSTREAM_PATH: Record<PayUpstream, string> = {
+  ecodemarq: '/api/billing/embed',
+  ops: '/api/pay',
+};
 
 function opt(raw: RawEnv, name: string): string | undefined {
   const v = raw[name]?.trim();
@@ -109,30 +126,42 @@ function origin(value: string, name: string, problems: string[]): string {
   }
 }
 
-/** All four variables or none. Partial configuration is an error rather
- *  than a quiet "payments off", so a lost variable fails the deploy. */
+/** All four variables for the chosen upstream, or none. Partial
+ *  configuration is an error rather than a quiet "payments off", so a lost
+ *  variable fails the deploy. PAY_UPSTREAM defaults to `ecodemarq`. */
 export function parsePayConfig(raw: RawEnv, problems: string[]): PayConfig | null {
-  const set = PAY_VARS.filter((n) => opt(raw, n) !== undefined);
-  if (set.length === 0) return null;
-  if (set.length < PAY_VARS.length) {
-    const missing = PAY_VARS.filter((n) => !set.includes(n));
-    problems.push(`private payments need all of ${PAY_VARS.join(', ')} (missing: ${missing.join(', ')})`);
+  const upstreamRaw = (opt(raw, 'PAY_UPSTREAM') ?? 'ecodemarq').toLowerCase();
+  if (upstreamRaw !== 'ecodemarq' && upstreamRaw !== 'ops') {
+    problems.push('PAY_UPSTREAM must be ecodemarq or ops');
     return null;
   }
-  const ecodemarqUrl = origin(opt(raw, 'ECODEMARQ_BILLING_URL')!, 'ECODEMARQ_BILLING_URL', problems);
+  const upstream = upstreamRaw as PayUpstream;
+  const [urlVar, secretVar] = UPSTREAM_VARS[upstream];
+  const vars = [urlVar, secretVar, 'PAY_PUBLIC_ORIGIN', 'PAY_STRIPE_MODE'];
+  const set = vars.filter((n) => opt(raw, n) !== undefined);
+  if (set.length === 0) {
+    if (opt(raw, 'PAY_UPSTREAM')) problems.push(`PAY_UPSTREAM=${upstream} needs ${vars.join(', ')}`);
+    return null;
+  }
+  if (set.length < vars.length) {
+    const missing = vars.filter((n) => !set.includes(n));
+    problems.push(`private payments need all of ${vars.join(', ')} (missing: ${missing.join(', ')})`);
+    return null;
+  }
+  const upstreamUrl = origin(opt(raw, urlVar)!, urlVar, problems);
   const publicOrigin = origin(opt(raw, 'PAY_PUBLIC_ORIGIN')!, 'PAY_PUBLIC_ORIGIN', problems);
-  const brokerSecret = opt(raw, 'ECODEMARQ_BROKER_SECRET')!;
-  if (brokerSecret.length < 32) problems.push('ECODEMARQ_BROKER_SECRET must be at least 32 characters');
+  const brokerSecret = opt(raw, secretVar)!;
+  if (brokerSecret.length < 32) problems.push(`${secretVar} must be at least 32 characters`);
   const mode = opt(raw, 'PAY_STRIPE_MODE')!.toLowerCase();
   if (mode !== 'test' && mode !== 'live') problems.push('PAY_STRIPE_MODE must be test or live');
   if (problems.length) return null;
-  return { ecodemarqUrl, brokerSecret, publicOrigin, stripeMode: mode as StripeMode };
+  return { upstream, upstreamUrl, brokerSecret, publicOrigin, stripeMode: mode as StripeMode };
 }
 
 // ── Rate limiting ──────────────────────────────────────────────────────────
 
-/** Fixed-window limiter per client. Every broker call reaches EcoDeMarq from
- *  this one server, so EcoDeMarq can't tell visitors apart: the per-visitor
+/** Fixed-window limiter per client. Every broker call reaches the upstream
+ *  from this one server, so the upstream can't tell visitors apart: the per-visitor
  *  limit has to live here. */
 export class RateLimiter {
   private hits = new Map<string, { count: number; reset: number }>();
@@ -299,7 +328,7 @@ export async function handlePay(
 
   let upstream: Response;
   try {
-    upstream = await deps.fetch(`${cfg.ecodemarqUrl}/api/billing/embed/${action}`, {
+    upstream = await deps.fetch(`${cfg.upstreamUrl}${UPSTREAM_PATH[cfg.upstream]}/${action}`, {
       method: 'POST',
       headers: {
         'content-type': 'application/json',
@@ -316,8 +345,8 @@ export async function handlePay(
   }
 
   if (!upstream.ok) {
-    // 404 here means EcoDeMarq refused the broker (feature off, wrong secret
-    // or origin). That's a configuration problem, not the visitor's.
+    // 404 here means the upstream refused the broker (feature off, wrong
+    // secret or origin). That's a configuration problem, not the visitor's.
     deps.log({ msg: 'pay upstream refused', action, status: upstream.status });
     return reply({ state: 'unavailable' });
   }
