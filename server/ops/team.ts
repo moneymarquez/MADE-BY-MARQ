@@ -266,11 +266,36 @@ export async function resolveLoginEmail(db: Db, identifier: string): Promise<str
   return r?.email ?? null;
 }
 
-/** An open invitation by token, for the account-setup page and the
- *  invitation-gated sign-up. Null when used, revoked, expired or unknown. */
+/** An invitation whose setup link can still create an account, for the
+ *  account-setup page. Null when claimed, revoked, expired, already used
+ *  for a sign-up, or unknown (callers give one generic answer for all). */
 export async function openInvitation(db: Db, token: string): Promise<{ id: string; email: string; role: Role; username: string | null } | null> {
   if (!/^[A-Za-z0-9_-]{20,100}$/.test(token)) return null;
   return (await one<{ id: string; email: string; role: Role; username: string | null }>(db,
     `select id, email, role, username from ops.invitations
-      where token_hash=$1 and claimed_at is null and revoked_at is null and expires_at > now()`, [sha256(token)])) ?? null;
+      where token_hash=$1 and claimed_at is null and revoked_at is null and expires_at > now() and signup_started_at is null`, [sha256(token)])) ?? null;
+}
+
+/** Atomically locks an invitation for account creation: one statement
+ *  checks it is open, unlocked and addressed to `email`, and marks it.
+ *  Concurrent sign-ups on the same link have exactly one winner. */
+export async function lockInvitationForSignup(db: Db, token: string, email: string): Promise<{ id: string; email: string; role: Role; username: string | null } | null> {
+  const e = normalizeEmail(email);
+  if (!e || !/^[A-Za-z0-9_-]{20,100}$/.test(token)) return null;
+  return (await one<{ id: string; email: string; role: Role; username: string | null }>(db,
+    `update ops.invitations set signup_started_at = now()
+      where token_hash=$1 and email=$2 and claimed_at is null and revoked_at is null and expires_at > now() and signup_started_at is null
+      returning id, email, role, username`, [sha256(token), e])) ?? null;
+}
+
+/** Undoes the lock when the identity provider did not create the account. */
+export async function releaseSignupLock(db: Db, invitationId: string): Promise<void> {
+  await db.query(`update ops.invitations set signup_started_at = null where id=$1 and claimed_at is null`, [invitationId]);
+}
+
+/** Whether ops has evidence this user completed MFA: a membership (claiming
+ *  one requires aal2) or any aal2 session. */
+export async function hasMfaEvidence(db: Db, userId: string): Promise<boolean> {
+  const r = await one(db, `select 1 from ops.memberships where user_id=$1 union all select 1 from ops.sessions where user_id=$1 and aal='aal2' limit 1`, [userId]);
+  return Boolean(r);
 }

@@ -263,6 +263,7 @@ const VIEWPORTS = [
     await shown(page.getByRole('heading', { name: 'Set up your account' }));
     await shown(page.getByText('fluffyzebra'));
     await axe(page, 'account setup (phone)');
+    await page.getByLabel(/^Email address/).fill('zebra@ui.test');
     await page.getByLabel(/^New password/).fill(password);
     await page.getByLabel('Confirm new password').fill(password);
     const enroll = page.waitForResponse((r: { url(): string }) => r.url().endsWith('/api/auth/mfa/enroll'));

@@ -114,6 +114,9 @@ export interface FixtureIdp extends IdentityProvider {
   setUnavailable(v: boolean): void;
   /** Recovery emails "sent" (tests read the link instead of an inbox). */
   recoveries: Array<{ email: string; redirectTo: string; accessToken: string | null }>;
+  /** Simulates the factor lookup failing ('error') or listing nothing
+   *  ('empty') for a recovery token. */
+  setFactorLookup(mode: 'normal' | 'error' | 'empty'): void;
 }
 
 export function fixtureIdp(secret: string, now: () => number = () => Math.floor(Date.now() / 1000)): FixtureIdp {
@@ -134,8 +137,12 @@ export function fixtureIdp(secret: string, now: () => number = () => Math.floor(
     if (down) throw new IdpError('unavailable', 'Sign-in service is unreachable.');
   };
   const recoveries: FixtureIdp['recoveries'] = [];
+  let factorLookup: 'normal' | 'error' | 'empty' = 'normal';
   return {
     recoveries,
+    setFactorLookup: (m) => {
+      factorLookup = m;
+    },
     addUser(email, password, opts = {}) {
       const id = randomUUID();
       const factors: Factor[] = opts.withVerifiedTotp === false ? [] : [{ id: randomUUID(), type: 'totp', status: 'verified' }];
@@ -180,6 +187,8 @@ export function fixtureIdp(secret: string, now: () => number = () => Math.floor(
     },
     async factors(token) {
       guard();
+      if (factorLookup === 'error') throw new IdpError('unavailable', 'Sign-in service error.');
+      if (factorLookup === 'empty') return [];
       return byToken(token).u.factors;
     },
     async updatePassword(token, password) {

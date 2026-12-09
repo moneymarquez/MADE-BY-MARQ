@@ -4,6 +4,36 @@ Newest first. Each entry records what changed, what was verified and how, what i
 
 Evidence labels: **confirmed** (a test or command in this repository showed it), **inferred** (follows from code that was read, not executed end to end), **unverified** (needs a live service or the owner).
 
+## 2026-12-09: Partner Login hardening (issue #10, review of #8)
+
+**Branch:** `claude/partner-login-hardening` (PR against `main`; not merged).
+
+### Work completed
+
+- **Password reset fails closed** (`POST /api/auth/reset`). A reset now always needs a verified authenticator and a valid code from it.
+  - It is refused if the factor lookup errors (503 `mfa_unverifiable`) or lists no verified factor (403 `mfa_required`). The second case covers an account ops knows has MFA (it has a membership or an aal2 session) and an account that never enrolled.
+  - The new password is set only with the aal2 token that verifying the code returns, and only after checking it belongs to the same user as the recovery link.
+  - Each refusal is audited with its reason.
+- **Setup link is single-use and bound to the invited email** (`POST /api/auth/signup`).
+  - Migration `0008_invitation_signup_lock` adds `invitations.signup_started_at`.
+  - Sign-up must give the invited email. One `UPDATE … WHERE open AND unlocked AND email matches` checks the invitation and locks it, so concurrent or later sign-ups on the same link are refused.
+  - The lock is released only if the identity provider did not create the account.
+  - Unknown, expired, revoked, claimed, already-used and wrong-email links all get the same 403 `invite_unavailable` answer.
+  - The setup page now asks for the email.
+- **Docs:** OT-AUTH-01 setup step (type the email; one account per link) and new staging checks 1b and 1c.
+
+### Verified (confirmed)
+
+`tests/ops/partner-login.test.ts`:
+- **Setup link:** a wrong email is refused without using up the link. Of two simultaneous sign-ups, exactly one succeeds. A later sign-up and the setup page are refused after the lock, before any claim. Expired, revoked and claimed links get identical answers. The lock is released when the IdP is unavailable.
+- **Reset:** the factor lookup erroring is refused even with a valid code. Empty factors on an MFA account are refused, with or without a code. An account with no MFA is refused. Missing or wrong codes are refused, and the old password still works after every refusal. The happy path with a valid code succeeds.
+
+`tests/ops/browser.test.ts`: the owner setup flow now types the email. Full suite: 17 files, 238 tests passed locally. Lint, typecheck and build pass.
+
+### Outstanding
+
+- **Unverified live:** whether Supabase lists factors for a recovery token. If it doesn't, resets are refused (fail closed) until the flow is adapted. OT-AUTH-01 check 1b records which case applies.
+
 ## 2026-12-09: Partner Login, owner authentication and `/app` CRM access
 
 **Branch:** `claude/partner-login` (one PR; not merged, not deployed).

@@ -255,23 +255,36 @@ export async function buildOpsApp(deps: OpsAppDeps): Promise<FastifyInstance> {
     const [local, domain] = e.split('@');
     return `${local.slice(0, 1)}${'•'.repeat(Math.max(local.length - 1, 2))}@${domain}`;
   };
+  // One answer for every unusable link: unknown, expired, revoked, claimed,
+  // already used for a sign-up, or addressed to a different email.
+  const inviteUnavailable = () => new ApiError(403, 'invite_unavailable', 'This setup link can’t be used. Ask the owner for a new one.');
   route('POST', '/api/auth/invitation', { body: z.object({ token: inviteToken }) }, async (_ctx, { body, req }) => {
     if (!loginIpLimiter.allow(`${req.ip}:invitation`)) throw tooMany();
     const inv = await team.openInvitation(db, body.token);
-    if (!inv) throw new ApiError(404, 'invite_unavailable', 'This setup link has expired or was already used. Ask the owner for a new one.');
+    if (!inv) throw inviteUnavailable();
     return { email: mask(inv.email), username: inv.username, role: inv.role };
   });
 
-  route('POST', '/api/auth/signup', { body: z.object({ token: inviteToken, password: z.string().min(12, 'Use at least 12 characters.').max(200) }) }, async (ctx, { body, req }) => {
-    if (!loginLimiter.allow(`${req.ip}:signup`)) throw tooMany();
-    const inv = await team.openInvitation(db, body.token);
+  route('POST', '/api/auth/signup', { body: z.object({ token: inviteToken, email: z.string().trim().min(3).max(254), password: z.string().min(12, 'Use at least 12 characters.').max(200) }) }, async (ctx, { body, req }) => {
+    if (!loginIpLimiter.allow(`${req.ip}:signup`) || !accountLimiter.allow(`signup:${body.token}`)) throw tooMany();
+    const guest = { ...ctx, principal: { kind: 'guest' as const, organizationId: '', scope: 'signup' } };
+    const peek = await team.openInvitation(db, body.token);
+    if (peek?.username && body.password.toLowerCase().includes(peek.username)) throw new ApiError(400, 'invalid', 'Choose a password that does not contain your username.');
+    // Check and lock in one statement: open, unexpired, not yet used for a
+    // sign-up, and addressed to the email entered here.
+    const inv = await team.lockInvitationForSignup(db, body.token, body.email);
     if (!inv) {
-      await audit(db, { ...ctx, principal: { kind: 'guest', organizationId: '', scope: 'signup' } }, { action: 'auth.signup', outcome: 'denied', organizationId: null, metadata: { reason: 'no_open_invitation' } });
-      throw new ApiError(403, 'invite_required', 'Accounts are created from an invitation link only. Ask the owner for one.');
+      await audit(db, guest, { action: 'auth.signup', outcome: 'denied', organizationId: null, metadata: { reason: 'invitation_unavailable_or_mismatch' } });
+      throw inviteUnavailable();
     }
-    if (inv.username && body.password.toLowerCase().includes(inv.username)) throw new ApiError(400, 'invalid', 'Choose a password that does not contain your username.');
-    const r = await idp.signUp(inv.email, body.password).catch(authFail);
-    await audit(db, { ...ctx, principal: { kind: 'guest', organizationId: '', scope: 'signup' } }, { action: 'auth.signup', subjectType: 'invitation', subjectId: inv.id, outcome: 'succeeded', organizationId: null, metadata: { role: inv.role } });
+    let r: Awaited<ReturnType<typeof idp.signUp>>;
+    try {
+      r = await idp.signUp(inv.email, body.password);
+    } catch (err) {
+      await team.releaseSignupLock(db, inv.id);
+      return authFail(err);
+    }
+    await audit(db, guest, { action: 'auth.signup', subjectType: 'invitation', subjectId: inv.id, outcome: 'succeeded', organizationId: null, metadata: { role: inv.role } });
     return r.confirmationRequired ? { next: 'confirm_email' } : { next: 'enroll', pending: r.accessToken };
   });
 
@@ -296,14 +309,30 @@ export async function buildOpsApp(deps: OpsAppDeps): Promise<FastifyInstance> {
     const claims = await verify(body.recovery).catch(() => {
       throw unauthenticated('This reset link has expired. Request a new one.');
     });
-    let token = body.recovery;
-    const verified = (await idp.factors(token).catch(authFail)).filter((f) => f.status === 'verified');
-    if (verified.length) {
-      if (!body.code) throw new ApiError(400, 'code_required', 'Enter the 6-digit code from your authenticator app.');
-      if (!loginLimiter.allow(`mfa:${verified[0].id}`)) throw tooMany();
-      token = (await idp.verifyTotp(token, verified[0].id, body.code).catch(authFail)).accessToken;
+    // Fails closed: a reset always needs a verified authenticator and a
+    // current code from it. If the factors cannot be read, or none come back
+    // (whether the account has none or the IdP does not list them for a
+    // recovery token), the reset is refused rather than allowed without a
+    // second factor. The new password is only set with the aal2 token that
+    // verifying the code returns, for the same user as the recovery link.
+    const refuse = async (reason: string, status = 403, message = 'This reset can’t be completed without your authenticator. Ask the owner to reset your access.') => {
+      await audit(db, { ...ctx, principal: { kind: 'guest', organizationId: '', scope: 'reset' } }, { action: 'auth.password_reset', outcome: 'denied', organizationId: null, metadata: { reason } });
+      throw new ApiError(status, reason === 'factors_unavailable' ? 'mfa_unverifiable' : 'mfa_required', message);
+    };
+    let factors: Awaited<ReturnType<typeof idp.factors>>;
+    try {
+      factors = await idp.factors(body.recovery);
+    } catch {
+      return refuse('factors_unavailable', 503, 'Your authenticator could not be checked, so the password was not changed. Try again in a few minutes.');
     }
-    await idp.updatePassword(token, body.password).catch(authFail);
+    const verified = factors.filter((f) => f.status === 'verified');
+    if (!verified.length) return refuse((await team.hasMfaEvidence(db, claims.sub)) ? 'factors_missing_for_mfa_account' : 'no_verified_factor');
+    if (!body.code) throw new ApiError(400, 'code_required', 'Enter the 6-digit code from your authenticator app.');
+    if (!loginLimiter.allow(`mfa:${verified[0].id}`)) throw tooMany();
+    const stepped = await idp.verifyTotp(body.recovery, verified[0].id, body.code).catch(authFail);
+    const strong = await verify(stepped.accessToken).catch(() => null);
+    if (!strong || strong.aal !== 'aal2' || strong.sub !== claims.sub) return refuse('aal2_not_confirmed');
+    await idp.updatePassword(stepped.accessToken, body.password).catch(authFail);
     const revoked = await revokeUserSessions(db, claims.sub, 'password_reset');
     reply.header('Set-Cookie', clearCookie(cfg));
     await audit(db, { ...ctx, principal: { kind: 'guest', organizationId: '', scope: 'reset' } }, { action: 'auth.password_reset', outcome: 'succeeded', organizationId: null, metadata: { sessions_revoked: revoked } });
