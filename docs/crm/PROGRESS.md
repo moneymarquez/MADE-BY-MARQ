@@ -4,6 +4,39 @@ Newest first. Each entry records what changed, what was verified and how, what i
 
 Evidence labels: **confirmed** (a test or command in this repository showed it), **inferred** (follows from code that was read, not executed end to end), **unverified** (needs a live service or the owner).
 
+## 2026-12-09: DEV-001 portal crash and DEV-003 honest UI results
+
+**Branch:** `claude/dev-001-003-portal-and-copy` (draft PR; not merged, not deployed). Authorized by the owner ("go ahead with phase 0 and DEV-010"). Plan: `docs/crm/plan/06-implementation-briefs.md` on PR #24.
+
+### Work completed
+- **DEV-001, client portal crash.**
+  - The portal read `line_items` as an array, but the server stores the object `{ items, plan }`, so the portal Home threw as soon as a client had a proposal.
+  - `server/ops/portal.ts` now returns flat `lineItems` and `paymentPlan` arrays and never the stored object. `ops-app/src/portal.tsx` renders both.
+  - The new browser test fails on the old code (timeout waiting for the line items) and passes on the new code.
+- **DEV-003, honest results:**
+  - `useAction` messages can now come from the server's answer.
+  - An agent run reports `proposed`, `refused` or `failed` with its reason, instead of always saying "draft waiting for review".
+  - A meeting request says whether it was only saved in the CRM (calendar off) or is waiting for the calendar.
+  - "Approve the send in the client record" now says the link is not sent until someone approves it.
+  - An approval decision that was invalidated is shown as not applied.
+- **Every `window.prompt` and `window.confirm` was replaced** with an accessible in-app dialog (`useAsk` in `ops-app/src/lib.tsx`), with required reason fields.
+  - Reschedule now asks for the length, prefilled from the meeting, instead of hardcoding 30 minutes.
+  - The questionnaire link is shown once in a dialog.
+- **Copy and dead code:**
+  - The reject-reason label now says "recorded with the decision". The old "shown to the requester" wasn't true.
+  - The dead `awaiting_approval` branch was removed.
+
+### Verified (confirmed)
+- `npm run lint` added one warning, of the same kind the file already has for its other exported helpers. `npx tsc -b`, `npx tsc --noEmit -p tsconfig.server.json`, `npm run build` and `npm run build:ops` pass.
+- 241 tests passed locally (17 files), including the browser tests:
+  - new: the portal with a sent proposal at phone and desktop sizes, with axe and no page errors;
+  - new: acceptance from the portal;
+  - new: unit tests for the result messages;
+  - a lifecycle assertion on the portal projection shape.
+
+### Still open
+- Showing the reject reason on the subject's timeline is not done yet; the reason is recorded on the approval.
+
 ## 2026-12-09: Partner Login hardening (issue #10, review of #8)
 
 **Branch:** `claude/partner-login-hardening` (PR against `main`; not merged).

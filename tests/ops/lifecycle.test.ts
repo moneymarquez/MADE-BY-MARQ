@@ -196,6 +196,10 @@ describeDb('client lifecycle: lead → ongoing service', () => {
     const home = ok(await client.get('/api/portal'));
     expect(home.client).toBe('Acme Bakery');
     expect(JSON.stringify(home)).not.toMatch(/internal_notes|merchant_account|approved_by/);
+    // The portal gets flat arrays, never the stored { items, plan } object (the old portal crashed on it).
+    expect(home.proposals[0].lineItems).toEqual([{ description: 'Site', quantity: 1, unitMinor: 300_000 }]);
+    expect(home.proposals[0].paymentPlan).toEqual([{ label: 'Deposit', percent: 50, dueDays: 0 }, { label: 'Final', percent: 50, dueDays: 30 }]);
+    expect(home.proposals[0]).not.toHaveProperty('line_items');
     expect((await client.get('/api/clients')).status).toBe(403);
     const ih = ok(await intruder.get('/api/portal'));
     expect(ih.engagements).toEqual([]);

@@ -5,7 +5,7 @@ import '@fontsource-variable/inter/index.css';
 import './styles.css';
 import { AccountSetup, ResetPassword, SignIn } from './signin';
 import {
-  ApiError, Badge, Dialog, Empty, Failure, Table, Field, Loading, View, day, get, label, money, navigate, onSignedOut, onStepUp, patch, post, useAction, usePathRoute, useResource, when,
+  ApiError, Badge, Dialog, Empty, Failure, Table, Field, Loading, View, day, get, label, money, navigate, onSignedOut, onStepUp, patch, post, useAction, useAsk, usePathRoute, useResource, when,
   type ApiFailure,
 } from './lib';
 import { AgentsPanel, CommercialPanel, MeetingsPanel, PlanRevision, ProjectWork, ServicePanel, StartProject } from './panels';
@@ -257,12 +257,21 @@ function Overview({ me }: { me: Me }) {
 
 function Approvals({ rows, owner, onDone }: { rows: any[]; owner: boolean; onDone: () => void }) {
   const a = useAction();
+  const q = useAsk();
   if (!rows.length) return <Empty title="Nothing is waiting for a decision." />;
-  const decide = (x: any, approve: boolean) => void a.run(async () => {
-    const reason = approve ? null : window.prompt('Reason for rejecting (shown to the requester):') ?? null;
-    await post(`/api/approvals/${x.id}/decide`, { approve, subjectHash: x.subject_hash, reason });
-    onDone();
-  }, approve ? 'Approved.' : 'Rejected.');
+  const decide = (x: any, approve: boolean) => void (async () => {
+    let reason: string | null = null;
+    if (!approve) {
+      const v = await q.ask({ title: `Reject: ${label(x.kind)}`, fields: [{ name: 'reason', label: 'Reason (recorded with the decision)', type: 'textarea', required: true }], confirmLabel: 'Reject', danger: true });
+      if (!v) return;
+      reason = String(v.reason);
+    }
+    await a.run(async () => {
+      const r = await post<{ status?: string; reason?: string | null }>(`/api/approvals/${x.id}/decide`, { approve, subjectHash: x.subject_hash, reason });
+      onDone();
+      return r;
+    }, (r) => r?.status === 'invalidated' ? { ok: false, text: `Not applied: ${r.reason ?? 'the request changed since it was made'}.` } : approve ? 'Approved.' : 'Rejected.');
+  })();
   return (
     <>
       <Table empty="" rows={rows} cols={[
@@ -277,6 +286,7 @@ function Approvals({ rows, owner, onDone }: { rows: any[]; owner: boolean; onDon
         ) : <span className="muted">Owner decides</span>],
       ]} />
       {a.node}
+      {q.node}
     </>
   );
 }
@@ -325,6 +335,7 @@ function Pipeline() {
 function Leads({ go }: { go: (r: string) => void }) {
   const [r, reload] = useResource<any[]>('/api/leads');
   const a = useAction();
+  const q = useAsk();
   const [f, setF] = useState({ businessName: '', contactName: '', contactEmail: '', channel: 'referral' });
   const add = (e: FormEvent) => {
     e.preventDefault();
@@ -349,12 +360,13 @@ function Leads({ go }: { go: (r: string) => void }) {
             ['Action', (l) => l.status === 'new' || l.status === 'reviewing' ? (
               <div className="row">
                 <button type="button" disabled={a.busy} onClick={() => void a.run(async () => { const c = await post(`/api/leads/${l.id}/convert`, {}); go(`/outreach/client/${c.clientId}`); })}>Convert</button>
-                <button type="button" className="secondary" disabled={a.busy} onClick={() => { const reason = window.prompt('Why disqualify?'); if (reason) void a.run(async () => { await post(`/api/leads/${l.id}/disqualify`, { reason }); reload(); }); }}>Disqualify</button>
+                <button type="button" className="secondary" disabled={a.busy} onClick={() => void (async () => { const v = await q.ask({ title: 'Disqualify lead', fields: [{ name: 'reason', label: 'Why disqualify?', type: 'textarea', required: true }], confirmLabel: 'Disqualify', danger: true }); if (v) await a.run(async () => { await post(`/api/leads/${l.id}/disqualify`, { reason: v.reason }); reload(); }, 'Lead disqualified.'); })()}>Disqualify</button>
               </div>
             ) : l.client_id ? <a href={`/app/outreach/client/${l.client_id}`}>Open company</a> : '—'],
           ]} />}
         </View>
         {a.node}
+        {q.node}
       </section>
       <section className="card" aria-labelledby="ld-new">
         <h2 id="ld-new">Add a lead</h2>
@@ -470,6 +482,7 @@ function Engagement({ e, contacts, me, onChange, go }: { e: any; contacts: any[]
   const open = e.status === 'open' || e.status === 'paused';
   const [b, reloadB] = useResource<{ next: string | null; reasons: string[] }>(open ? `/api/engagements/${e.id}/blockers` : null);
   const a = useAction();
+  const q = useAsk();
   const next = b.state === 'ready' ? b.data.next : null;
   const move = (to: string, extra: Record<string, unknown> = {}) => void a.run(async () => {
     await post(`/api/engagements/${e.id}/transition`, { to, expectedVersion: e.version, idempotencyKey: `ui-${crypto.randomUUID()}`, ...extra });
@@ -487,12 +500,13 @@ function Engagement({ e, contacts, me, onChange, go }: { e: any; contacts: any[]
         ) : <button type="button" disabled={a.busy} onClick={() => move(next)}>Move to {label(next)}</button>
       ) : null}
       {open && e.stage === 'questionnaire' && me.membership!.role !== 'staff' ? (
-        <button type="button" className="secondary" disabled={a.busy} onClick={() => { const reason = window.prompt('Reason for skipping the questionnaire:'); if (reason) move('meeting', { override: true, reason }); }}>Skip questionnaire (override)</button>
+        <button type="button" className="secondary" disabled={a.busy} onClick={() => void (async () => { const v = await q.ask({ title: 'Skip the questionnaire', fields: [{ name: 'reason', label: 'Reason (recorded)', type: 'textarea', required: true }], confirmLabel: 'Skip and move on' }); if (v) move('meeting', { override: true, reason: String(v.reason) }); })()}>Skip questionnaire (override)</button>
       ) : null}
       {open && e.stage === 'questionnaire' && primary ? (
-        <button type="button" className="secondary" disabled={a.busy} onClick={() => void a.run(async () => { const l = await post(`/api/engagements/${e.id}/questionnaire-links`, { contactId: primary.id }); window.prompt('Questionnaire link (a send draft was created too):', `${window.location.origin}${l.url}`); onChange(); })}>Create questionnaire link</button>
+        <button type="button" className="secondary" disabled={a.busy} onClick={() => void (async () => { const l = await a.run(() => post(`/api/engagements/${e.id}/questionnaire-links`, { contactId: primary.id })); if (!l) return; onChange(); await q.ask({ title: 'Questionnaire link', body: <><p>Copy this link now; it is shown only once. A send draft was also created, and it is sent only after someone approves it.</p><label className="field"><span className="field-label">Link</span><input readOnly value={`${window.location.origin}${l.url}`} onFocus={(ev) => ev.currentTarget.select()} /></label></>, confirmLabel: 'Done' }); })()}>Create questionnaire link</button>
       ) : null}
       {a.node}
+      {q.node}
       {e.status === 'open' || e.status === 'paused' || e.status === 'won' ? (
         <>
           <MeetingsPanel e={e} clientId={e.client_id} contacts={contacts} onChange={onChange} />
@@ -517,6 +531,7 @@ function Onboarding() {
 function OnboardingCard({ e }: { e: any }) {
   const [r, reload] = useResource<any>(`/api/engagements/${e.id}/commercial`);
   const a = useAction();
+  const q = useAsk();
   return (
     <section className="card" aria-label={`Onboarding ${e.client_name}`}>
       <h2><a href={`/app/outreach/client/${e.client_id}`}>{e.client_name}</a></h2>
@@ -529,7 +544,7 @@ function OnboardingCard({ e }: { e: any }) {
             ['Action', (i) => i.status === 'accepted' || i.status === 'waived' ? '✓' : (
               <div className="row">
                 <button type="button" disabled={a.busy} onClick={() => void a.run(async () => { await post(`/api/onboarding-items/${i.id}`, { status: 'accepted' }); reload(); })}>Accept</button>
-                {i.audience === 'client' ? <button type="button" className="secondary" disabled={a.busy} onClick={() => { const note = window.prompt('What needs to change?'); if (note) void a.run(async () => { await post(`/api/onboarding-items/${i.id}`, { status: 'returned', note }); reload(); }); }}>Return</button> : null}
+                {i.audience === 'client' ? <button type="button" className="secondary" disabled={a.busy} onClick={() => void (async () => { const v = await q.ask({ title: `Return: ${i.title}`, fields: [{ name: 'note', label: 'What needs to change?', type: 'textarea', required: true }], confirmLabel: 'Return to client' }); if (v) await a.run(async () => { await post(`/api/onboarding-items/${i.id}`, { status: 'returned', note: v.note }); reload(); }, 'Returned to the client.'); })()}>Return</button> : null}
               </div>
             )],
           ]} />
@@ -539,6 +554,7 @@ function OnboardingCard({ e }: { e: any }) {
         )}
       </View>
       {a.node}
+      {q.node}
     </section>
   );
 }
@@ -564,6 +580,7 @@ function ProjectDetail({ id, me }: { id: string; me: Me }) {
   const [arts, reloadA] = useResource<any[]>(`/api/projects/${id}/artifacts`);
   const [plan, reloadP] = useResource<any>(`/api/projects/${id}/plan`);
   const a = useAction();
+  const q = useAsk();
   const [capture, setCapture] = useState('');
   const canTriage = me.membership!.role !== 'staff';
   return (
@@ -578,8 +595,15 @@ function ProjectDetail({ id, me }: { id: string; me: Me }) {
             ['Move', (t) => (
               <select aria-label={`Move ${t.title}`} value={t.status} disabled={a.busy} onChange={(ev) => {
                 const status = ev.target.value;
-                const evidence = status === 'done' && t.evidence_required ? [{ label: 'evidence', ref: window.prompt('Link or reference proving this is done:') ?? '' }] : undefined;
-                void a.run(async () => { await post(`/api/tasks/${t.id}/move`, { status, expectedVersion: t.version, evidence }); reloadT(); });
+                void (async () => {
+                  let evidence: Array<{ label: string; ref: string }> | undefined;
+                  if (status === 'done' && t.evidence_required) {
+                    const v = await q.ask({ title: `Finish: ${t.title}`, fields: [{ name: 'ref', label: 'Link or reference proving this is done', required: true }], confirmLabel: 'Mark done' });
+                    if (!v) return;
+                    evidence = [{ label: 'evidence', ref: String(v.ref) }];
+                  }
+                  await a.run(async () => { await post(`/api/tasks/${t.id}/move`, { status, expectedVersion: t.version, evidence }); reloadT(); }, `Moved to ${label(status)}.`);
+                })();
               }}>
                 {['todo', 'in_progress', 'blocked', 'in_review', 'done', 'cancelled'].map((s) => <option key={s} value={s}>{label(s)}</option>)}
               </select>
@@ -587,6 +611,7 @@ function ProjectDetail({ id, me }: { id: string; me: Me }) {
           ]} />}
         </View>
         {a.node}
+        {q.node}
       </section>
       <section className="card" aria-labelledby="pj-d">
         <h2 id="pj-d">Dispatch</h2>
@@ -675,6 +700,7 @@ function MyChecklist() {
 function TeamAdmin({ owner }: { owner: boolean }) {
   const [r, reload] = useResource<any>('/api/team');
   const a = useAction();
+  const q = useAsk();
   const [inv, setInv] = useState({ email: '', role: 'staff' });
   const [link, setLink] = useState<string | null>(null);
   return (
@@ -692,8 +718,8 @@ function TeamAdmin({ owner }: { owner: boolean }) {
               ['Access', (m) => owner && m.role !== 'owner' ? (
                 <div className="row">
                   {m.status !== 'active' && m.status !== 'offboarded' ? <button type="button" disabled={a.busy} onClick={() => void a.run(async () => { await post(`/api/team/members/${m.id}/status`, { status: 'active', reason: 'owner review' }); reload(); }, 'Activated.')}>Activate</button> : null}
-                  {m.status === 'active' ? <button type="button" className="secondary" disabled={a.busy} onClick={() => { const reason = window.prompt('Reason for suspending:'); if (reason) void a.run(async () => { await post(`/api/team/members/${m.id}/status`, { status: 'suspended', reason }); reload(); }, 'Suspended; sessions ended.'); }}>Suspend</button> : null}
-                  {m.status !== 'offboarded' ? <button type="button" className="danger" disabled={a.busy} onClick={() => { const reason = window.prompt('Reason for offboarding (this ends all access):'); if (reason) void a.run(async () => { await post(`/api/team/members/${m.id}/status`, { status: 'offboarded', reason }); reload(); }, 'Offboarded.'); }}>Offboard</button> : null}
+                  {m.status === 'active' ? <button type="button" className="secondary" disabled={a.busy} onClick={() => void (async () => { const v = await q.ask({ title: `Suspend ${m.display_name ?? m.email}`, fields: [{ name: 'reason', label: 'Reason', type: 'textarea', required: true }], confirmLabel: 'Suspend', danger: true }); if (v) await a.run(async () => { await post(`/api/team/members/${m.id}/status`, { status: 'suspended', reason: v.reason }); reload(); }, 'Suspended; sessions ended.'); })()}>Suspend</button> : null}
+                  {m.status !== 'offboarded' ? <button type="button" className="danger" disabled={a.busy} onClick={() => void (async () => { const v = await q.ask({ title: `Offboard ${m.display_name ?? m.email}`, body: 'This ends all of their access.', fields: [{ name: 'reason', label: 'Reason', type: 'textarea', required: true }], confirmLabel: 'Offboard', danger: true }); if (v) await a.run(async () => { await post(`/api/team/members/${m.id}/status`, { status: 'offboarded', reason: v.reason }); reload(); }, 'Offboarded.'); })()}>Offboard</button> : null}
                 </div>
               ) : '—'],
             ]} />
@@ -711,6 +737,7 @@ function TeamAdmin({ owner }: { owner: boolean }) {
         )}
       </View>
       {a.node}
+      {q.node}
     </section>
   );
 }

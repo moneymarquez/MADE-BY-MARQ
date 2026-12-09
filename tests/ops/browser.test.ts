@@ -187,7 +187,8 @@ const VIEWPORTS = [
     await page.getByText('Meetings').first().click();
     await page.getByLabel(/^Start/).fill('2027-03-10T10:00');
     await page.getByRole('button', { name: 'Request meeting' }).click();
-    await shown(page.getByText('Meeting requested.'));
+    // Calendar integration is off here, so the UI must say no invite was sent.
+    await shown(page.getByText('Meeting saved as confirmed in the CRM. Calendar integration is off, so no invite was sent.'));
     await axe(page, 'client record panels (desktop)');
     await ctx.close();
   }, 60_000);
@@ -232,6 +233,37 @@ const VIEWPORTS = [
     await page.waitForURL(/portal\.html/);
     await ctx.close();
   }, 60_000);
+
+  it('client portal renders a sent proposal with its line items and plan, and accepts it (phone and desktop)', async () => {
+    const o = await h.user('owner4@ui.test', 'owner');
+    const cid = (await o.post('/api/clients', { name: 'Proposal Pottery' })).body.id;
+    await h.user('potter@ui.test', 'client', { clientId: cid });
+    const eid = (await o.post(`/api/clients/${cid}/engagements`, { title: 'Website rebuild' })).body.id;
+    const pr = (await o.post(`/api/engagements/${eid}/proposals`, { currency: 'usd', scope: 'A new site with online booking.', lineItems: [{ description: 'Website rebuild', quantity: 1, unitMinor: 240_000 }, { description: 'Monthly SEO', quantity: 3, unitMinor: 50_000 }], paymentPlan: [{ label: 'Deposit', percent: 50, dueDays: 0 }, { label: 'Balance', percent: 50, dueDays: 30 }] })).body;
+    expect(pr.id).toBeTruthy();
+    // Owner approval is covered in lifecycle.test.ts; mark it approved and sent here so the screen itself is tested.
+    await h.db.query(`update ops.proposal_versions set status='sent', approved_hash=content_hash where id=$1`, [pr.id]);
+    for (const vp of [VIEWPORTS[0], VIEWPORTS[2]]) {
+      const ctx = await browser.newContext({ bypassCSP: true, viewport: { width: vp.width, height: vp.height } });
+      const page = await ctx.newPage();
+      const errors: string[] = [];
+      page.on('pageerror', (e: Error) => errors.push(e.message));
+      await signIn(page, 'potter@ui.test', '/portal.html');
+      await shown(page.getByRole('heading', { name: 'Proposal Pottery', level: 1 }));
+      await shown(page.getByText('Website rebuild × 1 — $2,400.00'));
+      await shown(page.getByText('Monthly SEO × 3 — $1,500.00'));
+      await shown(page.getByRole('heading', { name: 'Payment plan' }));
+      await shown(page.getByText('Balance: 50%, due 30 days after you sign the agreement'));
+      await axe(page, `portal with proposal (${vp.name})`);
+      if (vp.name === 'desktop') {
+        await page.getByRole('button', { name: 'Accept this proposal' }).click();
+        await shown(page.getByText('Thank you — accepted. We will send the agreement next.'));
+      }
+      expect(errors, `page errors (${vp.name})`).toEqual([]);
+      await ctx.close();
+    }
+    expect((await h.db.query(`select status from ops.proposal_versions where id=$1`, [pr.id])).rows[0].status).toBe('accepted');
+  }, 90_000);
 
   it('public questionnaire autosaves and submits without an account', async () => {
     const ctx = await browser.newContext({ bypassCSP: true, viewport: { width: 820, height: 1180 } });

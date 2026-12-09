@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from 'react';
-import { Badge, Field, Table, View, day, label, money, post, useAction, useResource, when } from './lib';
+import { Badge, Field, Table, View, day, label, money, post, useAction, useAsk, useResource, when } from './lib';
+import { agentRunMessage, minutesBetween } from './messages';
 
 // Record-level panels for the commercial path, meetings, projects, service
 // and agents. Every button maps to one server action that re-checks role,
@@ -29,6 +30,7 @@ function parseItems(text: string) {
 export function CommercialPanel({ e, contacts, role, onChange }: { e: any; contacts: any[]; role: Role; onChange: () => void }) {
   const [r, reload] = useResource<any>(`/api/engagements/${e.id}/commercial`);
   const a = useAction();
+  const q = useAsk();
   const [draft, setDraft] = useState({ currency: 'usd', scope: '', items: '', plan: 'half', notes: '' });
   const [agr, setAgr] = useState({ templateRef: '', templateVersion: '1', agencySignerName: '', agencySignerEmail: '' });
   const primary = contacts.find((c) => c.id === e.primary_contact_id);
@@ -58,7 +60,7 @@ export function CommercialPanel({ e, contacts, role, onChange }: { e: any; conta
               ['Action', (p) => p.status === 'draft' ? (
                 <button type="button" disabled={a.busy} onClick={() => void a.run(async () => { await post(`/api/proposals/${p.id}/submit`, {}); done(); }, 'Sent to the owner for approval.')}>Submit for approval</button>
               ) : (p.status === 'approved' || p.status === 'sent') && primary ? (
-                <button type="button" className="secondary" disabled={a.busy} onClick={() => { if (window.confirm(`Record that ${primary.full_name} accepted v${p.version} exactly as approved?`)) void a.run(async () => { await post(`/api/proposals/${p.id}/record-acceptance`, { contentHash: p.approved_hash ?? p.content_hash, contactId: primary.id }); done(); }, 'Acceptance recorded.'); }}>Record acceptance</button>
+                <button type="button" className="secondary" disabled={a.busy} onClick={() => void (async () => { if (await q.ask({ title: 'Record acceptance', body: `Record that ${primary.full_name} accepted version ${p.version} exactly as approved?`, confirmLabel: 'Record acceptance' })) await a.run(async () => { await post(`/api/proposals/${p.id}/record-acceptance`, { contentHash: p.approved_hash ?? p.content_hash, contactId: primary.id }); done(); }, 'Acceptance recorded.'); })()}>Record acceptance</button>
               ) : '—'],
             ]} />
             {d.proposals.some((p: any) => p.status === 'accepted') && !d.agreements.some((x: any) => !['cancelled', 'declined', 'expired'].includes(x.status)) ? (
@@ -81,8 +83,8 @@ export function CommercialPanel({ e, contacts, role, onChange }: { e: any; conta
               ['Countersigned', (x) => when(x.countersigned_at)],
               ['Action', (x) => role !== 'owner' ? '—' : x.status === 'client_signed' ? (
                 <button type="button" disabled={a.busy} onClick={() => void a.run(async () => { await post(`/api/agreements/${x.id}/countersign`, {}); done(); }, 'Countersigned. The onboarding checklist was created.')}>Countersign</button>
-              ) : ['draft', 'awaiting_approval', 'approved', 'sent'].includes(x.status) ? (
-                <button type="button" className="secondary" disabled={a.busy} onClick={() => { const reason = window.prompt('Reason for cancelling this agreement:'); if (reason) void a.run(async () => { await post(`/api/agreements/${x.id}/cancel`, { reason }); done(); }); }}>Cancel</button>
+              ) : ['draft', 'approved', 'sent'].includes(x.status) ? (
+                <button type="button" className="secondary" disabled={a.busy} onClick={() => void (async () => { const v = await q.ask({ title: 'Cancel this agreement', fields: [{ name: 'reason', label: 'Reason (recorded)', type: 'textarea', required: true }], confirmLabel: 'Cancel agreement', danger: true }); if (v) await a.run(async () => { await post(`/api/agreements/${x.id}/cancel`, { reason: v.reason }); done(); }, 'Agreement cancelled.'); })()}>Cancel</button>
               ) : '—'],
             ]} />
             <h4>Payments</h4>
@@ -95,7 +97,7 @@ export function CommercialPanel({ e, contacts, role, onChange }: { e: any; conta
             ]} />
             <p className="muted small">Payments are marked paid only by a signed provider event. A client returning from checkout changes nothing.</p>
             {role === 'owner' && !d.onboarding.length ? (
-              <button type="button" className="secondary" disabled={a.busy} onClick={() => { const reason = window.prompt('Reason for onboarding without the payment gate (recorded):'); if (reason) void a.run(async () => { await post(`/api/engagements/${e.id}/manual-onboarding`, { reason }); done(); }, 'Manual onboarding authorized.'); }}>Authorize manual onboarding</button>
+              <button type="button" className="secondary" disabled={a.busy} onClick={() => void (async () => { const v = await q.ask({ title: 'Onboard without the payment gate', body: 'Onboarding will start without a verified payment. Your reason is recorded in the audit log.', fields: [{ name: 'reason', label: 'Reason', type: 'textarea', required: true }], confirmLabel: 'Authorize' }); if (v) await a.run(async () => { await post(`/api/engagements/${e.id}/manual-onboarding`, { reason: v.reason }); done(); }, 'Manual onboarding authorized.'); })()}>Authorize manual onboarding</button>
             ) : null}
           </>
         )}
@@ -112,6 +114,7 @@ export function CommercialPanel({ e, contacts, role, onChange }: { e: any; conta
         <button type="submit" disabled={a.busy}>Save proposal draft</button>
       </form>
       {a.node}
+      {q.node}
     </details>
   );
 }
@@ -120,15 +123,19 @@ export function CommercialPanel({ e, contacts, role, onChange }: { e: any; conta
 export function MeetingsPanel({ e, clientId, contacts, onChange }: { e: any; clientId: string; contacts: any[]; onChange: () => void }) {
   const [r, reload] = useResource<any[]>(`/api/clients/${clientId}/appointments`);
   const a = useAction();
+  const q = useAsk();
   const tz = Intl.DateTimeFormat().resolvedOptions().timeZone || 'America/Denver';
   const [f, setF] = useState({ startsAt: '', durationMinutes: 30 });
   const done = () => { reload(); onChange(); };
   const book = (ev: FormEvent) => {
     ev.preventDefault();
     void a.run(async () => {
-      await post(`/api/engagements/${e.id}/appointments`, { startsAt: new Date(f.startsAt).toISOString(), durationMinutes: f.durationMinutes, timezone: tz, contactId: e.primary_contact_id ?? contacts[0]?.id ?? null, idempotencyKey: key() });
+      const r = await post(`/api/engagements/${e.id}/appointments`, { startsAt: new Date(f.startsAt).toISOString(), durationMinutes: f.durationMinutes, timezone: tz, contactId: e.primary_contact_id ?? contacts[0]?.id ?? null, idempotencyKey: key() });
       done();
-    }, 'Meeting requested. The calendar adapter confirms it.');
+      return r;
+    }, (r: any) => r?.status === 'reserved'
+      ? 'Meeting held. It is confirmed when the calendar accepts it.'
+      : 'Meeting saved as confirmed in the CRM. Calendar integration is off, so no invite was sent.');
   };
   return (
     <details className="panel" aria-label="Meetings">
@@ -141,10 +148,10 @@ export function MeetingsPanel({ e, clientId, contacts, onChange }: { e: any; cli
           ['Outcome', (x) => x.outcome ?? '—'],
           ['Action', (x) => ['requested', 'reserved', 'confirmed'].includes(x.status) ? (
             <div className="row wrap">
-              <button type="button" className="secondary" disabled={a.busy} onClick={() => void a.run(async () => { await post(`/api/appointments/${x.id}/calendar-link`, {}); done(); }, 'Calendar link drafted. Approve the send in the client record.')}>Draft calendar link</button>
-              <button type="button" className="secondary" disabled={a.busy} onClick={() => { const v = window.prompt('New start (YYYY-MM-DD HH:MM, your local time):'); if (v) void a.run(async () => { await post(`/api/appointments/${x.id}/reschedule`, { startsAt: new Date(v.replace(' ', 'T')).toISOString(), durationMinutes: 30, timezone: x.timezone, idempotencyKey: key() }); done(); }, 'Rescheduled.'); }}>Reschedule</button>
-              <button type="button" className="secondary" disabled={a.busy} onClick={() => { const reason = window.prompt('Reason for cancelling:'); if (reason) void a.run(async () => { await post(`/api/appointments/${x.id}/cancel`, { reason }); done(); }, 'Cancelled.'); }}>Cancel</button>
-              <button type="button" disabled={a.busy} onClick={() => { const outcome = window.prompt('Outcome and notes:'); if (outcome) void a.run(async () => { await post(`/api/appointments/${x.id}/outcome`, { attended: window.confirm('Did the client attend? (OK = yes)'), outcome }); done(); }, 'Outcome recorded.'); }}>Record outcome</button>
+              <button type="button" className="secondary" disabled={a.busy} onClick={() => void a.run(async () => { await post(`/api/appointments/${x.id}/calendar-link`, {}); done(); }, 'Calendar link drafted. It is not sent until someone approves it.')}>Draft calendar link</button>
+              <button type="button" className="secondary" disabled={a.busy} onClick={() => void (async () => { const v = await q.ask({ title: 'Reschedule meeting', fields: [{ name: 'startsAt', label: 'New start (your local time)', type: 'datetime-local', required: true }, { name: 'durationMinutes', label: 'Length (minutes)', type: 'number', required: true, min: 10, max: 240, initial: minutesBetween(x.starts_at, x.ends_at) }], confirmLabel: 'Reschedule' }); if (v) await a.run(async () => { await post(`/api/appointments/${x.id}/reschedule`, { startsAt: new Date(String(v.startsAt)).toISOString(), durationMinutes: Number(v.durationMinutes), timezone: x.timezone, idempotencyKey: key() }); done(); }, 'Rescheduled.'); })()}>Reschedule</button>
+              <button type="button" className="secondary" disabled={a.busy} onClick={() => void (async () => { const v = await q.ask({ title: 'Cancel meeting', fields: [{ name: 'reason', label: 'Reason', type: 'textarea', required: true }], confirmLabel: 'Cancel meeting', danger: true }); if (v) await a.run(async () => { await post(`/api/appointments/${x.id}/cancel`, { reason: v.reason }); done(); }, 'Cancelled.'); })()}>Cancel</button>
+              <button type="button" disabled={a.busy} onClick={() => void (async () => { const v = await q.ask({ title: 'Record outcome', fields: [{ name: 'attended', label: 'The client attended', type: 'checkbox', initial: true }, { name: 'outcome', label: 'Outcome and notes', type: 'textarea', required: true }], confirmLabel: 'Save outcome' }); if (v) await a.run(async () => { await post(`/api/appointments/${x.id}/outcome`, { attended: Boolean(v.attended), outcome: v.outcome }); done(); }, 'Outcome recorded.'); })()}>Record outcome</button>
             </div>
           ) : '—'],
         ]} />}
@@ -155,6 +162,7 @@ export function MeetingsPanel({ e, clientId, contacts, onChange }: { e: any; cli
         <button type="submit" disabled={a.busy}>Request meeting</button>
       </form>
       {a.node}
+      {q.node}
     </details>
   );
 }
@@ -213,6 +221,7 @@ export function PlanRevision({ projectId, latest, onDone }: { projectId: string;
 export function ServicePanel({ projectId, role }: { projectId: string; role: Role }) {
   const [r, reload] = useResource<any[]>(`/api/projects/${projectId}/service`);
   const a = useAction();
+  const q = useAsk();
   const [f, setF] = useState({ cadence: 'monthly', checklist: 'Review KPIs\nCheck listings and reviews\nSend health summary', anchorDate: new Date().toISOString().slice(0, 10) });
   const manager = role !== 'staff';
   const tz = Intl.DateTimeFormat().resolvedOptions().timeZone || 'America/Denver';
@@ -229,15 +238,15 @@ export function ServicePanel({ projectId, role }: { projectId: string; role: Rol
               ['Status', (c) => <Badge v={c.status} />],
               ['Invoice', (c) => c.invoice_ref ?? '—'],
               ['Action', (c) => c.status !== 'completed' && c.status !== 'skipped' ? (
-                <button type="button" disabled={a.busy} onClick={() => { const healthReview = window.prompt('Health review summary:'); if (healthReview) void a.run(async () => { await post(`/api/service/${s.id}/cycles/${c.sequence}/complete`, { healthReview, invoiceRef: window.prompt('Invoice reference (optional):') || null }); reload(); }, 'Cycle completed.'); }}>Complete</button>
+                <button type="button" disabled={a.busy} onClick={() => void (async () => { const v = await q.ask({ title: `Complete cycle ${c.sequence}`, fields: [{ name: 'healthReview', label: 'Health review summary', type: 'textarea', required: true }, { name: 'invoiceRef', label: 'Invoice reference (optional)' }], confirmLabel: 'Complete cycle' }); if (v) await a.run(async () => { await post(`/api/service/${s.id}/cycles/${c.sequence}/complete`, { healthReview: v.healthReview, invoiceRef: v.invoiceRef || null }); reload(); }, 'Cycle completed.'); })()}>Complete</button>
               ) : '—'],
             ]} />
             <div className="row wrap">
               {manager && s.status === 'active' ? <button type="button" className="secondary" disabled={a.busy} onClick={() => void a.run(async () => { await post(`/api/service/${s.id}/cycles`, {}); reload(); }, 'Next cycle scheduled.')}>Schedule next cycle</button> : null}
-              {manager && s.status === 'active' ? <button type="button" className="secondary" disabled={a.busy} onClick={() => { const reason = window.prompt('Reason for pausing:'); if (reason) void a.run(async () => { await post(`/api/service/${s.id}/status`, { status: 'paused', reason }); reload(); }); }}>Pause</button> : null}
+              {manager && s.status === 'active' ? <button type="button" className="secondary" disabled={a.busy} onClick={() => void (async () => { const v = await q.ask({ title: 'Pause service', fields: [{ name: 'reason', label: 'Reason', type: 'textarea', required: true }], confirmLabel: 'Pause' }); if (v) await a.run(async () => { await post(`/api/service/${s.id}/status`, { status: 'paused', reason: v.reason }); reload(); }, 'Service paused.'); })()}>Pause</button> : null}
               {manager && ['pending', 'paused', 'failed'].includes(s.status) ? <button type="button" disabled={a.busy} onClick={() => void a.run(async () => { await post(`/api/service/${s.id}/status`, { status: 'active' }); reload(); }, 'Service is active.')}>{s.status === 'pending' ? 'Activate service' : 'Resume'}</button> : null}
-              {manager && s.status !== 'cancelled' ? <button type="button" className="danger" disabled={a.busy} onClick={() => { const reason = window.prompt('Reason for cancelling the service:'); if (reason) void a.run(async () => { await post(`/api/service/${s.id}/status`, { status: 'cancelled', reason }); reload(); }); }}>Cancel service</button> : null}
-              <button type="button" className="secondary" disabled={a.busy} onClick={() => { const title = window.prompt('Issue title:'); if (title) void a.run(async () => { await post(`/api/service/${s.id}/issues`, { title, severity: 'medium' }); reload(); }, 'Issue opened.'); }}>Open issue</button>
+              {manager && s.status !== 'cancelled' ? <button type="button" className="danger" disabled={a.busy} onClick={() => void (async () => { const v = await q.ask({ title: 'Cancel service', fields: [{ name: 'reason', label: 'Reason', type: 'textarea', required: true }], confirmLabel: 'Cancel service', danger: true }); if (v) await a.run(async () => { await post(`/api/service/${s.id}/status`, { status: 'cancelled', reason: v.reason }); reload(); }, 'Service cancelled.'); })()}>Cancel service</button> : null}
+              <button type="button" className="secondary" disabled={a.busy} onClick={() => void (async () => { const v = await q.ask({ title: 'Open issue', fields: [{ name: 'title', label: 'Issue title', required: true }], confirmLabel: 'Open issue' }); if (v) await a.run(async () => { await post(`/api/service/${s.id}/issues`, { title: v.title, severity: 'medium' }); reload(); }, 'Issue opened.'); })()}>Open issue</button>
             </div>
             {s.issues.length ? <ul className="small">{s.issues.map((i: any) => <li key={i.id}>{i.title} <Badge v={i.status ?? i.severity} /></li>)}</ul> : null}
           </div>
@@ -253,6 +262,7 @@ export function ServicePanel({ projectId, role }: { projectId: string; role: Rol
         ) : <p className="muted">No service plan yet. An owner or manager sets it up.</p>}
       </View>
       {a.node}
+      {q.node}
     </section>
   );
 }
@@ -260,6 +270,7 @@ export function ServicePanel({ projectId, role }: { projectId: string; role: Rol
 // ── Agents (owner/manager) ──────────────────────────────────────────────
 export function AgentsPanel({ d, owner, onDone }: { d: any; owner: boolean; onDone: () => void }) {
   const a = useAction();
+  const q = useAsk();
   const [f, setF] = useState({ roleKey: d.folders[0]?.role_key ?? '', name: '', budget: '20' });
   const agents = d.folders.flatMap((x: any) => x.agents.map((ag: any) => ({ ...ag, role_key: x.role_key, sops: x.sops })));
   const accepted = (sops: any[]) => d.evaluations.filter((ev: any) => ev.status === 'passed' && ev.review_decision === 'accepted' && sops.some((s) => s.id === ev.sop_version_id && s.status === 'approved'));
@@ -281,7 +292,7 @@ export function AgentsPanel({ d, owner, onDone }: { d: any; owner: boolean; onDo
             ))}
             {owner && ag.status === 'active' ? <button type="button" className="secondary" disabled={a.busy} onClick={() => void a.run(async () => { await post(`/api/agents/${ag.id}/status`, { status: 'paused' }); onDone(); }, 'Agent paused.')}>Pause</button> : null}
             {owner && ag.status === 'paused' ? <button type="button" disabled={a.busy} onClick={() => void a.run(async () => { await post(`/api/agents/${ag.id}/status`, { status: 'active' }); onDone(); }, 'Agent resumed.')}>Resume</button> : null}
-            {owner && ag.status !== 'revoked' ? <button type="button" className="danger" disabled={a.busy} onClick={() => { if (window.confirm(`Revoke ${ag.name}? All its capabilities stop.`)) void a.run(async () => { await post(`/api/agents/${ag.id}/status`, { status: 'revoked' }); onDone(); }, 'Agent revoked.'); }}>Revoke</button> : null}
+            {owner && ag.status !== 'revoked' ? <button type="button" className="danger" disabled={a.busy} onClick={() => void (async () => { if (await q.ask({ title: `Revoke ${ag.name}?`, body: 'All of its capabilities stop. This cannot be undone.', confirmLabel: 'Revoke agent', danger: true })) await a.run(async () => { await post(`/api/agents/${ag.id}/status`, { status: 'revoked' }); onDone(); }, 'Agent revoked.'); })()}>Revoke</button> : null}
           </div>
         )],
       ]} />
@@ -295,6 +306,7 @@ export function AgentsPanel({ d, owner, onDone }: { d: any; owner: boolean; onDo
         </form>
       ) : null}
       {a.node}
+      {q.node}
     </>
   );
 }
@@ -340,7 +352,7 @@ export function ProjectWork({ projectId, role, tasks, onDone }: { projectId: str
           <h3>Agent drafts</h3>
           <ul className="stack">{agentTasks.map((t) => (
             <li key={t.id} className="row wrap">{t.title}
-              <button type="button" className="secondary" disabled={a.busy} onClick={() => void a.run(async () => { const r = await post<{ status: string; refusalReason?: string | null }>(`/api/tasks/${t.id}/agent-run`, { agentId: t.assignee_id }); onDone(); return r; }, 'Agent run finished. Its draft is waiting for review.')}>Ask agent for a draft</button>
+              <button type="button" className="secondary" disabled={a.busy} onClick={() => void a.run(async () => { const r = await post<{ status: string; reason?: string | null }>(`/api/tasks/${t.id}/agent-run`, { agentId: t.assignee_id }); onDone(); return r; }, agentRunMessage)}>Ask agent for a draft</button>
             </li>
           ))}</ul>
         </>
