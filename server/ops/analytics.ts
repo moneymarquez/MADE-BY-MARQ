@@ -101,10 +101,17 @@ export async function overview(ctx: Ctx) {
     many(ctx.db, `select f.id, f.title, f.due_at, f.client_id, c.name as client_name from ops.follow_ups f join ops.clients c on c.id=f.client_id where f.assignee_membership_id=$1 and f.done_at is null order by f.due_at limit 15`, [m.id]),
   ]);
   const approvals = m.role === 'owner' || m.role === 'manager' ? await pendingApprovals(ctx) : [];
+  // Outbound messages drafted but not yet approved (DEV-004). Owners and
+  // managers see the organization; outreach drafts need the owner.
+  const outbound = manager
+    ? (await one<{ drafts: number; outreach: number }>(ctx.db,
+        `select count(*)::int as drafts, count(*) filter (where kind='outreach')::int as outreach from ops.deliveries where organization_id=$1 and status='draft'`, [m.organizationId]))!
+    : null;
   const ops = manager ? await operations(ctx) : null;
   return {
     role: m.role,
     approvals,
+    outbound,
     myTasks,
     followUps,
     meetings,

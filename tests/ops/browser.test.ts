@@ -166,6 +166,102 @@ const VIEWPORTS = [
     await sctx.close();
   }, 60_000);
 
+  it('owner creates and edits a company, then clears the primary-contact blocker from the record (tablet)', async () => {
+    const ctx = await browser.newContext({ bypassCSP: true, viewport: { width: 820, height: 1180 } });
+    const page = await ctx.newPage();
+    await signIn(page, 'owner@ui.test');
+    await page.goto(`${ORIGIN}/app/outreach/companies`);
+    await page.getByRole('button', { name: 'Add company' }).click();
+    const dlg = page.getByRole('dialog');
+    await dlg.getByLabel('Company name').fill('Record Roofing');
+    await dlg.getByRole('button', { name: 'Create company' }).click();
+    await shown(page.getByRole('heading', { name: 'Record Roofing' }));
+    await page.getByRole('button', { name: 'Edit company' }).click();
+    await dlg.getByLabel('Website').fill('record-roofing.example');
+    await dlg.getByLabel('Status').selectOption('active');
+    await dlg.getByRole('button', { name: 'Save company' }).click();
+    await shown(page.getByText(/record-roofing\.example/));
+    // An engagement whose primary contact has no email is blocked.
+    const id = page.url().split('/client/')[1];
+    const owner2 = await h.user('owner-rec@ui.test', 'owner');
+    await owner2.post(`/api/clients/${id}/engagements`, { title: 'Roof site' });
+    await page.reload();
+    await shown(page.getByText('Choose a primary contact with an email address.'));
+    await page.getByRole('button', { name: 'Add contact' }).click();
+    await dlg.getByLabel('Contact name').fill('Rita Roofer');
+    await dlg.getByLabel('Email').fill('rita@roofing.example');
+    await dlg.getByLabel(/Primary contact for this company/).check();
+    await dlg.getByRole('button', { name: 'Save contact' }).click();
+    await shown(page.getByText('Contact saved.'));
+    await shown(page.getByText('Primary contact: Rita Roofer (rita@roofing.example)'));
+    await shown(page.getByRole('button', { name: 'Move to questionnaire' }));
+    expect(await page.getByText('Choose a primary contact with an email address.').count()).toBe(0);
+    // Next action, a follow-up and a consent record from the same page.
+    await page.getByRole('button', { name: 'Edit next action and owner' }).click();
+    await dlg.getByLabel('Next action').fill('Send the questionnaire');
+    await dlg.getByRole('button', { name: 'Save engagement' }).click();
+    await shown(page.getByText('Next action: Send the questionnaire'));
+    const fu = page.getByRole('region', { name: 'Follow-ups' });
+    await fu.getByLabel('Follow-up', { exact: true }).fill('Call Rita');
+    await fu.getByLabel('Due', { exact: true }).fill('2027-03-10T10:00');
+    await page.getByRole('button', { name: 'Add follow-up' }).click();
+    await shown(page.getByRole('cell', { name: 'Call Rita' }));
+    await page.getByRole('button', { name: 'Mark Call Rita done' }).click();
+    await shown(page.getByText('1 done.'));
+    const cs = page.getByRole('region', { name: 'Consent and suppression' });
+    await cs.getByLabel(/^Record/).selectOption('suppression');
+    await cs.getByLabel('Reason or evidence').fill('Asked not to be emailed');
+    await cs.getByRole('button', { name: 'Record', exact: true }).click();
+    await shown(page.getByText('In force: no messages are sent'));
+    await page.getByRole('button', { name: 'Lift suppression for rita@roofing.example' }).click();
+    await dlg.getByRole('button', { name: 'Lift suppression' }).click();
+    await shown(page.getByText(/^Lifted /));
+    await axe(page, 'client record editing (tablet)');
+    await ctx.close();
+  }, 60_000);
+
+  it('Outbound: with email off an approval is recorded but not sent; with it on the owner approves a fixture send (desktop)', async () => {
+    const owner = await h.user('owner-out@ui.test', 'owner');
+    const id = (await owner.post('/api/clients', { name: 'Outbound Oven' })).body.id;
+    await owner.post(`/api/clients/${id}/contacts`, { fullName: 'Otto', email: 'otto@oven.example', isPrimary: true });
+    const ctx = await browser.newContext({ bypassCSP: true, viewport: { width: 1366, height: 900 } });
+    const page = await ctx.newPage();
+    await signIn(page, 'owner@ui.test');
+    await page.goto(`${ORIGIN}/app/outreach/client/${id}`);
+    await shown(page.getByText(/Email sending is off \(OPS_FLAG_EMAIL\)/));
+    await page.getByLabel('Subject').fill('Spring tune-up');
+    await page.getByLabel('Message', { exact: true }).fill('Hi Otto, a quick note about spring.');
+    await page.getByRole('button', { name: 'Save draft' }).click();
+    await shown(page.getByText('Draft, waiting for approval'));
+    await page.getByRole('link', { name: 'Overview' }).first().click();
+    await shown(page.getByText(/drafts? waiting for approval, 1 of them outreach/));
+    await page.goto(`${ORIGIN}/app/outreach/client/${id}`);
+    await page.getByRole('button', { name: 'Approve Spring tune-up' }).click();
+    await shown(page.getByText(/Approved, not sent\. Email sending is off/).first());
+    expect(await page.getByText('Handed to the email provider').count()).toBe(0);
+    expect(h.providers.state.sentEmails.filter((m) => m.to === 'otto@oven.example')).toHaveLength(0);
+    // Turn sending on (fixture provider) and approve again.
+    h.cfg.flags.email = true;
+    h.cfg.flags.outreach = true;
+    try {
+      await page.reload();
+      await shown(page.getByRole('button', { name: 'Approve Spring tune-up' }));
+      expect(await page.getByText(/Approving a message records the approval/).count()).toBe(0);
+      await page.getByRole('button', { name: 'Approve Spring tune-up' }).click();
+      await shown(page.getByText('Approved and queued to send.'));
+      await h.db.query(`update ops.outbox_jobs set run_after = now() where kind='delivery.send'`);
+      await h.work();
+      await page.reload();
+      await shown(page.getByText('Handed to the email provider'));
+      expect(h.providers.state.sentEmails.filter((m) => m.to === 'otto@oven.example')).toHaveLength(1);
+      await axe(page, 'outbound panel (desktop)');
+    } finally {
+      h.cfg.flags.email = false;
+      h.cfg.flags.outreach = false;
+      await ctx.close();
+    }
+  }, 60_000);
+
   it('staff drafts a proposal and requests a meeting from the client record', async () => {
     const ctx = await browser.newContext({ bypassCSP: true, viewport: { width: 1366, height: 900 } });
     const page = await ctx.newPage();
