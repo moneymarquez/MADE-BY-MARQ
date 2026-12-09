@@ -4,6 +4,45 @@ Newest first. Each entry records what changed, what was verified and how, what i
 
 Evidence labels: **confirmed** (a test or command in this repository showed it), **inferred** (follows from code that was read, not executed end to end), **unverified** (needs a live service or the owner).
 
+## 2026-12-09: Master CRM research, architecture and implementation plan
+
+**Branch:** `claude/crm-master-plan` (documentation only; no application code changed). **Audited at:** `MADE-BY-MARQ@bbb60aa`.
+
+### Work completed
+- Wrote the ten plan deliverables in [`docs/crm/plan/`](plan/README.md):
+  - the current-state audit;
+  - the architecture decisions;
+  - the eight-section functional spec, with button-level behavior;
+  - the integration research matrix;
+  - the data model and migration plan;
+  - the phased implementation briefs;
+  - the task tracker;
+  - the risk register;
+  - the test plan;
+  - the owner decision list.
+- Recorded that PR #8 (Partner Login), PR #11 (issue #9, CI backup timing) and PR #13 (issue #10, hardening) are merged into `main`. Nothing is deployed.
+
+### Found while auditing
+All four were found by reading code and were not executed (labelled **confirmed** in the plan):
+- **Portal crash:** the client portal throws once a proposal exists (`ops-app/src/portal.tsx:62` vs `server/ops/commercial.ts:64`).
+- **No real pay link:** no pay link exists outside fixture mode (`commercial.ts:270-274`).
+- **Wrong return URLs:** the Stripe return URLs don't match the Pay page's routes (`providers.ts:323-324`).
+- **Stalled installments:** installments 2+ never get a checkout (`commercial.ts:255,317,323`).
+
+**Mismatches between the docs and the code:**
+- OT-STRIPE-01 and issue #16 expect "needs reconciliation" after a refund of a paid installment. The code records `refunded` (outcome `applied`).
+- OT-AUTH-01 refers to a "Team → Audit" view that doesn't exist.
+- OT-EMAIL-01 expects provider-confirmed deliveries. There is no email webhook and no deliveries UI.
+
+### Not verified
+- Vendor facts marked unverified or quoted from excerpts in `plan/04-integration-research.md`. The official pages were blocked by the session's network policy.
+- Issue #16's claim that staging `/readyz` returned 200.
+
+### Next steps
+- The owner reviews the plan and answers the decisions in `plan/10-owner-decisions.md`.
+- The owner authorizes Phase 0 (DEV-001…009), DEV-010 and DEV-020 (OT-REVIEW-01).
+- Issue #12 (domain docs) is `claude-ready` and is not yet done.
+
 ## 2026-12-09: DEV-007 docs corrections, including the ops domain (issue #12)
 
 **Branch:** `claude/dev-007-docs` (docs and config examples only; draft PR; not merged).
@@ -26,7 +65,7 @@ Evidence labels: **confirmed** (a test or command in this repository showed it),
 
 ## 2026-12-09: Partner Login hardening (issue #10, review of #8)
 
-**Branch:** `claude/partner-login-hardening` (PR against `main`; not merged).
+**Branch:** `claude/partner-login-hardening` (PR #13). *Status updated 2026-12-09: merged into `main` (`bbb60aa`); not deployed.*
 
 ### Work completed
 
@@ -56,7 +95,7 @@ Evidence labels: **confirmed** (a test or command in this repository showed it),
 
 ## 2026-12-09: Partner Login, owner authentication and `/app` CRM access
 
-**Branch:** `claude/partner-login` (one PR; not merged, not deployed).
+**Branch:** `claude/partner-login` (PR #8). *Status updated 2026-12-09: merged into `main`; not deployed.*
 
 ### Work completed
 
