@@ -53,6 +53,11 @@ export const PAGE_META: Record<string, PageMeta> = {
     description: 'Your questionnaire summary and a time to talk.',
     noindex: true,
   },
+  '/partner-login': {
+    title: 'Partner Login — Made by Marq',
+    description: 'Sign-in for invited Made by Marq partners and team members.',
+    noindex: true,
+  },
 };
 
 /** The private payment page. Never indexed; never shows the agreement in

@@ -14,7 +14,7 @@ import { blockOutboundFetch } from '../outbound';
 //   node dist-server/ops.js migrate          apply pending migrations
 //   node dist-server/ops.js migrate:status   list applied/pending/drift
 //   node dist-server/ops.js rollback <id>    roll back to (and keep) <id>; owner-approved only
-//   node dist-server/ops.js bootstrap-owner <org-slug> "<Org name>" <email>
+//   node dist-server/ops.js bootstrap-owner <org-slug> "<Org name>" <email> [--username <name>]
 //   node dist-server/ops.js seed-academy <org-slug>
 //   node dist-server/ops.js seed-demo <org-slug>   (development/test only)
 //   node dist-server/ops.js manifest         print the A01 run manifest
@@ -58,11 +58,15 @@ async function main() {
         log({ msg: 'rolled back', migrations: await rollbackTo(db, args[0] === 'none' ? null : args[0]) });
         return;
       case 'bootstrap-owner': {
-        const [slug, name, email] = args;
-        if (!slug || !name || !email) throw new Error('usage: bootstrap-owner <org-slug> "<Org name>" <email>');
-        const r = await bootstrapOwner(db, cfg.publicOrigin, slug, name, email);
+        const ui = args.indexOf('--username');
+        const username = ui >= 0 ? args[ui + 1] : null;
+        const [slug, name, email] = ui >= 0 ? [...args.slice(0, ui), ...args.slice(ui + 2)] : args;
+        if (!slug || !name || !email || (ui >= 0 && !username)) throw new Error('usage: bootstrap-owner <org-slug> "<Org name>" <email> [--username <name>]');
+        const r = await bootstrapOwner(db, cfg.publicOrigin, slug, name, email, 24, username ?? null);
         // Printed once to the operator's terminal; only its hash is stored.
-        console.log(`Owner invitation (valid 24h, single use):\n${r.claimUrl}`);
+        // No password is created here: the owner chooses it privately on the
+        // setup page this link opens.
+        console.log(`Owner account setup link (valid 24h, single use${username ? `, username ${username}` : ''}):\n${r.claimUrl}`);
         return;
       }
       case 'seed-academy':

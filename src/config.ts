@@ -51,3 +51,18 @@ export const FEATURED_WORK = {
   isConcept: true,
   summary: 'A modern e-commerce experience for an outdoor goods shop.',
 } as const;
+
+/** Where the footer's "Partner Login" link goes: the internal operations
+ *  app's sign-in page, which runs on its own origin (for example
+ *  https://ops.<domain>/login). Set at build time with VITE_PARTNER_LOGIN_URL
+ *  (Cloudflare Workers Builds → Variables, or the Docker build arg). Only an
+ *  https URL, or http on localhost for local testing, is accepted. When it is
+ *  unset the link opens #/partner-login, which says plainly that partner
+ *  sign-in is not connected yet instead of linking somewhere broken. No
+ *  credential or secret belongs in this value: it is public. */
+export const PARTNER_LOGIN_URL: string = (() => {
+  // (Cast: this file is also compiled for the Worker, which has no vite/client types.)
+  const raw = String((import.meta as { env?: Record<string, string | undefined> }).env?.VITE_PARTNER_LOGIN_URL ?? '').trim();
+  return /^https:\/\/[^\s"'<>]+$/.test(raw) || /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?\/[^\s"'<>]*$/.test(raw) ? raw : '';
+})();
+export const PARTNER_LOGIN_HREF = PARTNER_LOGIN_URL || '#/partner-login';

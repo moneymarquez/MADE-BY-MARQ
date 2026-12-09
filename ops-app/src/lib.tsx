@@ -189,6 +189,38 @@ export function Dialog({ open, title, onClose, children }: { open: boolean; titl
   );
 }
 
+/** Path routes for the ops app (/login, /app/overview, …). Same-origin
+ *  links to /app/* are handled in place, without a full page load; the
+ *  server gates the same paths on a full load. */
+export function navigate(to: string, replace = false) {
+  if (to === window.location.pathname + window.location.search + window.location.hash) return;
+  window.history[replace ? 'replaceState' : 'pushState'](null, '', to);
+  window.dispatchEvent(new PopStateEvent('popstate'));
+}
+
+export function usePathRoute(): string {
+  const read = () => window.location.pathname;
+  const [path, setPath] = useState(read);
+  useEffect(() => {
+    const f = () => setPath(read());
+    const click = (e: MouseEvent) => {
+      if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+      const a = (e.target as Element | null)?.closest?.('a');
+      const href = a?.getAttribute('href');
+      if (!a || !href || a.target || !/^\/(app|login)(\/|$|\?)/.test(href)) return;
+      e.preventDefault();
+      navigate(href);
+    };
+    window.addEventListener('popstate', f);
+    document.addEventListener('click', click);
+    return () => {
+      window.removeEventListener('popstate', f);
+      document.removeEventListener('click', click);
+    };
+  }, []);
+  return path;
+}
+
 export function useHashRoute(): [string, (to: string) => void] {
   const read = () => (window.location.hash.replace(/^#/, '') || '/');
   const [route, setRoute] = useState(read);

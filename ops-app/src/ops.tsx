@@ -1,9 +1,11 @@
 import { StrictMode, useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
+import '@fontsource-variable/fraunces/opsz.css';
+import '@fontsource-variable/inter/index.css';
 import './styles.css';
-import { SignIn } from './signin';
+import { AccountSetup, ResetPassword, SignIn } from './signin';
 import {
-  ApiError, Badge, Dialog, Empty, Failure, Table, Field, Loading, View, day, get, label, money, onSignedOut, onStepUp, patch, post, useAction, useHashRoute, useResource, when,
+  ApiError, Badge, Dialog, Empty, Failure, Table, Field, Loading, View, day, get, label, money, navigate, onSignedOut, onStepUp, patch, post, useAction, usePathRoute, useResource, when,
   type ApiFailure,
 } from './lib';
 import { AgentsPanel, CommercialPanel, MeetingsPanel, PlanRevision, ProjectWork, ServicePanel, StartProject } from './panels';
@@ -25,7 +27,7 @@ interface Me {
 
 const SECTIONS: Array<{ key: string; label: string; roles: Role[] }> = [
   { key: 'overview', label: 'Overview', roles: ['owner', 'manager', 'staff'] },
-  { key: 'crm', label: 'CRM & outreach', roles: ['owner', 'manager', 'staff'] },
+  { key: 'outreach', label: 'Outreach', roles: ['owner', 'manager', 'staff'] },
   { key: 'onboarding', label: 'Onboarding', roles: ['owner', 'manager', 'staff'] },
   { key: 'projects', label: 'Projects', roles: ['owner', 'manager', 'staff'] },
   { key: 'team', label: 'Team', roles: ['owner', 'manager', 'staff'] },
@@ -35,8 +37,17 @@ const SECTIONS: Array<{ key: string; label: string; roles: Role[] }> = [
 const STAGES = ['lead', 'questionnaire', 'meeting', 'proposal', 'agreement', 'payment', 'onboarding', 'scaling_project', 'execution', 'owner_approval', 'delivery', 'ongoing_service'];
 
 // ── Root: session, claim links and sign-in ──────────────────────────────
+// Routes: /login (sign-in, and account setup from an invitation link at
+// /login#/claim/<token>), /reset-password, and the signed-in shell at
+// /app/<section>. The server gates /app/* before sending the page; this
+// component handles the same cases for in-app navigation.
+
+const LEGACY = /^#\/(overview|crm|onboarding|projects|team|analytics)(\/.*)?$/;
+const safeNext = (n: string | null) => (n && /^\/app(\/[A-Za-z0-9/_-]*)?$/.test(n) ? n : '/app/overview');
+const toApp = (r: string) => `/app${r.replace(/^\/crm(?=\/|$)/, '/outreach')}`;
+
 function App() {
-  const [route, go] = useHashRoute();
+  const path = usePathRoute();
   const [me, setMe] = useState<Me | null | 'loading' | { failure: ApiFailure }>('loading');
   const refresh = useCallback(() => {
     get<Me>('/api/me').then(setMe, (e: unknown) => {
@@ -47,12 +58,32 @@ function App() {
   useEffect(refresh, [refresh]);
   useEffect(() => onSignedOut(() => setMe(null)), []);
 
-  const claim = /^\/claim\/([A-Za-z0-9_-]{20,})$/.exec(route)?.[1];
+  // Old #/section links keep working: they move to the /app/ paths.
+  const legacy = LEGACY.test(window.location.hash) ? window.location.hash : null;
+  useEffect(() => { if (legacy) navigate(toApp(legacy.slice(1)), true); }, [legacy]);
+  const claim = /^#\/claim\/([A-Za-z0-9_-]{20,100})$/.exec(window.location.hash)?.[1];
+  const next = safeNext(new URLSearchParams(window.location.search).get('next'));
+  const go = useCallback((r: string) => navigate(toApp(r)), []);
+  const signedIn = me !== 'loading' && me !== null && !('failure' in me);
+  const internalActive = signedIn && (me as Me).membership?.status === 'active' && (me as Me).membership?.role !== 'client';
 
-  if (me === 'loading') return <main id="main" className="center"><Loading label="Checking your session" /></main>;
+  // Where the URL should be for the current session state.
+  useEffect(() => {
+    if (me === 'loading' || (me && 'failure' in me) || claim || legacy || path === '/reset-password') return;
+    if (!me && path.startsWith('/app')) navigate(`/login?next=${encodeURIComponent(path)}`, true);
+    else if (!me && path !== '/login') navigate('/login', true);
+    else if (internalActive && path === '/login') navigate(next, true);
+    else if (internalActive && !/^\/app\/./.test(path)) navigate('/app/overview', true);
+  }, [me, path, claim, legacy, internalActive, next]);
+
+  if (path === '/reset-password') return <ResetPassword />;
+  if (me === 'loading' || legacy) return <main id="main" className="center"><Loading label="Checking your session" /></main>;
   if (me && 'failure' in me) return <main id="main" className="center"><Failure failure={me.failure} retry={refresh} /><button type="button" onClick={refresh}>Try again</button></main>;
-  if (!me) return <SignIn onDone={refresh} claimPending={Boolean(claim)} />;
-  if (claim) return <Claim token={claim} onDone={() => { go('/overview'); refresh(); }} />;
+  if (!me) {
+    if (claim) return <AccountSetup token={claim} onDone={refresh} />;
+    return <SignIn onDone={refresh} />;
+  }
+  if (claim) return <Claim token={claim} onDone={() => { navigate('/app/overview', true); refresh(); }} />;
   if (!me.membership) return <Gate title="No team access yet" me={me}>Ask the owner for an invitation link, then open it while signed in as <strong>{me.email}</strong>.</Gate>;
   if (me.membership.role === 'client') {
     window.location.replace('/portal.html');
@@ -60,7 +91,8 @@ function App() {
   }
   if (me.membership.status === 'review_requested') return <Gate title="Waiting for owner review" me={me}>Your account is set up. The owner will review and activate your access.</Gate>;
   if (me.membership.status !== 'active') return <Gate title="Access unavailable" me={me}>Your access is {label(me.membership.status)}. Contact the owner.</Gate>;
-  return <Shell me={me} route={route} go={go} refresh={refresh} />;
+  if (!/^\/app\/./.test(path)) return <main id="main" className="center"><Loading label="Opening the Overview" /></main>;
+  return <Shell me={me} route={path.slice('/app'.length)} go={go} refresh={refresh} />;
 }
 
 function Gate({ title, me, children }: { title: string; me: Me; children: ReactNode }) {
@@ -75,7 +107,7 @@ function Gate({ title, me, children }: { title: string; me: Me; children: ReactN
 
 function SignOut() {
   return (
-    <button type="button" className="secondary" onClick={() => post('/api/auth/logout').finally(() => window.location.reload())}>
+    <button type="button" className="secondary" onClick={() => post('/api/auth/logout').finally(() => window.location.assign('/login'))}>
       Sign out
     </button>
   );
@@ -85,6 +117,7 @@ function Claim({ token, onDone }: { token: string; onDone: () => void }) {
   const a = useAction();
   return (
     <main id="main" className="center narrow">
+      <p className="brand">Made by Marq · Partner Login</p>
       <h1>Accept invitation</h1>
       <p>This link joins your signed-in account to the team. It works once and expires.</p>
       <button type="button" disabled={a.busy} onClick={() => void a.run(async () => { await post('/api/team/claim', { token }); onDone(); })}>Accept invitation</button>
@@ -115,7 +148,7 @@ function Shell({ me, route, go, refresh }: { me: Me; route: string; go: (r: stri
       <nav id="nav" aria-label="Sections" className={menuOpen ? 'open' : ''}>
         <ul>
           {nav.map((s) => (
-            <li key={s.key}><a href={`#/${s.key}`} aria-current={s.key === section ? 'page' : undefined}>{s.label}</a></li>
+            <li key={s.key}><a href={`/app/${s.key}`} aria-current={s.key === section ? 'page' : undefined}>{s.label}</a></li>
           ))}
         </ul>
       </nav>
@@ -168,7 +201,7 @@ function StepUp({ email }: { email: string }) {
 function Section({ name, rest, me, go, refresh }: { name: string; rest: string[]; me: Me; go: (r: string) => void; refresh: () => void }) {
   switch (name) {
     case 'overview': return <Overview me={me} />;
-    case 'crm': return rest[0] === 'client' && rest[1] ? <ClientDetail id={rest[1]} me={me} go={go} /> : <Crm tab={rest[0] ?? 'pipeline'} me={me} go={go} />;
+    case 'outreach': return rest[0] === 'client' && rest[1] ? <ClientDetail id={rest[1]} me={me} go={go} /> : <Crm tab={rest[0] ?? 'pipeline'} me={me} go={go} />;
     case 'onboarding': return <Onboarding />;
     case 'projects': return rest[0] ? <ProjectDetail id={rest[0]} me={me} /> : <Projects />;
     case 'team': return <Team me={me} refresh={refresh} />;
@@ -193,11 +226,11 @@ function Overview({ me }: { me: Me }) {
           ) : null}
           <section className="card" aria-labelledby="ov-tasks">
             <h2 id="ov-tasks">My tasks</h2>
-            <Table empty="No open tasks assigned to you." rows={d.myTasks} cols={[['Task', (t) => <a href={`#/projects/${t.project_id}`}>{t.title}</a>], ['Company', (t) => t.client_name], ['Status', (t) => <Badge v={t.status} />], ['Due', (t) => day(t.due_at)]]} />
+            <Table empty="No open tasks assigned to you." rows={d.myTasks} cols={[['Task', (t) => <a href={`/app/projects/${t.project_id}`}>{t.title}</a>], ['Company', (t) => t.client_name], ['Status', (t) => <Badge v={t.status} />], ['Due', (t) => day(t.due_at)]]} />
           </section>
           <section className="card" aria-labelledby="ov-fu">
             <h2 id="ov-fu">Follow-ups</h2>
-            <Table empty="No follow-ups due." rows={d.followUps} cols={[['Follow-up', (f) => f.title], ['Company', (f) => <a href={`#/crm/client/${f.client_id}`}>{f.client_name}</a>], ['Due', (f) => day(f.due_at)]]} />
+            <Table empty="No follow-ups due." rows={d.followUps} cols={[['Follow-up', (f) => f.title], ['Company', (f) => <a href={`/app/outreach/client/${f.client_id}`}>{f.client_name}</a>], ['Due', (f) => day(f.due_at)]]} />
           </section>
           <section className="card" aria-labelledby="ov-meet">
             <h2 id="ov-meet">Upcoming meetings</h2>
@@ -206,7 +239,7 @@ function Overview({ me }: { me: Me }) {
           {d.blocked.length ? (
             <section className="card" aria-labelledby="ov-blk">
               <h2 id="ov-blk">Needs attention</h2>
-              <Table empty="" rows={d.blocked} cols={[['Company', (e) => <a href={`#/crm/client/${e.client_id}`}>{e.client_name}</a>], ['Stage', (e) => label(e.stage)], ['Next action', (e) => e.next_action ?? '—'], ['Due', (e) => day(e.next_action_due)]]} />
+              <Table empty="" rows={d.blocked} cols={[['Company', (e) => <a href={`/app/outreach/client/${e.client_id}`}>{e.client_name}</a>], ['Stage', (e) => label(e.stage)], ['Next action', (e) => e.next_action ?? '—'], ['Due', (e) => day(e.next_action_due)]]} />
             </section>
           ) : null}
           <section className="card" aria-labelledby="ov-conn">
@@ -248,14 +281,14 @@ function Approvals({ rows, owner, onDone }: { rows: any[]; owner: boolean; onDon
   );
 }
 
-// ── CRM & outreach ──────────────────────────────────────────────────────
+// ── Outreach: pipeline, lead inbox, companies ──────────────────────────────────────────────────────
 function Crm({ tab, me, go }: { tab: string; me: Me; go: (r: string) => void }) {
   const tabs: Array<[string, string]> = [['pipeline', 'Pipeline'], ['leads', 'Lead inbox'], ['companies', 'Companies']];
   const visible = me.membership!.role === 'staff' ? tabs.filter(([k]) => k !== 'leads') : tabs;
   return (
     <>
-      <div className="tabs" role="navigation" aria-label="CRM views">
-        {visible.map(([k, l]) => <a key={k} href={`#/crm/${k}`} aria-current={tab === k ? 'page' : undefined}>{l}</a>)}
+      <div className="tabs" role="navigation" aria-label="Outreach views">
+        {visible.map(([k, l]) => <a key={k} href={`/app/outreach/${k}`} aria-current={tab === k ? 'page' : undefined}>{l}</a>)}
       </div>
       {tab === 'leads' ? <><Leads go={go} />{me.membership!.role === 'owner' ? <LegacyImport /> : null}</> : tab === 'companies' ? <Companies /> : <Pipeline />}
     </>
@@ -277,7 +310,7 @@ function Pipeline() {
       </div>
       <View r={r} retry={reload}>
         {(rows) => <Table empty="No open engagements match." rows={rows} cols={[
-          ['Company', (e) => <a href={`#/crm/client/${e.client_id}`}>{e.client_name}</a>],
+          ['Company', (e) => <a href={`/app/outreach/client/${e.client_id}`}>{e.client_name}</a>],
           ['Engagement', (e) => e.title],
           ['Stage', (e) => <Badge v={e.stage} />],
           ['Next action', (e) => e.next_action ?? <span className="muted">none</span>],
@@ -315,10 +348,10 @@ function Leads({ go }: { go: (r: string) => void }) {
             ['Received', (l) => day(l.received_at)],
             ['Action', (l) => l.status === 'new' || l.status === 'reviewing' ? (
               <div className="row">
-                <button type="button" disabled={a.busy} onClick={() => void a.run(async () => { const c = await post(`/api/leads/${l.id}/convert`, {}); go(`/crm/client/${c.clientId}`); })}>Convert</button>
+                <button type="button" disabled={a.busy} onClick={() => void a.run(async () => { const c = await post(`/api/leads/${l.id}/convert`, {}); go(`/outreach/client/${c.clientId}`); })}>Convert</button>
                 <button type="button" className="secondary" disabled={a.busy} onClick={() => { const reason = window.prompt('Why disqualify?'); if (reason) void a.run(async () => { await post(`/api/leads/${l.id}/disqualify`, { reason }); reload(); }); }}>Disqualify</button>
               </div>
-            ) : l.client_id ? <a href={`#/crm/client/${l.client_id}`}>Open company</a> : '—'],
+            ) : l.client_id ? <a href={`/app/outreach/client/${l.client_id}`}>Open company</a> : '—'],
           ]} />}
         </View>
         {a.node}
@@ -379,7 +412,7 @@ function Companies() {
       <div className="row filters"><Field label="Search companies"><input type="search" value={q} onChange={(e) => setQ(e.target.value)} /></Field></div>
       <View r={r} retry={reload}>
         {(rows) => <Table empty="No companies you can see." rows={rows} cols={[
-          ['Company', (c) => <a href={`#/crm/client/${c.id}`}>{c.name}</a>],
+          ['Company', (c) => <a href={`/app/outreach/client/${c.id}`}>{c.name}</a>],
           ['Status', (c) => <Badge v={c.status ?? 'prospect'} />],
           ['Stage', (c) => c.stage ? label(c.stage) : '—'],
           ['Owner', (c) => c.owner_name ?? '—'],
@@ -486,7 +519,7 @@ function OnboardingCard({ e }: { e: any }) {
   const a = useAction();
   return (
     <section className="card" aria-label={`Onboarding ${e.client_name}`}>
-      <h2><a href={`#/crm/client/${e.client_id}`}>{e.client_name}</a></h2>
+      <h2><a href={`/app/outreach/client/${e.client_id}`}>{e.client_name}</a></h2>
       <View r={r} retry={reload}>
         {(d) => d.onboarding.length ? (
           <Table empty="" rows={d.onboarding} cols={[
@@ -516,7 +549,7 @@ function Projects() {
   return (
     <View r={r} retry={reload}>
       {(rows) => <Table empty="No projects you can see yet." rows={rows} cols={[
-        ['Project', (p) => <a href={`#/projects/${p.id}`}>{p.name}</a>],
+        ['Project', (p) => <a href={`/app/projects/${p.id}`}>{p.name}</a>],
         ['Company', (p) => p.client_name ?? '—'],
         ['Status', (p) => <Badge v={p.status} />],
         ['Open tasks', (p) => p.open_tasks ?? '—'],
@@ -665,7 +698,7 @@ function TeamAdmin({ owner }: { owner: boolean }) {
               ) : '—'],
             ]} />
             {owner ? (
-              <form className="row wrap" onSubmit={(e) => { e.preventDefault(); void a.run(async () => { const res = await post('/api/team/invitations', inv); setLink(`${window.location.origin}/${res.claimUrl.replace(/^\//, '')}`); setInv({ ...inv, email: '' }); reload(); }, 'Invitation created. Share the link privately.'); }}>
+              <form className="row wrap" onSubmit={(e) => { e.preventDefault(); void a.run(async () => { const res = await post('/api/team/invitations', inv); setLink(res.claimUrl); setInv({ ...inv, email: '' }); reload(); }, 'Invitation created. Share the link privately.'); }}>
                 <Field label="Invite by email"><input type="email" required value={inv.email} onChange={(e) => setInv({ ...inv, email: e.target.value })} /></Field>
                 <Field label="Role"><select value={inv.role} onChange={(e) => setInv({ ...inv, role: e.target.value })}><option value="staff">staff</option><option value="manager">manager</option></select></Field>
                 <button type="submit" disabled={a.busy}>Create invitation</button>

@@ -6,7 +6,7 @@ Every rule below is enforced **on the server, on every request** (`server/ops/au
 
 | Identity | How it authenticates | Scope |
 |---|---|---|
-| **Owner** | Supabase password + TOTP (`aal2`), server session cookie | Everything in the organization. Sensitive changes need a **fresh step-up**: the authenticator code re-entered within `OPS_STEP_UP_MINUTES` (default 10). |
+| **Owner** | Supabase password + TOTP (`aal2`), server session cookie. Signs in at `/login` with a username (`fluffyzebra`) or email; the username only maps to the account email on the server and grants nothing by itself (`tests/ops/partner-login.test.ts`). | Everything in the organization. Sensitive changes need a **fresh step-up**: the authenticator code re-entered within `OPS_STEP_UP_MINUTES` (default 10). |
 | **Manager** | Same | All companies, pipeline and projects. Prepares commercial and delivery work. Cannot change rates once approved, contracts, payments, access, roles or agent capabilities. |
 | **Staff** | Same | Only companies they own, were explicitly granted (`client_access`), or have open assigned tasks in. Same "not found" answer for missing and forbidden records (no existence oracle). |
 | **Client** | Same account type, membership role `client` bound to one company | Portal projection of their own company only (`/api/portal*`). Never the staff API. Never sees internal notes, tasks, scores, transcripts, team paperwork or other clients' ids. |

@@ -1,5 +1,7 @@
 import { StrictMode, useCallback, useEffect, useState, type FormEvent } from 'react';
 import { createRoot } from 'react-dom/client';
+import '@fontsource-variable/fraunces/opsz.css';
+import '@fontsource-variable/inter/index.css';
 import './styles.css';
 import { SignIn } from './signin';
 import { ApiError, Empty, Failure, Field, Loading, View, day, get, label, money, post, useAction, useHashRoute, useResource, type ApiFailure } from './lib';
@@ -28,7 +30,7 @@ function Portal() {
   }, []);
   useEffect(check, [check]);
   if (state === 'loading') return <main id="main" className="center"><Loading label="Opening your portal" /></main>;
-  if (state === 'signin') return <SignIn onDone={check} title="Made by Marq · Client portal" />;
+  if (state === 'signin') return <SignIn onDone={check} title="Client portal" identifierLabel="Email" />;
   if (typeof state === 'object') return <main id="main" className="center"><Failure failure={state.failure} retry={check} /></main>;
   return <Home />;
 }

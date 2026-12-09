@@ -17,7 +17,9 @@ node dist-server/ops.js <command>
   migrate          apply pending migrations from ops/db/migrations (advisory-locked, transactional)
   migrate:status   list applied, pending and drifted migrations (no changes)
   rollback <id|none>   run down migrations newer than <id> (none = all). Destroys data in the dropped tables.
-  bootstrap-owner <org-slug> "<Org name>" <email>   print a single-use owner claim link (24 h)
+  bootstrap-owner <org-slug> "<Org name>" <email> [--username <name>]
+                   print a single-use owner account-setup link (24 h); the owner
+                   chooses the password on that page. No password is created here.
   seed-academy [org-slug]   create role folders and DRAFT SOP candidates (safe in every environment)
   seed-demo [org-slug]      demo data marked is_demo (development/test only; refused elsewhere)
   manifest         print the run manifest (no secrets)
@@ -27,7 +29,10 @@ node dist-server/ops.js <command>
 |---|---|
 | `GET /healthz` | Liveness. No external calls. |
 | `GET /readyz` | `200 ok` only when the database answers, the UI build is present and no migration is pending or drifted. The body includes the run manifest: version, environment, database host/name, origin, auth/provider/storage/Stripe modes and flags. It never shows secrets. |
-| `/` | Staff app (six sections: Overview, CRM & outreach, Onboarding, Projects, Team, Analytics). |
+| `/login` | Partner Login: sign in with username or email, password, then an authenticator code. Already signed in → `/app/overview`. Account setup from an invitation opens at `/login#/claim/<token>`. |
+| `/reset-password` | Target of the "Forgot your password?" email (Supabase recovery link). |
+| `/app/overview`, `/app/outreach[/pipeline\|leads\|companies\|client/<id>]`, `/app/onboarding`, `/app/projects[/<id>]`, `/app/team`, `/app/analytics` | The staff app's six sections. Gated on the server: no session → `302 /login?next=…`; a client contact → `302 /portal.html`. Every API call is authorized again. Old `/#/crm/…` style links redirect to these paths. |
+| `/` | Sends you to `/login` or `/app/overview`. |
 | `/portal.html` | Client portal (their own company only). |
 | `/#/q/<token>` | Public questionnaire link (expiring, rotatable, no account). |
 | `POST /api/webhooks/stripe/<org-slug>` | Stripe events, `stripe-signature` header, raw body. |
@@ -45,7 +50,7 @@ Defaults are zero side effects: `OPS_PROVIDER_MODE=fixture` makes no provider ca
    - Domain: its own https origin, for example `ops-staging.madebymarquez.com`. Do not mount it under the website's domain.
 3. Environment: set the variables from the owner checklist (OT-STAGING-01, then each provider entry). Secrets go only in Dokploy's environment settings.
 4. Worker: either `OPS_EMBEDDED_WORKER=true` on this app, or a third app from the same image with command `node --enable-source-maps dist-server/ops.js worker` and the same environment. Run exactly one of the two in production to keep logs simple; running both is safe (jobs are leased with `SKIP LOCKED`).
-5. Open a terminal on the app and run migrations (below), then `seed-academy`, then `bootstrap-owner`.
+5. Open a terminal on the app and run migrations (below), then `seed-academy`, then `bootstrap-owner … --username fluffyzebra` (exact steps: OT-AUTH-01).
 
 Promote to production by pointing the production app at the **same image tag** after staging is verified.
 
