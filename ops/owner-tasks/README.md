@@ -22,7 +22,6 @@ These choices block specific workflows. Everything independent of them is built 
 | OT-DOCUSEAL-01 (part) | Agreement template and signer roles | Fixture e-signature | C02 beyond fixtures |
 | OT-AGENT-01 (part) | Which imported agent roles to activate, model account and spend limits | All SOPs are drafts; all agent capabilities pending | D05 beyond fixtures |
 | OT-STAGING-02 | Rollout: pilot scope and go-live | Nothing deployed | E04, any live use |
-| OT-LOGIN-01 | Ops domain for the website's Partner Login link | Link opens the site's "not connected yet" page | Partner Login reaching the sign-in page |
 
 ---
 
@@ -35,7 +34,7 @@ These choices block specific workflows. Everything independent of them is built 
 
 1. Supabase dashboard → the Made by Marq project for this environment → **Authentication → Sign In / Providers → Email**: enabled. Turn on "Confirm email".
 2. **Authentication → Multi-Factor**: enable **TOTP** (app authenticator).
-3. **Authentication → URL Configuration**: Site URL = the ops origin's sign-in page (for example `https://ops.<your-domain>/login`). Add **`https://ops.<your-domain>/reset-password`** to Redirect URLs: the "Forgot your password?" email sends people there.
+3. **Authentication → URL Configuration**: Site URL = the ops origin's sign-in page `https://ops.madebymarquez.com/login` (staging: `https://ops-staging.madebymarquez.com/login`). Add **`https://ops.madebymarquez.com/reset-password`** (staging: `https://ops-staging.madebymarquez.com/reset-password`) to Redirect URLs: the "Forgot your password?" email sends people there.
 4. **Leave "Allow new users to sign up" on.** The ops app creates the account through Supabase's sign-up endpoint, but only after it has checked an open invitation link (there is no public self-registration in the app: `/api/auth/signup` refuses any request without one). Turning it off in Supabase would block invited people too. A Supabase account without a claimed invitation has no access to anything in the ops app.
 5. **Authentication → Emails → Reset password** template: the default works (it links to the redirect URL above). Send-from address: see OT-EMAIL-01.
 6. **Project Settings → API**: copy the values into the ops app's environment (below).
@@ -67,7 +66,7 @@ No password exists anywhere until you choose it. Nobody else sees it: it goes fr
 3. Type the full email address the invitation was sent to (the page shows it masked), then choose a new password (at least 12 characters; a passphrase is best; it must not contain the username) and type it twice. The link creates **one** account only: once you press "Create account" nobody else can use it, even before you finish. Use your password manager. **Do not reuse a password from anywhere else, and never write it in GitHub, email or chat.**
 4. If Supabase asks you to confirm your email, click the link in that email, come back to the same setup link and choose "I already have an account: sign in".
 5. Add the account to an authenticator app (scan the QR code or type the setup key) and enter the 6-digit code. The owner membership is claimed and you land on **Overview** (`/app/overview`).
-6. From then on, sign in at `https://ops.<your-domain>/login` (or the website footer's **Partner Login**) with `fluffyzebra` (or the email), your password, and an authenticator code.
+6. From then on, sign in at `https://ops.madebymarquez.com/login` (or the website footer's **Partner Login**) with `fluffyzebra` (or the email), your password, and an authenticator code.
 
 Losing the authenticator: there is no in-app bypass on purpose. Remove the factor in Supabase (Authentication → Users → the user → MFA factors), then sign in and enroll a new one.
 
@@ -82,27 +81,27 @@ Losing the authenticator: there is no in-app bypass on purpose. Remove the facto
 3. As staff, open a direct link to a company not assigned to them → "not available to you". As the client, `/` redirects to the portal and the portal shows only their company.
 4. As owner, change a role → you are asked for your authenticator code (step-up).
 
-**Expected result:** all four behave as described; Team → Audit shows the denials. **Evidence / date:** _none yet_
+**Expected result:** all four behave as described, and the denials are recorded in the audit log. Team → Audit, the screen that lists them, comes with DEV-006 (`docs/crm/plan/06-implementation-briefs.md`). Until that is merged, ask Claude to read the denials from `ops.audit_events` on staging. **Evidence / date:** _none yet_
 
 ---
 
 ## OT-LOGIN-01 — Point the website's "Partner Login" link at the ops sign-in page
 
-- [ ] **Status:** decision needed (domain), then open
+- [ ] **Status:** open (domain decided)
 - **Owner:** owner · **Environment:** staging, then production
 
 **Action and reason.** The public site's footer has a discreet **Partner Login** link on every page. Its target is the ops app's `/login` page, which runs on its own origin, so the site needs that URL at build time. Until it is set, the link opens the site's `#/partner-login` page, which says plainly that partner sign-in is not connected yet.
 
-**Decision needed: the domain.** The site's own docs use `madebymarq.com`; the ops examples in this repository use `ops.madebymarquez.com`. Neither is verified here. Pick the ops origin (for example `https://ops.madebymarq.com`) and use the same value for `OPS_PUBLIC_ORIGIN` (OT-AUTH-01) and below.
+**Decided: the domain.** The owner decided on Dec 9, 2026 (issue #12) that the ops CRM and Partner Login use **`ops.madebymarquez.com`**, with the z. Staging uses `ops-staging.madebymarquez.com`. Use the same origin for `OPS_PUBLIC_ORIGIN` (OT-AUTH-01) and below. The public website's own domain and contact address are not changed by this decision.
 
 | Where | Variable | Value | Secret? |
 |---|---|---|---|
-| Cloudflare → Workers & Pages → `made-by-marq` → Settings → Build → **Variables and secrets** (build variable, not runtime) | `VITE_PARTNER_LOGIN_URL` | `https://<ops-origin>/login` | no (it is shown in the page) |
+| Cloudflare → Workers & Pages → `made-by-marq` → Settings → Build → **Variables and secrets** (build variable, not runtime) | `VITE_PARTNER_LOGIN_URL` | `https://ops.madebymarquez.com/login` (staging site: `https://ops-staging.madebymarquez.com/login`) | no (it is shown in the page) |
 | Docker / Dokploy website build, if used | build arg `VITE_PARTNER_LOGIN_URL` | same | no |
 
 Only an `https://` URL is accepted (or `http://localhost` for local testing); anything else falls back to the "not connected yet" page. Rebuild the site after setting it.
 
-**Safe verification.** On the staging site, at phone and desktop widths: the footer shows **Partner Login**; clicking it opens `https://<ops-origin>/login` with the "Partner Login" heading. **Evidence / date:** _none yet_
+**Safe verification.** On the staging site, at phone and desktop widths: the footer shows **Partner Login**; clicking it opens `https://ops-staging.madebymarquez.com/login` (production: `https://ops.madebymarquez.com/login`) with the "Partner Login" heading. **Evidence / date:** _none yet_
 
 ---
 
@@ -209,7 +208,7 @@ After the decision, Claude builds the adapter and adds the exact variables, scop
 
 **Safe verification (test mode only).** On staging, take a synthetic engagement to a signed agreement; the worker creates the first installment's Checkout. Pay with Stripe test card `4242 4242 4242 4242`. Then resend the same event from the Stripe dashboard.
 
-**Expected result:** the payment appears in the **Made by Marq test account**; the installment is `paid`; the resent event is `ignored_duplicate`. A `charge.refunded` test shows "needs reconciliation" on the Overview. **Evidence / date:** _none yet._
+**Expected result:** the payment appears in the **Made by Marq test account**; the installment is `paid`; the resent event is `ignored_duplicate`. A refund of that paid installment from the Stripe Dashboard marks it `refunded`, adds a negative ledger entry and records the receipt as `applied` (`server/ops/commercial.ts`). Only a refund event for an installment that was never paid shows "needs reconciliation". **Evidence / date:** _none yet._
 
 ## OT-STRIPE-02 — Approve the payment and countersign sequence
 
@@ -246,9 +245,11 @@ Confirm this order, or say what should differ (for example countersign before pa
 
 **Prerequisites:** OT-STAGING-01. **Blocks:** any real email.
 
-**Safe verification.** On staging, with the synthetic inbox as the contact: send a questionnaire link, a calendar link and a client invitation from the client record.
+**Safe verification.** On staging, with the synthetic inbox as the contact: draft a questionnaire link and a calendar link from the client record, approve each send, and send a client invitation.
 
-**Expected result:** all three arrive in the synthetic inbox from the verified sender, and each appears as `sent` (then `provider-confirmed` when the provider acknowledges) on the correct engagement timeline. A send to an address not on the allow-list is refused. **Evidence / date:** _none yet._
+Approving a send needs the deliveries panel from DEV-004 (`docs/crm/plan/06-implementation-briefs.md`). Until that is merged, the approve step is only available through the API.
+
+**Expected result:** all three arrive in the synthetic inbox from the verified sender, and each appears as `sent` on the correct engagement timeline. There is no email-provider webhook yet, so a delivery never moves past `sent` to provider-confirmed. A send to an address not on the allow-list is refused. **Evidence / date:** _none yet._
 
 ---
 
@@ -268,7 +269,7 @@ Confirm this order, or say what should differ (for example countersign before pa
 |---|---|
 | `OPS_FLAG_AGENT_ACTIONS` | `true` only after the steps above. Off = agents can draft nothing. |
 
-**Blocks:** D05 beyond fixtures. **Safe verification:** an approved SOP version runs a fixture assignment that ends in owner review, and Team → Audit shows the approval record. **Evidence / date:** _none yet._
+**Blocks:** D05 beyond fixtures. **Safe verification:** an approved SOP version runs a fixture assignment that ends in owner review, and the approval record is in the audit log (Team → Audit once DEV-006 is merged). **Evidence / date:** _none yet._
 
 ---
 
@@ -295,7 +296,7 @@ Confirm this order, or say what should differ (for example countersign before pa
 **Action and reason.** The ops app is a **second Dokploy application** that runs the same Docker image as the website with a different command. See `ops/README.md` for the full procedure.
 
 1. Dokploy → new application from the same image tag. Command: `node --enable-source-maps dist-server/ops.js serve`. Port `3100`. Health check path `/readyz`.
-2. Domain: for example `ops-staging.madebymarquez.com` (https).
+2. Domain: `ops-staging.madebymarquez.com` (https). Production later uses `ops.madebymarquez.com`.
 3. Database: a dedicated Postgres for staging. Put its URL in `OPS_DATABASE_URL` (user with rights on schema `ops` and the `public.ops_schema_migrations` ledger only).
 4. **Migration approval:** run `node dist-server/ops.js migrate:status`, review the pending list, then `node dist-server/ops.js migrate`. Migrations are additive (schema `ops`), each has a down file, and they run under an advisory lock.
 5. Backups: enable the database provider's daily backups. Do one manual restore drill (procedure in `ops/README.md`).
@@ -304,7 +305,7 @@ Confirm this order, or say what should differ (for example countersign before pa
 |---|---|---|
 | `OPS_ENVIRONMENT` | `staging` | no |
 | `OPS_DATABASE_URL` | Postgres URL | **yes** |
-| `OPS_PUBLIC_ORIGIN` | `https://ops-staging.…` | no |
+| `OPS_PUBLIC_ORIGIN` | `https://ops-staging.madebymarquez.com` | no |
 | `OPS_PROVIDER_MODE` | `fixture` first; `sandbox` only after the provider tasks above | no |
 | `OPS_STORAGE_MODE` | `supabase` (OT-STORAGE-01) | no |
 | `OPS_EMBEDDED_WORKER` | `true` to run the outbox worker inside the web process, or run a second app with command `… ops.js worker` | no |

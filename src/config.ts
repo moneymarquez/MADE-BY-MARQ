@@ -54,7 +54,7 @@ export const FEATURED_WORK = {
 
 /** Where the footer's "Partner Login" link goes: the internal operations
  *  app's sign-in page, which runs on its own origin (for example
- *  https://ops.<domain>/login). Set at build time with VITE_PARTNER_LOGIN_URL
+ *  https://ops.madebymarquez.com/login). Set at build time with VITE_PARTNER_LOGIN_URL
  *  (Cloudflare Workers Builds → Variables, or the Docker build arg). Only an
  *  https URL, or http on localhost for local testing, is accepted. When it is
  *  unset the link opens #/partner-login, which says plainly that partner
