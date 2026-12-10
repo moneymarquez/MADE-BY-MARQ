@@ -869,6 +869,59 @@ const VIEWPORTS = [
     expect((await h.db.query(`select status from ops.proposal_versions where id=$1`, [pr.id])).rows[0].status).toBe('accepted');
   }, 90_000);
 
+  it('client portal shows proposal options with server totals; the client picks one to accept (phone and desktop)', async () => {
+    // DEV-132. Synthetic catalog, approved through the real owner queue.
+    const o = await h.user('owner5@ui.test', 'owner');
+    await o.stepUp();
+    const decide = async (kind: string, subjectId: string) => {
+      const a = (await o.get('/api/approvals')).body.find((x: any) => x.kind === kind && x.subject_id === subjectId);
+      expect((await o.post(`/api/approvals/${a.id}/decide`, { approve: true, subjectHash: a.subject_hash })).body.status).toBe('approved');
+    };
+    await o.post('/api/catalog/families', { key: 'synthetic_ui', title: 'Synthetic UI services' });
+    const item = async (code: string, name: string, price: number) => {
+      const r = (await o.post('/api/catalog/items', { code, name, familyKey: 'synthetic_ui', phase: 'synthetic', complexity: 'basic', unit: 'flat', content: { description: 'Synthetic', priceMinMinor: price, priceMaxMinor: price } })).body;
+      await o.post(`/api/catalog/versions/${r.versionId}/submit`, {});
+      await decide('catalog_version', r.versionId);
+      return r.versionId as string;
+    };
+    const site = await item('UI-SITE', 'Website rebuild', 240_000);
+    const seo = await item('UI-SEO', 'Monthly SEO', 50_000);
+    const cid = (await o.post('/api/clients', { name: 'Options Orchard' })).body.id;
+    await h.user('orchard@ui.test', 'client', { clientId: cid });
+    const eid = (await o.post(`/api/clients/${cid}/engagements`, { title: 'Growth plan' })).body.id;
+    const pr = (await o.post(`/api/engagements/${eid}/proposal-options`, { currency: 'usd', scope: 'Pick the plan that fits.', paymentPlan: [{ label: 'Deposit', percent: 50, dueDays: 0 }, { label: 'Balance', percent: 50, dueDays: 30 }],
+      options: [{ name: 'Essential', summary: 'Just the site.', lines: [{ catalogVersionId: site, quantity: 1 }] }, { name: 'Growth', lines: [{ catalogVersionId: site, quantity: 1 }, { catalogVersionId: seo, quantity: 3 }] }] })).body;
+    expect(pr.options.map((x: any) => x.totalMinor)).toEqual([240_000, 390_000]);
+    expect((await o.post(`/api/proposals/${pr.id}/submit`, {})).status).toBe(200);
+    await decide('proposal', pr.id);
+    for (const vp of [VIEWPORTS[0], VIEWPORTS[2]]) {
+      const ctx = await browser.newContext({ bypassCSP: true, viewport: { width: vp.width, height: vp.height } });
+      const page = await ctx.newPage();
+      const errors: string[] = [];
+      page.on('pageerror', (e: Error) => errors.push(e.message));
+      await signIn(page, 'orchard@ui.test', '/portal.html');
+      await shown(page.getByRole('heading', { name: 'Options Orchard', level: 1 }));
+      await shown(page.getByRole('heading', { name: 'Essential — $2,400.00' }));
+      await shown(page.getByRole('heading', { name: 'Growth — $3,900.00' }));
+      await shown(page.getByText('Monthly SEO × 3 — $1,500.00'));
+      await shown(page.getByText('Deposit $1,950.00 · Balance $1,950.00 (30 days after you sign)'));
+      expect(await page.getByRole('button', { name: 'Choose an option to accept' }).isDisabled()).toBe(true);
+      await axe(page, `portal with options (${vp.name})`);
+      if (vp.name === 'desktop') {
+        await page.getByRole('radio', { name: /Growth/ }).check();
+        await page.getByRole('button', { name: 'Accept Growth' }).click();
+        await shown(page.getByText('Thank you — you accepted Growth. We will send the agreement next.'));
+        await shown(page.getByText('your choice'));
+        await axe(page, 'portal after accepting an option (desktop)');
+      }
+      expect(errors, `page errors (${vp.name})`).toEqual([]);
+      await ctx.close();
+    }
+    const row = (await h.db.query(`select status, accepted_option, total_minor from ops.proposal_versions where id=$1`, [pr.id])).rows[0];
+    expect(row).toMatchObject({ status: 'accepted', accepted_option: 'option-2' });
+    expect(Number(row.total_minor)).toBe(390_000);
+  }, 90_000);
+
   it('public questionnaire autosaves and submits without an account', async () => {
     const ctx = await browser.newContext({ bypassCSP: true, viewport: { width: 820, height: 1180 } });
     const page = await ctx.newPage();

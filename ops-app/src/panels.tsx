@@ -26,6 +26,152 @@ function parseItems(text: string) {
   });
 }
 
+// ── Proposal options builder (DEV-132) ─────────────────────────────────
+// The browser sends only catalog version (or recommendation) ids, quantities
+// and a price point. Prices, totals and installments come from the server
+// (Reprice and Save both price on the server); any edit clears the shown
+// totals until the next reprice.
+type BLine = { catalogVersionId?: string; recommendationId?: string; quantity: number; pricePoint: 'min' | 'max'; label: string; range: boolean };
+type BOption = { name: string; summary: string; lines: BLine[] };
+
+function OptionsBuilder({ e, onSaved }: { e: any; onSaved: () => void }) {
+  const [src, reloadSrc] = useResource<any>(`/api/engagements/${e.id}/proposal-builder`);
+  const a = useAction();
+  const [scope, setScope] = useState('');
+  const [plan, setPlan] = useState('half');
+  const [notes, setNotes] = useState('');
+  const [opts, setOpts] = useState<BOption[]>([{ name: 'Essential', summary: '', lines: [] }]);
+  const [pick, setPick] = useState<Record<number, string>>({});
+  const [priced, setPriced] = useState<any | null>(null);
+  const change = (next: BOption[]) => { setOpts(next); setPriced(null); };
+  const setOpt = (i: number, o: Partial<BOption>) => change(opts.map((x, j) => (j === i ? { ...x, ...o } : x)));
+  const setLine = (i: number, k: number, l: Partial<BLine>) => setOpt(i, { lines: opts[i].lines.map((x, j) => (j === k ? { ...x, ...l } : x)) });
+  const payload = () => ({
+    currency: 'usd', scope, internalNotes: notes || undefined, paymentPlan: PLANS[plan],
+    options: opts.map((o) => ({ name: o.name, summary: o.summary || undefined, lines: o.lines.map((l) => ({ ...(l.recommendationId ? { recommendationId: l.recommendationId } : { catalogVersionId: l.catalogVersionId }), quantity: l.quantity, pricePoint: l.pricePoint })) })),
+  });
+  const reprice = () => void a.run(async () => setPriced(await post(`/api/engagements/${e.id}/proposal-options/preview`, payload())), 'Repriced on the server.');
+  const save = (ev: FormEvent) => {
+    ev.preventDefault();
+    void a.run(async () => {
+      await post(`/api/engagements/${e.id}/proposal-options`, payload());
+      setScope(''); setNotes(''); setOpts([{ name: 'Essential', summary: '', lines: [] }]); setPriced(null);
+      onSaved();
+    }, 'Proposal with options saved as a draft. Submit it for owner approval when ready.');
+  };
+  return (
+    <form className="stack" onSubmit={save} aria-label="Proposal with options">
+      <h4>New proposal from the catalog (up to 3 options)</h4>
+      <View r={src} retry={reloadSrc}>
+        {(d) => {
+          const usable = d.catalog.filter((c: any) => c.usable);
+          const flagged = d.catalog.filter((c: any) => !c.usable);
+          const addCatalog = (i: number) => {
+            const c = usable.find((x: any) => x.versionId === pick[i]);
+            if (!c) return;
+            setOpt(i, { lines: [...opts[i].lines, { catalogVersionId: c.versionId, quantity: 1, pricePoint: 'min', label: `${c.name} (${c.code})`, range: c.priceMinMinor !== c.priceMaxMinor }] });
+          };
+          return (
+            <>
+              {d.blockers.length ? <p className="note warn" role="status">{d.blockers.length} unresolved diagnostic blocker{d.blockers.length === 1 ? '' : 's'}: submit stays blocked until {d.blockers.length === 1 ? 'it is' : 'they are'} resolved.</p> : null}
+              {flagged.length ? (
+                <details>
+                  <summary>{flagged.length} catalog service{flagged.length === 1 ? '' : 's'} cannot be added yet</summary>
+                  <ul>{flagged.map((c: any) => <li key={c.itemId}>{c.name} ({c.code}) <Badge v="unapproved" /> <span className="muted small">{c.reason}</span></li>)}</ul>
+                </details>
+              ) : null}
+              <div className="option-list">
+                {opts.map((o, i) => (
+                  <fieldset key={i} className="option">
+                    <legend>Option {i + 1}{o.name ? `: ${o.name}` : ''}</legend>
+                    <div className="row wrap">
+                      <Field label={`Option ${i + 1} name`}><input required maxLength={60} value={o.name} onChange={(x) => setOpt(i, { name: x.target.value })} /></Field>
+                      <Field label={`Option ${i + 1} summary (client-visible)`}><input maxLength={2000} value={o.summary} onChange={(x) => setOpt(i, { summary: x.target.value })} /></Field>
+                    </div>
+                    {o.lines.length ? (
+                      <ul className="kv">
+                        {o.lines.map((l, k) => {
+                          const sp = priced?.options?.[i]?.lines?.[k];
+                          return (
+                            <li key={k}>
+                              <span>{l.label}{l.recommendationId ? <span className="muted small"> (from the diagnostic)</span> : null}{sp ? ` · ${money(sp.unitMinor)} each · ${money(sp.amountMinor)}` : ''}</span>
+                              <span className="row">
+                                <Field label={`Quantity: ${l.label}`}><input type="number" min={1} max={1000} value={l.quantity} onChange={(x) => setLine(i, k, { quantity: Math.max(1, Math.min(1000, Number(x.target.value) || 1)) })} /></Field>
+                                {l.range || l.recommendationId ? (
+                                  <Field label={`Approved price point: ${l.label}`}><select value={l.pricePoint} onChange={(x) => setLine(i, k, { pricePoint: x.target.value as 'min' | 'max' })}><option value="min">Low end of the approved range</option><option value="max">High end of the approved range</option></select></Field>
+                                ) : null}
+                                <button type="button" className="secondary" onClick={() => setOpt(i, { lines: o.lines.filter((_, j) => j !== k) })}>Remove {l.label}</button>
+                              </span>
+                            </li>
+                          );
+                        })}
+                      </ul>
+                    ) : <p className="muted small">No lines yet.</p>}
+                    <div className="row wrap">
+                      <Field label={`Add a catalog service to option ${i + 1}`}>
+                        <select value={pick[i] ?? ''} onChange={(x) => setPick({ ...pick, [i]: x.target.value })}>
+                          <option value="">Choose an approved service…</option>
+                          {usable.map((c: any) => <option key={c.versionId} value={c.versionId}>{c.name} ({c.code}) · {c.priceMinMinor === c.priceMaxMinor ? money(c.priceMinMinor, c.currency) : `${money(c.priceMinMinor, c.currency)}–${money(c.priceMaxMinor, c.currency)}`} per {label(c.unit)}</option>)}
+                          {flagged.map((c: any) => <option key={c.itemId} disabled>{c.name} ({c.code}) · price unapproved</option>)}
+                        </select>
+                      </Field>
+                      <button type="button" className="secondary" disabled={!pick[i]} onClick={() => addCatalog(i)}>Add line</button>
+                      {d.recommendations.filter((r: any) => r.usable).map((r: any) => (
+                        <button key={r.id} type="button" className="secondary" onClick={() => setOpt(i, { lines: [...o.lines, { recommendationId: r.id, quantity: 1, pricePoint: 'min', label: `${r.name} (${r.itemCode})`, range: false }] })}>Add recommended: {r.title}</button>
+                      ))}
+                      {opts.length > 1 ? <button type="button" className="secondary" onClick={() => change(opts.filter((_, j) => j !== i))}>Remove option {i + 1}</button> : null}
+                    </div>
+                    <p className="small"><strong>Server total:</strong> {priced?.options?.[i] ? money(priced.options[i].totalMinor) : 'reprice to see it'}</p>
+                  </fieldset>
+                ))}
+              </div>
+              {opts.length < d.maxOptions ? (
+                <button type="button" className="secondary" onClick={() => change([...opts, { name: d.defaultNames[opts.length] ?? `Option ${opts.length + 1}`, summary: '', lines: [] }])}>Add option</button>
+              ) : null}
+              {priced?.problems?.length ? (
+                <div className="note warn" role="status"><p>Submit will be blocked until these are fixed:</p><ul>{priced.problems.map((p: any, k: number) => <li key={k}>{p.message}</li>)}</ul></div>
+              ) : null}
+            </>
+          );
+        }}
+      </View>
+      <Field label="What the client gets across all options"><textarea required rows={3} value={scope} onChange={(x) => { setScope(x.target.value); setPriced(null); }} /></Field>
+      <div className="row wrap">
+        <Field label="Installments (applied to each option)"><select value={plan} onChange={(x) => { setPlan(x.target.value); setPriced(null); }}><option value="full">In full</option><option value="half">50% / 50% (30 days)</option><option value="thirds">Three monthly</option></select></Field>
+      </div>
+      <Field label="Team-only notes for this version"><textarea rows={2} value={notes} onChange={(x) => setNotes(x.target.value)} /></Field>
+      <div className="row wrap">
+        <button type="button" className="secondary" disabled={a.busy || opts.some((o) => !o.lines.length)} onClick={reprice}>Reprice on the server</button>
+        <button type="submit" disabled={a.busy || opts.some((o) => !o.lines.length)}>Save proposal with options</button>
+      </div>
+      {a.node}
+    </form>
+  );
+}
+
+/** An options version: each option's lines and server totals, with any line
+ *  whose price the catalog no longer approves flagged. */
+function OptionsView({ p }: { p: any }) {
+  const flag = (o: string, l: string) => (p.price_flags ?? []).find((x: any) => x.option === o && x.line === l);
+  return (
+    <details>
+      <summary>Version {p.version}: {p.options.length} option{p.options.length === 1 ? '' : 's'}{p.accepted_option ? ` (accepted: ${p.options.find((o: any) => o.key === p.accepted_option)?.name})` : ''}</summary>
+      {p.options.map((o: any) => (
+        <section key={o.key} aria-label={`Option ${o.name}`}>
+          <h5>{o.name} · {money(o.totalMinor, p.currency)}{p.accepted_option === o.key ? <> <Badge v="accepted" /></> : null}</h5>
+          {o.summary ? <p className="small">{o.summary}</p> : null}
+          <ul>
+            {o.lines.map((l: any) => {
+              const f = flag(o.key, l.key);
+              return <li key={l.key}>{l.name} ({l.code} v{l.catalogVersion}) × {l.quantity} at {money(l.unitMinor, p.currency)} = {money(l.amountMinor, p.currency)}{f?.status === 'unapproved' ? <> <Badge v="unapproved" /> <span className="muted small">{f.reason}</span></> : null}</li>;
+            })}
+          </ul>
+        </section>
+      ))}
+    </details>
+  );
+}
+
 // ── Proposals, agreements, payments ─────────────────────────────────────
 const CLOSE_STEPS = [['awaiting_signature', 'Awaiting signature'], ['awaiting_payment', 'Awaiting payment'], ['paid', 'Paid'], ['countersigned', 'Countersigned']] as const;
 /** Contract to cash: the client signs, is sent to the pay page for payment
@@ -77,14 +223,19 @@ export function CommercialPanel({ e, contacts, role, onChange }: { e: any; conta
             <Table empty="No proposal yet." rows={d.proposals} cols={[
               ['Version', (p) => `v${p.version}`],
               ['Status', (p) => <Badge v={p.status} />],
-              ['Total', (p) => money(p.total_minor, p.currency)],
+              ['Total', (p) => p.options && !p.accepted_option ? `${p.options.length} option${p.options.length === 1 ? '' : 's'}, from ${money(p.total_minor, p.currency)}` : money(p.total_minor, p.currency)],
               ['Expires', (p) => day(p.expires_at)],
               ['Action', (p) => p.status === 'draft' ? (
                 <button type="button" disabled={a.busy} onClick={() => void a.run(async () => { await post(`/api/proposals/${p.id}/submit`, {}); done(); }, 'Sent to the owner for approval.')}>Submit for approval</button>
               ) : (p.status === 'approved' || p.status === 'sent') && primary ? (
-                <button type="button" className="secondary" disabled={a.busy} onClick={() => void (async () => { if (await q.ask({ title: 'Record acceptance', body: `Record that ${primary.full_name} accepted version ${p.version} exactly as approved?`, confirmLabel: 'Record acceptance' })) await a.run(async () => { await post(`/api/proposals/${p.id}/record-acceptance`, { contentHash: p.approved_hash ?? p.content_hash, contactId: primary.id }); done(); }, 'Acceptance recorded.'); })()}>Record acceptance</button>
+                <div className="row">
+                  {(p.options ?? [null]).map((o: any) => (
+                    <button key={o?.key ?? 'all'} type="button" className="secondary" disabled={a.busy} onClick={() => void (async () => { if (await q.ask({ title: 'Record acceptance', body: `Record that ${primary.full_name} accepted version ${p.version}${o ? `, option “${o.name}” (${money(o.totalMinor, p.currency)})` : ''}, exactly as approved?`, confirmLabel: 'Record acceptance' })) await a.run(async () => { await post(`/api/proposals/${p.id}/record-acceptance`, { contentHash: p.approved_hash ?? p.content_hash, contactId: primary.id, ...(o ? { option: o.key } : {}) }); done(); }, 'Acceptance recorded.'); })()}>{o ? `Record acceptance: ${o.name}` : 'Record acceptance'}</button>
+                  ))}
+                </div>
               ) : '—'],
             ]} />
+            {d.proposals.filter((p: any) => p.options && p.status !== 'superseded').map((p: any) => <OptionsView key={p.id} p={p} />)}
             {d.proposals.some((p: any) => p.status === 'accepted') && !d.agreements.some((x: any) => !['cancelled', 'declined', 'expired'].includes(x.status)) ? (
               <form className="stack" onSubmit={(ev) => { ev.preventDefault(); const p = d.proposals.find((x: any) => x.status === 'accepted'); void a.run(async () => { await post(`/api/proposals/${p.id}/agreement`, agr); done(); }, 'Agreement draft created. The owner approves the send.'); }}>
                 <h4>Create the agreement</h4>
@@ -156,8 +307,9 @@ export function CommercialPanel({ e, contacts, role, onChange }: { e: any; conta
           </>
         )}
       </View>
+      {d0Accepted(r) ? null : <OptionsBuilder e={e} onSaved={done} />}
       <form className="stack" onSubmit={create}>
-        <h4>New proposal version</h4>
+        <h4>New proposal version (free-form lines)</h4>
         <Field label="Scope (client-visible)"><textarea required rows={3} value={draft.scope} onChange={(x) => setDraft({ ...draft, scope: x.target.value })} /></Field>
         <Field label="Line items" hint="One per line: description | quantity | unit price"><textarea required rows={3} value={draft.items} onChange={(x) => setDraft({ ...draft, items: x.target.value })} /></Field>
         <div className="row wrap">
@@ -172,6 +324,8 @@ export function CommercialPanel({ e, contacts, role, onChange }: { e: any; conta
     </details>
   );
 }
+
+const d0Accepted = (r: any) => r.state === 'ready' && r.data.proposals.some((p: any) => p.status === 'accepted');
 
 // ── Meetings ────────────────────────────────────────────────────────────
 const REMINDER_LABEL: Record<string, string> = {

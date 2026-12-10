@@ -66,7 +66,7 @@ export async function api<T = any>(method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'D
   if (res.status === 403) throw new ApiError({ kind: 'denied', message, code });
   if (res.status === 404 || res.status === 410) throw new ApiError({ kind: 'not_found', message });
   if (res.status === 409) throw new ApiError({ kind: 'conflict', message, code, details: data?.details });
-  if (res.status === 400 || res.status === 415) throw new ApiError({ kind: 'invalid', message, details: data?.details });
+  if (res.status === 400 || res.status === 415 || res.status === 422) throw new ApiError({ kind: 'invalid', message, details: data?.details });
   throw new ApiError({ kind: 'unavailable', message, reference: data?.correlation_id });
 }
 
