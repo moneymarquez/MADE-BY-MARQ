@@ -16,9 +16,11 @@ import {
 import { AgentsPanel, CommercialPanel, MeetingsPanel, PlanRevision, ProjectWork, ServicePanel, StartProject } from './panels';
 import { ConsentCard, ContactsCard, EditCompany, EngagementDetails, FollowUpsCard, NewCompany, OutboundPanel } from './record';
 import { WhatsAppPanel, WhatsAppTemplates } from './whatsapp';
+import { Billing } from './billing';
+
 import { ScalingMap } from './scalingmap';
 
-// Internal operations app. Six sections; the nav and every screen are
+// Internal operations app. Seven sections; the nav and every screen are
 // filtered by role here for clarity, and enforced again by the server on
 // every request (a direct link to a forbidden screen shows "denied").
 
@@ -40,6 +42,7 @@ const SECTIONS: Array<{ key: string; label: string; roles: Role[] }> = [
   { key: 'onboarding', label: 'Onboarding', roles: ['owner', 'manager', 'staff'] },
   { key: 'projects', label: 'Projects', roles: ['owner', 'manager', 'staff'] },
   { key: 'team', label: 'Team', roles: ['owner', 'manager', 'staff'] },
+  { key: 'billing', label: 'Billing', roles: ['owner', 'manager'] },
   { key: 'analytics', label: 'Analytics', roles: ['owner', 'manager'] },
 ];
 
@@ -238,6 +241,7 @@ function Section({ name, rest, me, go, refresh }: { name: string; rest: string[]
     case 'onboarding': return <Onboarding />;
     case 'projects': return rest[0] ? <ProjectDetail id={rest[0]} me={me} /> : <Projects go={go} role={me.membership!.role} />;
     case 'team': return <Team me={me} refresh={refresh} />;
+    case 'billing': return <Billing />;
     case 'analytics': return <Analytics owner={me.membership!.role === 'owner'} />;
     default: return null;
   }
