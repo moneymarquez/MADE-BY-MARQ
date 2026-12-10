@@ -22,6 +22,7 @@ Human and agent identities are separate tables and separate principal kinds; aud
 
 - Suspended, offboarded and review-requested members get an explicit denial on every request.
 - Role change, suspension, offboarding and access revocation take effect **on the next request**: authorization reads the membership row each time, and sessions of offboarded or suspended members are revoked.
+- Access removal (DEV-062, FG-133) suspends the membership rather than offboarding it, so the owner can later reactivate it; company grants must then be granted again. The membership rows of every owner are locked during removal, so two owners removing each other at the same moment cannot leave the organization without an active owner.
 - MFA is required before any internal workflow. A password-only session (`aal1`) can only finish enrollment or verification.
 
 ## Action matrix
@@ -34,6 +35,9 @@ Human and agent identities are separate tables and separate principal kinds; aud
 | | Change role, suspend, offboard, reactivate | step-up | — | — | auth-team |
 | | Grant or revoke company access | step-up | — | — | auth-team |
 | | Own checklist and profile | ✓ | ✓ | ✓ | auth-team |
+| | Person page (role, status, grants, open tasks, recent activity, onboarding checklist) | ✓ (with audit details) | ✓ (no audit details) | own page only (others answer 404) | team-person |
+| | Tick the manual onboarding item ("Role SOPs read"); computed items cannot be ticked | ✓ | ✓ | own page only | team-person |
+| | Remove access (suspend, revoke every grant, end sessions, hand over or flag open tasks; one transaction, idempotent, audited) | step-up (never self; never the last active owner) | — | — | team-person |
 | CRM | Read and edit companies, contacts, notes, follow-ups | ✓ | ✓ | scoped | auth-team, outbox-crm |
 | | Lead inbox | ✓ | ✓ | scoped (converted leads of their companies) | outbox-crm |
 | | Add a lead | ✓ | ✓ | ✓ | outbox-crm |

@@ -6,6 +6,7 @@ import { audit } from './audit';
 import { ApiError, conflict, denied, fromPg, invalid, notFound } from './errors';
 import { newToken, normalizeEmail, sha256 } from './crypto';
 import { revokeUserSessions } from './auth/sessions';
+import { flaggedTasks } from './people';
 
 // Team Portal: invitations (expiring, hashed, email-bound, one-time claim),
 // membership lifecycle (review_requested → active → suspended/offboarded),
@@ -203,6 +204,7 @@ export async function teamOverview(ctx: Ctx) {
     `select id, email, role, expires_at, created_at, claimed_at, revoked_at, case when claimed_at is not null then 'claimed' when revoked_at is not null then 'revoked'
             when expires_at < now() then 'expired' else 'open' end as state from ops.invitations where organization_id=$1 and role <> 'client' order by created_at desc limit 100`, [m.organizationId]);
   return {
+    flaggedTasks: await flaggedTasks(ctx.db, m.organizationId),
     members: members.map((r) => ({ ...r, readiness: Math.round((Object.keys((r as { onboarding: object }).onboarding ?? {}).filter((k) => STAFF_ONBOARDING.some((i) => i.key === k)).length / STAFF_ONBOARDING.length) * 100) })),
     invitations,
     checklist: STAFF_ONBOARDING,

@@ -16,6 +16,7 @@ import {
 import { AgentsPanel, CommercialPanel, MeetingsPanel, PlanRevision, ProjectWork, ServicePanel, StartProject } from './panels';
 import { ConsentCard, ContactsCard, EditCompany, EngagementDetails, FollowUpsCard, NewCompany, OutboundPanel } from './record';
 import { WhatsAppPanel, WhatsAppTemplates } from './whatsapp';
+import { PersonPage } from './person';
 
 // Internal operations app. Six sections; the nav and every screen are
 // filtered by role here for clarity, and enforced again by the server on
@@ -212,7 +213,7 @@ function Section({ name, rest, me, go, refresh }: { name: string; rest: string[]
     case 'outreach': return rest[0] === 'client' && rest[1] ? <ClientDetail id={rest[1]} me={me} go={go} /> : <Crm tab={rest[0] ?? 'pipeline'} me={me} go={go} />;
     case 'onboarding': return <Onboarding />;
     case 'projects': return rest[0] ? <ProjectDetail id={rest[0]} me={me} /> : <Projects />;
-    case 'team': return <Team me={me} refresh={refresh} />;
+    case 'team': return rest[0] === 'person' && rest[1] ? <PersonPage key={rest[1]} id={rest[1]} /> : <Team me={me} refresh={refresh} />;
     case 'analytics': return <Analytics owner={me.membership!.role === 'owner'} />;
     default: return null;
   }
@@ -696,6 +697,11 @@ function Team({ me, refresh }: { me: Me; refresh: () => void }) {
   return (
     <div className="grid">
       <MyChecklist />
+      <section className="card" aria-labelledby="tm-mine">
+        <h2 id="tm-mine">Your person page</h2>
+        <p>Your role, company access, open tasks and onboarding checklist.</p>
+        <p><a href={`/app/team/person/${me.membership!.id}`}>Open your person page</a></p>
+      </section>
       <MyCalendar />
       {role !== 'staff' ? <TeamAdmin owner={role === 'owner'} /> : null}
       {role !== 'staff' ? <Academy owner={role === 'owner'} /> : null}
@@ -858,7 +864,7 @@ function TeamAdmin({ owner }: { owner: boolean }) {
         {(d) => (
           <>
             <Table empty="No team members." rows={d.members} cols={[
-              ['Person', (m) => <>{m.display_name ?? m.email}<br /><span className="muted small">{m.email}</span></>],
+              ['Person', (m) => <><a href={`/app/team/person/${m.id}`}>{m.display_name ?? m.email}</a><br /><span className="muted small">{m.email}</span></>],
               ['Role', (m) => m.role],
               ['Status', (m) => <Badge v={m.status} />],
               ['Readiness', (m) => `${m.readiness}%`],
@@ -879,6 +885,13 @@ function TeamAdmin({ owner }: { owner: boolean }) {
               </form>
             ) : null}
             {link ? <p className="mono small break">One-time link: {link}</p> : null}
+            {d.flaggedTasks?.length ? (
+              <>
+                <h3>Tasks flagged after access removal</h3>
+                <p className="muted small">Their assignee's access was removed and nobody has picked them up yet.</p>
+                <Table empty="" rows={d.flaggedTasks} cols={[['Task', (t) => <a href={`/app/projects/${t.project_id}`}>{t.title}</a>], ['Company', (t) => t.client_name], ['Project', (t) => t.project_name]]} />
+              </>
+            ) : null}
             <h3>Invitations</h3>
             <Table empty="No invitations." rows={d.invitations} cols={[['Email', (i) => i.email], ['Role', (i) => i.role], ['State', (i) => <Badge v={i.state} />], ['Expires', (i) => when(i.expires_at)]]} />
           </>

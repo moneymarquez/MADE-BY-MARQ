@@ -353,6 +353,62 @@ const VIEWPORTS = [
     await ctx.close();
   }, 60_000);
 
+  it('team person page and the access-removal confirm dialog (desktop and phone)', async () => {
+    // New people (the owner sign-in limiter is 10 a minute per account).
+    const o = await h.user('person-owner@ui.test', 'owner');
+    const leaver = await h.user('person-leaver@ui.test', 'staff');
+    const cid = (await o.post('/api/clients', { name: 'Synthetic Candle Co' })).body.id;
+    expect((await o.post(`/api/team/members/${leaver.membershipId}/access`, { clientId: cid, grant: true })).status).toBe(200);
+    const lead = (await o.post('/api/leads', { businessName: 'Synthetic Soap Co', contactEmail: 'soap@soap.example' })).body;
+    const conv = (await o.post(`/api/leads/${lead.id}/convert`, {})).body;
+    const pid = (await h.db.query(`insert into ops.projects (organization_id, client_id, engagement_id, name, created_by)
+        select c.organization_id, c.id, $2, 'Soap site', $3 from ops.clients c where c.id=$1 returning id`, [conv.clientId, conv.engagementId, o.membershipId])).rows[0].id;
+    await h.db.query(`insert into ops.tasks (organization_id, client_id, project_id, title, origin, created_by, assignee_kind, assignee_id)
+        select organization_id, client_id, id, 'Label artwork', 'manual', $2, 'membership', $3 from ops.projects where id=$1`, [pid, o.membershipId, leaver.membershipId]);
+
+    for (const vp of [{ width: 390, height: 844 }, { width: 1366, height: 900 }]) { // phone views; desktop then removes access
+      const ctx = await browser.newContext({ bypassCSP: true, viewport: vp });
+      const page = await ctx.newPage();
+      await signIn(page, 'person-owner@ui.test');
+      await page.goto(`${ORIGIN}/app/team`);
+      await page.getByRole('link', { name: 'person-leaver' }).click();
+      await page.waitForURL(`${ORIGIN}/app/team/person/${leaver.membershipId}`);
+      await shown(page.getByRole('heading', { name: 'Onboarding checklist' }));
+      await shown(page.getByRole('cell', { name: 'Synthetic Candle Co' }));
+      await shown(page.getByRole('link', { name: 'Label artwork' }));
+      await page.waitForLoadState('networkidle');
+      await axe(page, `person page (${vp.width})`);
+      if (vp.width < 1000) { await ctx.close(); continue; }
+
+      // Tick the one manual item.
+      await page.getByLabel('Role SOPs read').click();
+      await expect.poll(async () => (await h.db.query(`select onboarding ? 'sops_read' as t from ops.memberships where id=$1`, [leaver.membershipId])).rows[0].t).toBe(true);
+
+      // The confirm dialog: nothing happens until the owner confirms.
+      await page.getByRole('button', { name: 'Remove access' }).click();
+      const dialog = page.getByRole('dialog', { name: 'Remove access for person-leaver' });
+      await shown(dialog);
+      await axe(page, 'remove-access dialog');
+      const confirm = dialog.getByRole('button', { name: 'Remove access' });
+      expect(await confirm.isDisabled()).toBe(true);
+      await dialog.getByRole('button', { name: 'Cancel' }).click();
+      expect((await leaver.get('/api/clients')).status).toBe(200);
+
+      await page.getByRole('button', { name: 'Remove access' }).click();
+      await dialog.getByLabel('Hand over their open tasks to').selectOption({ label: 'Leave unassigned and flag' });
+      await dialog.getByLabel('Reason').fill('Synthetic contract ended');
+      await dialog.getByLabel('I understand this ends their access now').check();
+      await confirm.click();
+      await shown(page.getByText('Access removed: 1 grant(s) revoked, 1 session(s) ended, 0 task(s) reassigned, 1 left unassigned and flagged.'));
+      await shown(page.getByRole('heading', { name: 'Left unassigned when access was removed' }));
+      expect((await leaver.get('/api/clients')).status).toBe(401);
+      await axe(page, 'person page after removal');
+      await page.goto(`${ORIGIN}/app/team`);
+      await shown(page.getByRole('heading', { name: 'Tasks flagged after access removal' }));
+      await ctx.close();
+    }
+  }, 90_000);
+
   it('owner sees the Audit and System sections on Team, accessible; denied events are listed (desktop)', async () => {
     // Its own owner account: sign-in attempts are rate limited per account.
     await h.user('owner-audit@ui.test', 'owner');
