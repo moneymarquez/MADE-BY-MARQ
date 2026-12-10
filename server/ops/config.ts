@@ -65,13 +65,22 @@ export interface OpsConfig {
   /** Pay links (issue #14): the website's server brokers /api/pay/* here
    *  with this bearer secret and its own origin (siteOrigin) as
    *  X-Embed-Origin. Unset = the pay API answers 404. */
-  pay: { brokerSecret?: string; linkTtlDays: number };
+  pay: {
+    brokerSecret?: string;
+    linkTtlDays: number;
+    /** OPS_PAYMENTS_PAUSE: the owner's stop switch. No new pay links and no
+     *  checkout is handed out, but Stripe webhooks are still verified and
+     *  applied, so payments already made are never lost or backed up. */
+    paused: boolean;
+  };
   /** Quiz intake (issue #19, D-17): the website's server brokers its
    *  /api/intake here with this bearer secret and siteOrigin as
    *  X-Embed-Origin. Leads land in the organization with this slug.
    *  Unset = POST /api/intake/quiz answers 404. */
   intake: { brokerSecret?: string; orgSlug?: string };
-  docuseal: { apiUrl?: string; apiKey?: string; webhookSecret?: string; account?: string };
+  /** pauseSends (OPS_DOCUSEAL_PAUSE_SENDS): approved agreements are not
+   *  sent; the send job stops and can be replayed after resuming. */
+  docuseal: { apiUrl?: string; apiKey?: string; webhookSecret?: string; account?: string; pauseSends: boolean };
   storage: { mode: 'fixture' | 'supabase'; bucket?: string; serviceRoleKey?: string; supabaseUrl?: string };
   /** Run the outbox worker inside the API process (small deployments). */
   embeddedWorker: boolean;
@@ -242,12 +251,13 @@ export function loadOpsConfig(raw: RawEnv = process.env): OpsConfig {
       mode: stripeMode,
     },
     intake: { brokerSecret: intakeSecret, orgSlug: intakeOrg },
-    pay: { brokerSecret, linkTtlDays: int(raw, 'OPS_PAY_LINK_TTL_DAYS', 30, problems, 1, 120) },
+    pay: { brokerSecret, linkTtlDays: int(raw, 'OPS_PAY_LINK_TTL_DAYS', 30, problems, 1, 120), paused: flag(raw, 'OPS_PAYMENTS_PAUSE') },
     docuseal: {
       apiUrl: opt(raw, 'OPS_DOCUSEAL_API_URL'),
       apiKey: opt(raw, 'OPS_DOCUSEAL_API_KEY'),
       webhookSecret: opt(raw, 'OPS_DOCUSEAL_WEBHOOK_SECRET'),
       account: opt(raw, 'OPS_DOCUSEAL_ACCOUNT'),
+      pauseSends: flag(raw, 'OPS_DOCUSEAL_PAUSE_SENDS'),
     },
     storage: {
       mode: storageMode,
@@ -302,6 +312,7 @@ export function runManifest(cfg: OpsConfig): Record<string, unknown> {
     stripe_mode: cfg.stripe.mode,
     pay_broker: cfg.pay.brokerSecret ? 'configured' : 'off',
     intake_broker: cfg.intake.brokerSecret ? 'configured' : 'off',
+    payments_paused: cfg.pay.paused,
     flags: cfg.flags,
     embedded_worker: cfg.embeddedWorker,
     allowable_tools: {
