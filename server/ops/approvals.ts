@@ -7,6 +7,7 @@ import { enqueue } from './outbox';
 import { applyPlanApproval, applyReleaseDecision } from './delivery';
 import { applyCapabilityDecision } from './academy';
 import { applyDiagnosticDecision } from './diagnostics';
+import { applyModuleDecision } from './adaptive';
 
 // One owner approval queue. Every decision is owner + fresh step-up, binds
 // the exact subject hash that was requested, and records actor and reason.
@@ -65,6 +66,11 @@ export async function decide(ctx: Ctx, approvalId: string, approve: boolean, rea
         break;
       case 'diagnostic': {
         const why = await applyDiagnosticDecision(c, ctx, a, approve, owner.id);
+        if (why) return invalidate(why);
+        break;
+      }
+      case 'question_module': {
+        const why = await applyModuleDecision(c, ctx, a, approve, owner.id);
         if (why) return invalidate(why);
         break;
       }

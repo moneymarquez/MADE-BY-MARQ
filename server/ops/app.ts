@@ -33,6 +33,8 @@ import * as pay from './pay';
 import * as intake from './intake';
 import * as wa from './messaging';
 import * as dx from './diagnostics';
+import * as aq from './adaptive';
+
 
 import * as recon from './reconciliation';
 import * as billing from './billing';
@@ -671,6 +673,29 @@ export async function buildOpsApp(deps: OpsAppDeps): Promise<FastifyInstance> {
   route('POST', '/api/diagnostics/:id/roadmap', { params: idParams, body: roadmapItem }, (ctx, { params, body }) => dx.addRoadmapItem(ctx, params.id, body));
   route('PATCH', '/api/diagnostic-roadmap-items/:id', { params: idParams, body: roadmapItem.partial().strict() }, (ctx, { params, body }) => dx.updateRoadmapItem(ctx, params.id, body));
   route('DELETE', '/api/diagnostic-roadmap-items/:id', { params: idParams, body: empty.optional() }, (ctx, { params }) => dx.removeRoadmapItem(ctx, params.id));
+
+  // ── Adaptive questionnaires (DEV-126) ─────────────────────────────────
+  // Modules: owner and manager create drafts and submit them; only the owner
+  // approves (approval queue, step-up, hash-bound). Questionnaires: owner,
+  // manager, scoped staff, filled in with the client. Clients never.
+  route('GET', '/api/question-modules', {}, (ctx) => aq.listModules(ctx));
+  route('POST', '/api/question-modules', { body: aq.moduleInputSchema }, (ctx, { body }) => aq.createModuleDraft(ctx, body));
+  route('POST', '/api/question-modules/preview', { body: z.object({ profile: z.object({
+    industryText: shortText(300), naicsCode: z.string().regex(/^[0-9]{2,6}$/).nullish(), businessModel: optText(2000), tags: list(20, 60).optional(),
+    stageSituations: z.array(z.enum(dx.SITUATIONS)).min(1).max(6), customerTypes: list(30).optional(), sizeBand: z.enum(dx.SIZE_BANDS).nullish(),
+  }).strict() }).strict() }, (ctx, { body }) => aq.previewForProfile(ctx, {
+    industry_text: body.profile.industryText, naics_code: body.profile.naicsCode ?? null, business_model: body.profile.businessModel ?? null, tags: body.profile.tags ?? [],
+    stage_situations: body.profile.stageSituations, customer_types: body.profile.customerTypes ?? [], size_band: body.profile.sizeBand ?? null,
+  }));
+  route('GET', '/api/question-modules/:id', { params: idParams }, (ctx, { params }) => aq.getModule(ctx, params.id));
+  route('POST', '/api/question-modules/:id/submit', { params: idParams, body: empty.optional() }, (ctx, { params }) => aq.submitModule(ctx, params.id));
+  route('GET', '/api/clients/:id/adaptive-preview', { params: idParams }, (ctx, { params }) => aq.previewForClient(ctx, params.id));
+  route('GET', '/api/engagements/:id/adaptive-questionnaires', { params: idParams }, (ctx, { params }) => aq.listForEngagement(ctx, params.id));
+  route('POST', '/api/engagements/:id/adaptive-questionnaires', { params: idParams, body: empty.optional() }, (ctx, { params }) => aq.startAdaptive(ctx, params.id));
+  route('GET', '/api/adaptive-questionnaires/:id', { params: idParams }, (ctx, { params }) => aq.getAdaptive(ctx, params.id));
+  route('PUT', '/api/adaptive-questionnaires/:id/answers', { params: idParams, body: z.object({ answers: aq.answersSchema }).strict() }, (ctx, { params, body }) => aq.saveAnswers(ctx, params.id, body.answers));
+  route('POST', '/api/adaptive-questionnaires/:id/submit', { params: idParams, body: z.object({ answers: aq.answersSchema.optional() }).strict() }, (ctx, { params, body }) => aq.submitAdaptive(ctx, params.id, body.answers));
+  route('POST', '/api/adaptive-questionnaires/:id/prefill-diagnostic', { params: idParams, body: empty.optional() }, (ctx, { params }) => aq.prefillDiagnostic(ctx, params.id));
 
   // ── Approvals ─────────────────────────────────────────────────────────
   route('GET', '/api/approvals', {}, (ctx) => appr.pendingApprovals(ctx));
