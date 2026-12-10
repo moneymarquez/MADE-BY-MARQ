@@ -10,7 +10,7 @@ export interface NavGroup { title: string; items: NavItem[] }
 export const NAV_GROUPS: NavGroup[] = [
   { title: 'Today', items: [{ key: 'overview', label: 'Overview', icon: 'overview' }, { key: 'scaling-map', label: 'Scaling Map', icon: 'map' }] },
   { title: 'Sell', items: [{ key: 'outreach', label: 'Outreach', icon: 'outreach' }] },
-  { title: 'Deliver', items: [{ key: 'onboarding', label: 'Onboarding', icon: 'onboarding' }, { key: 'projects', label: 'Projects', icon: 'projects' }] },
+  { title: 'Deliver', items: [{ key: 'onboarding', label: 'Onboarding', icon: 'onboarding' }, { key: 'projects', label: 'Projects', icon: 'projects' }, { key: 'taskdesk', label: 'Task Desk', icon: 'taskdesk' }] },
   { title: 'Business', items: [{ key: 'billing', label: 'Billing', icon: 'billing' }, { key: 'analytics', label: 'Analytics', icon: 'analytics' }, { key: 'team', label: 'Team', icon: 'team' }] },
 ];
 

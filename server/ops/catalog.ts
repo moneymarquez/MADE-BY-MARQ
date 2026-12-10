@@ -36,6 +36,8 @@ export const FAMILY_KEY_RE = /^[a-z][a-z0-9_]{1,40}$/;
 export const CONNECTOR_KEY_RE = /^[a-z][a-z0-9_]{1,62}$/;
 export const FLAG_NAME_RE = /^OPS_FLAG_[A-Z0-9_]{1,60}$/;
 
+type ColKind = 'text' | 'json' | 'array' | 'int' | 'object';
+
 // ── Content schemas (shared by routes and the importer) ────────────────
 const text = (max: number) => z.string().trim().min(1).max(max);
 const minor = z.number().int().min(0).max(1e12);
@@ -62,11 +64,56 @@ const baseContent = {
   currency: z.string().regex(/^[a-z]{3}$/),
   executionModes,
 };
+// Task Desk (0018): how to perform a catalog item, in any of the three
+// execution modes. Every field is optional and backward compatible.
+export const AUDIENCES = ['client_service', 'internal_build'] as const;
+export type Audience = (typeof AUDIENCES)[number];
+export const IMPLEMENTATION_STATUSES = ['description_only', 'fixture', 'implemented', 'verified_staging', 'verified_production'] as const;
+export const VERIFICATION_STATUSES = ['unverified', 'fixture_tested', 'verified_staging', 'verified_production'] as const;
+export const API_AVAILABILITY = ['documented', 'partial', 'none', 'unverified', 'internal'] as const;
+const httpsUrl = z.string().trim().max(500).regex(/^https:\/\/[^\s"'<>]+$/, 'must be an https:// link');
+export const providerSchema = z.object({
+  name: text(120),
+  websiteUrl: httpsUrl.optional(),
+  docsUrl: httpsUrl.optional(),
+  apiAvailability: z.enum(API_AVAILABILITY).default('unverified'),
+  requiresOwnerApproval: z.boolean().optional(),
+  authRequirements: text(500).optional(),
+  limitations: text(500).optional(),
+  verified: z.boolean().default(false),
+}).strict();
+const textList = z.array(text(2000)).max(100);
+export const taskDeskContent = {
+  applicability: textList,
+  requiredInformation: textList,
+  prerequisites: textList,
+  manualInstructions: textList,
+  aiInstructions: textList,
+  providers: z.array(providerSchema).max(30),
+  approvalRequirements: textList,
+  completionEvidence: textList,
+  trainingRequirements: textList,
+  knownGaps: textList,
+  implementationStatus: z.enum(IMPLEMENTATION_STATUSES).nullable(),
+  verificationStatus: z.enum(VERIFICATION_STATUSES).nullable(),
+  sourceClassification: text(200).nullable(),
+  agentActionClass: z.enum(['draft', 'write_internal']).nullable(),
+};
+export const TASK_DESK_COLUMNS: Array<[string, string, ColKind]> = [
+  ['applicability', 'applicability', 'json'], ['requiredInformation', 'required_information', 'json'], ['prerequisites', 'prerequisites', 'json'],
+  ['manualInstructions', 'manual_instructions', 'json'], ['aiInstructions', 'ai_instructions', 'json'], ['providers', 'providers', 'json'],
+  ['approvalRequirements', 'approval_requirements', 'json'], ['completionEvidence', 'completion_evidence', 'json'], ['trainingRequirements', 'training_requirements', 'json'],
+  ['knownGaps', 'known_gaps', 'json'], ['implementationStatus', 'implementation_status', 'text'], ['verificationStatus', 'verification_status', 'text'],
+  ['sourceClassification', 'source_classification', 'text'], ['agentActionClass', 'agent_action_class', 'text'],
+];
+const TASK_DESK_KEYS = new Set(TASK_DESK_COLUMNS.map(([k]) => k));
+
 export const catalogContentSchema = z.object({
   ...baseContent,
   priceMinMinor: minor.nullable(),
   priceMaxMinor: minor.nullable(),
   costEstimateMinor: minor.nullable(),
+  ...taskDeskContent,
 }).partial().strict();
 export const moduleContentSchema = z.object({
   ...baseContent,
@@ -85,7 +132,6 @@ export type ModuleContent = z.infer<typeof moduleContentSchema>;
 type Content = Record<string, unknown>;
 
 // ── Registry definition (catalog items and automation modules) ─────────
-type ColKind = 'text' | 'json' | 'array' | 'int' | 'object';
 export interface RegistryDef {
   label: string;
   approvalKind: 'catalog_version' | 'module_version';
@@ -120,7 +166,7 @@ export const CATALOG: RegistryDef = {
   parentFk: 'item_id',
   importSource: 'catalog_items',
   schema: catalogContentSchema as z.ZodType<Content>,
-  columns: [...COMMON_COLUMNS, ['priceMinMinor', 'price_min_minor', 'int'], ['priceMaxMinor', 'price_max_minor', 'int'], ['costEstimateMinor', 'cost_estimate_minor', 'int']],
+  columns: [...COMMON_COLUMNS, ['priceMinMinor', 'price_min_minor', 'int'], ['priceMaxMinor', 'price_max_minor', 'int'], ['costEstimateMinor', 'cost_estimate_minor', 'int'], ...TASK_DESK_COLUMNS],
   ownerInput: ['description', 'workflow', 'timeEstimateMinMinutes', 'timeEstimateMaxMinutes', 'priceMinMinor', 'priceMaxMinor', 'costEstimateMinor', 'qualityStandards', 'acceptanceCriteria', 'outcomes'],
   parentSql: `select i.*, f.key as family_key from ops.catalog_items i join ops.service_families f on f.id=i.family_id where i.id=$1 and i.organization_id=$2`,
   snapshot: (p) => ({ code: p.code, name: p.name, family: p.family_key, phase: p.phase ?? null, complexity: p.complexity ?? null, unit: p.unit ?? null }),
@@ -160,8 +206,12 @@ function rowContent(def: RegistryDef, row: Record<string, unknown>): Content {
 
 const toDb = (kind: ColKind, v: unknown) => (kind === 'json' ? JSON.stringify(v ?? []) : kind === 'object' ? (v == null ? null : JSON.stringify(v)) : v ?? null);
 
+/** Task Desk fields (0018) are left out of the hash while empty, so a
+ *  version approved before they existed keeps its approved hash. */
 export function hashVersion(def: RegistryDef, parent: Record<string, unknown>, content: Content): string {
-  return contentHash({ registry: def.parentTable, parent: def.snapshot(parent), content });
+  const c: Content = {};
+  for (const [k, v] of Object.entries(content)) if (!(TASK_DESK_KEYS.has(k) && (v == null || (Array.isArray(v) && v.length === 0)))) c[k] = v;
+  return contentHash({ registry: def.parentTable, parent: def.snapshot(parent), content: c });
 }
 
 /** Which owner-supplied fields are still empty (null or an empty list). */
@@ -291,8 +341,12 @@ export async function isUsable(q: Queryable, def: RegistryDef, versionId: string
   return { usable: true, reason: null };
 }
 
+/** Usable in a proposal: approved, unchanged, and a client service.
+ *  Internal builds (Made by Marq's own work) never are. */
 export async function usableInProposal(ctx: Ctx, versionId: string) {
   const m = internal(ctx);
+  const a = await one<{ audience: string }>(ctx.db, `select i.audience from ops.catalog_item_versions v join ops.catalog_items i on i.id=v.item_id where v.id=$1 and v.organization_id=$2`, [versionId, m.organizationId]);
+  if (a && a.audience !== 'client_service') return { usable: false, reason: 'this is a Made by Marq internal build, not a client service' };
   return isUsable(ctx.db, CATALOG, versionId, m.organizationId);
 }
 
@@ -331,7 +385,7 @@ export interface ItemInput { code: string; name: string; familyKey: string; phas
 
 export async function listItems(ctx: Ctx, f: { familyKey?: string; active?: boolean } = {}) {
   const m = internal(ctx);
-  return many(ctx.db, `select i.id, i.code, i.name, f.key as family_key, i.phase, i.complexity, i.unit, i.active, i.retired_at,
+  return many(ctx.db, `select i.id, i.code, i.name, f.key as family_key, i.phase, i.complexity, i.unit, i.active, i.retired_at, i.audience, i.department, i.group_name, i.source_id,
       (select json_build_object('id', v.id, 'version', v.version) from ops.catalog_item_versions v where v.item_id=i.id and v.status='approved') as approved_version,
       (select json_build_object('id', v.id, 'version', v.version) from ops.catalog_item_versions v where v.item_id=i.id and v.status='draft') as draft_version
      from ops.catalog_items i join ops.service_families f on f.id=i.family_id
@@ -410,6 +464,17 @@ export interface RegistryImportDef {
   existing: (q: Queryable, orgId: string, codes: string[]) => Promise<Array<Record<string, unknown>>>;
   /** Extra per-row checks against current state (e.g. family exists). */
   check?: (q: Queryable, orgId: string, row: Record<string, unknown>) => Promise<string | null>;
+  /** Rows that carry a sourceId may replace an item's open draft when that
+   *  draft itself came from an import (a changed source → a new draft
+   *  version; the old draft is retired and stays in the history). */
+  supersedeImportedDrafts?: boolean;
+}
+
+/** The item's open draft, if any, and whether this row may supersede it. */
+async function openDraft(q: Queryable, imp: RegistryImportDef, parentId: string, row: Record<string, unknown>) {
+  const d = await one<{ id: string; source: string; import_batch_id: string | null; content_hash: string }>(q, `select id, source, import_batch_id, content_hash from ops.${imp.def.versionTable} where ${imp.def.parentFk}=$1 and status='draft'`, [parentId]);
+  if (!d) return { draft: null, supersede: false };
+  return { draft: d, supersede: Boolean(imp.supersedeImportedDrafts && row.sourceId && d.import_batch_id && d.source !== 'staff') };
 }
 
 export const catalogImportRow = z.object({
@@ -421,23 +486,29 @@ export const catalogImportRow = z.object({
   complexity: z.enum(COMPLEXITIES).nullish(),
   unit: z.enum(UNITS).nullish(),
   sourceRef: text(300),
+  audience: z.enum(AUDIENCES).optional(),
+  department: text(120).nullish(),
+  groupName: text(120).nullish(),
+  sourceId: z.string().regex(/^[A-Z]{2,8}-[0-9]{1,6}$/, 'source id must look like FG-001').nullish(),
   content: catalogContentSchema.default({}),
 }).strict();
 
 export const CATALOG_IMPORT: RegistryImportDef = {
   def: CATALOG,
   rowSchema: catalogImportRow as unknown as z.ZodType<Record<string, unknown>>,
-  parentFields: [['name', 'name'], ['familyKey', 'family_key'], ['phase', 'phase'], ['complexity', 'complexity'], ['unit', 'unit']],
+  parentFields: [['name', 'name'], ['familyKey', 'family_key'], ['phase', 'phase'], ['complexity', 'complexity'], ['unit', 'unit'], ['audience', 'audience'], ['department', 'department'], ['groupName', 'group_name'], ['sourceId', 'source_id']],
+  supersedeImportedDrafts: true,
   existing: (q, orgId, codes) => many(q, `select i.*, f.key as family_key from ops.catalog_items i join ops.service_families f on f.id=i.family_id where i.organization_id=$1 and i.code = any($2)`, [orgId, codes]),
   check: async (q, orgId, row) => {
+    if (row.sourceId && (await one(q, `select 1 from ops.catalog_items where organization_id=$1 and source_id=$2`, [orgId, row.sourceId]))) return `source ${row.sourceId} is already imported under another code`;
     if (row.familyTitle) return null;
     return (await one(q, `select 1 from ops.service_families where organization_id=$1 and key=$2`, [orgId, row.familyKey])) ? null : `unknown family "${row.familyKey}" (give familyTitle to create it)`;
   },
   createParent: async (c, orgId, actorId, row) => {
     let f = await one<{ id: string }>(c, `select id from ops.service_families where organization_id=$1 and key=$2`, [orgId, row.familyKey]);
     if (!f) f = (await one<{ id: string }>(c, `insert into ops.service_families (organization_id, key, title, created_by) values ($1,$2,$3,$4) returning id`, [orgId, row.familyKey, row.familyTitle, actorId]))!;
-    return (await one<{ id: string }>(c, `insert into ops.catalog_items (organization_id, code, name, family_id, phase, complexity, unit, created_by) values ($1,$2,$3,$4,$5,$6,$7,$8) returning id`,
-      [orgId, row.code, row.name, f.id, row.phase ?? null, row.complexity ?? null, row.unit ?? null, actorId]))!.id;
+    return (await one<{ id: string }>(c, `insert into ops.catalog_items (organization_id, code, name, family_id, phase, complexity, unit, audience, department, group_name, source_id, created_by) values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) returning id`,
+      [orgId, row.code, row.name, f.id, row.phase ?? null, row.complexity ?? null, row.unit ?? null, row.audience ?? 'client_service', row.department ?? null, row.groupName ?? null, row.sourceId ?? null, actorId]))!.id;
   },
 };
 
@@ -535,7 +606,8 @@ export async function importDryRun(ctx: Ctx, imp: RegistryImportDef, i: { format
     if (!cur.active) { rejected.push({ line, code, reason: 'this code is retired and is never reused' }); continue; }
     const diff = imp.parentFields.filter(([k, col]) => row[k] !== undefined && (row[k] ?? null) !== (cur[col] ?? null)).map(([k]) => k);
     if (diff.length) { rejected.push({ line, code, reason: `item fields differ from the existing item (${diff.join(', ')}); edit the item first` }); continue; }
-    if (await one(ctx.db, `select 1 from ops.${imp.def.versionTable} where ${imp.def.parentFk}=$1 and status='draft'`, [cur.id])) { rejected.push({ line, code, reason: 'the item has an open draft; finish or edit it first' }); continue; }
+    const od = await openDraft(ctx.db, imp, String(cur.id), row);
+    if (od.draft && !od.supersede) { rejected.push({ line, code, reason: 'the item has an open draft; finish or edit it first' }); continue; }
     const last = await one<{ content_hash: string }>(ctx.db, `select content_hash from ops.${imp.def.versionTable} where ${imp.def.parentFk}=$1 order by version desc limit 1`, [cur.id]);
     if (last?.content_hash === hashVersion(imp.def, cur, content)) { unchanged.push(code); continue; }
     accepted.push({ line, row, content, action: 'new_version' });
@@ -575,7 +647,16 @@ export async function importApply(ctx: Ctx, imp: RegistryImportDef, batchId: str
       const content = normalizeContent(imp.def, imp.rowSchema.parse(row).content as Content);
       let [cur] = await imp.existing(c, m.organizationId, [code]);
       if (cur && !cur.active) { skipped.push({ line, code, reason: 'retired' }); continue; }
-      if (cur && (await one(c, `select 1 from ops.${imp.def.versionTable} where ${imp.def.parentFk}=$1 and status='draft'`, [cur.id]))) { skipped.push({ line, code, reason: 'open draft' }); continue; }
+      if (cur) {
+        const od = await openDraft(c, imp, String(cur.id), row);
+        if (od.draft && !od.supersede) { skipped.push({ line, code, reason: 'open draft' }); continue; }
+        if (od.draft) {
+          const p = await loadParent(c, imp.def, String(cur.id), m.organizationId);
+          if (od.draft.content_hash === hashVersion(imp.def, p, content)) { skipped.push({ line, code, reason: 'unchanged' }); continue; }
+          await c.query(`update ops.${imp.def.versionTable} set status='retired', updated_at=now() where id=$1`, [od.draft.id]);
+          await invalidatePending(c, imp.def, od.draft.id, 'superseded by a newer import');
+        }
+      }
       if (!cur) {
         const why = imp.check ? await imp.check(c, m.organizationId, row) : null;
         if (why) { skipped.push({ line, code, reason: why }); continue; }

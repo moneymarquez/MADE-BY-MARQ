@@ -208,6 +208,51 @@ describeDb('team person page, onboarding checklist and access removal', () => {
     expect(page.activity.some((a: { action: string }) => a.action === 'membership.access_removed')).toBe(true);
   });
 
+  it('access removal also revokes their open execution grants and cancels their open workflow runs (owner review E)', async () => {
+    const t = await h.user('tp-runner@example.test', 'staff');
+    await owner.stepUp();
+    const q = (sql: string, args: unknown[]) => h.db.query(sql, args).then((r) => r.rows[0]);
+    const fam = await q(`insert into ops.service_families (organization_id, key, title, created_by) values ($1,'tp_family','TP family',$2) returning id`, [h.orgId, owner.membershipId]);
+    const item = await q(`insert into ops.catalog_items (organization_id, code, name, family_id, created_by) values ($1,'TP-RUN','TP run item',$2,$3) returning id`, [h.orgId, fam.id, owner.membershipId]);
+    const ver = await q(`insert into ops.catalog_item_versions (organization_id, item_id, version, content_hash, created_by) values ($1,$2,1,'tp-hash',$3) returning id`, [h.orgId, item.id, owner.membershipId]);
+    const grantRow = (status: string) => q(`insert into ops.execution_grants (organization_id, subject_kind, membership_id, scope_kind, scope_codes, action_classes, status, content_hash, expires_at, created_by, granted_by, granted_at)
+        values ($1,'membership',$2,'catalog_item',array['TP-RUN'],array['draft'],$3,'tp-grant',now() + interval '30 days',$4,$5,$6) returning id`,
+      [h.orgId, t.membershipId, status, owner.membershipId, status === 'active' ? owner.membershipId : null, status === 'active' ? new Date() : null]);
+    const active = await grantRow('active');
+    const requested = await grantRow('requested');
+    const otherGrant = await q(`insert into ops.execution_grants (organization_id, subject_kind, membership_id, scope_kind, scope_codes, action_classes, status, content_hash, expires_at, created_by, granted_by, granted_at)
+        values ($1,'membership',$2,'catalog_item',array['TP-RUN'],array['draft'],'active','tp-grant-b',now() + interval '30 days',$3,$3,now()) returning id`, [h.orgId, staffB.membershipId, owner.membershipId]);
+    const run = async (assignee: string, status: string, key: string) => {
+      const tid = await task(`Run task ${key}`, assignee, status === 'done' ? 'done' : 'in_progress');
+      return (await q(`insert into ops.workflow_runs (organization_id, catalog_item_id, catalog_item_version_id, audience, client_id, project_id, task_id, mode, assignee_kind, assignee_id, status, idempotency_key, created_by, completed_at)
+          values ($1,$2,$3,'client_service',$4,$5,$6,'human_delegate','membership',$7,$8,$9,$10,$11) returning id`,
+        [h.orgId, item.id, ver.id, clientId, projectId, tid, assignee, status, `tp-run-${key}`, owner.membershipId, status === 'done' ? new Date() : null])).id as string;
+    };
+    const open1 = await run(t.membershipId, 'in_progress', 'open1');
+    const open2 = await run(t.membershipId, 'awaiting_approval', 'open2');
+    const finished = await run(t.membershipId, 'done', 'done1');
+    const someoneElse = await run(staffB.membershipId, 'in_progress', 'other');
+
+    const r = await owner.post(`/api/team/people/${t.membershipId}/remove-access`, { reassignTo: null, reason: 'contract ended' });
+    expect(r.status).toBe(200);
+    expect(r.body).toMatchObject({ status: 'suspended', executionGrantsRevoked: 2, workflowRunsCancelled: 2 });
+    const grants = await h.db.query(`select id, status, revoked_by, revoke_reason from ops.execution_grants where id = any($1)`, [[active.id, requested.id, otherGrant.id]]);
+    const g = Object.fromEntries(grants.rows.map((x) => [x.id, x]));
+    expect(g[active.id]).toMatchObject({ status: 'revoked', revoked_by: owner.membershipId, revoke_reason: 'access removed' });
+    expect(g[requested.id].status).toBe('revoked');
+    expect(g[otherGrant.id].status).toBe('active');
+    const runs = await h.db.query(`select id, status, cancel_reason from ops.workflow_runs where id = any($1)`, [[open1, open2, finished, someoneElse]]);
+    const rs = Object.fromEntries(runs.rows.map((x) => [x.id, x]));
+    expect(rs[open1]).toMatchObject({ status: 'cancelled', cancel_reason: 'Access removed.' });
+    expect(rs[open2].status).toBe('cancelled');
+    expect(rs[finished].status).toBe('done');
+    expect(rs[someoneElse].status).toBe('in_progress');
+    const ev = (await h.db.query(`select metadata from ops.audit_events where action='membership.access_removed' and subject_id=$1 and outcome='succeeded'`, [t.membershipId])).rows[0].metadata;
+    expect(ev).toMatchObject({ execution_grants_revoked: 2, workflow_runs_cancelled: 2 });
+    expect((await h.db.query(`select count(*)::int n from ops.audit_events where action='workflow_run.cancel' and subject_id = any($1)`, [[open1, open2]])).rows[0].n).toBe(2);
+    expect((await h.db.query(`select count(*)::int n from ops.audit_events where action='execution.grant_revoke' and subject_id = any($1)`, [[active.id, requested.id]])).rows[0].n).toBe(2);
+  });
+
   it('leaving work unassigned flags it until someone takes it', async () => {
     const t = await h.user('tp-leaver2@example.test', 'staff');
     const t1 = await task('Menu photos', t.membershipId, 'in_progress');

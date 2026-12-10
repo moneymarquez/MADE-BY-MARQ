@@ -6,7 +6,7 @@ import { Badge, Dialog, Field, Table, View, day, label, post, useAction, useReso
 // here (suspend, revoke grants, end sessions, hand over work) after a
 // confirm dialog; the server enforces every rule again.
 
-interface Summary { grantsRevoked: number; sessionsEnded: number; tasksReassigned: number; tasksUnassigned: number; invitationsRevoked: number; alreadyRemoved: boolean; changed: boolean }
+interface Summary { grantsRevoked: number; sessionsEnded: number; tasksReassigned: number; tasksUnassigned: number; invitationsRevoked: number; executionGrantsRevoked: number; workflowRunsCancelled: number; alreadyRemoved: boolean; changed: boolean }
 
 export function PersonPage({ id }: { id: string }) {
   const [r, reload] = useResource<any>(`/api/team/people/${id}`);
@@ -85,7 +85,7 @@ export function PersonPage({ id }: { id: string }) {
               <RemoveAccess id={id} name={name} onClose={() => setRemoving(false)} onDone={(s) => {
                 setRemoving(false);
                 a.setMsg({ ok: true, text: s.changed
-                  ? `Access removed: ${s.grantsRevoked} grant(s) revoked, ${s.sessionsEnded} session(s) ended, ${s.tasksReassigned} task(s) reassigned, ${s.tasksUnassigned} left unassigned and flagged.`
+                  ? `Access removed: ${s.grantsRevoked} grant(s) revoked, ${s.sessionsEnded} session(s) ended, ${s.tasksReassigned} task(s) reassigned, ${s.tasksUnassigned} left unassigned and flagged, ${s.executionGrantsRevoked} execution grant(s) revoked, ${s.workflowRunsCancelled} workflow run(s) cancelled.`
                   : 'Access was already removed; nothing left to revoke.' });
                 reload();
               }} />
@@ -113,7 +113,7 @@ function RemoveAccess({ id, name, onClose, onDone }: { id: string; name: string;
   return (
     <Dialog open title={`Remove access for ${name}`} onClose={onClose}>
       <form className="stack" onSubmit={submit}>
-        <p>This suspends the membership, revokes every company grant and ends all of their sessions at once. It is recorded in the audit log.</p>
+        <p>This suspends the membership, revokes every company grant and their execution grants, cancels the open workflow runs assigned to them and ends all of their sessions at once. It is recorded in the audit log.</p>
         <p><strong>Not touched:</strong> their accounts outside this app (Google Workspace, GitHub, Dokploy, Stripe, DocuSeal and WhatsApp). Remove those yourself in each service.</p>
         <Field label="Hand over their open tasks to" hint="Leave unassigned to flag the tasks for a manager to pick up.">
           <select value={to} onChange={(e) => setTo(e.target.value)}>
