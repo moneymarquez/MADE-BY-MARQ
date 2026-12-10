@@ -6,6 +6,7 @@ import { conflict, notFound } from './errors';
 import { enqueue } from './outbox';
 import { applyPlanApproval, applyReleaseDecision } from './delivery';
 import { applyCapabilityDecision } from './academy';
+import { applyDiagnosticDecision } from './diagnostics';
 
 // One owner approval queue. Every decision is owner + fresh step-up, binds
 // the exact subject hash that was requested, and records actor and reason.
@@ -62,6 +63,11 @@ export async function decide(ctx: Ctx, approvalId: string, approve: boolean, rea
       case 'capability':
         await applyCapabilityDecision(c, a.subject_id, approve, owner.id);
         break;
+      case 'diagnostic': {
+        const why = await applyDiagnosticDecision(c, ctx, a, approve, owner.id);
+        if (why) return invalidate(why);
+        break;
+      }
       default:
         throw conflict('unsupported', `Approvals of kind ${a.kind} are decided where they are created.`);
     }

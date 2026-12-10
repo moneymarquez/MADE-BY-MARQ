@@ -31,6 +31,7 @@ import * as portal from './portal';
 import * as pay from './pay';
 import * as intake from './intake';
 import * as wa from './messaging';
+import * as dx from './diagnostics';
 import { safeEqual } from './crypto';
 import { transition, blockers, nextStage, STAGES, type EngagementRow } from './lifecycle';
 import { replay } from './outbox';
@@ -191,7 +192,7 @@ export async function buildOpsApp(deps: OpsAppDeps): Promise<FastifyInstance> {
 
   // Small route helper: typed params/body/query → handler(ctx, input).
   type H<P, B, Q> = (ctx: Ctx, input: { params: P; body: B; query: Q; req: FastifyRequest; reply: FastifyReply }) => Promise<unknown>;
-  function route<P, B, Q>(method: 'GET' | 'POST' | 'PATCH' | 'DELETE', url: string, s: { params?: ZodType<P>; body?: ZodType<B>; query?: ZodType<Q> }, h: H<P, B, Q>) {
+  function route<P, B, Q>(method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE', url: string, s: { params?: ZodType<P>; body?: ZodType<B>; query?: ZodType<Q> }, h: H<P, B, Q>) {
     app.route({
       method,
       url,
@@ -601,6 +602,52 @@ export async function buildOpsApp(deps: OpsAppDeps): Promise<FastifyInstance> {
   route('POST', '/api/service/:id/cycles/:seq/complete', { params: z.object({ id: uuid, seq: z.coerce.number().int().min(1) }), body: z.object({ healthReview: shortText(5000), invoiceRef: z.string().max(100).nullish(), artifactVersionIds: z.array(uuid).max(20).optional(), checklistState: z.record(z.string(), z.boolean()).optional() }) },
     (ctx, { params, body }) => del.completeCycle(ctx, params.id, params.seq, body));
   route('POST', '/api/service/:id/issues', { params: idParams, body: z.object({ title: shortText(), severity: z.enum(['low', 'medium', 'high']) }) }, (ctx, { params, body }) => del.openIssue(ctx, params.id, body.title, body.severity));
+
+  // ── Business profile and diagnostic (DEV-125) ─────────────────────────
+  // Draft: owner, manager, scoped staff. Approval goes through the approval
+  // queue (owner + step-up), as for every other kind. Clients never.
+  const list = (max: number, len = 200) => z.array(shortText(len)).max(max);
+  const optText = (max: number) => z.string().trim().max(max).nullish();
+  route('GET', '/api/clients/:id/profile', { params: idParams }, (ctx, { params }) => dx.getProfile(ctx, params.id));
+  route('PUT', '/api/clients/:id/profile', { params: idParams, body: z.object({
+    basedOnVersion: z.number().int().min(1).nullable(),
+    businessName: shortText(200), industryText: shortText(300),
+    naicsCode: z.string().trim().regex(/^[0-9]{2,6}$/, 'NAICS is 2 to 6 digits').nullish().or(z.literal('').transform(() => null)),
+    businessModel: optText(2000), tags: list(20, 60).optional(),
+    stageSituations: z.array(z.enum(dx.SITUATIONS)).min(1, 'Choose at least one situation').max(6),
+    geographies: list(30).optional(), customerTypes: list(30).optional(), goals: list(30, 500).optional(), constraints: list(30, 500).optional(),
+    sizeBand: z.enum(dx.SIZE_BANDS).nullish(), source: z.enum(['intake', 'staff', 'import']).optional(),
+  }).strict() }, (ctx, { params, body }) => dx.saveProfile(ctx, params.id, body));
+  route('GET', '/api/engagements/:id/diagnostics', { params: idParams }, (ctx, { params }) => dx.listForEngagement(ctx, params.id));
+  route('POST', '/api/engagements/:id/diagnostics', { params: idParams, body: empty.optional() }, (ctx, { params }) => dx.createDiagnostic(ctx, params.id));
+  route('GET', '/api/engagements/:id/diagnostic-readiness', { params: idParams }, (ctx, { params }) => dx.proposalReadiness(ctx, params.id));
+  route('GET', '/api/diagnostics/:id', { params: idParams }, (ctx, { params }) => dx.getDiagnostic(ctx, params.id));
+  route('POST', '/api/diagnostics/:id/submit', { params: idParams, body: empty.optional() }, (ctx, { params }) => dx.submitDiagnostic(ctx, params.id));
+  route('POST', '/api/diagnostics/:id/new-version', { params: idParams, body: empty.optional() }, (ctx, { params }) => dx.newVersion(ctx, params.id));
+  const finding = z.object({
+    dimension: z.enum(dx.DIMENSIONS), kind: z.enum(dx.FINDING_KINDS), statement: shortText(2000), evidenceLabel: z.enum(dx.EVIDENCE_LABELS),
+    evidence: z.object({ source: z.string().max(300).optional(), date: z.string().max(40).optional(), quote: z.string().max(1000).optional(), recordId: z.string().max(120).optional(), url: z.string().max(500).optional() }).strict().optional(),
+    severity: z.number().int().min(1).max(3).optional(), confidence: z.enum(['low', 'medium', 'high']).optional(),
+    rootCauseHypothesis: optText(2000), notApplicable: z.boolean().optional(), notApplicableReason: optText(500), resolved: z.boolean().optional(), sort: z.number().int().min(0).max(10000).optional(),
+  }).strict();
+  route('POST', '/api/diagnostics/:id/findings', { params: idParams, body: finding }, (ctx, { params, body }) => dx.addFinding(ctx, params.id, body));
+  route('PATCH', '/api/diagnostic-findings/:id', { params: idParams, body: finding.partial().strict() }, (ctx, { params, body }) => dx.updateFinding(ctx, params.id, body));
+  route('DELETE', '/api/diagnostic-findings/:id', { params: idParams, body: empty.optional() }, (ctx, { params }) => dx.removeFinding(ctx, params.id));
+  const rec = z.object({
+    findingIds: z.array(uuid).max(50), itemKind: z.enum(['service', 'automation']).optional(), itemCode: optText(120), title: shortText(300),
+    decision: z.enum(['recommended', 'optional', 'excluded']), rationale: z.string().trim().min(1, 'A rationale is required').max(4000),
+    expectedImpact: optText(2000), effortEstimate: optText(200), costEstimateMinor: z.number().int().min(0).max(1e12).nullish(), humanAdded: z.boolean().optional(), sort: z.number().int().min(0).max(10000).optional(),
+  }).strict();
+  route('POST', '/api/diagnostics/:id/recommendations', { params: idParams, body: rec }, (ctx, { params, body }) => dx.addRecommendation(ctx, params.id, body));
+  route('PATCH', '/api/diagnostic-recommendations/:id', { params: idParams, body: rec.partial().strict() }, (ctx, { params, body }) => dx.updateRecommendation(ctx, params.id, body));
+  route('DELETE', '/api/diagnostic-recommendations/:id', { params: idParams, body: empty.optional() }, (ctx, { params }) => dx.removeRecommendation(ctx, params.id));
+  const roadmapItem = z.object({
+    windowDays: z.union([z.literal(30), z.literal(60), z.literal(90)]), title: shortText(300), dependsOn: z.array(uuid).max(20).optional(),
+    recommendationId: uuid.nullish(), sort: z.number().int().min(0).max(10000).optional(),
+  }).strict();
+  route('POST', '/api/diagnostics/:id/roadmap', { params: idParams, body: roadmapItem }, (ctx, { params, body }) => dx.addRoadmapItem(ctx, params.id, body));
+  route('PATCH', '/api/diagnostic-roadmap-items/:id', { params: idParams, body: roadmapItem.partial().strict() }, (ctx, { params, body }) => dx.updateRoadmapItem(ctx, params.id, body));
+  route('DELETE', '/api/diagnostic-roadmap-items/:id', { params: idParams, body: empty.optional() }, (ctx, { params }) => dx.removeRoadmapItem(ctx, params.id));
 
   // ── Approvals ─────────────────────────────────────────────────────────
   route('GET', '/api/approvals', {}, (ctx) => appr.pendingApprovals(ctx));

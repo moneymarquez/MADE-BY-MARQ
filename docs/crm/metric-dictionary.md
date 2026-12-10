@@ -33,6 +33,7 @@
 | `onboarding.started` | The single onboarding checklist is created | basis (payment or manual) |
 | `project.created` | The single scaling project is created | — |
 | `plan.approved` | The owner approves a plan version | version |
+| `diagnostic.approved` | The owner approves a business diagnostic version (DEV-125) | version |
 | `approval.requested` · `approval.decided` | Approval queue activity | `kind`, decision |
 | `delivery.sent` | An approved outbound message is handed to the provider | kind |
 | `delivery.released` | An approved deliverable snapshot is published to the client | version |
