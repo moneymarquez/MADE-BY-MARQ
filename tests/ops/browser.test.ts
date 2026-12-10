@@ -324,6 +324,31 @@ const VIEWPORTS = [
     await ctx.close();
   }, 60_000);
 
+  it('New Project from a client lists engagements with unmet prerequisites (phone)', async () => {
+    // Fixture: an engagement moved straight to onboarding, with no accepted proposal and no checklist.
+    const o = await h.user('pm@ui.test', 'manager');
+    const lead = (await o.post('/api/leads', { businessName: 'Ready Rentals', contactEmail: 'rr@rentals.example' })).body;
+    const conv = (await o.post(`/api/leads/${lead.id}/convert`, {})).body;
+    await h.db.query(`update ops.engagements set stage='onboarding' where id=$1`, [conv.engagementId]);
+    const ctx = await browser.newContext({ bypassCSP: true, viewport: { width: 390, height: 844 } });
+    const page = await ctx.newPage();
+    await signIn(page, 'pm@ui.test');
+    await page.goto(`${ORIGIN}/app/projects`);
+    await shown(page.getByRole('heading', { name: 'Projects', level: 1 }));
+    await page.getByRole('button', { name: 'New project' }).first().click();
+    const dlg = page.getByRole('dialog', { name: 'New project from a client' });
+    await shown(dlg.getByText('Ready Rentals'));
+    const reqs = dlg.getByRole('list', { name: 'Requirements for Ready Rentals' });
+    await expect.poll(() => reqs.getByRole('listitem').allInnerTexts()).toEqual(['Not yet Accepted proposal', 'Not yet Onboarding complete']);
+    // Not ready: no create button, a link to finish on the client record instead.
+    expect(await dlg.getByRole('button', { name: /Create project for Ready Rentals/ }).count()).toBe(0);
+    expect(await dlg.getByRole('link', { name: 'Finish on the client record' }).getAttribute('href')).toBe(`/app/outreach/client/${conv.clientId}`);
+    await axe(page, 'New Project sheet (phone)');
+    await dlg.getByRole('button', { name: 'Close' }).click();
+    await expect.poll(() => dlg.isVisible()).toBe(false);
+    await ctx.close();
+  }, 60_000);
+
   it('project page: plan revision, work assignment, service and agents render for the owner (tablet)', async () => {
     // The lifecycle to reach a project is covered by tests/ops/lifecycle.test.ts;
     // here a project row is inserted directly so the screen itself is tested.

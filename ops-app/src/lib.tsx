@@ -104,11 +104,14 @@ export function Loading({ label = 'Loading' }: { label?: string }) {
   );
 }
 
-export function Empty({ title, children }: { title: string; children?: ReactNode }) {
+/** Empty state: what is missing, one sentence on why, and the next step. */
+export function Empty({ title, why, action, children }: { title: string; why?: ReactNode; action?: ReactNode; children?: ReactNode }) {
   return (
     <div className="state empty">
       <p className="state-title">{title}</p>
+      {why ? <p className="state-why">{why}</p> : null}
       {children}
+      {action ? <div className="row state-action">{action}</div> : null}
     </div>
   );
 }
@@ -309,8 +312,8 @@ export const day = (iso: string | null | undefined) => (iso ? new Intl.DateTimeF
 export const label = (s: string) => s.replace(/_/g, ' ');
 
 /** Responsive table (cards on phones via data-label) with an explicit empty state. */
-export function Table({ cols, rows, empty }: { cols: Array<[string, (r: any) => ReactNode]>; rows: any[]; empty: string }) {
-  if (!rows.length) return <Empty title={empty} />;
+export function Table({ cols, rows, empty, emptyState }: { cols: Array<[string, (r: any) => ReactNode]>; rows: any[]; empty: string; emptyState?: ReactNode }) {
+  if (!rows.length) return emptyState ? <>{emptyState}</> : <Empty title={empty} />;
   return (
     <div className="table-wrap">
       <table>

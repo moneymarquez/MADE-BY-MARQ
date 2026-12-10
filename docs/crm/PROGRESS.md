@@ -4,6 +4,27 @@ Newest first. Each entry records what changed, what was verified and how, what i
 
 Evidence labels: **confirmed** (a test or command in this repository showed it), **inferred** (follows from code that was read, not executed end to end), **unverified** (needs a live service or the owner).
 
+## 2026-12-10: DEV-101 empty states and New Project from a client
+
+**Branch:** `claude/dev-101-new-project` (draft PR, not merged, not deployed). This builds on project creation that already works (`POST /api/engagements/:id/project`); nothing about it is rebuilt.
+
+### Work completed
+- The shared empty state now has a title, one sentence explaining why the list is empty, and an optional next-step action. It is used on Projects, Leads, Approvals and Onboarding, and `Table` takes an optional `emptyState`.
+- Projects has a **New project** button. It opens a sheet listing client engagements at onboarding or later that have no project yet. For each one, the sheet shows "Accepted proposal" and "Onboarding complete" as met or not yet, in text, not colour alone. A ready engagement gets **Create project for …**; one that isn't ready links to its client record.
+- New read-only endpoint `GET /api/project-candidates`, scoped like the client record: staff see only clients they can access, and clients are refused. Creating still goes through `createProject`, which re-checks everything.
+
+### Evidence
+- **confirmed:** the lifecycle test covers:
+  - the candidate appears with onboarding unmet, and creating then is refused (409);
+  - granted staff see it; staff without access do not, and their create gets a 404;
+  - a client role gets a 403;
+  - once onboarding is complete it is `ready`;
+  - once the project exists it leaves the list.
+- **confirmed:** a browser test at 390×844 checks the sheet's requirement list, that a not-ready engagement has no create button, the link to the client record, axe clean, and Close.
+
+### Next
+- Template and practice project paths (DEV-162, after the owner approves the DEV-110 previews and decision D-30).
+
 ## 2026-12-09: Master CRM research, architecture and implementation plan
 
 **Branch:** `claude/crm-master-plan` (documentation only; no application code changed). **Audited at:** `MADE-BY-MARQ@bbb60aa`.

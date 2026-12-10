@@ -211,7 +211,7 @@ function Section({ name, rest, me, go, refresh }: { name: string; rest: string[]
     case 'overview': return <Overview me={me} />;
     case 'outreach': return rest[0] === 'client' && rest[1] ? <ClientDetail id={rest[1]} me={me} go={go} /> : <Crm tab={rest[0] ?? 'pipeline'} me={me} go={go} />;
     case 'onboarding': return <Onboarding />;
-    case 'projects': return rest[0] ? <ProjectDetail id={rest[0]} me={me} /> : <Projects />;
+    case 'projects': return rest[0] ? <ProjectDetail id={rest[0]} me={me} /> : <Projects go={go} />;
     case 'team': return <Team me={me} refresh={refresh} />;
     case 'analytics': return <Analytics owner={me.membership!.role === 'owner'} />;
     default: return null;
@@ -280,7 +280,7 @@ function Overview({ me }: { me: Me }) {
 function Approvals({ rows, owner, onDone }: { rows: any[]; owner: boolean; onDone: () => void }) {
   const a = useAction();
   const q = useAsk();
-  if (!rows.length) return <Empty title="Nothing is waiting for a decision." />;
+  if (!rows.length) return <Empty title="Nothing is waiting for a decision." why="Proposals, agreement sends, plans and releases that need the owner’s approval show up here." />;
   const decide = (x: any, approve: boolean) => void (async () => {
     let reason: string | null = null;
     if (!approve) {
@@ -380,7 +380,7 @@ function Leads({ go, role }: { go: (r: string) => void; role: string }) {
       <section className="card wide" aria-labelledby="ld-in">
         <h2 id="ld-in">Inbox</h2>
         <View r={r} retry={reload}>
-          {(rows) => <Table empty="No leads yet." rows={rows} cols={[
+          {(rows) => <Table empty="No leads yet." emptyState={<Empty title="No leads yet." why="Leads arrive from the website’s intake form, or you can add one below." />} rows={rows} cols={[
             ['Business', (l) => l.quiz_bottleneck ? <>{l.business_name}<br /><span className="muted">Quiz: {l.quiz_bottleneck}</span></> : l.business_name],
             ['Contact', (l) => l.contact_name ?? l.contact_email ?? '—'],
             ['Source', (l) => SOURCE_LABEL[l.first_source ?? l.source] ?? l.first_source ?? l.source],
@@ -551,7 +551,7 @@ function Onboarding() {
   const [r, reload] = useResource<any[]>('/api/pipeline?stage=onboarding');
   return (
     <View r={r} retry={reload}>
-      {(rows) => rows.length ? rows.map((e) => <OnboardingCard key={e.id} e={e} />) : <Empty title="No clients are onboarding right now." />}
+      {(rows) => rows.length ? rows.map((e) => <OnboardingCard key={e.id} e={e} />) : <Empty title="No clients are onboarding right now." why="A client moves here once payment is verified and the owner countersigns the agreement." action={<a className="button secondary" href="/app/outreach/pipeline">Open the pipeline</a>} />}
     </View>
   );
 }
@@ -588,17 +588,56 @@ function OnboardingCard({ e }: { e: any }) {
 }
 
 // ── Projects ────────────────────────────────────────────────────────────
-function Projects() {
+function Projects({ go }: { go: (r: string) => void }) {
   const [r, reload] = useResource<any[]>('/api/projects');
+  const [picking, setPicking] = useState(false);
+  const newButton = <button type="button" onClick={() => setPicking(true)}>New project</button>;
   return (
-    <View r={r} retry={reload}>
-      {(rows) => <Table empty="No projects you can see yet." rows={rows} cols={[
+    <>
+      <div className="row between section-actions"><p className="muted">Each project belongs to one client engagement.</p>{newButton}</div>
+      <View r={r} retry={reload}>
+      {(rows) => <Table empty="No projects you can see yet." emptyState={<Empty title="No projects yet." why="A project starts once a client has an accepted proposal and a completed onboarding checklist." action={newButton} />} rows={rows} cols={[
         ['Project', (p) => <a href={`/app/projects/${p.id}`}>{p.name}</a>],
         ['Company', (p) => p.client_name ?? '—'],
         ['Status', (p) => <Badge v={p.status} />],
         ['Open tasks', (p) => p.open_tasks ?? '—'],
       ]} />}
-    </View>
+      </View>
+      {picking ? <NewProject onClose={() => setPicking(false)} go={go} /> : null}
+    </>
+  );
+}
+
+/** New project from a client: lists engagements at onboarding or later with no
+ *  project, and what each still needs. The server re-checks on create. */
+function NewProject({ onClose, go }: { onClose: () => void; go: (r: string) => void }) {
+  const [r, reload] = useResource<any[]>('/api/project-candidates');
+  const a = useAction();
+  const req = (ok: boolean, text: string) => <li><span className={ok ? 'badge b-ok' : 'badge b-blocked'}>{ok ? 'Met' : 'Not yet'}</span> {text}</li>;
+  return (
+    <Dialog open title="New project from a client" onClose={onClose}>
+      <p>Pick a client engagement. A project needs an accepted proposal and a completed onboarding checklist.</p>
+      <View r={r} retry={reload}>
+        {(rows) => rows.length ? (
+          <ul className="candidates" aria-label="Client engagements">
+            {rows.map((c) => (
+              <li key={c.engagement_id}>
+                <strong>{c.client_name}</strong> <span className="muted">· {c.title} · {label(c.stage)}</span>
+                <ul className="reqs" aria-label={`Requirements for ${c.client_name}`}>
+                  {req(c.proposal_accepted, 'Accepted proposal')}
+                  {req(c.onboarding_complete, 'Onboarding complete')}
+                </ul>
+                {c.ready
+                  ? <button type="button" disabled={a.busy} onClick={() => void a.run(async () => { const p = await post<{ id: string }>(`/api/engagements/${c.engagement_id}/project`, {}); onClose(); go(`/projects/${p.id}`); })}>Create project for {c.client_name}</button>
+                  : <a className="button secondary" href={`/app/outreach/client/${c.client_id}`}>Finish on the client record</a>}
+              </li>
+            ))}
+          </ul>
+        ) : <Empty title="No client is ready for a project." why="Clients appear here once they reach onboarding. Move one forward from the pipeline." action={<a className="button secondary" href="/app/outreach/pipeline">Open the pipeline</a>} />}
+      </View>
+      {a.node}
+      <div className="row"><button type="button" className="secondary" onClick={onClose}>Close</button></div>
+    </Dialog>
   );
 }
 

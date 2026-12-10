@@ -569,6 +569,7 @@ export async function buildOpsApp(deps: OpsAppDeps): Promise<FastifyInstance> {
 
   // ── Projects, plans, tasks, dispatch, artifacts, service ──────────────
   route('GET', '/api/projects', {}, (ctx) => del.projectsList(ctx));
+  route('GET', '/api/project-candidates', {}, (ctx) => del.projectCandidates(ctx));
   route('POST', '/api/engagements/:id/project', { params: idParams, body: z.object({ name: shortText().optional() }) }, (ctx, { params, body }) => del.createProject(ctx, params.id, body.name));
   route('GET', '/api/projects/:id/plan', { params: idParams }, (ctx, { params }) => del.planView(ctx, params.id));
   route('POST', '/api/projects/:id/plan', { params: idParams, body: z.object({

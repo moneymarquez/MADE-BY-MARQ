@@ -51,6 +51,13 @@ input:hover, select:hover, textarea:hover { border-color: var(--ink-4); }
 .note.err { background: var(--err-bg); border-color: transparent; color: var(--err-fg); }
 .note.warn { background: var(--warn-bg); border-color: transparent; color: var(--warn-fg); }
 .state { padding: var(--s5); border: 1px dashed var(--line); border-radius: var(--r); background: var(--surface-raised); }
+.state-why { margin: var(--s1) 0 0; color: var(--ink-2); max-width: 60ch; }
+.state-action { margin-top: var(--s3); }
+.section-actions { justify-content: space-between; margin-bottom: var(--s4); }
+.section-actions p { margin: 0; }
+.candidates { list-style: none; margin: var(--s3) 0; padding: 0; display: grid; gap: var(--s3); }
+.candidates li { border: 1px solid var(--line); border-radius: var(--r); padding: var(--s3) var(--s4); background: var(--surface); }
+.candidates .reqs { list-style: none; margin: var(--s2) 0; padding: 0; display: flex; flex-wrap: wrap; gap: var(--s2); }
 .state.failure { border: 1px solid transparent; background: var(--err-bg); }
 .state.failure .state-title { color: var(--err-fg); }
 .spinner { border-color: var(--line); border-top-color: var(--gold-ink); }

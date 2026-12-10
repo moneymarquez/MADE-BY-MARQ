@@ -215,13 +215,27 @@ describeDb('client lifecycle: lead → ongoing service', () => {
 
     const items = ok(await manager.get(`/api/engagements/${engagementId}/commercial`)).onboarding as Array<{ id: string }>;
     expect((await go(manager, 'scaling_project')).status).toBe(409);
+    // DEV-101: New Project lists this engagement with onboarding unmet, and creating is refused.
+    const cand = (s: Session) => s.get('/api/project-candidates').then((r) => ok(r) as Array<{ engagement_id: string; proposal_accepted: boolean; onboarding_complete: boolean; ready: boolean }>);
+    const mine = (await cand(manager)).find((c) => c.engagement_id === engagementId)!;
+    expect(mine).toMatchObject({ proposal_accepted: true, onboarding_complete: false, ready: false });
+    expect((await manager.post(`/api/engagements/${engagementId}/project`, {})).status).toBe(409);
+    // Staff granted this client see it; staff without access do not; clients cannot use the list.
+    expect((await cand(staff)).some((c) => c.engagement_id === engagementId)).toBe(true);
+    const unscoped = await h.user('unscoped@example.test', 'staff');
+    expect((await cand(unscoped)).some((c) => c.engagement_id === engagementId)).toBe(false);
+    expect((await unscoped.post(`/api/engagements/${engagementId}/project`, {})).status).toBe(404);
+    expect((await client.get('/api/project-candidates')).status).toBe(403);
     for (const it of items) ok(await manager.post(`/api/onboarding-items/${it.id}`, { status: 'accepted' }));
+    expect((await cand(manager)).find((c) => c.engagement_id === engagementId)).toMatchObject({ onboarding_complete: true, ready: true });
     ok(await go(manager, 'scaling_project'));
   });
 
   it('project: plan approval converts milestones to tasks once; evidence and prerequisites enforced', async () => {
     const pr = ok(await manager.post(`/api/engagements/${engagementId}/project`, {}));
     expect(ok(await manager.post(`/api/engagements/${engagementId}/project`, {})).replayed).toBe(true);
+    // Once it has a project, the engagement leaves the New Project list.
+    expect((ok(await manager.get('/api/project-candidates')) as Array<{ engagement_id: string }>).some((c) => c.engagement_id === engagementId)).toBe(false);
     st.projectId = pr.id;
     const plan = ok(await manager.get(`/api/projects/${pr.id}/plan`));
     const latest = plan.versions?.[0]?.version ?? plan.latest?.version ?? 1;
