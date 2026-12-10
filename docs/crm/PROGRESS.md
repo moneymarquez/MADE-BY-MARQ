@@ -145,6 +145,26 @@ All four were found by reading code and were not executed (labelled **confirmed*
 - **Unverified:** whether `ui_mode=embedded_page` and its parameters match Stripe's current API. That needs Stripe test mode (OT-STRIPE-01).
 - Staging needs the new variables on both sides (see OT-STRIPE-01 and docs/PAYMENTS.md).
 
+## 2026-12-09: DEV-007 docs corrections, including the ops domain (issue #12)
+
+**Branch:** `claude/dev-007-docs` (docs and config examples only; draft PR; not merged).
+
+### Work completed
+- **The ops domain is now `ops.madebymarquez.com`** (owner decision, issue #12).
+  - **OT-LOGIN-01:** the decision is recorded and the status is open. The examples use `https://ops.madebymarquez.com/login`.
+  - **OT-AUTH-01:** the Site URL and reset redirect use the real host, for both production and staging.
+  - The staging host stays `ops-staging.madebymarquez.com`. It now appears in `ops/README.md`, OT-AUTH-01, OT-LOGIN-01 and OT-STAGING-01.
+  - The `src/config.ts` comment and a new commented `VITE_PARTNER_LOGIN_URL` example in `.env.example` use the same host.
+  - The public website's domain and contact address were not changed.
+- **OT-STRIPE-01:** a refund of a paid installment now expects `refunded` (outcome `applied`). The old expectation was "needs reconciliation", which is what the code does only for a refund on an installment that was never paid (`server/ops/commercial.ts:330-334`).
+- **OT-AUTH-01 and OT-AGENT-01:** the Team → Audit view doesn't exist yet. The docs now say the denials are in the audit log and that the view comes with DEV-006.
+- **OT-EMAIL-01:**
+  - The send approval step depends on the DEV-004 deliveries panel.
+  - Deliveries stop at `sent`, because there is no email-provider webhook yet.
+
+### Still open
+- Issue #16's acceptance criterion repeats the old refund expectation. The issue text was not edited.
+
 ## 2026-12-09: DEV-001 portal crash and DEV-003 honest UI results
 
 **Branch:** `claude/dev-001-003-portal-and-copy` (draft PR; not merged, not deployed). Authorized by the owner ("go ahead with phase 0 and DEV-010"). Plan: `docs/crm/plan/06-implementation-briefs.md` on PR #24.
