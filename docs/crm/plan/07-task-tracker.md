@@ -25,9 +25,9 @@ New owner tasks get permanent `MBM-TASK-####` IDs **when their issue is created*
 
 | | Total | Open | Decision needed | Blocked | In draft PR | Merged (unverified) | Verified |
 |---|---|---|---|---|---|---|---|
-| Owner tasks | 32 | 19 | 3 | 7 | n/a | n/a | 0 (3 done or closed without evidence) |
+| Owner tasks | 33 | 19 | 3 | 8 | n/a | n/a | 0 (3 done or closed without evidence) |
 | Development tasks (Dec 9 set) | 37 | n/a | n/a | n/a | 0 | 15 | 0 |
-| Development tasks (Dec 10 set, DEV-1xx) | 21 | n/a | n/a | n/a | 4 (DEV-100, 101, 110, 125) | 0 | 0 |
+| Development tasks (Dec 10 set, DEV-1xx) | 21 | n/a | n/a | n/a | 7 in draft PRs (DEV-100, 101, 110, 120, 125, 126; DEV-130/160 schema parts) | 0 | 0 |
 
 ## A. Owner tasks
 
@@ -77,13 +77,13 @@ New owner tasks get permanent `MBM-TASK-####` IDs **when their issue is created*
 | 1 | Mobile shell fixes | DEV-100 | **draft PR #38**, CI green | none | UI |
 | 2 | Empty states + New Project from client | DEV-101 | **draft PR #39**, CI green | none (merge after #38; only PROGRESS conflicts) | UI |
 | 3 | Design previews → redesign | DEV-110, then DEV-111 → DEV-112 → DEV-113/114 | **DEV-110 draft PR #40**, CI green. DEV-111 onward waits for your visual approval (OT-DESIGN-02). | DEV-112 needs D-24 (decided) and D-25 | UI |
-| 4 | Universal diagnostic + adaptive discovery | DEV-125, then DEV-126 | **DEV-125 draft PR #41.** DEV-126 can start now. | DEV-126 needs DEV-125's tables; D-36 (built as the recommendation) | Data |
-| 5 | Service Catalog | DEV-130 schema, DEV-131 UI | proposed | The **schema** can start now; the **seed** needs OT-BRIEF-01; prices need D-28. DEV-131 also needs DEV-111. | Data |
-| 6 | AI Automation Module Registry | DEV-160, DEV-161 | proposed | Schema can start now; seed needs OT-BRIEF-01 | Data |
+| 4 | Universal diagnostic + adaptive discovery | DEV-125, then DEV-126 | **DEV-125 draft PR #41; DEV-126 draft PR #43** (stacked on #41) | DEV-126 needs DEV-125's tables; D-36 (built as the recommendation) | Data |
+| 5 | Service Catalog | DEV-130 schema, DEV-131 UI | **Schema and API in draft PR #44** (stacked on #43); UI comes with the Task Desk | The **schema** can start now; the **seed** needs OT-BRIEF-01; prices need D-28. DEV-131 also needs DEV-111. | Data |
+| 6 | AI Automation Module Registry | DEV-160, DEV-161 | **Schema, API, connectors and installations in draft PR #44** | Schema can start now; seed needs OT-BRIEF-01 | Data |
 | 7 | Catalog-driven proposals | DEV-132 | proposed | DEV-130 (with approved rows) | Data |
-| 8 | Scaling Map | DEV-120 (v1), DEV-170 (v2) | proposed | **v1 uses only existing data**, so it could be pulled earlier; it looks best after DEV-111. v2 needs 125, 132, 151, 161 and DEV-060. | UI |
+| 8 | Scaling Map | DEV-120 (v1), DEV-170 (v2) | **v1 in draft PR #42** | **v1 uses only existing data**, so it could be pulled earlier; it looks best after DEV-111. v2 needs 125, 132, 151, 161 and DEV-060. | UI |
 | 9 | Plan generation | DEV-140, 141, 142 | proposed | DEV-132; DEV-142 also needs DEV-101 and D-30 | Data |
-| 10 | Agent execution infrastructure | DEV-150, 151, DEV-070 | proposed | DEV-150 needs DEV-111; live runs need D-13 and OT-AGENT-01 | Agents |
+| 10 | Agent execution infrastructure | DEV-150, 151, DEV-070 | **Execution grants and the `authorizeExecution` gate are in draft PR #44**; the rest is proposed | DEV-150 needs DEV-111; live runs need D-13 and OT-AGENT-01 | Agents |
 | 11 | Academy + Guided Mode | DEV-121, 122 (plus the Academy inside DEV-150) | proposed | DEV-111; D-31, D-32 | UI |
 | 12 | Integration verification + acceptance | DEV-171 + the staging owner tasks | proposed | Everything above; OT-STAGING-01 onward | All |
 

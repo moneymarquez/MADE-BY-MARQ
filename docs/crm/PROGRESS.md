@@ -4,6 +4,36 @@ Newest first. Each entry records what changed, what was verified and how, what i
 
 Evidence labels: **confirmed** (a test or command in this repository showed it), **inferred** (follows from code that was read, not executed end to end), **unverified** (needs a live service or the owner).
 
+## 2026-12-10 (night): Scaling Map, adaptive questionnaires, catalog and execution foundations; field guide received
+
+**Owner direction:**
+- Decisions D-19 and D-25…D-37 are answered (option A, with clarifications).
+- A continuous-execution directive: finish the current work, then build the **Automation Field Guide** (137 workflows) into a native Task Desk.
+
+### Draft PRs added (none merged; nothing deployed)
+| PR | What | Base | CI |
+|---|---|---|---|
+| #42 | DEV-120 Scaling Map v1 (existing data only) | main | green |
+| #43 | DEV-126 adaptive questionnaires (migration 0016) | #41 | green |
+| #44 | Service Catalog, module registry, connectors, execution grants and the `authorizeExecution` gate (migration 0017) | #43 | running |
+
+### Other work
+- **D-37 voice research** is in `docs/crm/research/voice-receptionist.md`. **Every figure is unverified**, because the network blocked the vendor sites.
+- **The DEV-110 previews are published** as a private owner page (the link is in OT-DESIGN-02).
+- **The field guide v1** is stored verbatim in `madebymarq-workspace/sources/field-guide/`, with a lossless parsed JSON: 137 tasks, IDs FG-001…FG-137, in 9 departments.
+
+### Evidence
+- **confirmed:** #44 was merged with #43 locally and the whole chain was tested: 389 tests, 20 browser tests, type checks, lint and both builds.
+- **confirmed:** owner-task counts, by script: 33 total; 19 open, 3 decision needed, 8 blocked, 3 done.
+
+### Not verified
+Everything runs on fixtures only. No provider facts are verified.
+
+### Next
+1. Reconcile the 137 workflows with existing work (in progress).
+2. Build the Task Desk on the catalog (no separate system).
+3. Academy certification by demonstrated execution.
+
 ## 2026-12-10 (later): owner direction applied; Phase 0, DEV-110 and DEV-125 in draft PRs
 
 **Branch:** `claude/new-session-y02hvu` (PR #37, docs only, not merged).
