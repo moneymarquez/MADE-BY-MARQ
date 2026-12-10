@@ -23,7 +23,7 @@ Evidence labels: **confirmed** (a test or command in this repository showed it),
 - **confirmed:** a browser test at 390×844 checks the sheet's requirement list, that a not-ready engagement has no create button, the link to the client record, axe clean, and Close.
 
 ### Next
-- Template and practice project paths (DEV-162, after the owner approves the DEV-110 previews and decision D-30).
+- Template and practice project paths (DEV-142, after the owner approves the DEV-110 previews and decision D-30).
 
 ## 2026-12-09: Master CRM research, architecture and implementation plan
 
