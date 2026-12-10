@@ -9,6 +9,7 @@ import { enqueue, PermanentJobError } from './outbox';
 import { advanceIfAt } from './lifecycle';
 import { ProviderError, type StripeLikeEvent } from './providers';
 import { mintAgreementLink } from './pay';
+import { applyDisputeEvent, applyRefundEvent, openItem, DISPUTE_EVENTS, MONEY_EVENTS, REFUND_EVENTS, type LockedInstallment } from './reconciliation';
 
 // Proposal → Agreement → Payment → Onboarding (C01–C04).
 // Sources: ecodemarq billing transition/recovery (livemode isolation,
@@ -310,7 +311,8 @@ export async function executeCheckout(_ctx: Ctx, _installmentId: string): Promis
 function recordPaymentReceipt(c: Tx, ctx: Ctx, orgId: string, ev: StripeLikeEvent) {
   const environment = ev.livemode ? 'live' : ctx.providers.environment === 'fixture' ? 'fixture' : 'sandbox';
   return recordReceipt(c, { organizationId: orgId, provider: ctx.providers.mode === 'fixture' ? 'fixture' : 'stripe', account: ctx.providers.payments.account, environment, externalId: ev.id, kind: ev.type,
-    payload: { type: ev.type, object: ev.data.object.id, livemode: ev.livemode, amount: ev.data.object.amount_total ?? ev.data.object.amount ?? null, currency: ev.data.object.currency ?? null } });
+    payload: { type: ev.type, object: ev.data.object.id, livemode: ev.livemode, amount: ev.data.object.amount_total ?? ev.data.object.amount ?? null, currency: ev.data.object.currency ?? null,
+      amount_refunded: ev.data.object.amount_refunded ?? null, status: ev.data.object.status ?? ev.data.object.payment_status ?? null } });
 }
 
 /** A verified Stripe event that arrived while payments are switched off:
@@ -337,19 +339,39 @@ export async function handlePaymentEvent(ctx: Ctx, orgId: string, ev: StripeLike
       return 'rejected';
     }
     const obj = ev.data.object;
-    const instId = obj.metadata?.installment_id;
+    const instId = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(obj.metadata?.installment_id ?? '') ? obj.metadata!.installment_id : undefined;
+    const cols = `id, status, amount_minor, refunded_minor, currency, livemode, checkout_ref, schedule_id, sequence`;
+    type Inst = LockedInstallment & { checkout_ref: string | null };
     const inst = instId
-      ? await one<{ id: string; status: string; amount_minor: string; currency: string; livemode: boolean; checkout_ref: string | null; schedule_id: string; sequence: number }>(c, `select * from ops.billing_installments where id=$1 and organization_id=$2 for update`, [instId, orgId])
-      : await one<{ id: string; status: string; amount_minor: string; currency: string; livemode: boolean; checkout_ref: string | null; schedule_id: string; sequence: number }>(c, `select * from ops.billing_installments where organization_id=$1 and (receipt_ref=$2 or checkout_ref=$2) for update`, [orgId, obj.payment_intent ?? obj.id]);
-    if (!inst) { await finishReceipt(c, rid, 'needs_reconciliation', 'no matching installment'); return 'needs_reconciliation'; }
+      ? await one<Inst>(c, `select ${cols} from ops.billing_installments where id=$1 and organization_id=$2 for update`, [instId, orgId])
+      : await one<Inst>(c, `select ${cols} from ops.billing_installments where organization_id=$1 and (receipt_ref=$2 or checkout_ref=$2) for update`, [orgId, obj.payment_intent ?? obj.id]);
+    if (!inst) {
+      // Money moved at Stripe that matches nothing here: queue it for the owner.
+      if (MONEY_EVENTS.includes(ev.type)) {
+        await openItem(c, { organizationId: orgId, source: 'webhook', kind: 'unmatched_event', dedupeKey: `event:${ev.id}`, livemode: ev.livemode, providerRef: obj.id,
+          currency: obj.currency ?? null, actual: obj.amount_total ?? obj.amount ?? null, detail: { type: ev.type, payment_intent: obj.payment_intent ?? null } });
+      }
+      await finishReceipt(c, rid, 'needs_reconciliation', 'no matching installment');
+      return 'needs_reconciliation';
+    }
     const subject = { type: 'billing_installment', id: inst.id };
     const sched = (await one<{ engagement_id: string; client_id: string; merchant_account: string; livemode: boolean }>(c, `select engagement_id, client_id, merchant_account, livemode from ops.billing_schedules where id=$1`, [inst.schedule_id]))!;
     const mark = async (status: string, reason: string) => {
       await c.query(`update ops.billing_installments set status=$2, last_reason=$3 where id=$1`, [inst.id, status, reason]);
+      if (status === 'needs_reconciliation') {
+        await openItem(c, { organizationId: orgId, source: 'webhook', kind: 'event_conflict', dedupeKey: `event:${ev.id}`, livemode: ev.livemode, installmentId: inst.id, providerRef: obj.id,
+          currency: obj.currency ?? null, expected: Number(inst.amount_minor), actual: obj.amount_total ?? obj.amount ?? null, detail: { type: ev.type, reason } });
+      }
       await finishReceipt(c, rid, status === 'needs_reconciliation' ? 'needs_reconciliation' : 'applied', reason, subject);
     };
+    if (REFUND_EVENTS.includes(ev.type) || DISPUTE_EVENTS.includes(ev.type)) {
+      const r = REFUND_EVENTS.includes(ev.type) ? await applyRefundEvent(c, orgId, ev, inst) : await applyDisputeEvent(c, orgId, ev, inst);
+      await finishReceipt(c, rid, r.outcome, r.reason, subject);
+      return r.outcome;
+    }
     switch (ev.type) {
-      case 'checkout.session.completed': {
+      case 'checkout.session.completed':
+      case 'checkout.session.async_payment_succeeded': {
         if (inst.status === 'paid') { await finishReceipt(c, rid, 'ignored_duplicate', 'already paid', subject); return 'ignored_duplicate'; }
         const amount = obj.amount_total;
         if (obj.id !== inst.checkout_ref || amount !== Number(inst.amount_minor) || obj.currency !== inst.currency || sched.merchant_account !== pay.account || sched.livemode !== ev.livemode) {
@@ -357,6 +379,14 @@ export async function handlePaymentEvent(ctx: Ctx, orgId: string, ev: StripeLike
           return 'needs_reconciliation';
         }
         if (!['open', 'expired', 'failed'].includes(inst.status)) { await mark('needs_reconciliation', `payment arrived while installment was ${inst.status}`); return 'needs_reconciliation'; }
+        // Async methods (bank debits): the session completes unpaid and the
+        // money is confirmed later by async_payment_succeeded. The
+        // installment stays open (the pay page shows "processing").
+        if (ev.type === 'checkout.session.completed' && obj.payment_status === 'unpaid') {
+          await c.query(`update ops.billing_installments set last_reason='payment processing (async method)' where id=$1`, [inst.id]);
+          await finishReceipt(c, rid, 'applied', 'awaiting async payment', subject);
+          return 'applied';
+        }
         await c.query(`update ops.billing_installments set status='paid', paid_at=now(), receipt_ref=$2, last_reason=null where id=$1`, [inst.id, obj.payment_intent ?? obj.id]);
         await c.query(`insert into ops.ledger_entries (organization_id, kind, amount_minor, currency, livemode, subject_type, subject_id, dedupe_key) values ($1,'payment',$2,$3,$4,'billing_installment',$5,$6) on conflict do nothing`,
           [orgId, amount, inst.currency, ev.livemode, inst.id, `pay:${inst.id}`]);
@@ -368,6 +398,12 @@ export async function handlePaymentEvent(ctx: Ctx, orgId: string, ev: StripeLike
         await advanceIfAt(c, sys, sched.engagement_id, 'payment', 'onboarding', `auto:onboarding:${sched.engagement_id}`);
         return 'applied';
       }
+      case 'checkout.session.async_payment_failed':
+        if (inst.status === 'paid' || obj.id !== inst.checkout_ref) { await finishReceipt(c, rid, 'ignored_stale', `installment is ${inst.status}`, subject); return 'ignored_stale'; }
+        // The client can pay again from the same link: a new session is minted.
+        await c.query(`update ops.billing_installments set status='failed', checkout_ref=null, checkout_expires_at=null, last_reason='async payment failed' where id=$1`, [inst.id]);
+        await finishReceipt(c, rid, 'applied', null, subject);
+        return 'applied';
       case 'checkout.session.expired':
         if (inst.status !== 'open' || obj.id !== inst.checkout_ref) { await finishReceipt(c, rid, 'ignored_stale', `installment is ${inst.status}`, subject); return 'ignored_stale'; }
         await c.query(`update ops.billing_installments set status='expired', checkout_ref=null, checkout_expires_at=null, last_reason='checkout expired' where id=$1`, [inst.id]);
@@ -376,15 +412,6 @@ export async function handlePaymentEvent(ctx: Ctx, orgId: string, ev: StripeLike
       case 'payment_intent.payment_failed':
         if (inst.status === 'paid') { await finishReceipt(c, rid, 'ignored_stale', 'already paid', subject); return 'ignored_stale'; }
         await mark('failed', 'payment declined');
-        return 'applied';
-      case 'charge.refunded':
-        if (inst.status !== 'paid') { await mark('needs_reconciliation', 'refund for an installment not recorded as paid'); return 'needs_reconciliation'; }
-        await mark('refunded', 'refunded at provider');
-        await c.query(`insert into ops.ledger_entries (organization_id, kind, amount_minor, currency, livemode, subject_type, subject_id, dedupe_key) values ($1,'refund',$2,$3,$4,'billing_installment',$5,$6) on conflict do nothing`,
-          [orgId, -Number(inst.amount_minor), inst.currency, ev.livemode, inst.id, `refund:${ev.id}`]);
-        return 'applied';
-      case 'charge.dispute.created':
-        await mark('disputed', 'dispute opened at provider');
         return 'applied';
       default:
         await finishReceipt(c, rid, 'ignored_stale', 'event type not used', subject);

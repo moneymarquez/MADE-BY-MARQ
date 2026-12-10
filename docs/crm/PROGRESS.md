@@ -4,6 +4,72 @@ Newest first. Each entry records what changed, what was verified and how, what i
 
 Evidence labels: **confirmed** (a test or command in this repository showed it), **inferred** (follows from code that was read, not executed end to end), **unverified** (needs a live service or the owner).
 
+## 2026-12-10: DEV-013 reconciliation, disputes and partial refunds (FG-079)
+
+**Branch:** `claude/dev-013-reconciliation` (from `main`). Fixture providers only: no live Stripe call, no payment and no refund was made. Every payment flag stays off by default.
+
+### Done
+
+- **Migration 0023** (numbered after the stack's 0015–0022; the runner tolerates the gap):
+  - `billing_installments.refunded_minor`;
+  - `billing_refunds` (one row per `re_…`) and `billing_disputes` (one row per `dp_…`);
+  - ledger kinds `dispute_hold` and `dispute_release`, and `ledger_entries` made append-only (update, delete and truncate refused, like `audit_events`);
+  - `reconciliation_runs` and `reconciliation_items` (one open item per mismatch).
+  - The approvals kind check and the installment status list are unchanged.
+- **Disputes** (`server/ops/reconciliation.ts`):
+  - `charge.dispute.created` writes a hold (negative) and marks the installment `disputed`.
+  - `charge.dispute.closed`: won → the hold is released and the installment returns to `paid`; lost → hold released plus the final `dispute` debit.
+  - Closed-before-created writes the same entries, and the late `created` is stale.
+  - Inquiries (`warning_*`) move no money.
+- **Refunds:**
+  - `charge.refunded` (cumulative `amount_refunded`) and `refund.created/updated/failed` set `refunded_minor` under the installment's row lock.
+  - A partial refund keeps `paid` and records "partially refunded (x of y)"; a full refund marks `refunded`.
+  - The same refund announced by both events counts once. A refund that fails after counting is reversed with a new entry.
+- **Async payments:**
+  - `checkout.session.completed` with `payment_status=unpaid` keeps the installment open (the pay page shows "processing").
+  - `async_payment_succeeded` pays it once.
+  - `async_payment_failed` marks it `failed`, so it can be paid again.
+- **Reconciliation:**
+  - Read-only `listCharges` and `listDisputes` on the Stripe adapter (GET with pagination); the fixture adapter lists `state.charges`/`state.disputes`.
+  - A run compares each charge's net (amount − refunds − open or lost disputes) with the ledger per installment, and opens items: unmatched charge, missing ledger payment, amount mismatch, refund mismatch, or payment missing at Stripe.
+  - Unmatched money webhooks also open items.
+- **Who runs it:**
+  - The owner runs it on demand (`POST /api/billing/reconciliation/run`, step-up).
+  - The existing worker queues one per day only when the new `OPS_FLAG_RECONCILIATION` is on (default off). No new scheduler was added.
+- **Queue and resolution:**
+  - Owner and manager view the queue (`GET /api/billing/reconciliation`).
+  - Only the owner resolves an item, with a note (step-up, audited). Resolving changes no money.
+  - There is no "mark paid" and no refund route.
+
+### Evidence
+
+- **confirmed:**
+  - `tests/ops/reconciliation.test.ts` (21 tests):
+    - dispute created, won and lost;
+    - out of order, for both won and lost;
+    - an inquiry;
+    - partial, full and failed refunds with no double count;
+    - async success and failure;
+    - forged signatures refused;
+    - duplicate replays write nothing;
+    - a fixture month where the ledger sum equals Stripe's (320 000), and the mismatch items;
+    - D-11: manager read-only; staff and client 403;
+    - resolution audited and done once;
+    - per-organization isolation;
+    - the job is gated by the flag;
+    - the ledger is append-only;
+    - 0023 rolls back and re-applies;
+    - the Stripe list calls are GET-only.
+  - `tsc -b`, the server `tsc`, lint, `build` and `build:ops` pass. The full suite passes: 378 tests. The browser test was rerun alone after the shared port 3197 was busy.
+- **unverified:** the real Stripe payloads and list calls (no network or account here), and live dispute and refund timing. These are verified on staging under OT-STRIPE-01.
+
+### Outstanding
+
+- Not modelled: dispute fees and Stripe processing fees (`provider_fee`).
+- A payment near a period edge can show as "missing at Stripe" until the next run covers it.
+- DEV-040 (the Billing tab) is not built: there is no UI for the queue yet; the API is ready for it.
+- OT-STRIPE-01 lists the extra webhook events, the read permissions and the new flag.
+
 ## 2026-12-09: Master CRM research, architecture and implementation plan
 
 **Branch:** `claude/crm-master-plan` (documentation only; no application code changed). **Audited at:** `MADE-BY-MARQ@bbb60aa`.

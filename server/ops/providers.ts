@@ -58,6 +58,33 @@ export interface PaymentsProvider {
   /** Expires an open session so it can no longer be paid. */
   expireCheckout(checkoutRef: string): Promise<void>;
   verifyWebhook(rawBody: string, signatureHeader: string | undefined, nowSec?: number): StripeLikeEvent | null;
+  /** Read-only list calls for reconciliation (DEV-013): charges and
+   *  disputes created in [from, to). Never creates, refunds or changes. */
+  listCharges(i: { from: Date; to: Date }): Promise<ProviderCharge[]>;
+  listDisputes(i: { from: Date; to: Date }): Promise<ProviderDispute[]>;
+}
+/** A Stripe charge as reconciliation needs it (amounts in minor units). */
+export interface ProviderCharge {
+  id: string;
+  paymentIntent: string | null;
+  installmentId: string | null;
+  amount: number;
+  amountRefunded: number;
+  currency: string;
+  livemode: boolean;
+  status: 'succeeded' | 'pending' | 'failed';
+  created: number;
+}
+export interface ProviderDispute {
+  id: string;
+  charge: string;
+  paymentIntent: string | null;
+  amount: number;
+  currency: string;
+  livemode: boolean;
+  /** Stripe dispute status: warning_* (inquiry), needs_response, under_review, won, lost. */
+  status: string;
+  created: number;
 }
 export interface StripeLikeEvent {
   id: string;
@@ -65,7 +92,15 @@ export interface StripeLikeEvent {
   livemode: boolean;
   account?: string;
   created: number;
-  data: { object: { id: string; amount_total?: number; amount?: number; currency?: string; metadata?: Record<string, string>; payment_intent?: string; status?: string } };
+  data: { object: {
+    id: string; object?: string; amount_total?: number; amount?: number; currency?: string; metadata?: Record<string, string>; payment_intent?: string | null; status?: string;
+    /** Checkout Session: `paid`, `unpaid` (async methods still processing) or `no_payment_required`. */
+    payment_status?: string;
+    /** Charge: cumulative refunded amount, and whether it is fully refunded. */
+    amount_refunded?: number; refunded?: boolean;
+    /** Refund and dispute: the charge they belong to. */
+    charge?: string; reason?: string;
+  } };
 }
 
 export type ConferenceStatus = 'none' | 'pending' | 'ready' | 'failed';
@@ -188,6 +223,9 @@ export interface FixtureState {
   objects: Map<string, { body: Buffer; mime: string }>;
   whatsappSent: Array<WhatsAppMessage & { messageId: string }>;
   whatsappTemplates: WhatsAppTemplateInfo[];
+  /** Stripe charges and disputes the fixture adapter lists (reconciliation). */
+  charges: ProviderCharge[];
+  disputes: ProviderDispute[];
   /** Next agent model outputs (FIFO); default is a deterministic draft. */
   agentScript: Array<{ output: string; costMinor: number; proposedActions?: Array<{ type: string; target?: string }> }>;
 }
@@ -209,6 +247,8 @@ export function verifyMetaSignature(appSecret: string | undefined, raw: string, 
 export const FIXTURE_STRIPE_ACCOUNT = 'acct_fixture_mbm';
 export const FIXTURE_STRIPE_PUBLISHABLE_KEY = 'pk_test_fixture_mbm';
 
+const inWindow = (createdSec: number, from: Date, to: Date) => createdSec * 1000 >= from.getTime() && createdSec * 1000 < to.getTime();
+
 export function fixtureProviders(): Providers & { state: FixtureState } {
   const state: FixtureState = {
     outages: new Set(),
@@ -224,6 +264,8 @@ export function fixtureProviders(): Providers & { state: FixtureState } {
     objects: new Map(),
     whatsappSent: [],
     whatsappTemplates: [],
+    charges: [],
+    disputes: [],
     agentScript: [],
   };
   const down = (p: string) => {
@@ -311,6 +353,14 @@ export function fixtureProviders(): Providers & { state: FixtureState } {
         } catch {
           return null;
         }
+      },
+      async listCharges({ from, to }) {
+        down('payments');
+        return state.charges.filter((c) => inWindow(c.created, from, to)).map((c) => ({ ...c }));
+      },
+      async listDisputes({ from, to }) {
+        down('payments');
+        return state.disputes.filter((d) => inWindow(d.created, from, to)).map((d) => ({ ...d }));
       },
     },
     calendar: {
@@ -586,7 +636,34 @@ function stripe(cfg: OpsConfig, fetchImpl: typeof fetch): PaymentsProvider {
         return null;
       }
     },
+    async listCharges(w) {
+      type RawCharge = { id: string; payment_intent: string | null; metadata?: Record<string, string>; amount: number; amount_refunded: number; currency: string; livemode: boolean; status: string; created: number };
+      const rows = await listAll<RawCharge>('https://api.stripe.com/v1/charges', w);
+      return rows.map((c) => ({ id: c.id, paymentIntent: c.payment_intent ?? null, installmentId: c.metadata?.installment_id ?? null, amount: c.amount, amountRefunded: c.amount_refunded, currency: c.currency, livemode: c.livemode,
+        status: c.status === 'succeeded' ? 'succeeded' : c.status === 'pending' ? 'pending' : 'failed', created: c.created }));
+    },
+    async listDisputes(w) {
+      type RawDispute = { id: string; charge: string; payment_intent: string | null; amount: number; currency: string; livemode: boolean; status: string; created: number };
+      const rows = await listAll<RawDispute>('https://api.stripe.com/v1/disputes', w);
+      return rows.map((d) => ({ id: d.id, charge: d.charge, paymentIntent: d.payment_intent ?? null, amount: d.amount, currency: d.currency, livemode: d.livemode, status: d.status, created: d.created }));
+    },
   };
+  /** GET-only pagination over a Stripe list endpoint (created in [from, to)). */
+  async function listAll<T extends { id: string }>(url: string, w: { from: Date; to: Date }): Promise<T[]> {
+    const out: T[] = [];
+    let after: string | undefined;
+    for (let page = 0; page < 100; page++) {
+      const q = new URLSearchParams({ limit: '100', 'created[gte]': String(Math.floor(w.from.getTime() / 1000)), 'created[lt]': String(Math.floor(w.to.getTime() / 1000)) });
+      if (after) q.set('starting_after', after);
+      const res = await call(`${url}?${q}`, { method: 'GET', headers: headers() });
+      if (!res.ok) throw new ProviderError('payments', res.status >= 500 || res.status === 429, `Stripe ${res.status}`);
+      const body = (await res.json()) as { data: T[]; has_more: boolean };
+      out.push(...body.data);
+      if (!body.has_more || !body.data.length) return out;
+      after = body.data[body.data.length - 1].id;
+    }
+    throw new ProviderError('payments', false, 'Stripe list too long for one reconciliation window; use a shorter period');
+  }
 }
 
 /** WhatsApp through the Meta Cloud API (Graph API). Error handling:
