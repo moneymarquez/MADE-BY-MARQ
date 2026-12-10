@@ -59,6 +59,9 @@ Human and agent identities are separate tables and separate principal kinds; aud
 | Diagnostic | View or save the business profile (each save is a new version) | ✓ | ✓ | scoped | diagnostic |
 | | Draft a diagnostic; add, edit or remove findings, recommendations and roadmap items (draft only); submit; start a new version | ✓ | ✓ | scoped | diagnostic |
 | | Approve a diagnostic (approval queue, hash-bound) | step-up | — | — | diagnostic |
+| Adaptive questionnaires | List, view, create draft question modules (new version per key); submit a module for approval; preview for any profile | ✓ | ✓ | — | adaptive |
+| | Approve a question module version (approval queue, hash-bound; retires the previous version) | step-up | — | — | adaptive |
+| | Preview a client's assembled questions; start, fill in, save and submit an adaptive questionnaire; prefill the draft diagnostic | ✓ | ✓ | scoped | adaptive |
 | Onboarding | Start checklist (once), accept or return items | ✓ | ✓ | scoped | lifecycle |
 | | Waive a requirement | ✓ | ✓ | — | lifecycle |
 | Projects | Create the project (once) | ✓ | ✓ | scoped | lifecycle |

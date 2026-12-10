@@ -162,7 +162,7 @@ export async function diagnosticContent(q: Queryable, diagnosticId: string) {
   return { engagement_id: d.engagement_id, version: d.version, profile_version: d.profile_version, findings, recommendations, roadmap };
 }
 
-async function rehash(c: Queryable, diagnosticId: string): Promise<string> {
+export async function rehash(c: Queryable, diagnosticId: string): Promise<string> {
   const h = contentHash(await diagnosticContent(c, diagnosticId));
   await c.query(`update ops.diagnostics set content_hash=$2, updated_at=now() where id=$1`, [diagnosticId, h]);
   return h;
@@ -178,32 +178,36 @@ const NO_HISTORY: Array<{ dimension: string; statement: string }> = [
 ];
 
 export async function createDiagnostic(ctx: Ctx, engagementId: string) {
-  return wrap(() => tx(ctx.db, async (c) => {
-    const { e, m } = await engagementScope(ctx, c, engagementId);
-    await c.query(`select id from ops.engagements where id=$1 for update`, [engagementId]);
-    const profile = await one<{ version: number; stage_situations: string[]; size_band: string | null }>(c,
-      `select version, stage_situations, size_band from ops.business_profiles where client_id=$1 order by version desc limit 1`, [e.client_id]);
-    if (!profile) throw conflict('no_profile', 'Save the business profile first; the diagnostic is drafted from it.');
-    const open = await one<{ version: number }>(c, `select version from ops.diagnostics where engagement_id=$1 and status in ('draft','in_review')`, [engagementId]);
-    if (open) throw conflict('open_draft', `Version ${open.version} is still open. Finish or submit it first.`);
-    const last = await one<{ version: number }>(c, `select max(version)::int as version from ops.diagnostics where engagement_id=$1`, [engagementId]);
-    const version = (last?.version ?? 0) + 1;
-    const d = (await one<{ id: string }>(c,
-      `insert into ops.diagnostics (organization_id, client_id, engagement_id, profile_version, version, content_hash, created_by)
-       values ($1,$2,$3,$4,$5,'',$6) returning id`, [m.organizationId, e.client_id, engagementId, profile.version, version, m.id]))!;
-    const noHistory = profile.stage_situations.includes('idea') || profile.size_band === 'pre_revenue';
-    if (noHistory) {
-      let sort = 0;
-      for (const u of NO_HISTORY) {
-        await c.query(`insert into ops.diagnostic_findings (organization_id, diagnostic_id, dimension, kind, statement, evidence_label, evidence, severity, confidence, sort)
-          values ($1,$2,$3,'unknown',$4,'verified',$5,1,'high',$6)`,
-          [m.organizationId, d.id, u.dimension, u.statement, JSON.stringify({ source: 'business_profile', record_id: `profile:v${profile.version}`, note: 'Idea stage or pre-revenue: no history to measure.' }), sort++]);
-      }
+  return wrap(() => tx(ctx.db, (c) => createDiagnosticIn(c, ctx, engagementId)));
+}
+
+/** Drafts a diagnostic inside the caller's transaction (also used by the
+ *  adaptive questionnaire prefill, DEV-126). */
+export async function createDiagnosticIn(c: Tx, ctx: Ctx, engagementId: string) {
+  const { e, m } = await engagementScope(ctx, c, engagementId);
+  await c.query(`select id from ops.engagements where id=$1 for update`, [engagementId]);
+  const profile = await one<{ version: number; stage_situations: string[]; size_band: string | null }>(c,
+    `select version, stage_situations, size_band from ops.business_profiles where client_id=$1 order by version desc limit 1`, [e.client_id]);
+  if (!profile) throw conflict('no_profile', 'Save the business profile first; the diagnostic is drafted from it.');
+  const open = await one<{ version: number }>(c, `select version from ops.diagnostics where engagement_id=$1 and status in ('draft','in_review')`, [engagementId]);
+  if (open) throw conflict('open_draft', `Version ${open.version} is still open. Finish or submit it first.`);
+  const last = await one<{ version: number }>(c, `select max(version)::int as version from ops.diagnostics where engagement_id=$1`, [engagementId]);
+  const version = (last?.version ?? 0) + 1;
+  const d = (await one<{ id: string }>(c,
+    `insert into ops.diagnostics (organization_id, client_id, engagement_id, profile_version, version, content_hash, created_by)
+     values ($1,$2,$3,$4,$5,'',$6) returning id`, [m.organizationId, e.client_id, engagementId, profile.version, version, m.id]))!;
+  const noHistory = profile.stage_situations.includes('idea') || profile.size_band === 'pre_revenue';
+  if (noHistory) {
+    let sort = 0;
+    for (const u of NO_HISTORY) {
+      await c.query(`insert into ops.diagnostic_findings (organization_id, diagnostic_id, dimension, kind, statement, evidence_label, evidence, severity, confidence, sort)
+        values ($1,$2,$3,'unknown',$4,'verified',$5,1,'high',$6)`,
+        [m.organizationId, d.id, u.dimension, u.statement, JSON.stringify({ source: 'business_profile', record_id: `profile:v${profile.version}`, note: 'Idea stage or pre-revenue: no history to measure.' }), sort++]);
     }
-    await rehash(c, d.id);
-    await audit(c, ctx, { action: 'diagnostic.create', subjectType: 'diagnostic', subjectId: d.id, outcome: 'succeeded', version, scope: { client_id: e.client_id, engagement_id: engagementId }, metadata: { profile_version: profile.version, seeded_unknowns: noHistory ? NO_HISTORY.length : 0 } });
-    return { id: d.id, version };
-  }));
+  }
+  await rehash(c, d.id);
+  await audit(c, ctx, { action: 'diagnostic.create', subjectType: 'diagnostic', subjectId: d.id, outcome: 'succeeded', version, scope: { client_id: e.client_id, engagement_id: engagementId }, metadata: { profile_version: profile.version, seeded_unknowns: noHistory ? NO_HISTORY.length : 0 } });
+  return { id: d.id, version };
 }
 
 /** Editing an approved diagnostic: a new draft version copying every row. */

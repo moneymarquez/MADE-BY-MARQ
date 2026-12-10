@@ -377,6 +377,37 @@ const VIEWPORTS = [
     await ctx.close();
   }, 60_000);
 
+  it('adaptive questionnaire: preview, live "required if", and the Question modules list (desktop)', async () => {
+    // Its own owner account: sign-in attempts are rate limited per account.
+    const o = await h.user('owner-aq@ui.test', 'owner');
+    await o.stepUp();
+    // Fixture approval of the seeded generic modules, as the owner would do.
+    for (const m of (await o.get('/api/question-modules')).body) {
+      const s = (await o.post(`/api/question-modules/${m.id}/submit`, {})).body;
+      expect((await o.post(`/api/approvals/${s.approvalId}/decide`, { approve: true, subjectHash: s.contentHash })).body.status).toBe('approved');
+    }
+    const lead = (await o.post('/api/leads', { businessName: 'Sauna Co', contactName: 'Sam', contactEmail: 'sam@sauna-ui.example' })).body;
+    const conv = (await o.post(`/api/leads/${lead.id}/convert`, {})).body;
+    expect((await o.put(`/api/clients/${conv.clientId}/profile`, { basedOnVersion: null, businessName: 'Sauna Co', industryText: 'mobile sauna rental', stageSituations: ['idea'] })).status).toBe(200);
+    const ctx = await browser.newContext({ bypassCSP: true, viewport: { width: 1280, height: 900 } });
+    const page = await ctx.newPage();
+    await signIn(page, 'owner-aq@ui.test');
+    await page.goto(`${ORIGIN}/app/outreach/client/${conv.clientId}`);
+    await page.getByText(/^Adaptive questionnaire:/).first().click();
+    await shown(page.getByText(/questions from 5 approved modules/));
+    await page.getByRole('button', { name: 'Fill in with the client' }).click();
+    const site = page.getByRole('group', { name: /Do you have a website\?/ });
+    await shown(site);
+    expect(await page.getByLabel(/Website address/).count()).toBe(0);
+    await site.getByLabel('Yes').check();
+    await shown(page.getByLabel('Website address (required)'));
+    await axe(page, 'adaptive questionnaire (desktop)');
+    await page.goto(`${ORIGIN}/app/team`);
+    await shown(page.getByRole('heading', { name: 'Question modules' }));
+    await shown(page.getByText(/how-you-make-money/));
+    await ctx.close();
+  }, 60_000);
+
   it('client portal shows only its own company and is accessible (phone)', async () => {
     const ctx = await browser.newContext({ bypassCSP: true, viewport: { width: 390, height: 844 } });
     const page = await ctx.newPage();

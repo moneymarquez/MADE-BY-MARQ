@@ -4,6 +4,49 @@ Newest first. Each entry records what changed, what was verified and how, what i
 
 Evidence labels: **confirmed** (a test or command in this repository showed it), **inferred** (follows from code that was read, not executed end to end), **unverified** (needs a live service or the owner).
 
+## 2026-12-10: DEV-126 adaptive questionnaires
+
+**Branch:** `claude/dev-126-adaptive-questions`, cut from `claude/dev-125-diagnostic` (draft PR #41; not merged or deployed). Fixtures and synthetic data only (spec 12 §2 and §11, brief DEV-126, owner decision D-36).
+
+### Done
+- **Migration 0016** (`0016_question_modules.sql` + `.down.sql`, the `question_modules` part of plan M-116):
+  - `question_modules`: org, key, version, status `draft/approved/retired`, kind `core/situation/business_model/playbook/custom`, title, `applies_when` jsonb, `questions` jsonb, `retired_keys`, content hash, source (`system/staff/agent`), created/approved by and at; unique (org, key, version); one approved version per key.
+  - `adaptive_questionnaires`: one composed, pinned question set per engagement (questions, hash, profile version, module versions, answers, draft/submitted, prefill link) and `adaptive_questionnaire_modules` (provenance with foreign keys to each module version used).
+  - Approval kinds: DEV-125's list plus `question_module`; the down file deletes those approvals and restores the 0015 list.
+- **Server** (`server/ops/adaptive.ts`, seed in `server/ops/adaptive-seed.ts`):
+  - `assemble(profile, modules)` is pure and deterministic and uses approved versions only. It gives the universal core (all 23 dimensions), situation modules (six), business-model modules (service, product/retail, subscription, marketplace, B2B, nonprofit, local/field, online-only) and matching approved playbooks. With no playbook it adds "How your business makes money". There is no industry list: business-model tags come from the profile tags plus keyword reading of the free-text business model, industry and customer types.
+  - `evaluate` runs on every save and submit. Hidden answers (`showIf`) are dropped, `requiredIf` is enforced, `exclusive` options must be chosen alone, and values are checked by type.
+  - Retired keys are never asked again and can never be reused, in any module. Answers already given under them stay readable in the pinned set.
+  - Module drafts are validated: key ownership, retired keys, condition references, kind fixed across versions, and playbook/custom modules need a condition.
+  - Submitting creates a hash-bound approval. `decide` (kind `question_module`) re-hashes, invalidates on any mismatch, and retires the previously approved version.
+  - Prefill: a submitted questionnaire fills the engagement's draft diagnostic, creating one if none is open. Answers become `assumption` findings, and four core answers are classified deterministically (no website = problem, over capacity = problem, no demand evidence = unknown, unsure licensing = specialist_needed); the rest are filed as `opportunity` "to classify and confirm". Unanswered dimensions become `unknown`. Nothing is submitted or approved.
+  - `createDiagnosticIn` and `rehash` are now exported from `diagnostics.ts` so the prefill is one transaction.
+- **Seed decision:** the brief says modules are owner-approved before they are sent and makes no exception for the seed. The 15 generic modules are therefore seeded as **draft** v1, per organization, on first use. Until the owner approves the core, starting a questionnaire is refused (`modules_not_approved`) and the preview lists the pending drafts. The tests approve them as a fixture.
+- **API** (zod `.strict()`): `GET/POST /api/question-modules`, `GET /api/question-modules/:id`, `POST /api/question-modules/:id/submit`, `POST /api/question-modules/preview` (a profile in the body), `GET /api/clients/:id/adaptive-preview`, `GET/POST /api/engagements/:id/adaptive-questionnaires`, `GET /api/adaptive-questionnaires/:id`, `PUT …/:id/answers`, `POST …/:id/submit`, `POST …/:id/prefill-diagnostic`.
+- **UI:**
+  - On the client record's Diagnostic card, "Adaptive questionnaire" per engagement. It has a preview (module count, model tags, playbook or not, uncovered dimensions, pending drafts, the questions by section), a staff fill-in form (labelled controls, with fieldsets for multi-choice and yes/no; the form shows and hides questions and marks "(required)" live), Save, Submit and Prefill diagnostic.
+  - On Team (owner and manager), "Question modules": versions with status and approval badges, Submit for approval, and a JSON draft editor.
+- **Guest link:** unchanged. The existing guest questionnaire (`questionnaire_links`/`submissions`, the stage gate and the analysis job) is untouched, and adaptive sets are not sent by link yet.
+
+### Evidence
+- **confirmed:** `tests/ops/adaptive.test.ts` (14 tests). It covers:
+  - Complete 23-dimension sets for "mobile sauna rental", a nonprofit food pantry, a B2B SaaS idea with no revenue, and a dental practice (with and without a fixture playbook).
+  - Determinism; drafts never used; `requiredIf`, `showIf` and `exclusive`, with tampered hidden answers dropped; retired keys not asked, not reusable and still readable.
+  - Module validation; stale and tampered hashes refused or invalidated; managers cannot decide.
+  - Provenance rows; prefill creates `unknown` and `assumption` findings, with no approval requested.
+  - Out-of-scope staff 404, clients 403; audit rows; migration down then up with live data.
+- **confirmed:** the DEV-125 migration test now expects 0016 to roll back with it.
+- **confirmed:** a new browser test (its own owner account) for the preview, the live "required if" and the Question modules list (axe clean).
+- **confirmed:** `tsc -b`, server `tsc`, lint, `build`, `build:ops`; the full suite passes (28 files, 364 tests, browser excluded); the browser test passes alone (20 tests).
+
+### Not verified
+- The keyword reading of business models is a heuristic; staff can set explicit profile tags. It was checked only on the four test profiles.
+- The UI was checked by the one browser path only.
+
+### Next
+- Guest adaptive links: pin the composed set on a `questionnaire_links` row and render the new question types in `portal.tsx`, with the same server evaluation.
+- Agent-drafted custom modules for unknown industries (still owner-approved); playbooks (DEV-135) as packages of modules; a form-based module editor.
+
 ## 2026-12-10: DEV-125 business profile and universal business diagnostic v1
 
 **Branch:** `claude/dev-125-diagnostic` (not merged or deployed). Fixtures and synthetic data only; no agent drafting yet (spec 12 §1, brief DEV-125).

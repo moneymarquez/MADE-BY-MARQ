@@ -17,6 +17,7 @@ import { AgentsPanel, CommercialPanel, MeetingsPanel, PlanRevision, ProjectWork,
 import { ConsentCard, ContactsCard, EditCompany, EngagementDetails, FollowUpsCard, NewCompany, OutboundPanel } from './record';
 import { WhatsAppPanel, WhatsAppTemplates } from './whatsapp';
 import { DiagnosticNote, DiagnosticPanel } from './diagnostic';
+import { QuestionModules } from './adaptive';
 
 // Internal operations app. Six sections; the nav and every screen are
 // filtered by role here for clarity, and enforced again by the server on
@@ -702,6 +703,7 @@ function Team({ me, refresh }: { me: Me; refresh: () => void }) {
       <MyCalendar />
       {role !== 'staff' ? <TeamAdmin owner={role === 'owner'} /> : null}
       {role !== 'staff' ? <Academy owner={role === 'owner'} /> : null}
+      {role !== 'staff' ? <QuestionModules /> : null}
       {role === 'owner' ? <AuditLog /> : null}
       {role === 'owner' ? <SystemStatus /> : null}
       <Profile me={me} refresh={refresh} />
