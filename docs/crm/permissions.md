@@ -56,6 +56,8 @@ Human and agent identities are separate tables and separate principal kinds; aud
 | Commercial | Draft and submit a proposal version | ✓ | ✓ | scoped | lifecycle |
 | | Approve a proposal, agreement send, plan, release or capability (approval queue) | step-up | — | — | lifecycle |
 | | Record client acceptance (exact approved hash) | ✓ | ✓ | scoped | lifecycle |
+| | Build a proposal with options from the catalog (preview and save; prices only from approved catalog versions) | ✓ | ✓ | scoped | proposal-options |
+| | Approve a proposal whose line price the catalog no longer approves (explicit per-line confirmation) | step-up | — | — | proposal-options |
 | | Create agreement draft | ✓ | ✓ | scoped | lifecycle |
 | | Countersign (after verified first installment) | step-up | — | — | lifecycle |
 | | Cancel an agreement | step-up | — | — | lifecycle |
@@ -142,7 +144,7 @@ Human and agent identities are separate tables and separate principal kinds; aud
 | Analytics | Funnel, sources, latency, billing, agents, operations | ✓ | ✓ | — | lifecycle (E02), browser |
 | | Replay a dead-lettered job | ✓ | — | — | outbox-crm |
 
-Client portal actions (accept the proposal version shown, by its hash; submit onboarding items and files; download published files) are scoped to the client's own company. Another client's ids return 404 (`lifecycle` test "portal is isolated to its own company").
+Client portal actions (accept the proposal version shown, by its hash, and for a proposal with options the one option picked, DEV-132; submit onboarding items and files; download published files) are scoped to the client's own company. Another client's ids return 404 (`lifecycle` test "portal is isolated to its own company").
 
 ## Agent gates
 

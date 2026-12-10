@@ -39,7 +39,7 @@ import * as cat from './catalog';
 import * as mods from './modules';
 import * as ex from './execution';
 import * as td from './taskdesk';
-
+import * as prop from './proposals';
 import * as conn from './connectors';
 import * as recon from './reconciliation';
 import * as billing from './billing';
@@ -83,6 +83,8 @@ const versioned = z.object({ expectedVersion: z.number().int().min(1) });
 const iso = z.string().refine((s) => !Number.isNaN(Date.parse(s)), 'must be a date-time');
 const email = z.string().trim().max(254).regex(/^[^\s@]+@[^\s@]+\.[^\s@]+$/, 'must be an email address');
 const shortText = (max = 200) => z.string().trim().min(1).max(max);
+/** A proposal option key. Deliberately loose: an option that is not in the version is a 422 from the server, not a 400. */
+const optionKey = z.string().trim().min(1).max(40);
 const empty = z.object({}).strict();
 
 const SECURITY_HEADERS: Record<string, string> = {
@@ -487,10 +489,11 @@ export async function buildOpsApp(deps: OpsAppDeps): Promise<FastifyInstance> {
   });
   route('POST', '/api/engagements/:id/transition', { params: idParams, body: versioned.extend({ to: z.enum([...STAGES, 'closed']), idempotencyKey: z.string().min(8).max(120), reason: z.string().max(500).optional(), override: z.boolean().optional() }) },
     (ctx, { params, body }) => transition(ctx, { engagementId: params.id, ...body }));
+  route('GET', '/api/engagements/:id/commercial', { params: idParams }, (ctx, { params }) => prop.commercialWithFlags(ctx, params.id));
+
   // Scaling Map (DEV-120): read-only, scoped like the client record.
   route('GET', '/api/scaling-map', { query: z.object({ demo: z.enum(['true', 'false']).optional() }).strict() }, (ctx, { query }) => sm.companyMap(ctx, { includeDemo: query.demo === 'true' }));
   route('GET', '/api/clients/:id/scaling-map', { params: idParams }, (ctx, { params }) => sm.clientMap(ctx, params.id));
-  route('GET', '/api/engagements/:id/commercial', { params: idParams }, (ctx, { params }) => com.commercialFor(ctx, params.id));
   route('GET', '/api/engagements/:id/questionnaires', { params: idParams }, (ctx, { params }) => qn.submissionsFor(ctx, params.id));
 
   // ── Leads, consent, imports ───────────────────────────────────────────
@@ -574,7 +577,21 @@ export async function buildOpsApp(deps: OpsAppDeps): Promise<FastifyInstance> {
   // strict: a browser-sent total, amount or discount is refused, not silently ignored.
   }).strict() }, (ctx, { params, body }) => com.createProposalVersion(ctx, params.id, body));
   route('POST', '/api/proposals/:id/submit', { params: idParams, body: empty.optional() }, (ctx, { params }) => com.submitProposal(ctx, params.id));
-  route('POST', '/api/proposals/:id/record-acceptance', { params: idParams, body: z.object({ contentHash: z.string().length(64), contactId: uuid }) }, (ctx, { params, body }) => com.recordAcceptance(ctx, params.id, body.contentHash, body.contactId));
+  route('POST', '/api/proposals/:id/record-acceptance', { params: idParams, body: z.object({ contentHash: z.string().length(64), contactId: uuid, option: optionKey.optional() }) }, (ctx, { params, body }) => com.recordAcceptance(ctx, params.id, body.contentHash, body.contactId, body.option ?? null));
+  // ── Proposal options builder (DEV-132): prices come only from approved catalog versions ──
+  const optionsBody = z.object({
+    currency: z.string().length(3), scope: shortText(20000), internalNotes: z.string().max(5000).optional(), expiresAt: iso.nullish(),
+    paymentPlan: z.array(z.object({ label: shortText(80), percent: z.number().int().min(1).max(100), dueDays: z.number().int().min(0).max(365) }).strict()).min(1).max(12),
+    options: z.array(z.object({
+      name: shortText(60), summary: z.string().max(2000).nullish(),
+      lines: z.array(z.object({ catalogVersionId: uuid.optional(), recommendationId: uuid.optional(), quantity: z.number().int().min(1).max(1000), pricePoint: z.enum(['min', 'max']).optional() }).strict()
+        .refine((l) => Boolean(l.catalogVersionId) !== Boolean(l.recommendationId), 'Give a catalog version or a recommendation, not both.')).min(1).max(30),
+    }).strict()).min(1).max(prop.MAX_OPTIONS),
+  // strict: a browser-sent price, total, amount or discount is refused, not silently ignored.
+  }).strict();
+  route('GET', '/api/engagements/:id/proposal-builder', { params: idParams }, (ctx, { params }) => prop.builderSources(ctx, params.id));
+  route('POST', '/api/engagements/:id/proposal-options/preview', { params: idParams, body: optionsBody }, (ctx, { params, body }) => prop.previewOptions(ctx, params.id, body));
+  route('POST', '/api/engagements/:id/proposal-options', { params: idParams, body: optionsBody }, (ctx, { params, body }) => prop.createOptionsProposal(ctx, params.id, body));
   route('POST', '/api/proposals/:id/agreement', { params: idParams, body: z.object({ templateRef: shortText(60), templateVersion: shortText(40), agencySignerName: shortText(), agencySignerEmail: email }) }, (ctx, { params, body }) => com.createAgreementDraft(ctx, params.id, body));
   route('POST', '/api/agreements/:id/countersign', { params: idParams, body: empty.optional() }, (ctx, { params }) => com.countersign(ctx, params.id));
   route('POST', '/api/agreements/:id/cancel', { params: idParams, body: z.object({ reason: shortText(300) }) }, (ctx, { params, body }) => com.cancelAgreement(ctx, params.id, body.reason));
@@ -799,8 +816,8 @@ export async function buildOpsApp(deps: OpsAppDeps): Promise<FastifyInstance> {
 
   // ── Approvals ─────────────────────────────────────────────────────────
   route('GET', '/api/approvals', {}, (ctx) => appr.pendingApprovals(ctx));
-  route('POST', '/api/approvals/:id/decide', { params: idParams, body: z.object({ approve: z.boolean(), reason: z.string().max(1000).nullish(), subjectHash: z.string().min(1).max(64) }) },
-    (ctx, { params, body }) => appr.decide(ctx, params.id, body.approve, body.reason ?? null, body.subjectHash));
+  route('POST', '/api/approvals/:id/decide', { params: idParams, body: z.object({ approve: z.boolean(), reason: z.string().max(1000).nullish(), subjectHash: z.string().min(1).max(64), confirmPriceLines: z.array(z.string().regex(/^option-[1-3]\/line-[0-9]{1,2}$/)).max(90).optional() }) },
+    (ctx, { params, body }) => appr.decide(ctx, params.id, body.approve, body.reason ?? null, body.subjectHash, { confirmPriceLines: body.confirmPriceLines }));
 
   // ── Academy & agents ──────────────────────────────────────────────────
   route('GET', '/api/academy', {}, (ctx) => acad.academyOverview(ctx));
@@ -878,7 +895,7 @@ export async function buildOpsApp(deps: OpsAppDeps): Promise<FastifyInstance> {
 
   // ── Client portal ─────────────────────────────────────────────────────
   route('GET', '/api/portal', {}, (ctx) => portal.portalHome(ctx));
-  route('POST', '/api/portal/proposals/:id/accept', { params: idParams, body: z.object({ contentHash: z.string().length(64) }) }, (ctx, { params, body }) => portal.portalAcceptProposal(ctx, params.id, body.contentHash));
+  route('POST', '/api/portal/proposals/:id/accept', { params: idParams, body: z.object({ contentHash: z.string().length(64), option: optionKey.optional() }) }, (ctx, { params, body }) => portal.portalAcceptProposal(ctx, params.id, body.contentHash, body.option ?? null));
   route('POST', '/api/portal/onboarding-items/:id', { params: idParams, body: z.object({ note: z.string().max(2000).optional(), file: z.object({ filename: z.string().max(120), mime: z.enum(['application/pdf', 'image/png', 'image/jpeg', 'text/plain']), base64: z.string().max(7_000_000) }).nullish() }) },
     (ctx, { params, body }) => portal.portalSubmitItem(ctx, params.id, body.file ?? null, body.note));
   route('GET', '/api/portal/files/:id', { params: idParams }, async (ctx, { params, reply }) => {

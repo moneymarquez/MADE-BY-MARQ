@@ -13,6 +13,8 @@ import { MODULES } from './modules';
 import { applyGrantDecision } from './execution';
 import { applyPracticalDecision } from './practicals';
 import { applyRunDecision } from './taskdesk';
+import { checkOptionsApproval } from './proposals';
+
 
 // One owner approval queue. Every decision is owner + fresh step-up, binds
 // the exact subject hash that was requested, and records actor and reason.
@@ -25,7 +27,9 @@ export async function pendingApprovals(ctx: Ctx) {
      where a.organization_id=$1 and a.status='pending' order by a.requested_at`, [m.organizationId]);
 }
 
-export async function decide(ctx: Ctx, approvalId: string, approve: boolean, reason: string | null, subjectHashSeen: string) {
+/** `confirmPriceLines` (proposal options only): the owner's explicit, per-line
+ *  confirmation of prices the catalog no longer approves ("option-1/line-2"). */
+export async function decide(ctx: Ctx, approvalId: string, approve: boolean, reason: string | null, subjectHashSeen: string, opts: { confirmPriceLines?: string[] } = {}) {
   return tx(ctx.db, async (c) => {
     const owner = await requireOwnerStepUp(ctx, c, 'approval.decide');
     const a = await one<{ id: string; organization_id: string; kind: string; subject_type: string; subject_id: string; subject_hash: string; status: string; recipient_scope: Record<string, string>; requested_at: Date }>(
@@ -39,8 +43,17 @@ export async function decide(ctx: Ctx, approvalId: string, approve: boolean, rea
     };
     switch (a.kind) {
       case 'proposal': {
-        const p = await one<{ content_hash: string; status: string }>(c, `select content_hash, status from ops.proposal_versions where id=$1 for update`, [a.subject_id]);
+        const p = await one<{ content_hash: string; status: string; options: unknown[] | null }>(c, `select content_hash, status, options from ops.proposal_versions where id=$1 for update`, [a.subject_id]);
         if (!p || p.content_hash !== a.subject_hash || p.status !== 'draft') return invalidate('proposal changed or is no longer a draft');
+        if (approve && p.options) {
+          // DEV-132: gates again, then every line's price against the catalog.
+          const confirmations = await checkOptionsApproval(c, ctx, a.subject_id, opts.confirmPriceLines ?? []);
+          if (confirmations.length) {
+            await c.query(`update ops.proposal_versions set price_confirmations=$2 where id=$1`,
+              [a.subject_id, JSON.stringify(confirmations.map((x) => ({ ...x, confirmedBy: owner.id, confirmedAt: ctx.now().toISOString() })))]);
+            await audit(c, ctx, { action: 'proposal.price_confirm', subjectType: 'proposal_version', subjectId: a.subject_id, outcome: 'succeeded', metadata: { lines: confirmations } });
+          }
+        }
         await c.query(`update ops.proposal_versions set status=$2, approved_by=$3, approved_at=case when $4 then now() end, approved_hash=case when $4 then content_hash end where id=$1`,
           [a.subject_id, approve ? 'approved' : 'rejected', owner.id, approve]);
         break;

@@ -16,6 +16,8 @@ export const denied = (msg = 'You do not have access to this.', code = 'forbidde
 export const notFound = (what = 'record') => new ApiError(404, 'not_found', `That ${what} does not exist or is not available to you.`);
 export const conflict = (code: string, msg: string, details?: Record<string, unknown>) => new ApiError(409, code, msg, details);
 export const invalid = (msg: string, details?: Record<string, unknown>) => new ApiError(400, 'invalid', msg, details);
+/** 422: the request is well-formed but names something this record does not offer. */
+export const unprocessable = (code: string, msg: string, details?: Record<string, unknown>) => new ApiError(422, code, msg, details);
 export const unauthenticated = (msg = 'Sign in to continue.') => new ApiError(401, 'unauthenticated', msg);
 export const unavailable = (code: string, msg: string) => new ApiError(503, code, msg);
 

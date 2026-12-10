@@ -2,7 +2,7 @@ import { one, many, tx } from './db';
 import type { Ctx, MembershipRef } from './context';
 import { audit } from './audit';
 import { ApiError, conflict, denied, invalid, notFound } from './errors';
-import { acceptProposal } from './commercial';
+import { acceptProposal, type ProposalOption } from './commercial';
 
 // Client portal projection (separate entry: portal.html). A client sees
 // ONLY their own company's published engagement projection: approved
@@ -25,7 +25,7 @@ export async function portalHome(ctx: Ctx) {
   const engagements = await many<{ id: string; title: string; stage: string; status: string }>(ctx.db, `select id, title, stage, status from ops.engagements where client_id=$1 order by sequence desc`, [m.clientId]);
   const ids = engagements.map((e) => e.id);
   const [proposals, agreements, installments, onboarding, releases] = await Promise.all([
-    many(ctx.db, `select id, engagement_id, version, status, currency, line_items, total_minor, scope, expires_at, content_hash
+    many(ctx.db, `select id, engagement_id, version, status, currency, line_items, total_minor, scope, expires_at, content_hash, options, accepted_option
                     from ops.proposal_versions where engagement_id = any($1) and status in ('approved','sent','accepted') and approved_hash = content_hash order by version desc`, [ids]),
     many(ctx.db, `select id, engagement_id, version, status, sent_at, client_signed_at, countersigned_at from ops.agreement_versions where engagement_id = any($1) and status <> 'draft' and status <> 'approved'`, [ids]),
     many<{ id: string; sequence: number; amount_minor: string; currency: string; due_at: Date; status: string; engagement_id: string }>(ctx.db,
@@ -41,8 +41,15 @@ export async function portalHome(ctx: Ctx) {
     const stored = (p.line_items ?? {}) as { items?: unknown; plan?: unknown };
     const lineItems = Array.isArray(stored.items) ? (stored.items as { description: string; quantity: number; unitMinor: number }[]) : [];
     const paymentPlan = Array.isArray(stored.plan) ? (stored.plan as { label: string; percent: number; dueDays: number }[]) : [];
-    const { line_items: _raw, ...rest } = p;
-    return { ...rest, lineItems: lineItems.map((li) => ({ description: li.description, quantity: li.quantity, unitMinor: li.unitMinor })), paymentPlan: paymentPlan.map((s) => ({ label: s.label, percent: s.percent, dueDays: s.dueDays })) };
+    const { line_items: _raw, options: rawOptions, ...rest } = p;
+    // Options (DEV-132): names, lines, server totals and installments only;
+    // never catalog ids, hashes or internal notes.
+    const options = Array.isArray(rawOptions) ? (rawOptions as ProposalOption[]).map((o) => ({
+      key: o.key, name: o.name, summary: o.summary, totalMinor: o.totalMinor,
+      lines: o.lines.map((l) => ({ name: l.name, unit: l.unit, quantity: l.quantity, unitMinor: l.unitMinor, amountMinor: l.amountMinor })),
+      installments: o.installments.map((s) => ({ sequence: s.sequence, label: s.label, amountMinor: s.amountMinor, dueDays: s.dueDays })),
+    })) : null;
+    return { ...rest, options, lineItems: lineItems.map((li) => ({ description: li.description, quantity: li.quantity, unitMinor: li.unitMinor })), paymentPlan: paymentPlan.map((s) => ({ label: s.label, percent: s.percent, dueDays: s.dueDays })) };
   });
   // A payment can be started from the portal when it is open and the
   // agreement is signed; the button asks for a fresh pay link.
@@ -51,7 +58,7 @@ export async function portalHome(ctx: Ctx) {
   return { client: client?.name ?? '', engagements: engagements.map((e) => ({ id: e.id, title: e.title, stage: e.stage, status: e.status })), proposals: portalProposals, agreements, installments: withLinks, onboarding, releases };
 }
 
-export async function portalAcceptProposal(ctx: Ctx, proposalId: string, contentHashSeen: string) {
+export async function portalAcceptProposal(ctx: Ctx, proposalId: string, contentHashSeen: string, optionKey: string | null = null) {
   const m = clientMember(ctx);
   return tx(ctx.db, async (c) => {
     const p = await one<{ client_id: string }>(c, `select client_id from ops.proposal_versions where id=$1`, [proposalId]);
@@ -59,7 +66,7 @@ export async function portalAcceptProposal(ctx: Ctx, proposalId: string, content
       await audit(ctx.db, ctx, { action: 'portal.proposal_accept', subjectType: 'proposal_version', subjectId: proposalId, outcome: 'denied' });
       throw notFound('proposal');
     }
-    return acceptProposal(c, ctx, proposalId, contentHashSeen, null);
+    return acceptProposal(c, ctx, proposalId, contentHashSeen, null, optionKey);
   });
 }
 

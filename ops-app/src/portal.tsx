@@ -55,7 +55,7 @@ function Home() {
                 {d.proposals.length ? (
                   <section className="card wide" aria-labelledby="p-prop">
                     <h2 id="p-prop">Proposals</h2>
-                    {d.proposals.map((p: any) => (
+                    {d.proposals.map((p: any) => Array.isArray(p.options) ? <OptionsProposal key={p.id} p={p} onDone={reload} /> : (
                       <article key={p.id} className="engagement">
                         <h3>Version {p.version} — {money(p.total_minor, p.currency)} <span className={`badge b-${p.status}`}>{label(p.status)}</span></h3>
                         <p className="prewrap">{p.scope}</p>
@@ -111,6 +111,43 @@ function Home() {
         </View>
       </main>
     </div>
+  );
+}
+
+/** A proposal with options (DEV-132): the client reads each option and picks
+ *  one to accept. Totals are the server's; the browser sends only the
+ *  option's key and the version hash it was shown. */
+function OptionsProposal({ p, onDone }: { p: any; onDone: () => void }) {
+  const a = useAction();
+  const [choice, setChoice] = useState<string>('');
+  const accepted = p.status === 'accepted';
+  const picked = p.options.find((o: any) => o.key === choice);
+  return (
+    <article className="engagement" aria-labelledby={`prop-${p.id}`}>
+      <h3 id={`prop-${p.id}`}>Version {p.version} <span className={`badge b-${p.status}`}>{label(p.status)}</span></h3>
+      <p className="prewrap">{p.scope}</p>
+      {p.options.map((o: any) => (
+        <section key={o.key} className="card" aria-labelledby={`opt-${p.id}-${o.key}`}>
+          <h4 id={`opt-${p.id}-${o.key}`}>{o.name} — {money(o.totalMinor, p.currency)}{accepted && p.accepted_option === o.key ? <> <span className="badge b-accepted">your choice</span></> : null}</h4>
+          {o.summary ? <p>{o.summary}</p> : null}
+          <ul>{o.lines.map((l: any, i: number) => <li key={i}>{l.name} × {l.quantity} — {money(l.amountMinor, p.currency)}</li>)}</ul>
+          <p className="small">Payments: {o.installments.map((s: any) => `${s.label} ${money(s.amountMinor, p.currency)}${s.dueDays ? ` (${s.dueDays} days after you sign)` : ''}`).join(' · ')}</p>
+        </section>
+      ))}
+      {p.expires_at ? <p className="small muted">Valid until {day(p.expires_at)}</p> : null}
+      {!accepted ? (
+        <form className="stack" onSubmit={(e) => { e.preventDefault(); if (!picked) return; void a.run(async () => { await post(`/api/portal/proposals/${p.id}/accept`, { contentHash: p.content_hash, option: picked.key }); onDone(); }, `Thank you — you accepted ${picked.name}. We will send the agreement next.`); }}>
+          <fieldset>
+            <legend>Choose one option to accept</legend>
+            {p.options.map((o: any) => (
+              <label key={o.key} className="check"><input type="radio" name={`choice-${p.id}`} value={o.key} checked={choice === o.key} onChange={() => setChoice(o.key)} /> {o.name} ({money(o.totalMinor, p.currency)})</label>
+            ))}
+          </fieldset>
+          <button type="submit" disabled={a.busy || !picked}>{picked ? `Accept ${picked.name}` : 'Choose an option to accept'}</button>
+        </form>
+      ) : null}
+      {a.node}
+    </article>
   );
 }
 
