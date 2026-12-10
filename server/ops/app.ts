@@ -489,7 +489,7 @@ export async function buildOpsApp(deps: OpsAppDeps): Promise<FastifyInstance> {
   route('POST', '/api/q/:token/submit', { params: token, body: z.object({ answers: z.record(z.string(), z.unknown()) }) }, async (ctx, { params, body, req }) => { guestGuard(req); return qn.guestSubmit(ctx, params.token, body.answers); });
 
   // ── Appointments & deliveries ─────────────────────────────────────────
-  const apptBody = z.object({ startsAt: iso, durationMinutes: z.number().int().min(10).max(240), timezone: shortText(60), idempotencyKey: z.string().min(8).max(120) });
+  const apptBody = z.object({ startsAt: iso, durationMinutes: z.number().int().min(10).max(120), timezone: shortText(60), idempotencyKey: z.string().min(8).max(120) });
   route('POST', '/api/engagements/:id/appointments', { params: idParams, body: apptBody.extend({ contactId: uuid.nullish(), organizerMembershipId: uuid.optional() }) }, (ctx, { params, body }) => appt.requestAppointment(ctx, params.id, body));
   route('POST', '/api/appointments/:id/cancel', { params: idParams, body: z.object({ reason: shortText(300) }) }, (ctx, { params, body }) => appt.cancelAppointment(ctx, params.id, body.reason));
   route('POST', '/api/appointments/:id/reschedule', { params: idParams, body: apptBody }, (ctx, { params, body }) => appt.rescheduleAppointment(ctx, params.id, body));
@@ -507,7 +507,7 @@ export async function buildOpsApp(deps: OpsAppDeps): Promise<FastifyInstance> {
     const outcome = await sched.finishConnect(req.ctx, { code: pick(q.code), state: pick(q.state), error: pick(q.error) });
     return reply.redirect(`/app/team?calendar=${outcome}`, 303);
   });
-  route('POST', '/api/engagements/:id/offer', { params: idParams, body: z.object({ organizerMembershipId: uuid.optional() }) }, (ctx, { params, body }) => sched.offerTimes(ctx, params.id, body));
+  route('POST', '/api/engagements/:id/offer', { params: idParams, body: z.object({ organizerMembershipId: uuid.optional(), minutes: z.number().int().min(15).max(120).multipleOf(15).optional() }) }, (ctx, { params, body }) => sched.offerTimes(ctx, params.id, body));
   route('GET', '/api/engagements/:id/holds', { params: idParams }, (ctx, { params }) => sched.holdsFor(ctx, params.id));
   route('POST', '/api/holds/:id/book', { params: idParams, body: z.object({ contactId: uuid.nullish(), idempotencyKey: z.string().min(8).max(120) }) }, (ctx, { params, body }) => sched.bookHold(ctx, params.id, body));
   route('POST', '/api/offers/:id/release', { params: idParams, body: empty.optional() }, (ctx, { params }) => sched.releaseOffer(ctx, params.id));

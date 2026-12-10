@@ -3,6 +3,7 @@ import type { Ctx } from './context';
 import type { Db, Queryable, Tx } from './db';
 import { one, many, tx } from './db';
 import type { OpsConfig, SchedulingRules } from './config';
+import { MAX_MEETING_MINUTES } from './config';
 import { assertClientAccess, internal } from './authz';
 import { audit, emitEvent } from './audit';
 import { conflict, invalid, notFound, unavailable } from './errors';
@@ -192,18 +193,18 @@ export interface Slot { start: Date; end: Date }
 
 /** Every start inside working hours, after the notice period, that keeps
  *  the buffer clear of every busy interval. */
-export function candidateSlots(rules: SchedulingRules, now: Date, busy: Array<{ start: Date; end: Date }>): Slot[] {
+export function candidateSlots(rules: SchedulingRules, now: Date, busy: Array<{ start: Date; end: Date }>, minutes = rules.meetingMinutes): Slot[] {
   const out: Slot[] = [];
   const earliest = now.getTime() + rules.noticeHours * 3_600_000;
   const buffer = rules.bufferMinutes * 60_000;
-  const length = rules.meetingMinutes * 60_000;
+  const length = minutes * 60_000;
   const seen = new Set<string>();
   for (let day = 0; day <= rules.horizonDays; day++) {
     const ld = localDate(new Date(now.getTime() + day * 86_400_000), rules.timezone);
     const k = `${ld.y}-${ld.m}-${ld.d}`;
     if (seen.has(k) || !rules.days.includes(ld.weekday)) continue;
     seen.add(k);
-    for (let t = rules.dayStart; t + rules.meetingMinutes <= rules.dayEnd; t += SLOT_STEP_MINUTES) {
+    for (let t = rules.dayStart; t + minutes <= rules.dayEnd; t += SLOT_STEP_MINUTES) {
       const start = zonedTime(ld.y, ld.m, ld.d, t, rules.timezone);
       const end = new Date(start.getTime() + length);
       if (start.getTime() < earliest) continue;
@@ -248,7 +249,9 @@ async function releaseExpired(q: Queryable, organizer?: string) {
 
 // ── Offer, book, release ────────────────────────────────────────────────
 
-export async function offerTimes(ctx: Ctx, engagementId: string, i: { organizerMembershipId?: string }) {
+/** Offer two times. `minutes` is the call length for this booking type
+ *  (15–120 in steps of 15); it defaults to OPS_SCHEDULE_MEETING_MINUTES. */
+export async function offerTimes(ctx: Ctx, engagementId: string, i: { organizerMembershipId?: string; minutes?: number }) {
   const e = await one<{ client_id: string; organization_id: string }>(ctx.db, `select client_id, organization_id from ops.engagements where id=$1`, [engagementId]);
   if (!e) throw notFound('engagement');
   const m = await assertClientAccess(ctx, ctx.db, e.client_id);
@@ -260,8 +263,10 @@ export async function offerTimes(ctx: Ctx, engagementId: string, i: { organizerM
   const to = new Date(now.getTime() + (rules.horizonDays + 1) * 86_400_000);
   await releaseExpired(ctx.db, organizer);
   const busy = await busyFor(ctx, ctx.db, organizer, now, to);
-  const picked = pickTwo(candidateSlots(rules, now, busy), rules.timezone);
-  if (picked.length === 0) throw conflict('no_slots', `No free ${rules.meetingMinutes}-minute times in the next ${rules.horizonDays} days within working hours.`);
+  const minutes = i.minutes ?? rules.meetingMinutes;
+  if (!Number.isInteger(minutes) || minutes < 15 || minutes > MAX_MEETING_MINUTES || minutes % 15 !== 0) throw invalid(`A call is 15 to ${MAX_MEETING_MINUTES} minutes, in steps of 15.`);
+  const picked = pickTwo(candidateSlots(rules, now, busy, minutes), rules.timezone);
+  if (picked.length === 0) throw conflict('no_slots', `No free ${minutes}-minute times in the next ${rules.horizonDays} days within working hours.`);
   const offerId = randomUUID();
   try {
     return await tx(ctx.db, async (c) => {
@@ -274,8 +279,8 @@ export async function offerTimes(ctx: Ctx, engagementId: string, i: { organizerM
           [m.organizationId, organizer, engagementId, s.start, s.end, rules.timezone, expires, offerId, m.id]))!;
         holds.push({ id: h.id, startsAt: s.start.toISOString(), endsAt: s.end.toISOString(), timezone: rules.timezone, label: label(s.start, rules.timezone), expiresAt: expires.toISOString() });
       }
-      await audit(c, ctx, { action: 'scheduling.offer', subjectType: 'engagement', subjectId: engagementId, outcome: 'succeeded', metadata: { offer_id: offerId, slots: holds.length } });
-      return { offerId, organizerMembershipId: organizer, holds };
+      await audit(c, ctx, { action: 'scheduling.offer', subjectType: 'engagement', subjectId: engagementId, outcome: 'succeeded', metadata: { offer_id: offerId, slots: holds.length, minutes } });
+      return { offerId, organizerMembershipId: organizer, minutes, holds };
     });
   } catch (err) {
     // 23P01: another offer took an overlapping time between the check and

@@ -82,6 +82,9 @@ export class OpsConfigError extends Error {}
 
 type RawEnv = Record<string, string | undefined>;
 
+/** Longest bookable call (owner decision on #35: up to 2 hours). */
+export const MAX_MEETING_MINUTES = 120;
+
 export interface SchedulingRules {
   /** IANA zone the working hours are in. */
   timezone: string;
@@ -92,7 +95,10 @@ export interface SchedulingRules {
   days: number[];
   noticeHours: number;
   bufferMinutes: number;
+  /** Default call length; an offer can ask for 15–120 minutes. */
   meetingMinutes: number;
+  /** Booked calls on one day (per host) that make it a "busy day". */
+  busyDayCalls: number;
   horizonDays: number;
   holdHours: number;
 }
@@ -130,7 +136,8 @@ function parseScheduling(raw: RawEnv, problems: string[]): SchedulingRules {
     days: [...days].sort(),
     noticeHours: int(raw, 'OPS_SCHEDULE_NOTICE_HOURS', 24, problems, 0, 24 * 14),
     bufferMinutes: int(raw, 'OPS_SCHEDULE_BUFFER_MINUTES', 15, problems, 0, 240),
-    meetingMinutes: int(raw, 'OPS_SCHEDULE_MEETING_MINUTES', 20, problems, 10, 240),
+    meetingMinutes: int(raw, 'OPS_SCHEDULE_MEETING_MINUTES', 60, problems, 15, MAX_MEETING_MINUTES),
+    busyDayCalls: int(raw, 'OPS_SCHEDULE_BUSY_DAY_CALLS', 3, problems, 1, 20),
     horizonDays: int(raw, 'OPS_SCHEDULE_HORIZON_DAYS', 14, problems, 1, 60),
     holdHours: int(raw, 'OPS_SCHEDULE_HOLD_HOURS', 24, problems, 1, 24 * 7),
   };

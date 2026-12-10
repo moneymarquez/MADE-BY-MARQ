@@ -7,6 +7,7 @@ import type { Ctx } from './context';
 import { PermanentJobError, type JobHandler, type OutboxJob } from './outbox';
 import { executeDelivery, markDeliveryFailed } from './deliveries';
 import { executeReserve, markReserveFailed } from './appointments';
+import { alertBusyDay } from './busyday';
 import { executeAgreementSend, executeCheckout } from './commercial';
 import { ensureWatch, maintain, pollConference, reconcileUpcoming, syncConnection } from './scheduling';
 
@@ -65,6 +66,11 @@ export function handlers(cfg: OpsConfig, providers: Providers): Record<string, J
     },
     'calendar.reconcile': async (job, { db }) => {
       await wrapProvider(job, async () => { await reconcileUpcoming(systemCtx(db, cfg, providers, job), job.organization_id); });
+    },
+    'scheduling.busy_day': async (job, { db }) => {
+      await wrapProvider(job, async () => {
+        await alertBusyDay(systemCtx(db, cfg, providers, job), job.organization_id, String(job.payload.organizer), String(job.payload.day));
+      });
     },
     'agreement.send': async (job, { db }) => {
       await wrapProvider(job, () => executeAgreementSend(systemCtx(db, cfg, providers, job), String(job.payload.agreementId)));

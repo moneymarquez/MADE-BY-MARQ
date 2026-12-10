@@ -219,7 +219,7 @@ describe('Google Calendar API calls', () => {
 });
 
 describe('slot rules', () => {
-  const rules = { timezone: 'America/Denver', dayStart: 9 * 60, dayEnd: 17 * 60, days: [1, 2, 3, 4, 5], noticeHours: 24, bufferMinutes: 15, meetingMinutes: 20, horizonDays: 14, holdHours: 24 };
+  const rules = { timezone: 'America/Denver', dayStart: 9 * 60, dayEnd: 17 * 60, days: [1, 2, 3, 4, 5], noticeHours: 24, bufferMinutes: 15, meetingMinutes: 20, horizonDays: 14, holdHours: 24, busyDayCalls: 3 };
 
   it('converts wall-clock time across the DST change', () => {
     // Denver: MST (UTC-7) before 14 March 2027, MDT (UTC-6) after.

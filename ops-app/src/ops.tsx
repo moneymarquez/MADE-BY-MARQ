@@ -249,6 +249,12 @@ function Overview({ me }: { me: Me }) {
           </section>
           <section className="card" aria-labelledby="ov-meet">
             <h2 id="ov-meet">Upcoming meetings</h2>
+            {d.busyDays?.length ? (
+              <div className="note warn" role="note" aria-label="Busy days">
+                <strong>Busy {d.busyDays.length === 1 ? 'day' : 'days'} ahead</strong>
+                <ul>{d.busyDays.map((b: any) => <li key={`${b.organizerMembershipId}-${b.day}`}>{day(`${b.day}T12:00:00`)}: {b.calls} calls for {b.organizer}</li>)}</ul>
+              </div>
+            ) : null}
             <Table empty="No meetings scheduled." rows={d.meetings} cols={[['When', (m) => when(m.starts_at, m.timezone)], ['Company', (m) => m.client_name], ['Status', (m) => <Badge v={m.status} />]]} />
           </section>
           {d.blocked.length ? (

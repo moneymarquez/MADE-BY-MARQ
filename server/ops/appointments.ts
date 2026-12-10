@@ -5,6 +5,8 @@ import { assertClientAccess } from './authz';
 import { audit, emitEvent } from './audit';
 import { conflict, fromPg, invalid, notFound } from './errors';
 import { enqueue } from './outbox';
+import { noteBooking } from './busyday';
+import { MAX_MEETING_MINUTES } from './config';
 import { createDeliveryDraft } from './deliveries';
 import { ProviderError } from './providers';
 
@@ -28,7 +30,7 @@ export async function requestAppointment(ctx: Ctx, engagementId: string, i: { st
   const start = new Date(i.startsAt);
   if (Number.isNaN(start.getTime())) throw invalid('Pick a valid time.');
   if (start.getTime() <= ctx.now().getTime()) throw invalid('That time has already passed.');
-  if (i.durationMinutes < 10 || i.durationMinutes > 240) throw invalid('Meetings are 10 to 240 minutes.');
+  if (i.durationMinutes < 10 || i.durationMinutes > MAX_MEETING_MINUTES) throw invalid(`Meetings are 10 to ${MAX_MEETING_MINUTES} minutes.`);
   const end = new Date(start.getTime() + i.durationMinutes * 60_000);
   try {
     return await tx(ctx.db, async (c) => {
@@ -61,6 +63,7 @@ export async function createAppointment(c: Tx, ctx: Ctx, m: MembershipRef, i: { 
     await enqueue(c, { organizationId: m.organizationId, kind: 'calendar.reserve', dedupeKey: `appt:${a.id}:reserve`, payload: { appointmentId: a.id }, correlationId: ctx.correlationId, maxAttempts: 5 });
   }
   await audit(c, ctx, { action: 'appointment.request', subjectType: 'appointment', subjectId: a.id, outcome: 'succeeded', scope: { engagement_id: i.engagementId }, metadata: { timezone: i.timezone } });
+  await noteBooking(c, ctx, m.organizationId, i.organizer, i.start);
   return { id: a.id, status: onCalendar ? 'reserved' : 'confirmed', replayed: false };
 }
 

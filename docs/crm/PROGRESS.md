@@ -89,6 +89,16 @@ All four were found by reading code and were not executed (labelled **confirmed*
 - **OT-CAL-01:** the Google Cloud client, the three variables, and confirming Workspace or Gmail.
 - **DEV-054** offers these holds to leads over WhatsApp. Holds already carry a `lead_id` column for it.
 
+
+### Owner decisions applied (Dec 10, on #35)
+
+- **D-09: Google Workspace**, with an Internal consent screen. OT-CAL-01 now says so; the code is unchanged because the per-user consent flow works for both.
+- **Meeting length:** `OPS_SCHEDULE_MEETING_MINUTES` now defaults to 60 (range 15–120). Each offer can ask for 15–120 minutes in steps of 15; the Meetings panel has a "Call length" choice (30 minutes, 1 hour, 1.5 hours, 2 hours). Manual meetings are capped at 2 hours too (they allowed up to 4 before).
+- **Busy-day flag** (`server/ops/busyday.ts`, behind `OPS_FLAG_CALENDAR`): a day when one host has `OPS_SCHEDULE_BUSY_DAY_CALLS` (default 3) or more reserved or confirmed calls, in the schedule's time zone.
+  - It shows as a heads-up on Overview, above Upcoming meetings: all hosts for owners and managers, their own days for staff.
+  - It sends one email per host and day to the active owners when `OPS_FLAG_EMAIL` is on, queued when the booking that reaches the threshold is made. With email off, the alert is skipped and audited. Nothing goes to clients.
+- **Working hours:** weekdays stay the default.
+- **confirmed:** `tests/ops/scheduling.test.ts` adds two tests (1-hour default, 2-hour offers and the limits; the busy day on Overview, a single email, email off, calendar off).
 ## 2026-12-10: DEV-021 design system and shell
 
 **Branch:** `claude/dev-021-design-system` (draft PR; not merged or deployed). Built after the owner approved OT-DESIGN-01: white page, cream for raised surfaces only, Fraunces for the Overview title, and no changes to the DEV-020 previews.

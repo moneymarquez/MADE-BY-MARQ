@@ -163,7 +163,7 @@ Only an `https://` URL is accepted (or `http://localhost` for local testing); an
 
 ## OT-CAL-01 — Google Calendar and Meet
 
-- [ ] **Status:** open (D-09 decided: Google Calendar + Meet. Still to confirm: Workspace or personal Gmail.)
+- [ ] **Status:** open (D-09 decided: Google Calendar + Meet on **Google Workspace**, with an Internal consent screen; owner, Dec 10.)
 - **Owner:** owner · **Environment:** staging, then production · **Checkpoint:** B03, issue #20 (DEV-052)
 
 **Action and reason.** Each team member connects **their own** Google account from **Team → Your Google Calendar** (OAuth consent, authorization code with PKCE, offline access). The same flow works for Google Workspace and personal Gmail; only the Google Cloud setup below differs. Offered times are checked against that member's busy times just before they're held, and again at booking. A booked call becomes a Google Calendar event with a Meet link, and Google sends the client the invite.
@@ -171,8 +171,8 @@ Only an `https://` URL is accepted (or `http://localhost` for local testing); an
 **Google Cloud project (once per environment; use Made by Marq's own project, not EcoDeMarq's or Mastermind's):**
 1. **APIs & Services → Library:** enable **Google Calendar API**.
 2. **OAuth consent screen:**
-   - **Workspace:** User type **Internal**. Only accounts in your Workspace can connect, and no Google verification is needed.
-   - **Personal Gmail:** User type **External**, then **Publish app** ("In production"). While an External app is in "Testing", Google expires its refresh tokens after 7 days and members would have to reconnect weekly. Google may ask you to verify the app for the calendar scopes; until then, people see an "unverified app" warning they can click through.
+   - **Workspace (decided):** User type **Internal**. Only accounts in your Workspace can connect, and no Google verification is needed.
+   - **Personal Gmail (not used; kept for reference):** User type **External**, then **Publish app** ("In production"). While an External app is in "Testing", Google expires its refresh tokens after 7 days and members would have to reconnect weekly. Google may ask you to verify the app for the calendar scopes; until then, people see an "unverified app" warning they can click through.
    - Scopes: `openid`, `email`, `https://www.googleapis.com/auth/calendar.events`, `https://www.googleapis.com/auth/calendar.freebusy`. Nothing else is requested.
 3. **Credentials → Create OAuth client ID → Web application.** Authorized redirect URI: `https://<ops origin>/api/calendar/google/callback` (staging: `https://ops-staging.madebymarquez.com/api/calendar/google/callback`).
 4. Push notifications go to `https://<ops origin>/api/webhooks/google-calendar`. No domain verification is needed for Calendar watch channels; each channel carries its own secret token, which the app checks.
@@ -187,7 +187,9 @@ Only an `https://` URL is accepted (or `http://localhost` for local testing); an
 | `OPS_FLAG_CALENDAR` | `true` only when booked calls should create real events and Google invites | no |
 | `OPS_SCHEDULE_TIMEZONE` | default `America/Denver` | no |
 | `OPS_SCHEDULE_HOURS` / `OPS_SCHEDULE_DAYS` | default `09:00-17:00` / `1-5` (Mon–Fri) | no |
-| `OPS_SCHEDULE_MEETING_MINUTES`, `OPS_SCHEDULE_BUFFER_MINUTES`, `OPS_SCHEDULE_NOTICE_HOURS`, `OPS_SCHEDULE_HORIZON_DAYS`, `OPS_SCHEDULE_HOLD_HOURS` | defaults 20, 15, 24, 14, 24 | no |
+| `OPS_SCHEDULE_MEETING_MINUTES` | default `60` (1 hour), 15–120. Each offer can pick 30 minutes to 2 hours on the Meetings panel ("Call length"). | no |
+| `OPS_SCHEDULE_BUFFER_MINUTES`, `OPS_SCHEDULE_NOTICE_HOURS`, `OPS_SCHEDULE_HORIZON_DAYS`, `OPS_SCHEDULE_HOLD_HOURS` | defaults 15, 24, 14, 24 | no |
+| `OPS_SCHEDULE_BUSY_DAY_CALLS` | default `3`. With `OPS_FLAG_CALENDAR` on, a day on which one host has this many calls booked shows a "Busy day" heads-up on Overview, and active owners get one email for that day when `OPS_FLAG_EMAIL` is on. | no |
 
 The client ID, secret and key are all three or none; `OPS_PROVIDER_MODE` must be `sandbox` or `live` for Google to be used. With the Google variables set and `OPS_FLAG_CALENDAR` off, members can connect and times are offered from their real busy times, but booking records the call in the CRM only: no event and no invite.
 

@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, expect, it } from 'vitest';
 import { describeDb, harness, key, type Harness, type Session } from './harness';
 import { sha256hex } from '../../server/ops/crypto';
+import { zonedTime } from '../../server/ops/scheduling';
 
 // Issue #20 (DEV-052): per-user calendar connection, offered and held
 // times, booking, the Meet link, and sync, on the fixture calendar.
@@ -213,5 +214,65 @@ describeDb('scheduling (issue #20)', () => {
     expect(row).toEqual({ status: 'disconnected', refresh_token_sealed: null });
     expect((await h.db.query(`select count(*)::int as n from ops.calendar_sync where status='active'`)).rows[0].n).toBe(0);
     expect(clientId).toBeTruthy();
+  });
+
+  // Owner decisions on #35: 1-hour default, up to 2 hours per offer, and a busy-day heads-up.
+  it('offers 1-hour calls by default and 2-hour calls on request, never longer', async () => {
+    await releaseAll();
+    const a = await offer();
+    for (const x of a.holds) expect(Date.parse(x.endsAt) - Date.parse(x.startsAt)).toBe(60 * 60_000);
+    await releaseAll();
+    const b = ok(await manager.post(`/api/engagements/${engagementId}/offer`, { minutes: 120 }), 'offer 120');
+    expect(b.minutes).toBe(120);
+    for (const x of b.holds) expect(Date.parse(x.endsAt) - Date.parse(x.startsAt)).toBe(120 * 60_000);
+    await releaseAll();
+    for (const minutes of [135, 150, 10]) expect((await manager.post(`/api/engagements/${engagementId}/offer`, { minutes })).status).toBe(400);
+    const tooLong = await manager.post(`/api/engagements/${engagementId}/appointments`, { startsAt: new Date(Date.now() + 5 * 86_400_000).toISOString(), durationMinutes: 150, timezone: 'America/Denver', idempotencyKey: key() });
+    expect(tooLong.status).toBe(400);
+  });
+
+  it('flags a busy day on Overview and emails the owners once, behind the calendar and email flags', async () => {
+    const day = zonedTime(2027, 3, 17, 0, 'America/Denver'); // a Wednesday, far from other tests
+    const at = (hour: number) => new Date(day.getTime() + hour * 3_600_000).toISOString();
+    const book = (as: Session, hour: number) => as.post(`/api/engagements/${engagementId}/appointments`, { startsAt: at(hour), durationMinutes: 60, timezone: 'America/Denver', idempotencyKey: key() });
+    const busy = async (as: Session) => (ok(await as.get('/api/overview')).busyDays as any[]).filter((b) => b.day === '2027-03-17');
+    const alerts = () => h.providers.state.sentEmails.filter((m) => m.subject.startsWith('Busy day') && /2027-03-1[78]/.test(m.subject));
+
+    ok(await book(manager, 9));
+    ok(await book(manager, 11));
+    expect(await busy(owner)).toEqual([]);
+    await h.work();
+    expect(alerts()).toHaveLength(0);
+    ok(await book(manager, 14));
+    expect(await busy(owner)).toEqual([expect.objectContaining({ day: '2027-03-17', calls: 3, organizerMembershipId: manager.membershipId })]);
+    expect(await busy(manager)).toHaveLength(1);
+    await h.work();
+    expect(alerts()).toHaveLength(1);
+    expect(alerts()[0]).toMatchObject({ to: 'owner@example.test', subject: 'Busy day: 3 calls on 2027-03-17' });
+    expect(alerts()[0].text).toContain('/app/overview');
+    // A fourth call that day sends nothing more.
+    ok(await book(manager, 16));
+    await h.work();
+    expect(alerts()).toHaveLength(1);
+
+    // Email off: the heads-up stays on Overview; the alert is skipped and audited.
+    h.cfg.flags.email = false;
+    try {
+      for (const hr of [9, 11, 14]) ok(await book(owner, hr + 24));
+      await h.work();
+      expect(alerts()).toHaveLength(1);
+      const audit = (await h.db.query(`select outcome, metadata from ops.audit_events where action='scheduling.busy_day_alert' and subject_id=$1`, [owner.membershipId])).rows;
+      expect(audit).toEqual([expect.objectContaining({ outcome: 'denied', metadata: expect.objectContaining({ reason: 'email_off', day: '2027-03-18', calls: 3 }) })]);
+    } finally {
+      h.cfg.flags.email = true;
+    }
+
+    // Calendar flag off: no heads-up at all.
+    h.cfg.flags.calendar = false;
+    try {
+      expect(ok(await owner.get('/api/overview')).busyDays).toEqual([]);
+    } finally {
+      h.cfg.flags.calendar = true;
+    }
   });
 });
