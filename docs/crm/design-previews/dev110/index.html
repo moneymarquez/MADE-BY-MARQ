@@ -1,0 +1,263 @@
+<!DOCTYPE html>
+<html lang="en" data-nav="drawer">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<title>Made by Marq Ops · design previews (DEV-110)</title>
+<!--
+  DEV-110: static, clickable previews of the left-drawer navigation (D-24)
+  and the Scaling Engine screens, for owner approval. No data, no network,
+  no deploy. Every name and number is made-up sample content.
+  URL options:  #overview #components #empty #projects #map #client-map #catalog #agents #diagnostic
+                ?nav=drawer|pinned|bar   ?open=drawer|sheet|confirm|toast|newproject|explain|catalog
+                ?path=client|template|practice   ?mode=list   ?loading=1   ?collapsed=1
+-->
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+
+<div class="pv" role="region" aria-label="Preview controls">
+  <span class="tag">Preview: not live</span>
+  <label>View
+    <select id="pv-view">
+      <option value="overview">Drawer shell · Overview</option>
+      <option value="components">Sheets, chips, toast, loading</option>
+      <option value="empty">Empty states</option>
+      <option value="projects">Projects · New Project sheet</option>
+      <option value="map">Scaling Map · company</option>
+      <option value="client-map">Scaling Map · client</option>
+      <option value="explain">Explain sheet</option>
+      <option value="catalog">Service Catalog</option>
+      <option value="agents">Agents roster</option>
+      <option value="diagnostic">Client · Diagnostic tab</option>
+    </select>
+  </label>
+  <span>Navigation</span>
+  <span class="seg" role="group" aria-label="Navigation variant">
+    <button type="button" data-navv="drawer" aria-pressed="true">Drawer, all widths</button>
+    <button type="button" data-navv="pinned" aria-pressed="false">Pinned ≥1100px</button>
+    <button type="button" data-navv="bar" aria-pressed="false">Current bar</button>
+  </span>
+</div>
+
+<div class="app" id="app">
+  <aside class="sidebar" id="sidebar" aria-label="Main navigation">
+    <div class="dh">
+      <img class="word" src="../assets/wordmark-charcoal.png" alt="Made by Marq">
+      <img class="mark" src="../assets/marq-mark.png" alt="Made by Marq" hidden>
+      <button type="button" class="iconbtn collapse" id="collapse" aria-pressed="false" aria-label="Collapse sidebar"></button>
+    </div>
+    <nav class="navscroll" aria-label="Sections" data-navhost></nav>
+    <div class="me"><span class="avatar" aria-hidden="true">SL</span><span class="who"><b>Sam Lee</b><br><span class="muted">Owner</span></span></div>
+  </aside>
+
+  <header class="hdr" id="hdr">
+    <button type="button" class="iconbtn menu" id="menu" aria-label="Open navigation" aria-expanded="false" aria-controls="drawer"></button>
+    <span class="title" id="hdr-title">Overview</span>
+    <span class="notlive">Preview: not live</span>
+  </header>
+
+  <main class="main" id="main">
+
+    <!-- Overview -->
+    <section data-view="overview" class="page" aria-labelledby="t-overview">
+      <div class="lt">
+        <div>
+          <p class="eyebrow">Thursday, December 10</p>
+          <h1 id="t-overview">Good morning, Sam</h1>
+          <p class="sub">Three things need you today. Everything else is moving.</p>
+        </div>
+      </div>
+      <div class="grid g4 keep2">
+        <a class="card stat" href="#map"><span class="label">Open engagements</span><span class="value num">35</span><span class="meta">Across six phases</span></a>
+        <a class="card stat" href="#components" data-open="sheet"><span class="label">Waiting on you</span><span class="value num">6</span><span class="meta">Approvals, oldest 2 days</span></a>
+        <a class="card stat" href="#client-map"><span class="label">Blocked tasks</span><span class="value num">3</span><span class="meta">2 wait on client access</span></a>
+        <a class="card stat" href="#catalog"><span class="label">Billing this month</span><span class="value num">$18.4k</span><span class="meta">Invoiced, sample figure</span></a>
+      </div>
+
+      <p class="sect">Onboarding</p>
+      <ul class="group icons">
+        <li><a class="rowi" href="#empty"><span class="ic" data-icon="onboarding"></span><span class="grow"><span class="t">Harborlight Dental</span><br><span class="d">Checklist 3 of 7 · waiting on brand files</span></span><span class="chip warn">In progress</span><span data-icon="chev" class="chev"></span></a></li>
+        <li><a class="rowi" href="#empty"><span class="ic" data-icon="onboarding"></span><span class="grow"><span class="t">Copperline Bikes</span><br><span class="d">Kickoff call booked for Monday</span></span><span class="chip">Not started</span><span data-icon="chev" class="chev"></span></a></li>
+      </ul>
+
+      <p class="sect">Today</p>
+      <ul class="group icons">
+        <li><a class="rowi" href="#components"><span class="ic" data-icon="approvals"></span><span class="grow"><span class="t">Approve proposal v2 for Riverbend Provisions</span><br><span class="d">Prepared by Sam Lee · $7,400 estimate</span></span><span class="chip warn">Needs you</span><span data-icon="chev" class="chev"></span></a></li>
+        <li><a class="rowi" href="#client-map"><span class="ic" data-icon="projects"></span><span class="grow"><span class="t">Review homepage draft</span><br><span class="d">Design agent · Riverbend Provisions</span></span><span class="chip gold">Draft</span><span data-icon="chev" class="chev"></span></a></li>
+        <li><a class="rowi" href="#map"><span class="ic" data-icon="outreach"></span><span class="grow"><span class="t">Follow up with Northgate Fitness</span><br><span class="d">Proposal opened twice, no reply in 4 days</span></span><span class="chip err">Overdue</span><span data-icon="chev" class="chev"></span></a></li>
+      </ul>
+
+      <p class="sect">Integrations</p>
+      <ul class="group">
+        <li><div class="rowi"><span class="grow"><span class="t">Stripe</span><br><span class="d">Test mode only</span></span><span class="chip warn">Fixture mode</span></div></li>
+        <li><div class="rowi"><span class="grow"><span class="t">Google Calendar</span><br><span class="d">Two-slot booking offers</span></span><span class="chip ok">Live</span></div></li>
+        <li><div class="rowi"><span class="grow"><span class="t">AI receptionist</span><br><span class="d">Provider not chosen (D-37)</span></span><span class="chip planned">Planned</span></div></li>
+      </ul>
+    </section>
+
+    <!-- Components -->
+    <section data-view="components" class="page" aria-labelledby="t-components" hidden>
+      <div class="lt"><div><p class="eyebrow">Patterns</p><h1 id="t-components">Sheets and states</h1><p class="sub">The building blocks every screen uses.</p></div></div>
+
+      <p class="sect">Sheets</p>
+      <ul class="group">
+        <li><button type="button" class="rowi" data-open="sheet"><span class="grow"><span class="t">Open a sheet</span><br><span class="d">Bottom sheet on phone, side sheet on wider screens</span></span><span data-icon="chev" class="chev"></span></button></li>
+        <li><button type="button" class="rowi" data-open="confirm"><span class="grow"><span class="t">Confirm a destructive action</span><br><span class="d">Confirmation sheet with a danger button</span></span><span data-icon="chev" class="chev"></span></button></li>
+        <li><button type="button" class="rowi" data-open="toast"><span class="grow"><span class="t">Show a toast</span><br><span class="d">Short confirmation with Undo</span></span><span data-icon="chev" class="chev"></span></button></li>
+      </ul>
+
+      <p class="sect">Status chips</p>
+      <div class="card pad stack">
+        <div class="row">
+          <span class="chip ok">Live</span>
+          <span class="chip planned">Planned</span>
+          <span class="chip warn">Needs review</span>
+          <span class="chip err">Blocked</span>
+          <span class="chip gold">Draft</span>
+          <span class="chip">Paused</span>
+          <span class="chip est">Estimate, not approved</span>
+        </div>
+        <p class="small muted">Planned is outlined and dashed, never filled, so it cannot be mistaken for something running. Every chip carries its word; colour is never the only signal.</p>
+      </div>
+
+      <div class="row between" style="margin: var(--s5) var(--s4) var(--s2)">
+        <p class="sect" style="margin:0">Loading</p>
+        <button type="button" class="btn sm secondary" id="toggle-loading" aria-pressed="false">Show loading</button>
+      </div>
+      <div id="loadbox" aria-live="polite"></div>
+    </section>
+
+    <!-- Empty states -->
+    <section data-view="empty" class="page" aria-labelledby="t-empty" hidden>
+      <div class="lt"><div><p class="eyebrow">Patterns</p><h1 id="t-empty">Empty states</h1><p class="sub">Each one says why the screen is empty and what to do next.</p></div></div>
+      <div class="grid g2">
+        <div class="card empty"><span class="art" data-icon="projects"></span><h2 class="sr">Projects</h2><h3>No projects yet</h3><p>A project starts once a client has an accepted proposal and has finished onboarding.</p><a class="btn" href="#projects" data-open="newproject">New project</a></div>
+        <div class="card empty"><span class="art" data-icon="outreach"></span><h2 class="sr">Leads</h2><h3>No leads yet</h3><p>Leads appear when someone fills in your website form or you add one by hand.</p><button type="button" class="btn" data-open="toast">Add a lead</button></div>
+        <div class="card empty"><span class="art" data-icon="approvals"></span><h2 class="sr">Approvals</h2><h3>Nothing waiting for you</h3><p>Anything that sends, charges, signs or spends stops here for your sign-off first.</p><a class="btn secondary" href="#overview">Back to Overview</a></div>
+        <div class="card empty"><span class="art" data-icon="onboarding"></span><h2 class="sr">Onboarding</h2><h3>No one is onboarding</h3><p>Clients arrive here after their agreement is signed and the first payment clears.</p><a class="btn secondary" href="#map">Open Scaling Map</a></div>
+      </div>
+    </section>
+
+    <!-- Projects -->
+    <section data-view="projects" class="page" aria-labelledby="t-projects" hidden>
+      <div class="lt">
+        <div><p class="eyebrow">Delivery</p><h1 id="t-projects">Projects <button type="button" class="help" data-open="explain" aria-label="Explain Projects">?</button></h1></div>
+        <button type="button" class="btn" data-open="newproject"><span data-icon="plus"></span>New project</button>
+      </div>
+      <ul class="group">
+        <li><a class="rowi" href="#client-map"><span class="avatar gold" aria-hidden="true">RP</span><span class="grow"><span class="t">Riverbend Provisions · Growth build</span><br><span class="d">Milestone 2 of 4 · Website build</span></span><span class="chip warn">1 blocked</span><span data-icon="chev" class="chev"></span></a></li>
+        <li><a class="rowi" href="#client-map"><span class="avatar" aria-hidden="true">MK</span><span class="grow"><span class="t">Maple &amp; Key Bakery · Local SEO</span><br><span class="d">Milestone 3 of 3 · Owner approval</span></span><span class="chip ok">On track</span><span data-icon="chev" class="chev"></span></a></li>
+        <li><a class="rowi" href="#client-map"><span class="avatar" aria-hidden="true">P</span><span class="grow"><span class="t">Practice — Sam’s walkthrough</span><br><span class="d">Practice client · excluded from analytics</span></span><span class="chip plain">Practice</span><span data-icon="chev" class="chev"></span></a></li>
+      </ul>
+    </section>
+
+    <!-- Scaling Map, company -->
+    <section data-view="map" class="page" aria-labelledby="t-map" hidden>
+      <div class="lt">
+        <div><p class="eyebrow">Today</p><h1 id="t-map">Scaling Map <button type="button" class="help" data-open="explain" aria-label="Explain the Scaling Map">?</button></h1><p class="sub">Every open engagement, by phase. Counts exclude practice clients.</p></div>
+        <div class="segc" role="group" aria-label="Map display">
+          <button type="button" data-mode="map" aria-pressed="true">Map</button>
+          <button type="button" data-mode="list" aria-pressed="false">List view</button>
+        </div>
+      </div>
+      <div id="map-phases"></div>
+      <div id="map-list" hidden></div>
+      <div class="grid g3" style="margin-top: var(--s5)">
+        <div><p class="sect" style="margin-top:0">Bottlenecks</p><ul class="group" id="bnecks"></ul></div>
+        <div><p class="sect" style="margin-top:0">Pending approvals</p><ul class="group" id="approvals"></ul></div>
+        <div><p class="sect" style="margin-top:0">Integrations not live</p><ul class="group" id="integrations"></ul></div>
+      </div>
+    </section>
+
+    <!-- Scaling Map, client -->
+    <section data-view="client-map" class="page" aria-labelledby="t-cmap" hidden>
+      <div class="lt">
+        <div><p class="eyebrow"><a href="#map">Scaling Map</a> · Client</p><h1 id="t-cmap">Riverbend Provisions <button type="button" class="help" data-open="explain" aria-label="Explain this client map">?</button></h1><p class="sub">Stage: <b>Execution</b> · Build phase · Owner: Sam Lee</p></div>
+        <a class="btn secondary" href="#diagnostic">Open diagnostic</a>
+      </div>
+      <ol class="stepper" aria-label="Phase progress">
+        <li class="done">Attract<span class="sr">, done</span></li><li class="done">Diagnose<span class="sr">, done</span></li><li class="done">Commit<span class="sr">, done</span></li><li class="done">Launch<span class="sr">, done</span></li><li class="cur" aria-current="step">Build<span class="sr">, current</span></li><li>Grow<span class="sr">, not started</span></li>
+      </ol>
+      <div class="grid g2" style="margin-top: var(--s4)">
+        <div>
+          <p class="sect" style="margin-top:0">Diagnostic</p>
+          <ul class="group"><li><a class="rowi" href="#diagnostic"><span class="grow"><span class="t">Version 2 · 14 findings</span><br><span class="d">Approved by Sam Lee, Dec 3</span></span><span class="chip ok">Approved</span><span data-icon="chev" class="chev"></span></a></li></ul>
+          <p class="sect">Services and modules</p>
+          <ul class="group" id="svc"></ul>
+        </div>
+        <div>
+          <p class="sect" style="margin-top:0">Gates</p>
+          <ul class="group" id="gates"></ul>
+          <p class="sect">Blockers</p>
+          <ul class="group" id="blockers"></ul>
+        </div>
+      </div>
+      <h2 class="h">Milestones</h2>
+      <div class="dag" id="dag"></div>
+      <p class="small muted" style="margin-top: var(--s3)">Arrows point from a milestone to the work that waits on it. Each card also names its dependency in words. KPIs: No KPIs recorded.</p>
+    </section>
+
+    <!-- Service Catalog -->
+    <section data-view="catalog" class="page" aria-labelledby="t-cat" hidden>
+      <div class="lt"><div><p class="eyebrow">Delivery</p><h1 id="t-cat">Service Catalog <button type="button" class="help" data-open="explain" aria-label="Explain the Service Catalog">?</button></h1><p class="sub">Versioned services. Prices stay estimates until you approve them.</p></div></div>
+      <div class="filters" role="group" aria-label="Filters">
+        <label>Family<select id="f-family"><option value="">All families</option></select></label>
+        <label>Phase<select id="f-phase"><option value="">All phases</option></select></label>
+        <label>Complexity<select id="f-cx"><option value="">Any</option><option>Basic</option><option>Intermediate</option><option>Advanced</option></select></label>
+        <label>Approval<select id="f-ap"><option value="">Any</option><option>Approved</option><option>Draft</option></select></label>
+      </div>
+      <ul class="group" id="catlist" aria-live="polite"></ul>
+    </section>
+
+    <!-- Agents -->
+    <section data-view="agents" class="page" aria-labelledby="t-agents" hidden>
+      <div class="lt"><div><p class="eyebrow">Automation</p><h1 id="t-agents">Agents <button type="button" class="help" data-open="explain" aria-label="Explain Agents">?</button></h1><p class="sub">Who drafts, who builds, and how far each role is through training.</p></div></div>
+      <nav class="tabs" aria-label="Agents sections"><a href="#agents" aria-current="page">Roster</a><a href="#agents" data-toast="Academy lives here, under Agents (D-31). Not part of this preview.">Academy</a><a href="#agents" data-toast="Reviews queue is not part of this preview.">Reviews</a></nav>
+      <div class="defs" aria-label="Definitions">
+        <div><b>AI agent</b>Interprets and drafts.</div>
+        <div><b>Automation</b>Deterministic workflow.</div>
+        <div><b>Builder</b>Writes software.</div>
+        <div><b>Human expert</b>Specialist judgment.</div>
+      </div>
+      <p class="sect">Roster</p>
+      <ul class="group" id="roster"></ul>
+      <p class="small muted" style="margin: var(--s3) var(--s4)">Lifecycle has ten steps, none skippable. “Trained” means steps 1 to 6 are complete.</p>
+    </section>
+
+    <!-- Diagnostic tab -->
+    <section data-view="diagnostic" class="page" aria-labelledby="t-diag" hidden>
+      <div class="lt"><div><p class="eyebrow"><a href="#client-map">Riverbend Provisions</a></p><h1 id="t-diag">Diagnostic <button type="button" class="help" data-open="explain" aria-label="Explain the diagnostic">?</button></h1><p class="sub">Version 2 · approved by Sam Lee on Dec 3 · specialty food shop, two locations</p></div></div>
+      <nav class="tabs" aria-label="Client sections"><a href="#client-map">Summary</a><a href="#diagnostic" aria-current="page">Diagnostic</a><a href="#projects">Projects</a><a href="#diagnostic" data-toast="Billing is not part of this preview.">Billing</a></nav>
+      <div class="row" aria-label="Evidence legend"><span class="small muted">Evidence:</span><span class="chip ev-verified">Verified</span><span class="chip ev-research">Research</span><span class="chip ev-assumption">Assumption</span><span class="chip ev-hypothesis">Hypothesis</span></div>
+      <div id="findings"></div>
+    </section>
+  </main>
+
+  <nav class="bbar" id="bbar" aria-label="Main navigation, bottom bar"></nav>
+</div>
+
+<div class="scrim" id="scrim" hidden></div>
+
+<div class="drawer" id="drawer" role="dialog" aria-modal="true" aria-label="Navigation" hidden>
+  <div class="dh">
+    <img src="../assets/wordmark-charcoal.png" alt="Made by Marq">
+    <button type="button" class="iconbtn" id="drawer-close" aria-label="Close navigation"></button>
+  </div>
+  <nav class="navscroll" aria-label="Sections" data-navhost></nav>
+  <div class="me"><span class="avatar" aria-hidden="true">SL</span><span class="who"><b>Sam Lee</b><br><span class="muted">Owner</span></span></div>
+</div>
+
+<div class="sheet" id="sheet" role="dialog" aria-modal="true" aria-labelledby="sheet-title" hidden>
+  <div class="grab" aria-hidden="true"></div>
+  <div class="sh"><h2 id="sheet-title">Sheet</h2><button type="button" class="iconbtn" data-close aria-label="Close"></button></div>
+  <div class="sb" id="sheet-body" tabindex="0" role="region" aria-label="Sheet content"></div>
+  <div class="sf" id="sheet-foot"></div>
+</div>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script src="app.js"></script>
+</body>
+</html>
