@@ -7,6 +7,7 @@ import { conflict, fromPg, invalid, notFound } from './errors';
 import { contentHash, sha256hex } from './crypto';
 import { requestApproval } from './commercial';
 import { createDeliveryDraft } from './deliveries';
+import { itemDescription, type PlanItem } from './plan-generation';
 
 // Projects, scaling plans, the shared human/agent task queue, Dispatch,
 // artifacts, owner-approved releases and recurring service (D02, D03, E01).
@@ -104,17 +105,19 @@ export async function submitPlan(ctx: Ctx, planVersionId: string) {
 /** Called from the approval decision. Supersedes the prior approved plan
  *  and converts milestones to tasks EXACTLY ONCE per (project, key). */
 export async function applyPlanApproval(c: Tx, ctx: Ctx, planVersionId: string, ownerId: string) {
-  const v = (await one<{ id: string; project_id: string; organization_id: string; client_id: string }>(c, `select * from ops.plan_versions where id=$1 for update`, [planVersionId]))!;
+  const v = (await one<{ id: string; project_id: string; organization_id: string; client_id: string; provenance: { generated?: { items?: Record<string, PlanItem> } } }>(c, `select * from ops.plan_versions where id=$1 for update`, [planVersionId]))!;
+  // DEV-140: a generated item's role, capabilities and catalog code go on its task.
+  const gen = v.provenance?.generated?.items ?? {};
   await c.query(`update ops.plan_versions set status='superseded' where project_id=$1 and status='approved'`, [v.project_id]);
   await c.query(`update ops.plan_versions set status='approved', approved_by=$2, approved_at=now() where id=$1`, [planVersionId, ownerId]);
   const ms = await many<{ key: string; title: string; due_at: Date | null; owner_membership_id: string | null; depends_on: string[] }>(c, `select * from ops.plan_milestones where plan_version_id=$1 order by key`, [planVersionId]);
   const ids = new Map<string, string>();
   for (const x of ms) {
     const ins = await one<{ id: string }>(c,
-      `insert into ops.tasks (organization_id, client_id, project_id, title, origin, origin_ref, assignee_kind, assignee_id, due_at, created_by, created_by_kind)
-       values ($1,$2,$3,$4,'milestone',$5,$6,$7,$8,$9,'user')
+      `insert into ops.tasks (organization_id, client_id, project_id, title, description, origin, origin_ref, assignee_kind, assignee_id, due_at, created_by, created_by_kind)
+       values ($1,$2,$3,$4,$10,'milestone',$5,$6,$7,$8,$9,'user')
        on conflict (organization_id, project_id, origin_ref) where origin='milestone' do nothing returning id`,
-      [v.organization_id, v.client_id, v.project_id, x.title, x.key, x.owner_membership_id ? 'membership' : null, x.owner_membership_id, x.due_at, ownerId]);
+      [v.organization_id, v.client_id, v.project_id, x.title, x.key, x.owner_membership_id ? 'membership' : null, x.owner_membership_id, x.due_at, ownerId, gen[x.key] ? itemDescription(gen[x.key]) : '']);
     ids.set(x.key, ins?.id ?? (await one<{ id: string }>(c, `select id from ops.tasks where project_id=$1 and origin='milestone' and origin_ref=$2`, [v.project_id, x.key]))!.id);
   }
   for (const x of ms) for (const d of x.depends_on) {
@@ -199,8 +202,9 @@ export async function moveTaskIn(c: Tx, ctx: Ctx, taskId: string, status: string
     const allowed = manager ? ['todo', 'in_progress', 'blocked', 'in_review', 'done', 'cancelled'] : STAFF_MOVES[t.status] ?? [];
     if (!allowed.includes(status) || status === t.status) throw conflict('illegal_move', `Cannot move a ${t.status} task to ${status}.`);
     if (status === 'in_progress') {
-      const open = await one<{ n: number }>(c, `select count(*)::int n from ops.task_dependencies d join ops.tasks x on x.id=d.depends_on_task_id where d.task_id=$1 and x.status <> 'done'`, [taskId]);
-      if (open!.n > 0) throw conflict('prerequisites', `${open!.n} prerequisite task(s) are not done yet.`);
+      // DEV-141: the refusal names the prerequisites the task waits for.
+      const open = await many<{ id: string; title: string; status: string }>(c, `select x.id, x.title, x.status from ops.task_dependencies d join ops.tasks x on x.id=d.depends_on_task_id where d.task_id=$1 and x.status <> 'done' order by x.title`, [taskId]);
+      if (open.length) throw conflict('prerequisites', `${open.length} prerequisite task(s) are not done yet: waiting for ${open.map((x) => `“${x.title}”`).join(', ')}.`, { waitingFor: open });
     }
     const ev = [...(t.evidence as unknown[]), ...(evidence ?? [])];
     if ((status === 'in_review' || status === 'done') && t.evidence_required && ev.length === 0) throw conflict('evidence_required', 'Attach evidence before submitting this task.');

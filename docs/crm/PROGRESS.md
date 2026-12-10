@@ -4,6 +4,70 @@ Newest first. Each entry records what changed, what was verified and how, what i
 
 Evidence labels: **confirmed** (a test or command in this repository showed it), **inferred** (follows from code that was read, not executed end to end), **unverified** (needs a live service or the owner).
 
+## 2026-12-10: DEV-140 plans generated from approved services, DEV-141 dependencies, gates and progress
+
+**Branch:** `claude/dev-140-plan-generation`, from `claude/dev-132-proposal-builder` (draft PR #50, the top of the stack; not merged or deployed). Fixtures and synthetic data only. No provider was called and nothing was sent, signed or charged.
+
+### Done
+- **No migration** (the briefs say "DB: none"). A generated plan is an ordinary plan version. Each generated task is one `plan_milestones` row (key, title, due date, `depends_on`), so the existing plan approval (`applyPlanApproval`) creates exactly one task per key. The service grouping, and each task's role, capabilities, catalog code, catalog version, source FG id and gate text, are stored in the version's `provenance.generated`. The content hash covers them.
+- **Generation** (`server/ops/plan-generation.ts`, `POST /api/projects/:id/plan/generate`):
+  - Reads the engagement's accepted proposal **option** (409 `no_accepted_option` without one) and the catalog versions its lines snapshot.
+  - Adds the approved diagnostic's 30/60/90-day roadmap. Each item is due on generation day plus its window. It depends on the roadmap items it names, and on the last steps of the service its recommendation names.
+  - The template is the catalog version's `workflow`:
+    - string steps run in order;
+    - object steps `{ key, title, dependsOn?, role?, capabilities? }` name their own dependencies (`CODE/key` reaches another item);
+    - an empty workflow falls back to the Task Desk manual instructions, then to one "Deliver <name>" task.
+  - Cross-item dependencies come from the catalog `dependencies` and the Task Desk `prerequisites` (codes or FG ids): the item's first steps wait for the prerequisite item's last steps.
+  - A cycle → 422 `dependency_cycle` with the path in the message and in `details.cycle`. Nothing is stored.
+  - Regenerating unchanged sources returns the same version (`replayed`).
+  - Scope is checked first (404), then the role: owner and manager only (403).
+  - Audited as `plan.generate`.
+- **Approval:** unchanged owner queue. Tasks from a generated plan get a description with the role, capabilities, catalog code, FG id and any approval requirement, so a Task Desk run can link to them.
+- **Progress and health** (`GET /api/projects/:id/progress`, server-computed):
+  - Per task: prerequisites, the unmet ones (`waitingFor`), `blocked`, `overdue`, role, capabilities, catalog code and source id.
+  - Milestones (the generated service groups, else the legacy milestones): done ÷ non-cancelled tasks. The project figure uses the same rule over every project task.
+  - Health is computed from the server clock (`ctx.now`):
+    - **off track**: a task more than 7 days overdue, or blocked and overdue;
+    - **at risk**: any overdue or blocked task;
+    - **on track**: otherwise.
+    Each reason cites the task.
+  - Timeline: owner approvals for the project's plans, releases and workflow runs (gates), dated milestones, and tasks with approval requirements.
+- **Prerequisites:** starting a task with an unmet prerequisite was already refused (409). The refusal now names the prerequisites (`details.waitingFor`).
+- **UI:** a new "Progress and dependencies" card on the project page (`ops-app/src/progress.tsx`). It holds:
+  - the "Generate draft plan" button (owner and manager);
+  - health, its reasons and the project progress;
+  - a milestone table;
+  - the dependency list, with "Blocked: waiting for …";
+  - the timeline.
+
+### Evidence
+- **confirmed:**
+  - `tests/ops/plan-generation.test.ts` (12 tests). Pure expansion, cycle and health-rule tests, plus database tests:
+    - the plan equals the template expansion, and regenerating replays;
+    - approval creates tasks once, under concurrent and repeated decisions and a re-approved revision with the same keys;
+    - roles, capabilities, the code and the FG id are carried;
+    - starting a blocked task is refused, naming the prerequisite;
+    - progress equals the computation;
+    - a cycle is rejected with its path;
+    - generating with no accepted option is refused;
+    - scoped staff and clients get 403, unscoped staff and another organization's manager get 404;
+    - health reasons are checked with the fake clock.
+  - Browser: "project page: Generate draft plan, then the dependency list and the blocked reason (desktop)", axe-clean.
+  - Full suite: 35 files, 464 tests, all passing, browser included. `tsc -b`, `tsc -p tsconfig.server.json`, `lint` (no errors), `build` and `build:ops` all pass.
+- **unverified:** any live provider (none was used).
+
+### Deviations and notes
+- The catalog has no `project_template`, `responsible_role` or `agent_capabilities` columns. The template is the `workflow` field, as described above.
+  - A step's role defaults to the first agent role for `ai_agent` items, else `staff` for delegable items, else `owner`.
+  - Capabilities default to the item's `agent_roles`.
+  - Roadmap tasks get the `manager` role.
+- Health thresholds (7 days) are a constant (`HEALTH_RULES`), not an owner setting yet.
+- Moving a task straight to `done` past its prerequisites is still allowed for managers (unchanged); only starting is refused.
+
+### Next
+- DEV-142: project detail v2, templates and practice projects.
+- Let a Task Desk run started from a generated task pre-select that task.
+
 ## 2026-12-10: DEV-132 catalog-driven proposal builder (proposal options)
 
 **Branch:** `claude/dev-132-proposal-builder`, from `claude/academy-practicals` (the top of the stack #41 → #43 → #44 → #46 → #47; not merged or deployed). Fixtures and synthetic data only. No provider was called and nothing was sent, signed or charged. Payment flags are unchanged. **No price was invented**: every line price comes from an owner-approved catalog version. Plain-language guide: [proposal-options.md](proposal-options.md).
