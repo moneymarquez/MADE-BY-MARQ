@@ -4,6 +4,72 @@ Newest first. Each entry records what changed, what was verified and how, what i
 
 Evidence labels: **confirmed** (a test or command in this repository showed it), **inferred** (follows from code that was read, not executed end to end), **unverified** (needs a live service or the owner).
 
+## 2026-12-10: DEV-013 reconciliation, disputes and partial refunds (FG-079)
+
+**Branch:** `claude/dev-013-reconciliation` (from `main`). Fixture providers only: no live Stripe call, no payment and no refund was made. Every payment flag stays off by default.
+
+### Done
+
+- **Migration 0022** (renumbered from 0023 at merge so the chain is sequential; 0011 stays unused):
+  - `billing_installments.refunded_minor`;
+  - `billing_refunds` (one row per `re_…`) and `billing_disputes` (one row per `dp_…`);
+  - ledger kinds `dispute_hold` and `dispute_release`, and `ledger_entries` made append-only (update, delete and truncate refused, like `audit_events`);
+  - `reconciliation_runs` and `reconciliation_items` (one open item per mismatch).
+  - The approvals kind check and the installment status list are unchanged.
+- **Disputes** (`server/ops/reconciliation.ts`):
+  - `charge.dispute.created` writes a hold (negative) and marks the installment `disputed`.
+  - `charge.dispute.closed`: won → the hold is released and the installment returns to `paid`; lost → hold released plus the final `dispute` debit.
+  - Closed-before-created writes the same entries, and the late `created` is stale.
+  - Inquiries (`warning_*`) move no money.
+- **Refunds:**
+  - `charge.refunded` (cumulative `amount_refunded`) and `refund.created/updated/failed` set `refunded_minor` under the installment's row lock.
+  - A partial refund keeps `paid` and records "partially refunded (x of y)"; a full refund marks `refunded`.
+  - The same refund announced by both events counts once. A refund that fails after counting is reversed with a new entry.
+- **Async payments:**
+  - `checkout.session.completed` with `payment_status=unpaid` keeps the installment open (the pay page shows "processing").
+  - `async_payment_succeeded` pays it once.
+  - `async_payment_failed` marks it `failed`, so it can be paid again.
+- **Reconciliation:**
+  - Read-only `listCharges` and `listDisputes` on the Stripe adapter (GET with pagination); the fixture adapter lists `state.charges`/`state.disputes`.
+  - A run compares each charge's net (amount − refunds − open or lost disputes) with the ledger per installment, and opens items: unmatched charge, missing ledger payment, amount mismatch, refund mismatch, or payment missing at Stripe.
+  - Unmatched money webhooks also open items.
+- **Who runs it:**
+  - The owner runs it on demand (`POST /api/billing/reconciliation/run`, step-up).
+  - The existing worker queues one per day only when the new `OPS_FLAG_RECONCILIATION` is on (default off). No new scheduler was added.
+- **Queue and resolution:**
+  - Owner and manager view the queue (`GET /api/billing/reconciliation`).
+  - Only the owner resolves an item, with a note (step-up, audited). Resolving changes no money.
+  - There is no "mark paid" and no refund route.
+
+### Evidence
+
+- **confirmed:**
+  - `tests/ops/reconciliation.test.ts` (21 tests):
+    - dispute created, won and lost;
+    - out of order, for both won and lost;
+    - an inquiry;
+    - partial, full and failed refunds with no double count;
+    - async success and failure;
+    - forged signatures refused;
+    - duplicate replays write nothing;
+    - a fixture month where the ledger sum equals Stripe's (320 000), and the mismatch items;
+    - D-11: manager read-only; staff and client 403;
+    - resolution audited and done once;
+    - per-organization isolation;
+    - the job is gated by the flag;
+    - the ledger is append-only;
+    - 0022 rolls back and re-applies;
+    - the Stripe list calls are GET-only.
+  - `tsc -b`, the server `tsc`, lint, `build` and `build:ops` pass. The full suite passes: 378 tests. The browser test was rerun alone after the shared port 3197 was busy.
+- **unverified:** the real Stripe payloads and list calls (no network or account here), and live dispute and refund timing. These are verified on staging under OT-STRIPE-01.
+
+### Outstanding
+
+- Not modelled: dispute fees and Stripe processing fees (`provider_fee`).
+- A payment near a period edge can show as "missing at Stripe" until the next run covers it.
+- DEV-040 (the Billing tab) is not built: there is no UI for the queue yet; the API is ready for it.
+- OT-STRIPE-01 lists the extra webhook events, the read permissions and the new flag.
+
 ## 2026-12-10: Appointment reminders (field guide N-07, FG-065)
 
 **Branch:** `claude/appointment-reminders` (from `main`). **No migration.** Nothing is sent: both new flags are off by default, and only fixtures and synthetic people were used.
@@ -82,7 +148,7 @@ Evidence labels: **confirmed** (a test or command in this repository showed it),
 
 | PR | What | Base | Migration | CI |
 |---|---|---|---|---|
-| #51 | DEV-013: disputes, partial refunds, async payments, reconciliation (append-only ledger; job off by default) | main | 0023 | green |
+| #51 | DEV-013: disputes, partial refunds, async payments, reconciliation (append-only ledger; job off by default) | main | 0022 (was 0023) | green |
 | #52 | DEV-140/141: draft plan from the accepted option; dependencies, progress, health with reasons | #50 | none | green |
 | #53 | DEV-062 + FG-133: person page, onboarding checklist, owner-only access removal in one transaction | main | none | green |
 | #54 | Task Desk run from a generated task (no duplicate task); D-29 five-diagnostic checkpoint (notice only, no switch) | #52 | none | green (after a test-timing fix) |
@@ -126,7 +192,7 @@ Evidence labels: **confirmed** (a test or command in this repository showed it),
 
 ### In progress
 - DEV-140/141: plan generation, dependencies, progress and health (on #50).
-- DEV-013: disputes, partial refunds and reconciliation (on main, 0023; job off by default).
+- DEV-013: disputes, partial refunds and reconciliation (on main, 0022 after renumbering; job off by default).
 
 ## 2026-12-10 (overnight): Task Desk, client connectors, Academy practicals
 

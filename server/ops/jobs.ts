@@ -11,6 +11,8 @@ import { alertBusyDay } from './busyday';
 import { executeAgreementSend, executeCheckout } from './commercial';
 import { ensureWatch, maintain, pollConference, reconcileUpcoming, syncConnection } from './scheduling';
 import { notifyOwnerOfQuizLead } from './intake';
+import { reconcileJob } from './reconciliation';
+
 import { executeReminder, REMINDER_JOB } from './reminders';
 
 // Outbox job handlers. Each handler is idempotent: it re-reads state, does
@@ -85,6 +87,11 @@ export function handlers(cfg: OpsConfig, providers: Providers): Record<string, J
     },
     'billing.checkout': async (job, { db }) => {
       await wrapProvider(job, () => executeCheckout(systemCtx(db, cfg, providers, job), String(job.payload.installmentId)));
+    },
+    // Queued only while OPS_FLAG_RECONCILIATION is on (reconciliation.ts).
+    // Read-only at Stripe.
+    'billing.reconcile': async (job, { db }) => {
+      await wrapProvider(job, () => reconcileJob(systemCtx(db, cfg, providers, job), job.organization_id));
     },
     'intake.notify_owner': async (job, { db }) => {
       await wrapProvider(job, async () => {

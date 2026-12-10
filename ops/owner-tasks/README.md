@@ -329,6 +329,17 @@ On the **website** for the same environment: `PAY_UPSTREAM=ops`, `OPS_BILLING_UR
 
 **Callback route:** `POST /api/webhooks/stripe/made-by-marq` (header `stripe-signature`).
 
+**Added by DEV-013 (reconciliation, disputes and partial refunds).**
+- Also enable these webhook events on the same endpoint (test, and later live):
+  - `charge.dispute.closed`
+  - `refund.created`
+  - `refund.updated`
+  - `refund.failed`
+  - `checkout.session.async_payment_succeeded`
+  - `checkout.session.async_payment_failed`
+- The restricted key also needs **read** access to Charges and Disputes: reconciliation only lists them and never writes.
+- New flag `OPS_FLAG_RECONCILIATION` (not secret, default **off**). Off: reconciliation runs only when you start it (owner, with step-up). On: the worker also queues one read-only reconciliation per day. Outside fixture mode it needs `OPS_FLAG_PAYMENTS`.
+
 **Prerequisites:** OT-STAGING-01, OT-STRIPE-02. **Blocks:** real payments.
 
 **Safe verification (test mode only).** On staging, take a synthetic engagement to a signed agreement. On the client record's Payments table, press **Copy pay link**, open it, and press Pay. Pay with Stripe test card `4242 4242 4242 4242`. Then resend the same event from the Stripe dashboard. Repeat for payment 2 once payment 1 shows paid.
@@ -382,7 +393,7 @@ Once a day while live payments are on, and before any refund or payout question:
 1. **Stripe Dashboard → Payments** (yesterday, live mode): every succeeded payment matches exactly one installment marked `paid` in the ops app, with the same amount and currency.
 2. **Ops → Analytics → Operations**: "Needs reconciliation" is `0`, and webhooks "unprocessed / rejected (30 days)" did not grow. Open any item and resolve it with a note.
 3. **Stripe → Developers → Webhooks → the live endpoint**: no failed deliveries. If some failed, fix the cause, then use **Resend**; a resent event is `ignored_duplicate` when it was already applied.
-4. **Refunds and disputes** are made in the Stripe Dashboard only. They arrive by webhook and mark the installment `refunded` or `disputed`; there is no refund button in the app.
+4. **Refunds and disputes** are made in the Stripe Dashboard only. They arrive by webhook: a full refund marks the installment `refunded`, a partial refund keeps it `paid` with the refunded amount recorded, and a dispute marks it `disputed` (DEV-013). There is no refund button in the app.
 5. **Payments made while `OPS_FLAG_PAYMENTS` was off** (receipts with reason `payments_disabled`): ask Claude for a reconciliation fix before turning payments back on. Do not edit installments in the database by hand.
 
 **Expected result:** `/readyz` shows the live banner, one real payment is recorded once, and reconciliation is clean for a week. **Evidence / date:** _none yet._
