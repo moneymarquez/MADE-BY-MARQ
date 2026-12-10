@@ -49,7 +49,7 @@ Defaults are zero side effects: `OPS_PROVIDER_MODE=fixture` makes no provider ca
    - Command: `node --enable-source-maps dist-server/ops.js serve`
    - Container port: `3100`
    - Health check: `GET /readyz`
-   - Domain: its own https origin, for example `ops-staging.madebymarquez.com`. Do not mount it under the website's domain.
+   - Domain: its own https origin: `ops-staging.madebymarquez.com` for staging, `ops.madebymarquez.com` for production (owner decision, issue #12). Do not mount it under the website's domain.
 3. Environment: set the variables from the owner checklist (OT-STAGING-01, then each provider entry). Secrets go only in Dokploy's environment settings.
 4. Worker: either `OPS_EMBEDDED_WORKER=true` on this app, or a third app from the same image with command `node --enable-source-maps dist-server/ops.js worker` and the same environment. Run exactly one of the two in production to keep logs simple; running both is safe (jobs are leased with `SKIP LOCKED`).
 5. Open a terminal on the app and run migrations (below), then `seed-academy`, then `bootstrap-owner … --username fluffyzebra` (exact steps: OT-AUTH-01).
