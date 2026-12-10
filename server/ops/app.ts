@@ -18,6 +18,7 @@ import { RateLimiter } from '../../worker/lib/pay';
 import { createStaticHandler } from '../static';
 import * as crm from './crm';
 import * as team from './team';
+import * as people from './people';
 import * as qn from './questionnaires';
 import * as appt from './appointments';
 import * as sched from './scheduling';
@@ -438,6 +439,10 @@ export async function buildOpsApp(deps: OpsAppDeps): Promise<FastifyInstance> {
   route('POST', '/api/team/members/:id/status', { params: idParams, body: z.object({ status: z.enum(['active', 'suspended', 'offboarded']), reason: shortText(500) }) }, (ctx, { params, body }) => team.setMembershipStatus(ctx, params.id, body.status, body.reason));
   route('POST', '/api/team/members/:id/role', { params: idParams, body: z.object({ role: z.enum(['owner', 'manager', 'staff']) }) }, (ctx, { params, body }) => team.setRole(ctx, params.id, body.role));
   route('POST', '/api/team/members/:id/access', { params: idParams, body: z.object({ clientId: uuid, grant: z.boolean() }) }, (ctx, { params, body }) => team.grantClientAccess(ctx, params.id, body.clientId, body.grant));
+  // DEV-062 / FG-133: person page, onboarding checklist ticks, access removal.
+  route('GET', '/api/team/people/:id', { params: idParams }, (ctx, { params }) => people.personPage(ctx, params.id));
+  route('POST', '/api/team/people/:id/checklist', { params: idParams, body: z.object({ key: shortText(40), done: z.boolean() }) }, (ctx, { params, body }) => people.tickChecklist(ctx, params.id, body.key, body.done));
+  route('POST', '/api/team/people/:id/remove-access', { params: idParams, body: z.object({ reassignTo: uuid.nullable(), reason: shortText(500) }) }, (ctx, { params, body }) => people.removeAccess(ctx, params.id, body));
 
   // ── CRM: companies, contacts, notes, follow-ups ───────────────────────
   route('GET', '/api/clients', { query: z.object({ q: z.string().max(100).optional(), owner: uuid.optional(), status: z.enum(['prospect', 'active', 'former']).optional(), stage: z.enum([...STAGES, 'closed']).optional(), archived: z.enum(['true', 'false']).optional() }) },
