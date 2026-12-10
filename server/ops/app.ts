@@ -5,6 +5,7 @@ import type { OpsConfig } from './config';
 import { runManifest } from './config';
 import type { Db } from './db';
 import { migrationStatus, one } from './db';
+import * as sys from './system';
 import type { Ctx, Principal } from './context';
 import type { Providers } from './providers';
 import { FIXTURE_DOCUSEAL_SECRET, FIXTURE_STRIPE_SECRET, signStripeLike } from './providers';
@@ -511,6 +512,11 @@ export async function buildOpsApp(deps: OpsAppDeps): Promise<FastifyInstance> {
   route('POST', '/api/agreements/:id/cancel', { params: idParams, body: z.object({ reason: shortText(300) }) }, (ctx, { params, body }) => com.cancelAgreement(ctx, params.id, body.reason));
   route('POST', '/api/engagements/:id/manual-onboarding', { params: idParams, body: z.object({ reason: shortText(500) }) }, (ctx, { params, body }) => com.authorizeManualOnboarding(ctx, params.id, body.reason));
   route('POST', '/api/engagements/:id/onboarding', { params: idParams, body: empty.optional() }, (ctx, { params }) => com.startOnboarding(ctx, params.id));
+  route('GET', '/api/onboarding-items/:id/file', { params: idParams }, async (ctx, { params, reply }) => {
+    const f = await sys.onboardingFile(ctx, params.id);
+    reply.header('Content-Type', f.mime).header('Content-Disposition', `attachment; filename="${f.filename.replace(/[^\w.-]/g, '_')}"`).header('Cache-Control', 'no-store');
+    return reply.send(f.body);
+  });
   route('POST', '/api/onboarding-items/:id', { params: idParams, body: z.object({ status: z.enum(['accepted', 'waived', 'returned', 'submitted']), note: z.string().max(1000).optional() }) }, (ctx, { params, body }) => com.setOnboardingItem(ctx, params.id, body.status, body.note));
 
   // ── Projects, plans, tasks, dispatch, artifacts, service ──────────────
@@ -575,6 +581,11 @@ export async function buildOpsApp(deps: OpsAppDeps): Promise<FastifyInstance> {
     (ctx, { params, body }) => acad.runAgentTask(ctx, body.agentId, params.id, body.capability, body.idempotencyKey));
 
   // ── Overview & analytics ──────────────────────────────────────────────
+  route('GET', '/api/audit', { query: z.object({
+    actorId: uuid.optional(), action: z.string().max(80).regex(/^[a-z0-9_.]*$/).optional(), outcome: z.enum(['allowed', 'denied', 'error', 'succeeded']).optional(),
+    from: iso.optional(), to: iso.optional(), before: iso.optional(), limit: z.coerce.number().int().min(1).max(200).optional(),
+  }) }, (ctx, { query }) => sys.auditLog(ctx, query));
+  route('GET', '/api/system', {}, (ctx) => sys.systemStatus(ctx));
   route('GET', '/api/overview', {}, (ctx) => an.overview(ctx));
   const range = z.object({ from: iso, to: iso, includeDemo: z.enum(['true', 'false']).optional(), currency: z.string().length(3).optional() });
   route('GET', '/api/analytics', { query: range }, async (ctx, { query }) => {

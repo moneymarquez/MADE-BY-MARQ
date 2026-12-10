@@ -7,13 +7,15 @@ import { startWorker } from './worker';
 import { bootstrapOwner } from './team';
 import { seedAcademy, seedDemo, seedFixtureUsers } from './seed';
 import { blockOutboundFetch } from '../outbound';
+import { auditRollback, authorizeRollback } from './rollback';
 
 // Entry point for dist-server/ops.js:
 //   node dist-server/ops.js serve            API + SPA (+ worker if OPS_EMBEDDED_WORKER)
 //   node dist-server/ops.js worker           outbox worker only
 //   node dist-server/ops.js migrate          apply pending migrations
 //   node dist-server/ops.js migrate:status   list applied/pending/drift
-//   node dist-server/ops.js rollback <id>    roll back to (and keep) <id>; owner-approved only
+//   node dist-server/ops.js rollback <id> --approval-ref <ref> --confirm <id>
+//                                            roll back to (and keep) <id>; owner-approved only
 //   node dist-server/ops.js bootstrap-owner <org-slug> "<Org name>" <email> [--username <name>]
 //   node dist-server/ops.js seed-academy <org-slug>
 //   node dist-server/ops.js seed-demo <org-slug>   (development/test only)
@@ -53,10 +55,20 @@ async function main() {
       case 'migrate:status':
         console.log(JSON.stringify(await migrationStatus(db), null, 2));
         return;
-      case 'rollback':
-        if (!args[0]) throw new Error('usage: rollback <migration-id-to-keep|none>');
-        log({ msg: 'rolled back', migrations: await rollbackTo(db, args[0] === 'none' ? null : args[0]) });
+      case 'rollback': {
+        const req = authorizeRollback(args, { environment: cfg.environment, approvalRefEnv: process.env.OPS_ROLLBACK_APPROVAL_REF ?? null });
+        const meta = { target: req.target ?? 'none', approval_ref: req.approvalRef, environment: cfg.environment };
+        await auditRollback(db, 'allowed', meta);
+        try {
+          const rolled = await rollbackTo(db, req.target);
+          await auditRollback(db, 'succeeded', { ...meta, rolled });
+          log({ msg: 'rolled back', migrations: rolled, approval_ref: req.approvalRef });
+        } catch (err) {
+          await auditRollback(db, 'error', { ...meta, error: (err as Error).message.slice(0, 300) });
+          throw err;
+        }
         return;
+      }
       case 'bootstrap-owner': {
         const ui = args.indexOf('--username');
         const username = ui >= 0 ? args[ui + 1] : null;
