@@ -4,6 +4,55 @@ Newest first. Each entry records what changed, what was verified and how, what i
 
 Evidence labels: **confirmed** (a test or command in this repository showed it), **inferred** (follows from code that was read, not executed end to end), **unverified** (needs a live service or the owner).
 
+## 2026-12-10: Appointment reminders (field guide N-07, FG-065)
+
+**Branch:** `claude/appointment-reminders` (from `main`). **No migration.** Nothing is sent: both new flags are off by default, and only fixtures and synthetic people were used.
+
+### Work completed
+- **`server/ops/reminders.ts`.**
+  - **Scheduling.** Booking a call queues two outbox jobs (`appointment.reminder`), 24 h and 2 h before the start (`REMINDER_OFFSETS_MINUTES`). Each dedupe key is the appointment id, the start and the offset. An offset that has already passed is not scheduled.
+  - **Changes.** These withdraw the pending reminder jobs, and any reminder message not yet sent:
+    - a cancel;
+    - a reschedule (the old appointment is cancelled);
+    - an outcome (attended or no-show);
+    - a failed reservation;
+    - a cancel or move in Google Calendar.
+
+    A move also schedules fresh reminders for the new time.
+  - **Send time.** The job re-checks, in order:
+    1. the meeting is still confirmed at the same start;
+    2. it is not past due (at most 60 minutes late, and never after the start);
+    3. `OPS_FLAG_REMINDERS` and `OPS_FLAG_EMAIL` are on;
+    4. the client is not a practice (`is_demo`) client;
+    5. the contact has an email and is not suppressed for email.
+
+    The outcome is written on the job (`skipped_flag_off`, `skipped_no_consent`, `skipped_demo`, `skipped_stale`, `skipped_late`, `skipped_no_contact`, `drafted`, `queued`) and audited.
+  - **Content.** Reminders use the fixed script (`renderReminder`) only; there is no free-form input.
+- **D-15.** By default a reminder is a **draft** that waits for approval. `OPS_FLAG_REMINDERS_AUTO` lets the fixed script queue itself with a system approval bound to its hash. That flag is refused on staging.
+- **Last check before sending.** The delivery job re-checks the meeting right before the provider call. A reminder approved late, or one whose meeting moved, is withdrawn instead of sent.
+- **Client record.** The Meetings table shows each meeting's reminders and what became of them (read-only).
+- **Owner tasks.** The two flags are documented under OT-CAL-01.
+
+### Verified
+- **confirmed:** `tests/ops/reminders.test.ts` (13 tests, fake clock) covers:
+  - booking;
+  - reschedule (the old reminders never fire);
+  - a Google move;
+  - cancel and no-show;
+  - flags off;
+  - no consent;
+  - `is_demo`;
+  - idempotency (run twice, sent once);
+  - D-15 drafts;
+  - a late reschedule;
+  - per-organization isolation;
+  - fixed-script-only content.
+- **confirmed:** the full suite passes (370 tests), as do `tsc -b`, the server `tsc`, lint, `build` and `build:ops`.
+
+### Still open
+- **WhatsApp reminders** are not built. They need a Meta-approved utility template, and a guard so the quiet-hours deferral can't push a reminder past the start.
+- **Email only.** Reminders go out by email only. A contact with no email is recorded `skipped_no_contact`.
+
 ## 2026-12-09: Master CRM research, architecture and implementation plan
 
 **Branch:** `claude/crm-master-plan` (documentation only; no application code changed). **Audited at:** `MADE-BY-MARQ@bbb60aa`.

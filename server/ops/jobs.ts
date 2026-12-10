@@ -11,6 +11,7 @@ import { alertBusyDay } from './busyday';
 import { executeAgreementSend, executeCheckout } from './commercial';
 import { ensureWatch, maintain, pollConference, reconcileUpcoming, syncConnection } from './scheduling';
 import { notifyOwnerOfQuizLead } from './intake';
+import { executeReminder, REMINDER_JOB } from './reminders';
 
 // Outbox job handlers. Each handler is idempotent: it re-reads state, does
 // nothing if the effect already happened, and passes a stable idempotency
@@ -72,6 +73,9 @@ export function handlers(cfg: OpsConfig, providers: Providers): Record<string, J
       await wrapProvider(job, async () => {
         await alertBusyDay(systemCtx(db, cfg, providers, job), job.organization_id, String(job.payload.organizer), String(job.payload.day));
       });
+    },
+    [REMINDER_JOB]: async (job, { db }) => {
+      await executeReminder(systemCtx(db, cfg, providers, job), job);
     },
     'agreement.send': async (job, { db }) => {
       await wrapProvider(job, () => executeAgreementSend(systemCtx(db, cfg, providers, job), String(job.payload.agreementId)));
