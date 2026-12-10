@@ -95,7 +95,7 @@ const VIEWPORTS = [
   }
 
   async function navNames(page: Page) {
-    const menu = page.getByRole('button', { name: 'Menu' });
+    const menu = page.getByRole('button', { name: 'More' });
     if (await menu.isVisible()) await menu.click();
     return page.getByRole('navigation', { name: 'Sections' }).getByRole('link').allInnerTexts();
   }
@@ -105,7 +105,7 @@ const VIEWPORTS = [
       const ctx = await browser.newContext({ bypassCSP: true, viewport: { width: vp.width, height: vp.height } });
       const page = await ctx.newPage();
       await signIn(page, 'owner@ui.test');
-      await expect.poll(() => navNames(page)).toEqual(['Overview', 'Outreach', 'Onboarding', 'Projects', 'Team', 'Analytics']);
+      await expect.poll(() => navNames(page)).toEqual(['Overview', 'Outreach', 'Onboarding', 'Projects', 'Analytics', 'Team']);
       for (const s of ['overview', 'outreach/pipeline', 'outreach/leads', 'onboarding', 'projects', 'team', 'analytics']) {
         await page.goto(`${ORIGIN}/app/${s}`);
         await page.locator('main [role=status]').first().waitFor({ state: 'detached', timeout: 5000 }).catch(() => {});
@@ -453,15 +453,15 @@ const VIEWPORTS = [
     await page.getByRole('button', { name: 'Verify and sign in' }).click();
     await page.waitForURL(`${ORIGIN}/app/overview`);
     await shown(page.getByRole('heading', { name: 'Overview', level: 1 }));
-    // All six sections through the phone menu, with the active one marked.
+    // All six sections through the phone "More" sheet, with the active one marked.
     for (const [name, path] of [['Outreach', 'outreach'], ['Onboarding', 'onboarding'], ['Projects', 'projects'], ['Team', 'team'], ['Analytics', 'analytics'], ['Overview', 'overview']]) {
-      await page.getByRole('button', { name: 'Menu' }).click();
+      await page.getByRole('button', { name: 'More' }).click();
       await page.getByRole('navigation', { name: 'Sections' }).getByRole('link', { name }).click();
       await page.waitForURL(`${ORIGIN}/app/${path}`);
       await shown(page.getByRole('heading', { name, level: 1 }));
-      await page.getByRole('button', { name: 'Menu' }).click();
+      await page.getByRole('button', { name: 'More' }).click();
       expect(await page.getByRole('navigation', { name: 'Sections' }).getByRole('link', { name }).getAttribute('aria-current')).toBe('page');
-      await page.getByRole('button', { name: 'Menu' }).click();
+      await page.getByRole('button', { name: 'More' }).click();
     }
     // A reload keeps the session.
     await page.reload();
