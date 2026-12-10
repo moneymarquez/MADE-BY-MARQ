@@ -104,13 +104,19 @@ export async function listClients(ctx: Ctx, f: { q?: string; owner?: string; sta
 export async function getClient(ctx: Ctx, id: string) {
   await assertClientAccess(ctx, ctx.db, id);
   const client = await one(ctx.db, `select c.*, om.display_name as owner_name from ops.clients c left join ops.memberships om on om.id=c.owner_membership_id where c.id=$1`, [id]);
-  const [contacts, engagements, followUps, leads] = await Promise.all([
+  const [contacts, engagements, followUps, leads, consents] = await Promise.all([
     many(ctx.db, `select * from ops.contacts where client_id=$1 order by is_primary desc, archived_at nulls first, full_name`, [id]),
     many(ctx.db, `select * from ops.engagements where client_id=$1 order by sequence desc`, [id]),
     many(ctx.db, `select f.*, m.display_name as assignee_name from ops.follow_ups f join ops.memberships m on m.id=f.assignee_membership_id where f.client_id=$1 order by f.done_at nulls first, f.due_at`, [id]),
     many(ctx.db, `select id, source, source_ref, status, received_at, duplicate_of from ops.leads where client_id=$1 order by received_at`, [id]),
+    // Consent and suppression records for this company's contact addresses
+    // (DEV-005), newest first, so a suppression can be lifted from the record.
+    many(ctx.db, `select s.id, s.email, s.channel, s.kind, s.reason, s.source, s.created_at, s.lifted_at from ops.consents s
+                   where s.organization_id=(select organization_id from ops.clients where id=$1)
+                     and s.email in (select k.email from ops.contacts k where k.client_id=$1 and k.email is not null)
+                   order by s.lifted_at nulls first, s.created_at desc limit 100`, [id]),
   ]);
-  return { client, contacts, engagements, followUps, leads };
+  return { client, contacts, engagements, followUps, leads, consents };
 }
 
 // ── Contacts ────────────────────────────────────────────────────────────

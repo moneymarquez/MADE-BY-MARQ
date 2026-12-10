@@ -9,6 +9,7 @@ import {
   type ApiFailure,
 } from './lib';
 import { AgentsPanel, CommercialPanel, MeetingsPanel, PlanRevision, ProjectWork, ServicePanel, StartProject } from './panels';
+import { ConsentCard, ContactsCard, EditCompany, EngagementDetails, FollowUpsCard, NewCompany, OutboundPanel } from './record';
 
 // Internal operations app. Six sections; the nav and every screen are
 // filtered by role here for clarity, and enforced again by the server on
@@ -224,6 +225,14 @@ function Overview({ me }: { me: Me }) {
               <Approvals rows={d.approvals} owner={me.membership!.role === 'owner'} onDone={reload} />
             </section>
           ) : null}
+          {d.outbound ? (
+            <section className="card" aria-labelledby="ov-out">
+              <h2 id="ov-out">Outbound messages</h2>
+              <p>{d.outbound.drafts === 0 ? 'No drafts waiting for approval.' : `${d.outbound.drafts} ${d.outbound.drafts === 1 ? 'draft' : 'drafts'} waiting for approval`}{d.outbound.outreach ? `, ${d.outbound.outreach} of them outreach (the owner approves outreach).` : d.outbound.drafts ? '.' : ''}</p>
+              {!me.flags.email ? <p className="muted small">Email sending is off, so approved messages are not sent.</p> : null}
+              <p className="muted small">Open a company to review its drafts under Outbound.</p>
+            </section>
+          ) : null}
           <section className="card" aria-labelledby="ov-tasks">
             <h2 id="ov-tasks">My tasks</h2>
             <Table empty="No open tasks assigned to you." rows={d.myTasks} cols={[['Task', (t) => <a href={`/app/projects/${t.project_id}`}>{t.title}</a>], ['Company', (t) => t.client_name], ['Status', (t) => <Badge v={t.status} />], ['Due', (t) => day(t.due_at)]]} />
@@ -409,7 +418,7 @@ function Companies() {
   const [r, reload] = useResource<any[]>(`/api/clients${q ? `?q=${encodeURIComponent(q)}` : ''}`);
   return (
     <>
-      <div className="row filters"><Field label="Search companies"><input type="search" value={q} onChange={(e) => setQ(e.target.value)} /></Field></div>
+      <div className="row filters"><Field label="Search companies"><input type="search" value={q} onChange={(e) => setQ(e.target.value)} /></Field><NewCompany /></div>
       <View r={r} retry={reload}>
         {(rows) => <Table empty="No companies you can see." rows={rows} cols={[
           ['Company', (c) => <a href={`/app/outreach/client/${c.id}`}>{c.name}</a>],
@@ -427,26 +436,22 @@ function ClientDetail({ id, me, go }: { id: string; me: Me; go: (r: string) => v
   const [tl, reloadTl] = useResource<any[]>(`/api/clients/${id}/timeline`);
   const a = useAction();
   const [note, setNote] = useState('');
-  const [contact, setContact] = useState({ fullName: '', email: '' });
   const both = () => { reload(); reloadTl(); };
+  const role = me.membership!.role as 'owner' | 'manager' | 'staff';
   return (
     <View r={r} retry={reload}>
       {(d) => (
         <div className="grid">
           <section className="card wide" aria-labelledby="cd-h">
             <h2 id="cd-h">{d.client.name}</h2>
-            <p className="muted">{d.client.domain ?? 'No website on file'} · owner {d.client.owner_name ?? 'unassigned'}</p>
+            <p className="muted">{d.client.domain ?? 'No website on file'} · <Badge v={d.client.status} /> · owner {d.client.owner_name ?? 'unassigned'}</p>
+            <EditCompany client={d.client} role={role} onSaved={both} />
             {d.engagements.map((e: any) => <Engagement key={e.id} e={e} contacts={d.contacts} me={me} onChange={both} go={go} />)}
           </section>
-          <section className="card" aria-labelledby="cd-c">
-            <h2 id="cd-c">Contacts</h2>
-            <Table empty="No contacts yet." rows={d.contacts.filter((c: any) => !c.archived_at)} cols={[['Name', (c) => <>{c.full_name}{c.is_primary ? <> <Badge v="primary" /></> : null}</>], ['Email', (c) => c.email ?? '—']]} />
-            <form className="stack" onSubmit={(e) => { e.preventDefault(); void a.run(async () => { await post(`/api/clients/${id}/contacts`, { fullName: contact.fullName, email: contact.email || null }); setContact({ fullName: '', email: '' }); both(); }, 'Contact saved.'); }}>
-              <Field label="Contact name"><input required value={contact.fullName} onChange={(e) => setContact({ ...contact, fullName: e.target.value })} /></Field>
-              <Field label="Email"><input type="email" value={contact.email} onChange={(e) => setContact({ ...contact, email: e.target.value })} /></Field>
-              <button type="submit" disabled={a.busy}>Add contact</button>
-            </form>
-          </section>
+          <ContactsCard clientId={id} contacts={d.contacts} engagements={d.engagements} onChange={both} />
+          <FollowUpsCard clientId={id} rows={d.followUps} onChange={both} />
+          <OutboundPanel clientId={id} contacts={d.contacts} role={role} flags={me.flags} />
+          <ConsentCard contacts={d.contacts} consents={d.consents} role={role} onChange={both} />
           <section className="card" aria-labelledby="cd-t">
             <h2 id="cd-t">History</h2>
             <form className="stack" onSubmit={(e) => { e.preventDefault(); void a.run(async () => { await post(`/api/clients/${id}/notes`, { body: note }); setNote(''); both(); }, 'Note added.'); }}>
@@ -468,7 +473,7 @@ function ClientDetail({ id, me, go }: { id: string; me: Me; go: (r: string) => v
 
 function Engagement({ e, contacts, me, onChange, go }: { e: any; contacts: any[]; me: Me; onChange: () => void; go: (r: string) => void }) {
   const open = e.status === 'open' || e.status === 'paused';
-  const [b, reloadB] = useResource<{ next: string | null; reasons: string[] }>(open ? `/api/engagements/${e.id}/blockers` : null);
+  const [b, reloadB] = useResource<{ next: string | null; reasons: string[] }>(open ? `/api/engagements/${e.id}/blockers?v=${e.version}` : null);
   const a = useAction();
   const next = b.state === 'ready' ? b.data.next : null;
   const move = (to: string, extra: Record<string, unknown> = {}) => void a.run(async () => {
@@ -481,6 +486,7 @@ function Engagement({ e, contacts, me, onChange, go }: { e: any; contacts: any[]
       <h3>{e.title} <Badge v={e.stage} /> {e.status !== 'open' ? <Badge v={e.status} /> : null}</h3>
       <ol className="stages" aria-label="Lifecycle">{STAGES.map((s) => <li key={s} className={s === e.stage ? 'now' : STAGES.indexOf(s) < STAGES.indexOf(e.stage) ? 'done' : ''}>{label(s)}</li>)}</ol>
       <p className="small">Primary contact: {primary ? `${primary.full_name} (${primary.email ?? 'no email'})` : 'none'}</p>
+      {open ? <EngagementDetails e={e} contacts={contacts} role={me.membership!.role as 'owner' | 'manager' | 'staff'} onChange={() => { onChange(); reloadB(); }} /> : null}
       {open && next ? (
         b.state === 'ready' && b.data.reasons.length ? (
           <div className="note warn"><strong>Next: {label(next)} — blocked</strong><ul>{b.data.reasons.map((x) => <li key={x}>{x}</li>)}</ul></div>
