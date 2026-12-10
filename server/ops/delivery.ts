@@ -451,15 +451,9 @@ export async function openIssue(ctx: Ctx, servicePlanId: string, title: string, 
 }
 
 /** Read-only: engagements at onboarding or later that have no project yet,
- *  with each step of the D-04 sequence shown as met or unmet: accepted
- *  proposal → first installment verified paid (only a signed provider event
- *  sets `paid`) → owner countersign → onboarding complete. Scoped like the
- *  client record (staff see only their clients). `ready` needs all four.
- *  Creating still goes through `createProject`, which re-checks the
- *  proposal and onboarding (owner-authorized manual onboarding can skip the
- *  payment gate, so the server does not require the other two). */
-/** Engagements at onboarding or later without a project, with the SAME
- *  readiness createProject enforces (readiness.ts), waivers included. */
+ *  scoped like the client record. Each carries the SAME readiness that
+ *  createProject enforces (readiness.ts): the four D-04 steps, met or
+ *  waived by an explicit owner waiver (payment and countersign only). */
 export async function projectCandidates(ctx: Ctx) {
   const m = internal(ctx);
   const scope = clientScope(m, 'e.client_id', 3);
