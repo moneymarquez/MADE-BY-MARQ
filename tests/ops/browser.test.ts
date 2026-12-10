@@ -614,7 +614,12 @@ const VIEWPORTS = [
 
   it('owner sees the Audit and System sections on Team, accessible; denied events are listed (desktop)', async () => {
     // Its own owner account: sign-in attempts are rate limited per account.
-    await h.user('owner-audit@ui.test', 'owner');
+    const oa = await h.user('owner-audit@ui.test', 'owner');
+    // Make sure a denied event exists, without relying on earlier tests: a staff member opens a company they have no grant for.
+    const cid = (await oa.post('/api/clients', { name: 'Audit Denied Co' })).body.id;
+    const outsider = await h.user(`audit-outsider-${randomUUID().slice(0, 8)}@ui.test`, 'staff');
+    expect((await outsider.get(`/api/clients/${cid}`)).status).toBe(404);
+    expect((await h.db.query(`select count(*)::int n from ops.audit_events where action='client.access' and outcome='denied' and subject_id=$1`, [cid])).rows[0].n).toBe(1);
     const ctx = await browser.newContext({ bypassCSP: true, viewport: { width: 1280, height: 900 } });
     const page = await ctx.newPage();
     await signIn(page, 'owner-audit@ui.test');
