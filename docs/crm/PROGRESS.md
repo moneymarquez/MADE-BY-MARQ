@@ -4,6 +4,52 @@ Newest first. Each entry records what changed, what was verified and how, what i
 
 Evidence labels: **confirmed** (a test or command in this repository showed it), **inferred** (follows from code that was read, not executed end to end), **unverified** (needs a live service or the owner).
 
+## 2026-12-10: Client-delivery connector framework (interfaces + fixtures)
+
+**Branch:** `claude/client-connectors`, cut from `claude/catalog-foundations` (draft PR #44). There is **no migration**. Fixtures only: there were no live calls, accounts, credentials or spend, and **every vendor capability is unverified**.
+
+### Done
+- **`server/ops/connectors/`** has nine capability families, each with a vendor-neutral interface, a deterministic in-memory fixture keyed by (organization, client, installation), and a live placeholder that throws `ConnectorError('not_configured')`:
+  - `search`: properties, sitemaps, coverage, indexing where permitted.
+  - `analytics`: properties, basic report.
+  - `listings`: locations, hours and description drafts, reviews, reply drafts.
+  - `ads`: accounts, campaigns, create **paused** only, spend, pause.
+  - `social`: channels, draft or scheduled post, delete draft.
+  - `site`: zone records, DNS change proposed as a diff, apply, Pages projects.
+  - `commerce`: read-only.
+  - `accounting`: read-only.
+  - `voice`: agent config draft, number reference, signed call webhooks, transfer, transcripts (interface and fixture only, D-37).
+- **Failure simulation:** `rate_limited` and `provider_outage` are retryable; `auth_expired` and `permission_denied` are permanent. `ConnectorError` subclasses `ProviderError`, and `withConnectorRetry` retries only retryable errors.
+- **Guards** (`guardAdapter`):
+  - ads create and pause need a `spend` token and `budgetMinor` within it;
+  - a scheduled post needs `external_send`;
+  - DNS apply needs `deploy` or `code_change`, and the fixture never applies it.
+  - Tokens come only from `authorizeConnectorAction`, which calls `authorizeExecution`. They are bound to the installation, class and budget, expire after 15 minutes and are single-use. Both decisions are audited.
+- **Catalog** (`connectors/catalog.ts`): 10 connectors with field-guide links, proposed credential **names**, `OPS_FLAG_CONNECTOR_<KEY>` flags (off) and `verified: false`. `seedConnectorCatalog` inserts missing rows at `fixture`, never changes existing rows, and never sets `live_ready`. Stripe, DocuSeal, Google Calendar, WhatsApp and Resend are listed as reused adapters, not duplicated.
+- **`resolveConnector`** returns the fixture unless the provider mode is non-fixture, the flag is on and every credential name is set. In that case it returns the live placeholder. It never returns or logs a value.
+- **API** (owner/manager, strict zod; read-only): `GET /api/connectors/catalog`, and `POST /api/module-installations/:id/connectors/:key/check`, which records `connector:<key>` through `recordTest`. `recordTest` now fails a run when a `connector:` result failed.
+- **Docs:** `docs/crm/integrations/connector-framework.md` (one connector for many clients, owner setup per provider, provider table, manual alternatives); new rows in `permissions.md`.
+
+### Evidence
+- **confirmed:** `tests/ops/connectors.test.ts` (9 tests) covers:
+  - each family's happy path;
+  - failure mapping and retry;
+  - spend, scheduled-post and DNS refusals (none, forged, wrong class, over budget, other installation, altered, used, expired) and allowed with a gate token;
+  - per-client and per-organization isolation;
+  - flag off, or missing credentials, gives the fixture; the live placeholder throws `not_configured`;
+  - credential values never appear in responses or audits;
+  - the seed is idempotent and never sets `live_ready`;
+  - clients and staff are refused;
+  - no spend, publish or DNS route exists.
+- **unverified:** every vendor API, scope, auth model and link target (no vendor page was opened).
+
+### Open
+- Live adapters, one reviewed PR per vendor, against a sandbox.
+- Sealed per-installation token storage (needs a migration).
+- A seed endpoint or UI.
+- A Task Desk executor that uses `authorizeConnectorAction`.
+- A shared token store before the worker performs gated actions (tokens are in-process today).
+
 ## 2026-12-10: DEV-126 adaptive questionnaires
 
 **Branch:** `claude/dev-126-adaptive-questions`, cut from `claude/dev-125-diagnostic` (draft PR #41; not merged or deployed). Fixtures and synthetic data only (spec 12 §2 and §11, brief DEV-126, owner decision D-36).

@@ -27,7 +27,7 @@ Human and agent identities are separate tables and separate principal kinds; aud
 
 ## Action matrix
 
-`✓` allowed · `step-up` owner with fresh step-up · `scoped` staff only within their company scope · `—` denied
+`✓` allowed · `step-up` owner with fresh step-up · `scoped` staff only within their company scope · `—` denied · `gate` only with a decision token from the execution gate (`authorizeExecution` → `allowed`)
 
 | Area | Action | Owner | Manager | Staff | Tests |
 |---|---|---|---|---|---|
@@ -74,6 +74,11 @@ Human and agent identities are separate tables and separate principal kinds; aud
 | | Import apply (creates unapproved drafts only) | step-up | — | — | catalog |
 | | Create or edit a connector (credential env-var NAMES only); mark it `planned` or `fixture` | ✓ | ✓ | — | catalog |
 | | Mark a connector `live_ready` (its flag must be on) | step-up | — | — | catalog |
+| | View the client-delivery connector catalog (links, flag state, credential NAMES with set/unset only; never a value) | ✓ | ✓ | — | connectors |
+| | Run a connector check on an installation (fixture test connection; recorded through the installation test path) | ✓ | ✓ | — | connectors |
+| | Seed the connector catalog (helper only, no endpoint; inserts missing rows at `fixture`, never `live_ready`) | ✓ | ✓ | — | connectors |
+| | Resolve a connector adapter for an installation (server code; also system/agent principals of the organization) | ✓ | ✓ | — | connectors |
+| | Ads create-paused/pause, scheduled social posts, DNS apply: only with a token from `authorizeConnectorAction` after `authorizeExecution` answered `allowed` (`spend`, `external_send`, `deploy`/`code_change`); no endpoint | gate | gate | — | connectors |
 | Modules | Install a module for a client (approved version only), checklist, record a test, pause, fail, retire, move to configured or tested | ✓ | ✓ | — | catalog |
 | | Move an installation to `approved` or `live` | step-up | — | — | catalog |
 | Execution | View grants; check a decision with the gate | ✓ | ✓ | — | execution |

@@ -279,7 +279,8 @@ export async function recordTest(ctx: Ctx, id: string, results: Array<{ key: str
     const required = mv.test_scenarios.map((s) => s.key);
     if (!required.length) throw conflict('no_scenarios', 'This module version has no test scenarios yet (owner input needed).');
     const byKey = new Map(results.map((r) => [r.key, r.passed]));
-    const passed = required.every((k) => byKey.get(k) === true);
+    // A failing connector check (`connector:<key>`, connectors/index.ts) fails the run too.
+    const passed = required.every((k) => byKey.get(k) === true) && results.every((r) => !r.key.startsWith('connector:') || r.passed);
     const test = { mode: ctx.providers.mode === 'fixture' ? 'fixture' : ctx.providers.mode, passed, at: ctx.now().toISOString(), by: m.id, results };
     await c.query(`update ops.client_module_installations set last_test=$2, version=version+1, updated_at=now() where id=$1`, [id, JSON.stringify(test)]);
     await audit(c, ctx, { action: 'module_install.test', subjectType: 'module_installation', subjectId: id, outcome: 'succeeded', metadata: { mode: test.mode, passed } });

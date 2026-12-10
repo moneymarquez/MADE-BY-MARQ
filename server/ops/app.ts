@@ -37,13 +37,9 @@ import * as aq from './adaptive';
 import * as cat from './catalog';
 import * as mods from './modules';
 import * as ex from './execution';
-
-
-
+import * as conn from './connectors';
 import * as recon from './reconciliation';
 import * as billing from './billing';
-
-
 import * as sm from './scalingmap';
 import { safeEqual } from './crypto';
 import { transition, blockers, nextStage, STAGES, type EngagementRow } from './lifecycle';
@@ -743,6 +739,12 @@ export async function buildOpsApp(deps: OpsAppDeps): Promise<FastifyInstance> {
   route('GET', '/api/connectors', {}, (ctx) => mods.listConnectors(ctx));
   route('POST', '/api/connectors', { body: z.object({ key: z.string().regex(cat.CONNECTOR_KEY_RE), ...connectorFields, capabilities: connectorFields.capabilities.optional(), credentialRefNames: connectorFields.credentialRefNames.optional() }).strict() }, (ctx, { body }) => mods.createConnector(ctx, body));
   route('PATCH', '/api/connectors/:id', { params: idParams, body: z.object({ ...connectorFields, status: z.enum(['planned', 'fixture', 'live_ready']) }).partial().strict() }, (ctx, { params, body }) => mods.updateConnector(ctx, params.id, body));
+
+  // Client-delivery connectors (server/ops/connectors): read-only. Nothing
+  // here spends or publishes; that comes through Task Desk runs + authorization.
+  route('GET', '/api/connectors/catalog', {}, async (ctx) => conn.catalogView(ctx));
+  route('POST', '/api/module-installations/:id/connectors/:key/check', { params: z.object({ id: uuid, key: z.string().regex(cat.CONNECTOR_KEY_RE) }).strict(), body: empty.optional() },
+    (ctx, { params }) => conn.checkConnector(ctx, params.id, params.key));
 
   route('GET', '/api/clients/:id/modules', { params: idParams }, (ctx, { params }) => mods.listInstallations(ctx, params.id));
   route('POST', '/api/clients/:id/modules', { params: idParams, body: z.object({ projectId: uuid.nullish(), moduleVersionId: uuid, config: z.record(z.string().max(80), z.unknown()).optional(), connectorIds: z.array(uuid).max(30).optional() }).strict() },
