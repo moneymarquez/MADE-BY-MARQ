@@ -51,6 +51,8 @@ The tokens reuse the website's palette (`src/index.css:11-24`):
 
 ## 1. Navigation and shell
 
+> **Dec 10:** the live groups are Today, Sell, Deliver and Business (`ops-app/src/ui/nav.ts:10-15`). The December 10 brief proposes a left drawer with six groups (Today, Sales, Delivery, Automation, Business, Help); see [12 §12](12-scaling-engine-spec.md#12-navigation-proposed-needs-d-24). It needs D-24. New screens (Scaling Map, Diagnostic, Service Catalog, Automation Modules, Explain, Guided Mode, practice projects) are specified in [12](12-scaling-engine-spec.md).
+
 | Group (sidebar) | Section | Route | Who sees it |
 |---|---|---|---|
 | Today | Overview | `/app/overview` | owner, manager, staff (staff counts are scoped) |

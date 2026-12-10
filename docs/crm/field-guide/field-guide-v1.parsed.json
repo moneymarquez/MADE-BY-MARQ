@@ -1,0 +1,3599 @@
+[
+ {
+  "source_id": "FG-001",
+  "source_number": 1,
+  "department": "Strategy & research",
+  "group": "Discovery and market evidence",
+  "title": "Business identity and ownership",
+  "classification": "Internal MBM workflow to build or verify",
+  "links": [
+   {
+    "label": "Project reference",
+    "url": "https://github.com/moneymarquez/MADE-BY-MARQ"
+   }
+  ],
+  "steps": [
+   "Ask the owner for legal name, trading names and operating locations",
+   "List who owns each asset and who can approve spending or sign",
+   "Send the profile to the owner for confirmation"
+  ],
+  "context": [
+   "Use the client’s authorized workspace or business records for this task. Project reference"
+  ],
+  "bot_workflow": "Collect trading name, entity, locations, contacts and asset owners in one intake.",
+  "do_it_yourself": "Interview the owner and confirm who may sign.",
+  "completion_evidence": "Owner-confirmed profile"
+ },
+ {
+  "source_id": "FG-002",
+  "source_number": 2,
+  "department": "Strategy & research",
+  "group": "Discovery and market evidence",
+  "title": "Unfamiliar industry intake",
+  "classification": "Internal MBM workflow to build or verify",
+  "links": [
+   {
+    "label": "Project reference",
+    "url": "https://github.com/moneymarquez/MADE-BY-MARQ"
+   }
+  ],
+  "steps": [
+   "Describe the business in the owner’s words",
+   "Choose all applicable stages and record who pays whom",
+   "Add follow-up questions for every assumption that affects the proposed work"
+  ],
+  "context": [
+   "Use the client’s authorized workspace or business records for this task. Project reference"
+  ],
+  "bot_workflow": "Accept free text and multiple models, stages and markets. Branch into questions using evidence gaps.",
+  "do_it_yourself": "Select Other and describe how the business earns money.",
+  "completion_evidence": "New sector works without code changes"
+ },
+ {
+  "source_id": "FG-003",
+  "source_number": 3,
+  "department": "Strategy & research",
+  "group": "Discovery and market evidence",
+  "title": "Products and customer segments",
+  "classification": "Internal MBM workflow to build or verify",
+  "links": [
+   {
+    "label": "Website / reference",
+    "url": "https://www.census.gov/data/developers.html"
+   }
+  ],
+  "steps": [
+   "List the last ten sales or proposed offers",
+   "Group them by buyer, buying trigger and fulfillment channel",
+   "Ask the owner to verify which segments matter most"
+  ],
+  "context": [
+   "Use the client’s authorized workspace or business records for this task. Website / reference"
+  ],
+  "bot_workflow": "Group offers by buyer, geography, channel and buying trigger.",
+  "do_it_yourself": "Review invoices or interview prospective buyers for an idea-stage firm.",
+  "completion_evidence": "Offer-to-buyer map"
+ },
+ {
+  "source_id": "FG-004",
+  "source_number": 4,
+  "department": "Strategy & research",
+  "group": "Discovery and market evidence",
+  "title": "Demand and market sizing",
+  "classification": "Partial, conditional or multi-system API",
+  "links": [
+   {
+    "label": "Website / reference",
+    "url": "https://www.census.gov/data/developers.html"
+   }
+  ],
+  "steps": [
+   "Choose the geography and closest industry classification",
+   "Look up establishment counts and the data year",
+   "Estimate reachable buyers using explicit assumptions and test the estimate against interviews"
+  ],
+  "context": [
+   "Use the client’s authorized workspace or business records for this task. Website / reference"
+  ],
+  "bot_workflow": "Retrieve relevant geography and industry counts with vintage and coverage. Model low/base/high demand.",
+  "do_it_yourself": "Look up Census tables or a country's statistical office and interview buyers.",
+  "completion_evidence": "Cited demand assumptions; employer counts alone do not measure demand"
+ },
+ {
+  "source_id": "FG-005",
+  "source_number": 5,
+  "department": "Strategy & research",
+  "group": "Discovery and market evidence",
+  "title": "Competitor and substitute research",
+  "classification": "Partial, conditional or multi-system API",
+  "links": [
+   {
+    "label": "Website / reference",
+    "url": "https://developers.google.com/maps/documentation/places/web-service/policies"
+   }
+  ],
+  "steps": [
+   "Choose direct competitors and substitute solutions",
+   "Record dated prices, promises, service areas and delivery terms",
+   "Compare gaps against what customers actually say they value"
+  ],
+  "context": [
+   "Use the client’s authorized workspace or business records for this task. Website / reference"
+  ],
+  "bot_workflow": "Compare public offers, positioning, hours, delivery and dated prices. Respect source reuse terms.",
+  "do_it_yourself": "Inspect competitors and alternatives in the target geography.",
+  "completion_evidence": "Comparison with dates and gaps"
+ },
+ {
+  "source_id": "FG-006",
+  "source_number": 6,
+  "department": "Strategy & research",
+  "group": "Discovery and market evidence",
+  "title": "Customer interviews and validation",
+  "classification": "Human or specialist completion",
+  "links": [
+   {
+    "label": "Project reference",
+    "url": "https://github.com/moneymarquez/MADE-BY-MARQ"
+   }
+  ],
+  "steps": [
+   "Write questions about the customer's most recent purchase",
+   "Interview buyers and record consented notes",
+   "Separate repeated observations from one-off opinions and contradictions"
+  ],
+  "context": [
+   "Use the client’s authorized workspace or business records for this task. Project reference"
+  ],
+  "bot_workflow": "Draft interview script and categorize consented notes by recurring needs.",
+  "do_it_yourself": "Interview customers and record contradictory evidence.",
+  "completion_evidence": "Evidence supporting or challenging launch"
+ },
+ {
+  "source_id": "FG-010",
+  "source_number": 10,
+  "department": "Strategy & research",
+  "group": "Discovery and market evidence",
+  "title": "Software and automation audit",
+  "classification": "Internal MBM workflow to build or verify",
+  "links": [
+   {
+    "label": "Project reference",
+    "url": "https://github.com/moneymarquez/MADE-BY-MARQ"
+   }
+  ],
+  "steps": [
+   "List tools, owners, subscriptions and integrations",
+   "Watch a staff member perform a repeated task",
+   "Record minutes, frequency, failure rate and the best candidate for a pilot"
+  ],
+  "context": [
+   "Use the client’s authorized workspace or business records for this task. Project reference"
+  ],
+  "bot_workflow": "Inventory tools, permissions, duplicate entry, failure frequency and time per task.",
+  "do_it_yourself": "Observe staff performing a normal workday.",
+  "completion_evidence": "Ranked hours recovered and operating costs"
+ },
+ {
+  "source_id": "FG-011",
+  "source_number": 11,
+  "department": "Strategy & research",
+  "group": "Discovery and market evidence",
+  "title": "Regulatory and specialist dependencies",
+  "classification": "Human or specialist completion",
+  "links": [
+   {
+    "label": "Website / reference",
+    "url": "https://www.sba.gov/business-guide/launch-your-business/apply-licenses-permits"
+   }
+  ],
+  "steps": [
+   "Record product, selling channel and jurisdiction",
+   "Find the applicable authority and save its current guidance",
+   "Assign unresolved questions to a qualified reviewer before launch"
+  ],
+  "context": [
+   "Use the client’s authorized workspace or business records for this task. Website / reference"
+  ],
+  "bot_workflow": "Attach jurisdiction, source, effective date and unresolved questions to each restricted activity.",
+  "do_it_yourself": "Ask the responsible regulator or licensed adviser for a determination.",
+  "completion_evidence": "Named specialist and evidence before launch"
+ },
+ {
+  "source_id": "FG-007",
+  "source_number": 7,
+  "department": "Strategy & research",
+  "group": "Economics and growth planning",
+  "title": "Pricing and break-even",
+  "classification": "Internal MBM workflow to build or verify",
+  "links": [
+   {
+    "label": "Website / reference",
+    "url": "https://legacy.sba.gov/business-guide/plan-your-business/calculate-your-startup-costs/break-even-point"
+   }
+  ],
+  "steps": [
+   "Enter unit price, discounts, fees, fulfillment and variable labor",
+   "Subtract variable cost from net selling price",
+   "Divide fixed costs by positive contribution and rerun at lower volume"
+  ],
+  "context": [
+   "Use the client’s authorized workspace or business records for this task. Website / reference"
+  ],
+  "bot_workflow": "Calculate contribution per unit after discounts, fees, labor and fulfillment; divide fixed costs by positive unit contribution.",
+  "do_it_yourself": "Enter costs, review invoices and vary assumptions.",
+  "completion_evidence": "Break-even units and sensitivity"
+ },
+ {
+  "source_id": "FG-008",
+  "source_number": 8,
+  "department": "Strategy & research",
+  "group": "Economics and growth planning",
+  "title": "Capacity and staffing",
+  "classification": "Internal MBM workflow to build or verify",
+  "links": [
+   {
+    "label": "Project reference",
+    "url": "https://github.com/moneymarquez/MADE-BY-MARQ"
+   }
+  ],
+  "steps": [
+   "List shifts, equipment and available hours",
+   "Time the slowest step during a real shift",
+   "Estimate additional units or appointments before hiring or advertising"
+  ],
+  "context": [
+   "Use the client’s authorized workspace or business records for this task. Project reference"
+  ],
+  "bot_workflow": "Model capacity by shift, location, equipment and bottleneck.",
+  "do_it_yourself": "Walk the operation with the manager and time the limiting step.",
+  "completion_evidence": "Available profitable slots or units"
+ },
+ {
+  "source_id": "FG-009",
+  "source_number": 9,
+  "department": "Strategy & research",
+  "group": "Economics and growth planning",
+  "title": "Funnel and retention diagnosis",
+  "classification": "Internal MBM workflow to build or verify",
+  "links": [
+   {
+    "label": "Open analytics.google.com",
+    "url": "https://analytics.google.com/"
+   },
+   {
+    "label": "Website / reference",
+    "url": "https://developers.google.com/analytics/devguides/reporting/data/v1/rest/v1alpha/TopLevel/runReport"
+   }
+  ],
+  "steps": [
+   "Export counts for leads, bookings, shows, purchases and repeats",
+   "Align dates and calculate conversion between adjacent stages",
+   "Trace lost customers at the largest drop"
+  ],
+  "context": [
+   "Open analytics.google.comWebsite / reference"
+  ],
+  "bot_workflow": "Compare qualified leads, bookings, shows, sales and repeat purchases by cohort.",
+  "do_it_yourself": "Trace ten recent customers through the actual sale.",
+  "completion_evidence": "First measurable loss point"
+ },
+ {
+  "source_id": "FG-012",
+  "source_number": 12,
+  "department": "Strategy & research",
+  "group": "Economics and growth planning",
+  "title": "Recovery strategy",
+  "classification": "Internal MBM workflow to build or verify",
+  "links": [
+   {
+    "label": "Project reference",
+    "url": "https://github.com/moneymarquez/MADE-BY-MARQ"
+   }
+  ],
+  "steps": [
+   "Compare lost leads, repeat rate, complaints, prices and stockouts",
+   "Choose one likely cause and a low-cost experiment",
+   "Set the success threshold, review date and stop rule"
+  ],
+  "context": [
+   "Use the client’s authorized workspace or business records for this task. Project reference"
+  ],
+  "bot_workflow": "Rank competing root causes against observed evidence; draft cheapest reversible experiment.",
+  "do_it_yourself": "Review lost calls, poor reviews, stockouts and pricing before buying traffic.",
+  "completion_evidence": "One hypothesis, control or baseline and stop rule"
+ },
+ {
+  "source_id": "FG-013",
+  "source_number": 13,
+  "department": "Strategy & research",
+  "group": "Economics and growth planning",
+  "title": "Expansion and channel strategy",
+  "classification": "Partial, conditional or multi-system API",
+  "links": [
+   {
+    "label": "Website / reference",
+    "url": "https://www.trade.gov/determine-total-export-price"
+   }
+  ],
+  "steps": [
+   "Select candidate territories or channels",
+   "Compare demand, incremental expenses, capacity and delivery risk",
+   "Document the conditions required to proceed"
+  ],
+  "context": [
+   "Use the client’s authorized workspace or business records for this task. Website / reference"
+  ],
+  "bot_workflow": "Compare territory, wholesale, direct and second-location scenarios with channel-specific margins.",
+  "do_it_yourself": "Interview prospective partners and verify capacity.",
+  "completion_evidence": "Go/no-go memo and assumptions"
+ },
+ {
+  "source_id": "FG-014",
+  "source_number": 14,
+  "department": "Strategy & research",
+  "group": "Economics and growth planning",
+  "title": "Roadmap and diagnostic report",
+  "classification": "Internal MBM workflow to build or verify",
+  "links": [
+   {
+    "label": "Project reference",
+    "url": "https://github.com/moneymarquez/MADE-BY-MARQ"
+   }
+  ],
+  "steps": [
+   "Summarize findings, evidence gaps and blockers",
+   "Assign an owner, cost assumption and KPI to each priority",
+   "Review the 30/60/90-day sequence with the client"
+  ],
+  "context": [
+   "Use the client’s authorized workspace or business records for this task. Project reference"
+  ],
+  "bot_workflow": "Generate findings, unknowns, 30/60/90-day priorities, owners, costs, dependencies and KPIs.",
+  "do_it_yourself": "Edit the diagnostic and approve its evidence and scope.",
+  "completion_evidence": "Versioned plan with owner decisions"
+ },
+ {
+  "source_id": "FG-087",
+  "source_number": 87,
+  "department": "Strategy & research",
+  "group": "Economics and growth planning",
+  "title": "Global sales readiness",
+  "classification": "Human or specialist completion",
+  "links": [
+   {
+    "label": "Website / reference",
+    "url": "https://www.trade.gov/determine-total-export-price"
+   }
+  ],
+  "steps": [
+   "Calculate landed cost by product and destination",
+   "Review duties, settlement, returns and support coverage with specialists",
+   "Approve only markets with validated operating assumptions"
+  ],
+  "context": [
+   "Use the client’s authorized workspace or business records for this task. Website / reference"
+  ],
+  "bot_workflow": "Model landed cost, tax assumptions, duties, returns and settlement currency by market.",
+  "do_it_yourself": "Broker or accountant validates importer responsibilities, terms and tax treatment.",
+  "completion_evidence": "Positive landed margin and expert sign-off where required"
+ },
+ {
+  "source_id": "FG-088",
+  "source_number": 88,
+  "department": "Strategy & research",
+  "group": "Economics and growth planning",
+  "title": "Physical expansion and channel partners",
+  "classification": "Human or specialist completion",
+  "links": [
+   {
+    "label": "Website / reference",
+    "url": "https://www.trade.gov/determine-total-export-price"
+   }
+  ],
+  "steps": [
+   "Model location or partner demand, staffing and unit economics",
+   "Verify supplier, lease or partner commitments",
+   "Document thresholds and investment approval"
+  ],
+  "context": [
+   "Use the client’s authorized workspace or business records for this task. Website / reference"
+  ],
+  "bot_workflow": "Draft location P&L, territory plan, wholesale terms, supplier dependencies and service levels.",
+  "do_it_yourself": "Verify leases, local demand, partner capacity and operational readiness.",
+  "completion_evidence": "Investment decision backed by scenarios"
+ },
+ {
+  "source_id": "FG-090",
+  "source_number": 90,
+  "department": "Strategy & research",
+  "group": "Industry playbooks",
+  "title": "Food and beef sales",
+  "classification": "Human or specialist completion",
+  "links": [
+   {
+    "label": "Website / reference",
+    "url": "https://ask.fsis.usda.gov/article/askFSIS-Public-Q-A-retexmic"
+   }
+  ],
+  "steps": [
+   "Record product, processor, claims and intended sales geography",
+   "Obtain qualified confirmation of eligible processing, labeling and channels",
+   "Trial fulfillment and document temperature and margin"
+  ],
+  "context": [
+   "Use the client’s authorized workspace or business records for this task. Website / reference"
+  ],
+  "bot_workflow": "Map SKU, processor, jurisdiction, approved claims and eligible channels; block sales while evidence is missing.",
+  "do_it_yourself": "Producer and qualified authority verify inspection, labeling and shipping route. Trial a temperature-controlled shipment.",
+  "completion_evidence": "Verified route, packaging cost and product margin"
+ },
+ {
+  "source_id": "FG-091",
+  "source_number": 91,
+  "department": "Strategy & research",
+  "group": "Industry playbooks",
+  "title": "Restaurant recovery",
+  "classification": "Partial, conditional or multi-system API",
+  "links": [
+   {
+    "label": "Project reference",
+    "url": "https://github.com/moneymarquez/MADE-BY-MARQ"
+   }
+  ],
+  "steps": [
+   "Export sales by daypart and look at reviews and lapsed guests",
+   "Observe service and compare traffic, ticket and repeat visits",
+   "Test a targeted recovery action and measure contribution"
+  ],
+  "context": [
+   "Use the client’s authorized workspace or business records for this task. Project reference"
+  ],
+  "bot_workflow": "Combine POS sales by daypart, menu contribution, wait times, reviews and lapsed cohorts.",
+  "do_it_yourself": "Observe service, interview guests and test a targeted return offer.",
+  "completion_evidence": "Return visits and contribution after incentive"
+ },
+ {
+  "source_id": "FG-092",
+  "source_number": 92,
+  "department": "Strategy & research",
+  "group": "Industry playbooks",
+  "title": "Restaurant growth",
+  "classification": "Partial, conditional or multi-system API",
+  "links": [
+   {
+    "label": "Project reference",
+    "url": "https://github.com/moneymarquez/MADE-BY-MARQ"
+   }
+  ],
+  "steps": [
+   "Compare catering and dine-in margin by available labor hour",
+   "Select an offer the kitchen can fulfill reliably",
+   "Pilot and measure incremental orders and service impact"
+  ],
+  "context": [
+   "Use the client’s authorized workspace or business records for this task. Project reference"
+  ],
+  "bot_workflow": "Compare reservation capacity, catering labor, order mix and profitable time slots.",
+  "do_it_yourself": "Manager approves catering offer and ensures kitchen can fulfill it.",
+  "completion_evidence": "Incremental margin per constrained labor hour"
+ },
+ {
+  "source_id": "FG-093",
+  "source_number": 93,
+  "department": "Strategy & research",
+  "group": "Industry playbooks",
+  "title": "Home-service operations",
+  "classification": "Partial, conditional or multi-system API",
+  "links": [
+   {
+    "label": "Website / reference",
+    "url": "https://www.twilio.com/en-us/pricing?cq_med=&cq_net=g&cq_plac=&cq_plt=gp&cq_pos=&gad=1"
+   }
+  ],
+  "steps": [
+   "Trace missed call to estimate, dispatch and completed job",
+   "Test after-hours routing and verify service coverage",
+   "Compare quote, actual labor and gross contribution"
+  ],
+  "context": [
+   "Use the client’s authorized workspace or business records for this task. Website / reference"
+  ],
+  "bot_workflow": "Connect service area, urgent calls, estimate turnaround, dispatch, job costs and review requests.",
+  "do_it_yourself": "Dispatcher tests after-hours emergency handoff and checks quote against actual job cost.",
+  "completion_evidence": "Booked profitable jobs and missed-call recovery"
+ },
+ {
+  "source_id": "FG-094",
+  "source_number": 94,
+  "department": "Strategy & research",
+  "group": "Industry playbooks",
+  "title": "E-commerce scaling",
+  "classification": "Partial, conditional or multi-system API",
+  "links": [
+   {
+    "label": "Open admin.shopify.com",
+    "url": "https://admin.shopify.com/"
+   },
+   {
+    "label": "Website / reference",
+    "url": "https://shopify.dev/docs/api/admin-graphql/latest"
+   }
+  ],
+  "steps": [
+   "Calculate SKU margin after acquisition, returns and shipping",
+   "Check supplier lead times and stock constraints",
+   "Test the highest-margin available offer"
+  ],
+  "context": [
+   "Open admin.shopify.comWebsite / reference"
+  ],
+  "bot_workflow": "Reconcile margin by SKU after acquisition, returns, discounts, shipping and inventory financing.",
+  "do_it_yourself": "Review reorder points, supplier lead times and paid channel economics.",
+  "completion_evidence": "Contribution and stock availability by cohort"
+ },
+ {
+  "source_id": "FG-095",
+  "source_number": 95,
+  "department": "Strategy & research",
+  "group": "Industry playbooks",
+  "title": "Fitness and memberships",
+  "classification": "Partial, conditional or multi-system API",
+  "links": [
+   {
+    "label": "Website / reference",
+    "url": "https://docs.stripe.com/api"
+   }
+  ],
+  "steps": [
+   "Compare trial leads, attendance, conversions, freezes and cancellations",
+   "Check instructor and class capacity",
+   "Test a retention action and measure net memberships"
+  ],
+  "context": [
+   "Use the client’s authorized workspace or business records for this task. Website / reference"
+  ],
+  "bot_workflow": "Track trials, shows, conversions, freezes, churn and available class capacity.",
+  "do_it_yourself": "Staff validates membership changes and cancellation experience.",
+  "completion_evidence": "Net retained memberships and utilization"
+ },
+ {
+  "source_id": "FG-096",
+  "source_number": 96,
+  "department": "Strategy & research",
+  "group": "Industry playbooks",
+  "title": "Professional services",
+  "classification": "Human or specialist completion",
+  "links": [
+   {
+    "label": "Project reference",
+    "url": "https://github.com/moneymarquez/MADE-BY-MARQ"
+   }
+  ],
+  "steps": [
+   "Collect service need, deadline and engagement type",
+   "Route conflicts and sensitive questions to qualified staff",
+   "Confirm signed scope before service delivery"
+  ],
+  "context": [
+   "Use the client’s authorized workspace or business records for this task. Project reference"
+  ],
+  "bot_workflow": "Route leads by engagement type, conflict screening needs, specialist and deadline.",
+  "do_it_yourself": "Qualified staff approve conflicts and engagement terms before work.",
+  "completion_evidence": "Signed engagement and clean scope handoff"
+ },
+ {
+  "source_id": "FG-097",
+  "source_number": 97,
+  "department": "Strategy & research",
+  "group": "Industry playbooks",
+  "title": "Unfamiliar sector rehearsal",
+  "classification": "Internal MBM workflow to build or verify",
+  "links": [
+   {
+    "label": "Project reference",
+    "url": "https://github.com/moneymarquez/MADE-BY-MARQ"
+   }
+  ],
+  "steps": [
+   "Create a synthetic business with no matching playbook",
+   "Research operating constraints and ask tailored questions",
+   "Generate a plan and flag unknown qualifications for review"
+  ],
+  "context": [
+   "Use the client’s authorized workspace or business records for this task. Project reference"
+  ],
+  "bot_workflow": "Run synthetic industrial equipment calibration firm through diagnostic. Ask about instrument classes, traceability, turnaround and technician capacity.",
+  "do_it_yourself": "Reviewer checks evidence gaps and specialist referral before approving any accreditation claim.",
+  "completion_evidence": "Plan generated without code change or invented capability"
+ },
+ {
+  "source_id": "FG-015",
+  "source_number": 15,
+  "department": "Design studio",
+  "group": "Brand and creative assets",
+  "title": "Positioning and messaging",
+  "classification": "Internal MBM workflow to build or verify",
+  "links": [
+   {
+    "label": "Project reference",
+    "url": "https://github.com/moneymarquez/MADE-BY-MARQ"
+   }
+  ],
+  "steps": [
+   "Write one audience, problem, promise and proof point per offer",
+   "Check every claim against evidence",
+   "Approve reusable copy and calls to action by channel"
+  ],
+  "context": [
+   "Use the client’s authorized workspace or business records for this task. Project reference"
+  ],
+  "bot_workflow": "Draft value proposition, proof points, objections and calls to action by buyer.",
+  "do_it_yourself": "Review language with customers and substantiate claims.",
+  "completion_evidence": "Approved message guide"
+ },
+ {
+  "source_id": "FG-016",
+  "source_number": 16,
+  "department": "Design studio",
+  "group": "Brand and creative assets",
+  "title": "Naming and brand rights",
+  "classification": "Human or specialist completion",
+  "links": [
+   {
+    "label": "Website / reference",
+    "url": "https://www.sba.gov/business-guide/launch-your-business/apply-licenses-permits"
+   }
+  ],
+  "steps": [
+   "Shortlist names and target markets",
+   "Check domain availability and relevant business and trademark registers",
+   "Obtain clearance where needed and record the owner’s selection"
+  ],
+  "context": [
+   "Use the client’s authorized workspace or business records for this task. Website / reference"
+  ],
+  "bot_workflow": "Generate candidate names and flag collisions for review.",
+  "do_it_yourself": "Check registries in intended markets and obtain professional clearance where needed.",
+  "completion_evidence": "Owner-approved name and rights evidence"
+ },
+ {
+  "source_id": "FG-017",
+  "source_number": 17,
+  "department": "Design studio",
+  "group": "Brand and creative assets",
+  "title": "Identity and assets",
+  "classification": "Internal MBM workflow to build or verify",
+  "links": [
+   {
+    "label": "Website / reference",
+    "url": "https://www.w3.org/WAI/test-evaluate/"
+   }
+  ],
+  "steps": [
+   "Gather current wordmark, licensed fonts and brand assets",
+   "Prepare light, dark, mobile and print variants",
+   "Review contrast and export approved files with usage notes"
+  ],
+  "context": [
+   "Use the client’s authorized workspace or business records for this task. Website / reference"
+  ],
+  "bot_workflow": "Draft logo directions, templates, typography, colors, image crops and accessible variants.",
+  "do_it_yourself": "Choose a direction, verify licenses and approve final exports.",
+  "completion_evidence": "Versioned asset kit and usage rights"
+ },
+ {
+  "source_id": "FG-018",
+  "source_number": 18,
+  "department": "Design studio",
+  "group": "Brand and creative assets",
+  "title": "Photography and proof",
+  "classification": "Human or specialist completion",
+  "links": [
+   {
+    "label": "Website / reference",
+    "url": "https://www.ftc.gov/business-guidance/resources/consumer-reviews-testimonials-rule-questions-answers"
+   }
+  ],
+  "steps": [
+   "List proof needed for each sales claim",
+   "Capture original images or secure written testimonial permission",
+   "Record permitted channels, expiry and approved captions"
+  ],
+  "context": [
+   "Use the client’s authorized workspace or business records for this task. Website / reference"
+  ],
+  "bot_workflow": "Prepare shot list, case-study outline and testimonial permission requests.",
+  "do_it_yourself": "Capture real work, secure releases and confirm quoted results.",
+  "completion_evidence": "Approved originals and expiry or withdrawal record"
+ },
+ {
+  "source_id": "FG-056",
+  "source_number": 56,
+  "department": "Design studio",
+  "group": "Brand and creative assets",
+  "title": "Social content production",
+  "classification": "Internal MBM workflow to build or verify",
+  "links": [
+   {
+    "label": "Open publish.buffer.com",
+    "url": "https://publish.buffer.com/"
+   },
+   {
+    "label": "Website / reference",
+    "url": "https://developers.buffer.com/guides/getting-started.html"
+   }
+  ],
+  "steps": [
+   "Plan posts by channel, objective and date",
+   "Prepare copy, crops, captions and rights documentation",
+   "Approve each exact creative version"
+  ],
+  "context": [
+   "Open publish.buffer.comWebsite / reference"
+  ],
+  "bot_workflow": "Build calendar, scripts, captions, image/video variants, subtitles and rights register.",
+  "do_it_yourself": "Review creative by channel and approve version and publication date.",
+  "completion_evidence": "Approved asset and license per post"
+ },
+ {
+  "source_id": "FG-021",
+  "source_number": 21,
+  "department": "Design studio",
+  "group": "Web experience and accessibility",
+  "title": "Website architecture and build",
+  "classification": "Internal MBM workflow to build or verify",
+  "links": [
+   {
+    "label": "Website / reference",
+    "url": "https://docs.github.com/en/rest"
+   }
+  ],
+  "steps": [
+   "Sketch the primary customer journey and page tree",
+   "Build reusable layouts in a preview branch",
+   "Test each primary action at phone and desktop sizes"
+  ],
+  "context": [
+   "Use the client’s authorized workspace or business records for this task. Website / reference"
+  ],
+  "bot_workflow": "Generate page tree, wireframes, reusable components and reviewed code change.",
+  "do_it_yourself": "Review mobile preview and test each primary action.",
+  "completion_evidence": "Approved preview, working links and form"
+ },
+ {
+  "source_id": "FG-022",
+  "source_number": 22,
+  "department": "Design studio",
+  "group": "Web experience and accessibility",
+  "title": "Intake and conversion",
+  "classification": "Internal MBM workflow to build or verify",
+  "links": [
+   {
+    "label": "Project reference",
+    "url": "https://github.com/moneymarquez/MADE-BY-MARQ"
+   }
+  ],
+  "steps": [
+   "Write the short questionnaire and channel-specific consent text",
+   "Submit a synthetic lead on mobile",
+   "Confirm one CRM entry and a working booking handoff"
+  ],
+  "context": [
+   "Use the client’s authorized workspace or business records for this task. Project reference"
+  ],
+  "bot_workflow": "Render 3–4 situational questions, capture contact, record channel permissions and offer booking.",
+  "do_it_yourself": "Enter a lead from a call using the same form.",
+  "completion_evidence": "One CRM record and scheduling handoff"
+ },
+ {
+  "source_id": "FG-023",
+  "source_number": 23,
+  "department": "Design studio",
+  "group": "Web experience and accessibility",
+  "title": "Landing page experiments",
+  "classification": "Partial, conditional or multi-system API",
+  "links": [
+   {
+    "label": "Open analytics.google.com",
+    "url": "https://analytics.google.com/"
+   },
+   {
+    "label": "Website / reference",
+    "url": "https://developers.google.com/analytics/devguides/reporting/data/v1/rest/v1alpha/TopLevel/runReport"
+   }
+  ],
+  "steps": [
+   "Pick one qualified conversion and draft two variants",
+   "Review audience allocation and tracking in preview",
+   "Run the approved experiment and compare qualified outcomes"
+  ],
+  "context": [
+   "Open analytics.google.comWebsite / reference"
+  ],
+  "bot_workflow": "Draft single-goal page variants and predefine success metric and traffic split.",
+  "do_it_yourself": "Review copy and approve exposure. Compare qualified outcomes.",
+  "completion_evidence": "Decision recorded with sample and uncertainty"
+ },
+ {
+  "source_id": "FG-024",
+  "source_number": 24,
+  "department": "Design studio",
+  "group": "Web experience and accessibility",
+  "title": "Accessibility and mobile QA",
+  "classification": "Partial, conditional or multi-system API",
+  "links": [
+   {
+    "label": "Website / reference",
+    "url": "https://www.w3.org/WAI/test-evaluate/"
+   }
+  ],
+  "steps": [
+   "Navigate without a mouse and with enlarged text",
+   "Test a mobile form using a screen reader",
+   "Fix blocking issues and repeat the complete journey"
+  ],
+  "context": [
+   "Use the client’s authorized workspace or business records for this task. Website / reference"
+  ],
+  "bot_workflow": "Run automated checks plus viewport and form tests.",
+  "do_it_yourself": "Use keyboard, screen reader, iPhone, large text and reduced motion.",
+  "completion_evidence": "Critical flow usable end to end"
+ },
+ {
+  "source_id": "FG-111",
+  "source_number": 111,
+  "department": "Design studio",
+  "group": "Web experience and accessibility",
+  "title": "DEV-100 Mobile shell",
+  "classification": "Internal MBM workflow to build or verify",
+  "links": [
+   {
+    "label": "Website / reference",
+    "url": "https://www.w3.org/WAI/test-evaluate/"
+   }
+  ],
+  "steps": [
+   "Reproduce the issue at narrow and tablet widths",
+   "Adjust safe areas, viewport behavior, overlays and focus",
+   "Test with keyboard open and screen rotated"
+  ],
+  "context": [
+   "Use the client’s authorized workspace or business records for this task. Website / reference"
+  ],
+  "bot_workflow": "Repair safe areas, scroll, overlays, dynamic viewport and input sizing.",
+  "do_it_yourself": "Test real phone, tablet, keyboard and screen rotation.",
+  "completion_evidence": "Visible menu, submit button and stable focus"
+ },
+ {
+  "source_id": "FG-113",
+  "source_number": 113,
+  "department": "Design studio",
+  "group": "Web experience and accessibility",
+  "title": "DEV-110 Design preview",
+  "classification": "Human or specialist completion",
+  "links": [
+   {
+    "label": "Project reference",
+    "url": "https://github.com/moneymarquez/MADE-BY-MARQ"
+   }
+  ],
+  "steps": [
+   "Prepare phone, tablet and desktop previews using real task flows",
+   "Show empty, error and long-label states",
+   "Record owner approval for the selected design"
+  ],
+  "context": [
+   "Use the client’s authorized workspace or business records for this task. Project reference"
+  ],
+  "bot_workflow": "Produce branded drawer and workflow previews with long labels and empty states.",
+  "do_it_yourself": "Owner reviews phone, tablet and desktop before broader redesign.",
+  "completion_evidence": "Recorded preview approval"
+ },
+ {
+  "source_id": "FG-114",
+  "source_number": 114,
+  "department": "Design studio",
+  "group": "Web experience and accessibility",
+  "title": "DEV-111 UI components",
+  "classification": "Internal MBM workflow to build or verify",
+  "links": [
+   {
+    "label": "Website / reference",
+    "url": "https://www.w3.org/TR/WCAG22/"
+   }
+  ],
+  "steps": [
+   "Define brand tokens and reusable input, sheet and status components",
+   "Test contrast, focus, loading and reduced motion",
+   "Use approved components in one complete workflow"
+  ],
+  "context": [
+   "Use the client’s authorized workspace or business records for this task. Website / reference"
+  ],
+  "bot_workflow": "Implement cream, charcoal and gold tokens, Fraunces/Inter, sheets, focus, states and reduced motion.",
+  "do_it_yourself": "Inspect contrast, keyboard dismissal, loading and error views.",
+  "completion_evidence": "Reusable components pass interaction checks"
+ },
+ {
+  "source_id": "FG-115",
+  "source_number": 115,
+  "department": "Design studio",
+  "group": "Web experience and accessibility",
+  "title": "DEV-112 Navigation",
+  "classification": "Internal MBM workflow to build or verify",
+  "links": [
+   {
+    "label": "Project reference",
+    "url": "https://github.com/moneymarquez/MADE-BY-MARQ"
+   }
+  ],
+  "steps": [
+   "Group drawer links by work area and role",
+   "Check focus return and deep links on each viewport",
+   "Confirm server authorization for restricted destinations"
+  ],
+  "context": [
+   "Use the client’s authorized workspace or business records for this task. Project reference"
+  ],
+  "bot_workflow": "Implement grouped drawer, focus return and role visibility.",
+  "do_it_yourself": "Test restricted deep links and desktop navigation.",
+  "completion_evidence": "Both UI and server enforce permissions"
+ },
+ {
+  "source_id": "FG-116",
+  "source_number": 116,
+  "department": "Design studio",
+  "group": "Web experience and accessibility",
+  "title": "DEV-113 Core screens",
+  "classification": "Internal MBM workflow to build or verify",
+  "links": [
+   {
+    "label": "Project reference",
+    "url": "https://github.com/moneymarquez/MADE-BY-MARQ"
+   }
+  ],
+  "steps": [
+   "Walk through overview, onboarding and projects with sparse data",
+   "Surface the next action, blocker and owner on each",
+   "Repeat the workflow with populated records"
+  ],
+  "context": [
+   "Use the client’s authorized workspace or business records for this task. Project reference"
+  ],
+  "bot_workflow": "Restyle overview, onboarding and projects around next action and blocker.",
+  "do_it_yourself": "Complete intake and locate next milestone on mobile.",
+  "completion_evidence": "Main journeys work with sparse and full data"
+ },
+ {
+  "source_id": "FG-117",
+  "source_number": 117,
+  "department": "Design studio",
+  "group": "Web experience and accessibility",
+  "title": "DEV-114 Other screens",
+  "classification": "Internal MBM workflow to build or verify",
+  "links": [
+   {
+    "label": "Website / reference",
+    "url": "https://www.w3.org/WAI/test-evaluate/"
+   }
+  ],
+  "steps": [
+   "Review access and empty states for each remaining screen",
+   "Apply shared components to outreach, team, analytics and auth",
+   "Test sign-in, recovery and role visibility"
+  ],
+  "context": [
+   "Use the client’s authorized workspace or business records for this task. Website / reference"
+  ],
+  "bot_workflow": "Restyle outreach, team, analytics and authentication.",
+  "do_it_yourself": "Test permissions, password recovery, no-data and error paths.",
+  "completion_evidence": "Accessible flows retain prior behavior"
+ },
+ {
+  "source_id": "FG-027",
+  "source_number": 27,
+  "department": "SEO",
+  "group": "Search foundations and technical audits",
+  "title": "Search property setup",
+  "classification": "Partial, conditional or multi-system API",
+  "links": [
+   {
+    "label": "Open search.google.com",
+    "url": "https://search.google.com/search-console/"
+   },
+   {
+    "label": "Website / reference",
+    "url": "https://developers.google.com/webmaster-tools"
+   }
+  ],
+  "steps": [
+   "Select the correct domain property in Search Console",
+   "Complete ownership verification using the offered method",
+   "Grant scoped access and confirm the correct property is readable"
+  ],
+  "context": [
+   "Open search.google.comWebsite / reference"
+  ],
+  "bot_workflow": "Detect verification state and generate required DNS changes.",
+  "do_it_yourself": "Owner verifies domain in Search Console and grants scoped access.",
+  "completion_evidence": "Verified property visible to integration"
+ },
+ {
+  "source_id": "FG-028",
+  "source_number": 28,
+  "department": "SEO",
+  "group": "Search foundations and technical audits",
+  "title": "Keyword and intent research",
+  "classification": "Partial, conditional or multi-system API",
+  "links": [
+   {
+    "label": "Website / reference",
+    "url": "https://docs.dataforseo.com/v3/"
+   }
+  ],
+  "steps": [
+   "Collect queries by service, location and intent",
+   "Check actual results and competitor page types",
+   "Assign a primary intent to each target page"
+  ],
+  "context": [
+   "Use the client’s authorized workspace or business records for this task. Website / reference"
+  ],
+  "bot_workflow": "Combine first-party query data with licensed local keyword/rank data where justified.",
+  "do_it_yourself": "Review actual search results and classify buying intent.",
+  "completion_evidence": "Keyword-to-page map with geography"
+ },
+ {
+  "source_id": "FG-029",
+  "source_number": 29,
+  "department": "SEO",
+  "group": "Search foundations and technical audits",
+  "title": "On-page optimization",
+  "classification": "Partial, conditional or multi-system API",
+  "links": [
+   {
+    "label": "Open search.google.com",
+    "url": "https://search.google.com/search-console/"
+   },
+   {
+    "label": "Website / reference",
+    "url": "https://developers.google.com/search/docs/fundamentals/seo-starter-guide"
+   }
+  ],
+  "steps": [
+   "Inspect the rendered page title, heading and relevant internal links",
+   "Draft accurate metadata and descriptive image alternatives",
+   "Review the preview and confirm the published HTML"
+  ],
+  "context": [
+   "Open search.google.comWebsite / reference"
+  ],
+  "bot_workflow": "Draft unique titles, headings, descriptions, image alternatives and internal links.",
+  "do_it_yourself": "Edit in CMS and compare rendered HTML with approved copy.",
+  "completion_evidence": "Page diff and intent match"
+ },
+ {
+  "source_id": "FG-030",
+  "source_number": 30,
+  "department": "SEO",
+  "group": "Search foundations and technical audits",
+  "title": "Technical crawl",
+  "classification": "Internal MBM workflow to build or verify",
+  "links": [
+   {
+    "label": "Open search.google.com",
+    "url": "https://search.google.com/search-console/"
+   },
+   {
+    "label": "Website / reference",
+    "url": "https://developers.google.com/search/docs/fundamentals/seo-starter-guide"
+   }
+  ],
+  "steps": [
+   "Crawl the approved site and export broken or excluded URLs",
+   "Inspect status, canonical, robots and links for representative errors",
+   "Fix the generating template and recrawl"
+  ],
+  "context": [
+   "Open search.google.comWebsite / reference"
+  ],
+  "bot_workflow": "Crawl authorized site, check status codes, robots, noindex, canonicals, pagination and orphan pages.",
+  "do_it_yourself": "Inspect representative pages and fix templates in preview.",
+  "completion_evidence": "Recrawl confirms fixes"
+ },
+ {
+  "source_id": "FG-031",
+  "source_number": 31,
+  "department": "SEO",
+  "group": "Search foundations and technical audits",
+  "title": "Structured data",
+  "classification": "Partial, conditional or multi-system API",
+  "links": [
+   {
+    "label": "Open search.google.com",
+    "url": "https://search.google.com/search-console/"
+   },
+   {
+    "label": "Website / reference",
+    "url": "https://developers.google.com/search/docs/fundamentals/seo-starter-guide"
+   }
+  ],
+  "steps": [
+   "Select an eligible markup type",
+   "Match every property to visible page content",
+   "Test a rendered example and correct errors before release"
+  ],
+  "context": [
+   "Open search.google.comWebsite / reference"
+  ],
+  "bot_workflow": "Draft applicable markup using visible, accurate product or business data.",
+  "do_it_yourself": "Validate a sample and compare markup to displayed facts.",
+  "completion_evidence": "Eligible markup passes validation"
+ },
+ {
+  "source_id": "FG-032",
+  "source_number": 32,
+  "department": "SEO",
+  "group": "Search foundations and technical audits",
+  "title": "Sitemaps and index monitoring",
+  "classification": "Documented external API",
+  "links": [
+   {
+    "label": "Open search.google.com",
+    "url": "https://search.google.com/search-console/"
+   },
+   {
+    "label": "Website / reference",
+    "url": "https://developers.google.com/webmaster-tools"
+   }
+  ],
+  "steps": [
+   "Find the live sitemap and inspect representative URLs",
+   "Submit the sitemap in the verified property",
+   "Record processing status and monitor exclusions"
+  ],
+  "context": [
+   "Open search.google.comWebsite / reference"
+  ],
+  "bot_workflow": "Generate sitemap, submit and inspect sample URLs through Search Console.",
+  "do_it_yourself": "Open URL Inspection and review exclusions manually.",
+  "completion_evidence": "Coverage changes recorded; indexing timing uncertain"
+ },
+ {
+  "source_id": "FG-033",
+  "source_number": 33,
+  "department": "SEO",
+  "group": "Search foundations and technical audits",
+  "title": "Indexing requests",
+  "classification": "Partial, conditional or multi-system API",
+  "links": [
+   {
+    "label": "Open search.google.com",
+    "url": "https://search.google.com/search-console/"
+   },
+   {
+    "label": "Website / reference",
+    "url": "https://developers.google.com/search/apis/indexing-api/v3/quickstart"
+   }
+  ],
+  "steps": [
+   "Determine whether the page is an eligible job or live video page",
+   "Use the appropriate provider route or submit the normal sitemap",
+   "Inspect the URL later and log the observed index status"
+  ],
+  "context": [
+   "Open search.google.comWebsite / reference"
+  ],
+  "bot_workflow": "Restrict special notification API to eligible job or livestream pages.",
+  "do_it_yourself": "For ordinary service pages use crawlable links, sitemap and Search Console.",
+  "completion_evidence": "Correct route selected per page type"
+ },
+ {
+  "source_id": "FG-034",
+  "source_number": 34,
+  "department": "SEO",
+  "group": "Local discovery and reputation",
+  "title": "Local listing claim and verification",
+  "classification": "Partial, conditional or multi-system API",
+  "links": [
+   {
+    "label": "Open business.google.com",
+    "url": "https://business.google.com/"
+   },
+   {
+    "label": "Website / reference",
+    "url": "https://developers.google.com/my-business/content/prereqs?hl=en"
+   }
+  ],
+  "steps": [
+   "Search Maps for the business and existing duplicates",
+   "Claim the correct location and follow the offered verification steps",
+   "Have the owner invite MBM and verify access"
+  ],
+  "context": [
+   "Open business.google.comWebsite / reference"
+  ],
+  "bot_workflow": "Check for duplicate locations, gather evidence and guide verification.",
+  "do_it_yourself": "Client completes provider-selected verification and grants manager access.",
+  "completion_evidence": "Correct location verified once"
+ },
+ {
+  "source_id": "FG-035",
+  "source_number": 35,
+  "department": "SEO",
+  "group": "Local discovery and reputation",
+  "title": "Local listing maintenance",
+  "classification": "Partial, conditional or multi-system API",
+  "links": [
+   {
+    "label": "Open business.google.com",
+    "url": "https://business.google.com/"
+   },
+   {
+    "label": "Website / reference",
+    "url": "https://developers.google.com/my-business/content/policies"
+   }
+  ],
+  "steps": [
+   "Check hours, holiday exceptions, category, service area and photos",
+   "Get authorization for the exact edits",
+   "Update the listing and compare the visible result"
+  ],
+  "context": [
+   "Open business.google.comWebsite / reference"
+  ],
+  "bot_workflow": "Draft hours, holiday closures, service areas, categories, photos and approved changes.",
+  "do_it_yourself": "Edit Business Profile and inspect live result.",
+  "completion_evidence": "Accurate location data and specific client consent"
+ },
+ {
+  "source_id": "FG-036",
+  "source_number": 36,
+  "department": "SEO",
+  "group": "Local discovery and reputation",
+  "title": "Apple and secondary discovery",
+  "classification": "Partial, conditional or multi-system API",
+  "links": [
+   {
+    "label": "Website / reference",
+    "url": "https://businessconnect.apple.com/"
+   }
+  ],
+  "steps": [
+   "Check the address, phone, website and map pin on each directory",
+   "Claim or request access through the relevant provider",
+   "Correct mismatches and save the verified listing URLs"
+  ],
+  "context": [
+   "Use the client’s authorized workspace or business records for this task. Website / reference"
+  ],
+  "bot_workflow": "Compare public location data, map pins and phone numbers across channels.",
+  "do_it_yourself": "Claim through Apple Business and audit Bing manually; confirm partner access separately.",
+  "completion_evidence": "Matching name, address and phone"
+ },
+ {
+  "source_id": "FG-037",
+  "source_number": 37,
+  "department": "SEO",
+  "group": "Local discovery and reputation",
+  "title": "Reviews and responses",
+  "classification": "Partial, conditional or multi-system API",
+  "links": [
+   {
+    "label": "Open business.google.com",
+    "url": "https://business.google.com/"
+   },
+   {
+    "label": "Website / reference",
+    "url": "https://www.ftc.gov/business-guidance/resources/consumer-reviews-testimonials-rule-questions-answers"
+   }
+  ],
+  "steps": [
+   "Select a consistent real customer event for neutral review requests",
+   "Draft the request or response and review sensitive complaints",
+   "Approve release and track replies and opt-outs"
+  ],
+  "context": [
+   "Open business.google.comWebsite / reference"
+  ],
+  "bot_workflow": "Trigger neutral request on a consistent service event; draft responses and escalate sensitive reviews.",
+  "do_it_yourself": "Approve response or send neutral request in provider UI.",
+  "completion_evidence": "No sentiment filtering; response and opt-out recorded"
+ },
+ {
+  "source_id": "FG-038",
+  "source_number": 38,
+  "department": "SEO",
+  "group": "Content, international search and reporting",
+  "title": "Editorial SEO and authority",
+  "classification": "Partial, conditional or multi-system API",
+  "links": [
+   {
+    "label": "Website / reference",
+    "url": "https://developers.google.com/search/docs/fundamentals/seo-starter-guide"
+   }
+  ],
+  "steps": [
+   "Select a customer question backed by search or sales evidence",
+   "Interview a qualified expert and draft the answer with sources",
+   "Review claims and approve distribution"
+  ],
+  "context": [
+   "Use the client’s authorized workspace or business records for this task. Website / reference"
+  ],
+  "bot_workflow": "Draft qualified articles, expert interview questions and relevant outreach targets.",
+  "do_it_yourself": "Expert checks claims; owner approves publication and outreach.",
+  "completion_evidence": "Published reference with provenance and relevant links"
+ },
+ {
+  "source_id": "FG-039",
+  "source_number": 39,
+  "department": "SEO",
+  "group": "Content, international search and reporting",
+  "title": "International SEO",
+  "classification": "Partial, conditional or multi-system API",
+  "links": [
+   {
+    "label": "Open search.google.com",
+    "url": "https://search.google.com/search-console/"
+   },
+   {
+    "label": "Website / reference",
+    "url": "https://help.shopify.com/en/manual/markets/seo"
+   }
+  ],
+  "steps": [
+   "Map each locale to its intended URL and currency",
+   "Review translated buying language, canonicals and hreflang",
+   "Test links and a purchase journey from each target market"
+  ],
+  "context": [
+   "Open search.google.comWebsite / reference"
+  ],
+  "bot_workflow": "Map language-region URLs, translation ownership, canonical and reciprocal hreflang.",
+  "do_it_yourself": "Native reviewer checks intent, currency, shipping and return copy.",
+  "completion_evidence": "Correct language landing page by market"
+ },
+ {
+  "source_id": "FG-040",
+  "source_number": 40,
+  "department": "SEO",
+  "group": "Content, international search and reporting",
+  "title": "Search reporting",
+  "classification": "Documented external API",
+  "links": [
+   {
+    "label": "Open search.google.com",
+    "url": "https://search.google.com/search-console/"
+   },
+   {
+    "label": "Website / reference",
+    "url": "https://developers.google.com/webmaster-tools"
+   }
+  ],
+  "steps": [
+   "Select equivalent date ranges and segment by device and location",
+   "Compare clicks and impressions with qualified leads or sales",
+   "Explain material changes and record the next experiment"
+  ],
+  "context": [
+   "Open search.google.comWebsite / reference"
+  ],
+  "bot_workflow": "Segment Search Console clicks, impressions and pages by device and geography.",
+  "do_it_yourself": "Compare equivalent periods with GA4 and sales records.",
+  "completion_evidence": "Changes linked to commercial outcomes where possible"
+ },
+ {
+  "source_id": "FG-042",
+  "source_number": 42,
+  "department": "Marketing",
+  "group": "Meta advertising",
+  "title": "Meta ad account setup",
+  "classification": "Partial, conditional or multi-system API",
+  "links": [
+   {
+    "label": "Open business.facebook.com",
+    "url": "https://business.facebook.com/"
+   },
+   {
+    "label": "Website / reference",
+    "url": "https://developers.facebook.com/docs/business-management-apis/business-manager-api/"
+   }
+  ],
+  "steps": [
+   "Select the client’s business portfolio and look for an existing ad account",
+   "Request partner access or have an eligible owner create the account",
+   "Verify account ID, time zone, currency and funding owner"
+  ],
+  "context": [
+   "Open business.facebook.comWebsite / reference"
+  ],
+  "bot_workflow": "Discover assigned assets and request eligible business ad account creation through Business Management API.",
+  "do_it_yourself": "Client grants partner access or creates account in Business Settings and adds funding.",
+  "completion_evidence": "Correct business, account, currency and payment owner"
+ },
+ {
+  "source_id": "FG-043",
+  "source_number": 43,
+  "department": "Marketing",
+  "group": "Meta advertising",
+  "title": "Meta campaigns and creative",
+  "classification": "API-assisted with owner approval",
+  "links": [
+   {
+    "label": "Open www.facebook.com",
+    "url": "https://www.facebook.com/adsmanager/"
+   },
+   {
+    "label": "Website / reference",
+    "url": "https://www.facebook.com/business/tools/ads-manager"
+   }
+  ],
+  "steps": [
+   "In Ads Manager select the client account and create a paused campaign",
+   "Set objective, conversion event, geography, placements, audience and budget",
+   "Add creative and destination, preview placements, then request launch approval"
+  ],
+  "context": [
+   "Open www.facebook.comWebsite / reference"
+  ],
+  "bot_workflow": "Build paused campaign, ad set and creative from approved geography, objective, placements, copy and destination.",
+  "do_it_yourself": "Review in Ads Manager, verify preview and authorize activation.",
+  "completion_evidence": "Remote IDs, approved creative version and paused/live readback"
+ },
+ {
+  "source_id": "FG-044",
+  "source_number": 44,
+  "department": "Marketing",
+  "group": "Meta advertising",
+  "title": "Meta lead capture",
+  "classification": "Partial, conditional or multi-system API",
+  "links": [
+   {
+    "label": "Open business.facebook.com",
+    "url": "https://business.facebook.com/"
+   },
+   {
+    "label": "Website / reference",
+    "url": "https://developers.facebook.com/docs/business-management-apis/business-manager-api/"
+   }
+  ],
+  "steps": [
+   "Select the client Page and lead form",
+   "Map form fields and consent wording to CRM fields",
+   "Send a test lead and confirm it appears once for the correct client"
+  ],
+  "context": [
+   "Open business.facebook.comWebsite / reference"
+  ],
+  "bot_workflow": "Map approved lead form fields and sync leads to CRM; deduplicate and preserve consent text.",
+  "do_it_yourself": "Download authorized test lead and map columns in intake.",
+  "completion_evidence": "Test lead arrives once with correct client attribution"
+ },
+ {
+  "source_id": "FG-045",
+  "source_number": 45,
+  "department": "Marketing",
+  "group": "Meta advertising",
+  "title": "Meta conversion measurement",
+  "classification": "Partial, conditional or multi-system API",
+  "links": [
+   {
+    "label": "Open business.facebook.com",
+    "url": "https://business.facebook.com/"
+   },
+   {
+    "label": "Website / reference",
+    "url": "https://developers.facebook.com/docs/marketing-api/conversions-api/"
+   }
+  ],
+  "steps": [
+   "Select the client dataset and define the conversion event",
+   "Match browser and server event IDs for the same action",
+   "Inspect Test Events for one deduplicated outcome"
+  ],
+  "context": [
+   "Open business.facebook.comWebsite / reference"
+  ],
+  "bot_workflow": "Send eligible server events and match event ID for corresponding browser event.",
+  "do_it_yourself": "Check test events and deduplication in Events Manager.",
+  "completion_evidence": "One business outcome counted once"
+ },
+ {
+  "source_id": "FG-046",
+  "source_number": 46,
+  "department": "Marketing",
+  "group": "Meta advertising",
+  "title": "Meta spend optimization",
+  "classification": "API-assisted with owner approval",
+  "links": [
+   {
+    "label": "Open www.facebook.com",
+    "url": "https://www.facebook.com/adsmanager/"
+   },
+   {
+    "label": "Website / reference",
+    "url": "https://www.facebook.com/business/tools/ads-manager"
+   }
+  ],
+  "steps": [
+   "Compare spend, frequency, qualified leads and contribution by ad set",
+   "Draft the exact change with a spend ceiling and expiry",
+   "Approve, apply and verify the changed settings"
+  ],
+  "context": [
+   "Open www.facebook.comWebsite / reference"
+  ],
+  "bot_workflow": "Read insights, detect wasted spend or creative fatigue, draft pause or reallocation.",
+  "do_it_yourself": "Compare qualified sales, frequency and marginal CPA in Ads Manager.",
+  "completion_evidence": "Approved change and subsequent readback"
+ },
+ {
+  "source_id": "FG-047",
+  "source_number": 47,
+  "department": "Marketing",
+  "group": "Google advertising and attribution",
+  "title": "Google Ads client creation",
+  "classification": "Partial, conditional or multi-system API",
+  "links": [
+   {
+    "label": "Open ads.google.com",
+    "url": "https://ads.google.com/"
+   },
+   {
+    "label": "Website / reference",
+    "url": "https://developers.google.com/google-ads/api/docs/account-management/create-account?hl=en"
+   }
+  ],
+  "steps": [
+   "Open the manager account and check for an existing client account",
+   "Link it or create an eligible account with approved currency and time zone",
+   "Confirm account ID, billing owner and permissions"
+  ],
+  "context": [
+   "Open ads.google.comWebsite / reference"
+  ],
+  "bot_workflow": "Use eligible manager and CreateCustomerClient after validating account settings.",
+  "do_it_yourself": "Create or link client through manager UI and confirm billing and access.",
+  "completion_evidence": "Customer ID, currency, time zone and access"
+ },
+ {
+  "source_id": "FG-048",
+  "source_number": 48,
+  "department": "Marketing",
+  "group": "Google advertising and attribution",
+  "title": "Google Ads access and authentication",
+  "classification": "Partial, conditional or multi-system API",
+  "links": [
+   {
+    "label": "Open ads.google.com",
+    "url": "https://ads.google.com/"
+   },
+   {
+    "label": "Website / reference",
+    "url": "https://developers.google.com/google-ads/api/rest/auth"
+   }
+  ],
+  "steps": [
+   "Check the manager account and API Center token level",
+   "Authorize only the required client access",
+   "Run a read-only check against the intended customer ID"
+  ],
+  "context": [
+   "Open ads.google.comWebsite / reference"
+  ],
+  "bot_workflow": "Check OAuth access, developer token and manager/client relationship before reads or writes.",
+  "do_it_yourself": "Grant manager access and confirm API Center token level.",
+  "completion_evidence": "Read-only smoke test on correct customer"
+ },
+ {
+  "source_id": "FG-049",
+  "source_number": 49,
+  "department": "Marketing",
+  "group": "Google advertising and attribution",
+  "title": "Google search campaign",
+  "classification": "API-assisted with owner approval",
+  "links": [
+   {
+    "label": "Open ads.google.com",
+    "url": "https://ads.google.com/"
+   },
+   {
+    "label": "Website / reference",
+    "url": "https://developers.google.com/google-ads/api/docs/campaigns/overview"
+   }
+  ],
+  "steps": [
+   "Create a paused Search campaign in the client account",
+   "Set location, budget, ad groups, keywords, negatives and responsive ads",
+   "Preview assets, verify conversions and request launch approval"
+  ],
+  "context": [
+   "Open ads.google.comWebsite / reference"
+  ],
+  "bot_workflow": "Draft paused campaign, budget, location targeting, ad groups, keywords, negatives, responsive ads and assets.",
+  "do_it_yourself": "Review search intent, exclusions and destination in Google Ads.",
+  "completion_evidence": "Preview accepted; owner controls launch"
+ },
+ {
+  "source_id": "FG-050",
+  "source_number": 50,
+  "department": "Marketing",
+  "group": "Google advertising and attribution",
+  "title": "Shopping and catalog ads",
+  "classification": "Partial, conditional or multi-system API",
+  "links": [
+   {
+    "label": "Open merchants.google.com",
+    "url": "https://merchants.google.com/"
+   },
+   {
+    "label": "Website / reference",
+    "url": "https://developers.google.com/merchant/api/reference/rpc/google.shopping.merchant.products.v1/Types/ProductStatus"
+   }
+  ],
+  "steps": [
+   "Check products and diagnostics in Merchant Center",
+   "Fix identifiers, availability, price and destination mismatches",
+   "Confirm product eligibility before activating shopping ads"
+  ],
+  "context": [
+   "Open merchants.google.comWebsite / reference"
+  ],
+  "bot_workflow": "Validate feed identifiers, availability, prices and landing-page agreement before campaign creation.",
+  "do_it_yourself": "Inspect Merchant Center diagnostics and policy issues.",
+  "completion_evidence": "Eligible products and sample checkout in target market"
+ },
+ {
+  "source_id": "FG-051",
+  "source_number": 51,
+  "department": "Marketing",
+  "group": "Google advertising and attribution",
+  "title": "Search terms and budget pacing",
+  "classification": "API-assisted with owner approval",
+  "links": [
+   {
+    "label": "Open ads.google.com",
+    "url": "https://ads.google.com/"
+   },
+   {
+    "label": "Website / reference",
+    "url": "https://support.google.com/google-ads/answer/2375423"
+   }
+  ],
+  "steps": [
+   "Review spend and search terms by geography and outcome",
+   "Choose exclusions or bid changes with a written reason",
+   "Approve and check pacing after the change"
+  ],
+  "context": [
+   "Open ads.google.comWebsite / reference"
+  ],
+  "bot_workflow": "Group queries by relevance; propose negatives, bid changes and caps with forecast.",
+  "do_it_yourself": "Review spend by location and qualified conversion. Inspect overdelivery terms.",
+  "completion_evidence": "Audited approved change with budget variance alert"
+ },
+ {
+  "source_id": "FG-052",
+  "source_number": 52,
+  "department": "Marketing",
+  "group": "Google advertising and attribution",
+  "title": "Offline lead conversion",
+  "classification": "Partial, conditional or multi-system API",
+  "links": [
+   {
+    "label": "Website / reference",
+    "url": "https://developers.google.com/data-manager/api"
+   }
+  ],
+  "steps": [
+   "Map a real CRM qualification or sale to a conversion action",
+   "Check consent, identifiers, event time and duplicate handling",
+   "Test the Data Manager import and inspect diagnostics"
+  ],
+  "context": [
+   "Use the client’s authorized workspace or business records for this task. Website / reference"
+  ],
+  "bot_workflow": "Join CRM outcomes to eligible identifiers and send approved events using Data Manager for new integrations.",
+  "do_it_yourself": "Review import diagnostics and compare qualified sales to CRM records.",
+  "completion_evidence": "Accepted events with duplicate and consent checks"
+ },
+ {
+  "source_id": "FG-053",
+  "source_number": 53,
+  "department": "Marketing",
+  "group": "Google advertising and attribution",
+  "title": "Attribution instrumentation",
+  "classification": "Partial, conditional or multi-system API",
+  "links": [
+   {
+    "label": "Open tagmanager.google.com",
+    "url": "https://tagmanager.google.com/"
+   },
+   {
+    "label": "Website / reference",
+    "url": "https://developers.google.com/tag-platform/tag-manager/api/v2"
+   }
+  ],
+  "steps": [
+   "Define events and approved UTM names",
+   "Preview GTM changes for accept, decline and repeat submit paths",
+   "Confirm expected event counts before publishing"
+  ],
+  "context": [
+   "Open tagmanager.google.comWebsite / reference"
+  ],
+  "bot_workflow": "Version UTM scheme, conversion definitions, consent behavior and GTM workspace edits.",
+  "do_it_yourself": "Preview tags on accept, decline, duplicate submit and checkout return.",
+  "completion_evidence": "One expected event per actual action"
+ },
+ {
+  "source_id": "FG-054",
+  "source_number": 54,
+  "department": "Marketing",
+  "group": "Google advertising and attribution",
+  "title": "Ad QA and disapproval",
+  "classification": "Partial, conditional or multi-system API",
+  "links": [
+   {
+    "label": "Open ads.google.com",
+    "url": "https://ads.google.com/"
+   },
+   {
+    "label": "Website / reference",
+    "url": "https://developers.google.com/google-ads/api/docs/campaigns/overview"
+   }
+  ],
+  "steps": [
+   "Read the exact rejection reason and inspect the landing page",
+   "Correct substantiated issues or assemble evidence for a review",
+   "Submit an approved appeal and track the actual decision"
+  ],
+  "context": [
+   "Open ads.google.comWebsite / reference"
+  ],
+  "bot_workflow": "Check destinations, claims, policy flags, account standing and rejected assets; route appeals.",
+  "do_it_yourself": "Client supplies substantiation and reviews appeal in platform.",
+  "completion_evidence": "Verified resolution or explicit blocked state"
+ },
+ {
+  "source_id": "FG-055",
+  "source_number": 55,
+  "department": "Marketing",
+  "group": "Social channels and partnerships",
+  "title": "Social account creation",
+  "classification": "Human or specialist completion",
+  "links": [
+   {
+    "label": "Website / reference",
+    "url": "https://developers.facebook.com/docs/business-management-apis/business-manager-api/"
+   }
+  ],
+  "steps": [
+   "Choose a client-owned email and check handle availability",
+   "Have the owner register and complete identity verification and MFA",
+   "Set bio, profile image and delegated agency access"
+  ],
+  "context": [
+   "Use the client’s authorized workspace or business records for this task. Website / reference"
+  ],
+  "bot_workflow": "Prepare handle, bio, links, image sizes and recovery checklist. Use owner onboarding for consumer identities.",
+  "do_it_yourself": "Owner registers, completes challenges and delegates access.",
+  "completion_evidence": "Client-owned profile and recovery path tested"
+ },
+ {
+  "source_id": "FG-057",
+  "source_number": 57,
+  "department": "Marketing",
+  "group": "Social channels and partnerships",
+  "title": "Social scheduling and publishing",
+  "classification": "API-assisted with owner approval",
+  "links": [
+   {
+    "label": "Open publish.buffer.com",
+    "url": "https://publish.buffer.com/"
+   },
+   {
+    "label": "Website / reference",
+    "url": "https://developers.buffer.com/guides/getting-started.html"
+   }
+  ],
+  "steps": [
+   "Open the correct channel in Buffer and create a post",
+   "Add approved assets, preview format and select local publishing time",
+   "Confirm it enters the queue and capture the published permalink"
+  ],
+  "context": [
+   "Open publish.buffer.comWebsite / reference"
+  ],
+  "bot_workflow": "Resolve Buffer channel, validate format, create approved post and reconcile publication status.",
+  "do_it_yourself": "Open Buffer queue, preview and schedule; complete native-only steps when prompted.",
+  "completion_evidence": "Published permalink or actionable failure"
+ },
+ {
+  "source_id": "FG-058",
+  "source_number": 58,
+  "department": "Marketing",
+  "group": "Social channels and partnerships",
+  "title": "Community and inbox",
+  "classification": "Partial, conditional or multi-system API",
+  "links": [
+   {
+    "label": "Website / reference",
+    "url": "https://support.buffer.com/en-us/articles/what-is-buffers-api-GtIYIQilz5"
+   }
+  ],
+  "steps": [
+   "Open the account inbox and classify the conversation",
+   "Draft an answer using approved policy or escalate to staff",
+   "Send only with authorization and log resolution"
+  ],
+  "context": [
+   "Use the client’s authorized workspace or business records for this task. Website / reference"
+  ],
+  "bot_workflow": "Classify questions, complaints and high-risk messages; prepare suggested replies.",
+  "do_it_yourself": "Respond in native inbox when API access or feature support is missing.",
+  "completion_evidence": "Thread owner, response time and escalation outcome"
+ },
+ {
+  "source_id": "FG-059",
+  "source_number": 59,
+  "department": "Marketing",
+  "group": "Social channels and partnerships",
+  "title": "Organic performance",
+  "classification": "Partial, conditional or multi-system API",
+  "links": [
+   {
+    "label": "Website / reference",
+    "url": "https://support.buffer.com/en-us/articles/what-is-buffers-api-GtIYIQilz5"
+   }
+  ],
+  "steps": [
+   "Export native channel insights for the reporting window",
+   "Align time zone and metric definitions across channels",
+   "Match tagged visits and qualified conversions to the campaign"
+  ],
+  "context": [
+   "Use the client’s authorized workspace or business records for this task. Website / reference"
+  ],
+  "bot_workflow": "Read supported native insights or import dated exports. Mark missing metrics.",
+  "do_it_yourself": "Compare platform insights and Buffer UI with tracked conversions.",
+  "completion_evidence": "Report states source, time zone and omissions"
+ },
+ {
+  "source_id": "FG-060",
+  "source_number": 60,
+  "department": "Marketing",
+  "group": "Social channels and partnerships",
+  "title": "Creator and referral partnerships",
+  "classification": "Human or specialist completion",
+  "links": [
+   {
+    "label": "Website / reference",
+    "url": "https://www.ftc.gov/business-guidance/resources/consumer-reviews-testimonials-rule-questions-answers"
+   }
+  ],
+  "steps": [
+   "List partners whose audience matches the client’s buyers",
+   "Agree on compensation, usage rights and disclosures",
+   "Issue approved tracking links and reconcile conversions"
+  ],
+  "context": [
+   "Use the client’s authorized workspace or business records for this task. Website / reference"
+  ],
+  "bot_workflow": "Score opted-in partners, draft briefs, rights and tracked links; verify actual conversions.",
+  "do_it_yourself": "Negotiate rights, compensation, disclosures and permission to reuse content.",
+  "completion_evidence": "Approved agreement, attributable sales and expiry date"
+ },
+ {
+  "source_id": "FG-066",
+  "source_number": 66,
+  "department": "Marketing",
+  "group": "Retention and email",
+  "title": "Email setup and deliverability",
+  "classification": "Partial, conditional or multi-system API",
+  "links": [
+   {
+    "label": "Open dash.cloudflare.com",
+    "url": "https://dash.cloudflare.com/"
+   },
+   {
+    "label": "Website / reference",
+    "url": "https://support.google.com/a/answer/81126"
+   }
+  ],
+  "steps": [
+   "Choose a sending subdomain and obtain provider DNS values",
+   "Publish records in Cloudflare and verify alignment",
+   "Send a test message and inspect headers and suppression handling"
+  ],
+  "context": [
+   "Open dash.cloudflare.comWebsite / reference"
+  ],
+  "bot_workflow": "Verify sending subdomain and alignment; ingest bounces, complaints and unsubscribes.",
+  "do_it_yourself": "Publish DNS, inspect headers and send to approved test inboxes.",
+  "completion_evidence": "Authentication passes and suppressed contacts stay excluded"
+ },
+ {
+  "source_id": "FG-067",
+  "source_number": 67,
+  "department": "Marketing",
+  "group": "Retention and email",
+  "title": "Transactional and retention email",
+  "classification": "API-assisted with owner approval",
+  "links": [
+   {
+    "label": "Website / reference",
+    "url": "https://resend.com/docs/api-reference/introduction"
+   }
+  ],
+  "steps": [
+   "Select a consented segment and exclude suppressed addresses",
+   "Preview template, sender, links and unsubscribe",
+   "Approve the send and review delivery and measured response"
+  ],
+  "context": [
+   "Use the client’s authorized workspace or business records for this task. Website / reference"
+  ],
+  "bot_workflow": "Segment by purchase, dormancy, service renewal and permission; render approved templates.",
+  "do_it_yourself": "Preview and approve cohort, offer, unsubscribe and cadence.",
+  "completion_evidence": "Delivery, conversions, unsubscribe and holdout lift"
+ },
+ {
+  "source_id": "FG-075",
+  "source_number": 75,
+  "department": "Marketing",
+  "group": "Retention and email",
+  "title": "Retention, loyalty and referrals",
+  "classification": "Internal MBM workflow to build or verify",
+  "links": [
+   {
+    "label": "Project reference",
+    "url": "https://github.com/moneymarquez/MADE-BY-MARQ"
+   }
+  ],
+  "steps": [
+   "Select a lapsed or repeat cohort with permission",
+   "Estimate offer cost and define a comparison group",
+   "Review repeat contribution after approved campaign"
+  ],
+  "context": [
+   "Use the client’s authorized workspace or business records for this task. Project reference"
+  ],
+  "bot_workflow": "Segment repeat customers, model offer cost and draft an approved win-back experiment.",
+  "do_it_yourself": "Select eligible cohort and compare repeat contribution with holdout.",
+  "completion_evidence": "Incremental contribution after discounts"
+ },
+ {
+  "source_id": "FG-041",
+  "source_number": 41,
+  "department": "Sales & client delivery",
+  "group": "Accounts, leads and proposals",
+  "title": "Client account handoff",
+  "classification": "Human or specialist completion",
+  "links": [
+   {
+    "label": "Website / reference",
+    "url": "https://developers.facebook.com/docs/business-management-apis/business-manager-api/"
+   }
+  ],
+  "steps": [
+   "Inventory client-owned assets and recovery contacts",
+   "Have the client invite the agency using delegated access",
+   "Check read access and record offboarding responsibility"
+  ],
+  "context": [
+   "Use the client’s authorized workspace or business records for this task. Website / reference"
+  ],
+  "bot_workflow": "Prepare checklist for personal identity, business asset, delegated role, billing owner, MFA and recovery.",
+  "do_it_yourself": "Client creates or recovers personal login, accepts terms and invites MBM.",
+  "completion_evidence": "Client keeps ownership; access can be revoked"
+ },
+ {
+  "source_id": "FG-061",
+  "source_number": 61,
+  "department": "Sales & client delivery",
+  "group": "Accounts, leads and proposals",
+  "title": "Lead sourcing and import",
+  "classification": "Partial, conditional or multi-system API",
+  "links": [
+   {
+    "label": "Website / reference",
+    "url": "https://developers.google.com/maps/documentation/places/web-service/policies"
+   }
+  ],
+  "steps": [
+   "Verify source rights and suppression status",
+   "Preview CSV mappings, normalize contacts and deduplicate",
+   "Import eligible records and inspect a sample"
+  ],
+  "context": [
+   "Use the client’s authorized workspace or business records for this task. Website / reference"
+  ],
+  "bot_workflow": "Import permitted first-party or licensed records; normalize, deduplicate and apply suppression.",
+  "do_it_yourself": "Review source rights and preview CSV field mapping before import.",
+  "completion_evidence": "Source and contactability preserved per record"
+ },
+ {
+  "source_id": "FG-062",
+  "source_number": 62,
+  "department": "Sales & client delivery",
+  "group": "Accounts, leads and proposals",
+  "title": "Lead qualification and routing",
+  "classification": "Internal MBM workflow to build or verify",
+  "links": [
+   {
+    "label": "Project reference",
+    "url": "https://github.com/moneymarquez/MADE-BY-MARQ"
+   }
+  ],
+  "steps": [
+   "Review service area, need, budget and urgency",
+   "Assign the lead to a responsible person and due time",
+   "Check routing and record any score override"
+  ],
+  "context": [
+   "Use the client’s authorized workspace or business records for this task. Project reference"
+  ],
+  "bot_workflow": "Score fit, urgency, budget and service area; assign owner and SLA; flag uncertain cases.",
+  "do_it_yourself": "Review rationale and override with reason in CRM.",
+  "completion_evidence": "Qualified records reach correct owner"
+ },
+ {
+  "source_id": "FG-063",
+  "source_number": 63,
+  "department": "Sales & client delivery",
+  "group": "Accounts, leads and proposals",
+  "title": "Instant lead follow-up",
+  "classification": "API-assisted with owner approval",
+  "links": [
+   {
+    "label": "Website / reference",
+    "url": "https://business.whatsapp.com/policy"
+   }
+  ],
+  "steps": [
+   "Check channel permission and elapsed time since inquiry",
+   "Choose approved acknowledgement and verify recipient",
+   "Send with authorization and record delivery or failure"
+  ],
+  "context": [
+   "Use the client’s authorized workspace or business records for this task. Website / reference"
+  ],
+  "bot_workflow": "Queue approved acknowledgement with channel consent, business hours and escalation timers.",
+  "do_it_yourself": "Approve template or call back from CRM queue.",
+  "completion_evidence": "Delivery status and elapsed time to first response"
+ },
+ {
+  "source_id": "FG-073",
+  "source_number": 73,
+  "department": "Sales & client delivery",
+  "group": "Accounts, leads and proposals",
+  "title": "Estimates and proposal drafts",
+  "classification": "Internal MBM workflow to build or verify",
+  "links": [
+   {
+    "label": "Project reference",
+    "url": "https://github.com/moneymarquez/MADE-BY-MARQ"
+   }
+  ],
+  "steps": [
+   "Select services with required inputs and prerequisites",
+   "Calculate three tiers including recurring and third-party charges",
+   "Review exclusions and blockers before owner approval"
+  ],
+  "context": [
+   "Use the client’s authorized workspace or business records for this task. Project reference"
+  ],
+  "bot_workflow": "Compose editable scope from catalog, dependencies, labor, fees and exclusions; calculate three tiers deterministically.",
+  "do_it_yourself": "Select services, adjust approved rates and review complete proposal.",
+  "completion_evidence": "Versioned proposal; hard blockers prevent submission"
+ },
+ {
+  "source_id": "FG-074",
+  "source_number": 74,
+  "department": "Sales & client delivery",
+  "group": "Accounts, leads and proposals",
+  "title": "Sales pipeline and follow-up",
+  "classification": "Internal MBM workflow to build or verify",
+  "links": [
+   {
+    "label": "Project reference",
+    "url": "https://github.com/moneymarquez/MADE-BY-MARQ"
+   }
+  ],
+  "steps": [
+   "Open stalled opportunities by stage and last activity",
+   "Choose a next action, responsible person and date",
+   "Record the outcome and reason for loss or delay"
+  ],
+  "context": [
+   "Use the client’s authorized workspace or business records for this task. Project reference"
+  ],
+  "bot_workflow": "Prioritize dormant proposals, missing inputs and stalled deals; draft next action.",
+  "do_it_yourself": "Review stages, call prospects with authorization and log outcome.",
+  "completion_evidence": "Stage history, next date and reason lost"
+ },
+ {
+  "source_id": "FG-064",
+  "source_number": 64,
+  "department": "Sales & client delivery",
+  "group": "Booking and customer care",
+  "title": "Appointment availability and booking",
+  "classification": "API-assisted with owner approval",
+  "links": [
+   {
+    "label": "Open calendar.google.com",
+    "url": "https://calendar.google.com/"
+   },
+   {
+    "label": "Website / reference",
+    "url": "https://developers.google.com/workspace/calendar/api/v3/reference/freebusy/query"
+   }
+  ],
+  "steps": [
+   "Check calendar, time zone, buffers and availability",
+   "Recheck the selected slot and add guest and Meet details",
+   "Confirm one event and the correct invitation"
+  ],
+  "context": [
+   "Open calendar.google.comWebsite / reference"
+  ],
+  "bot_workflow": "Query free/busy, apply buffers and local time zone, recheck slot, create event with stable ID and Meet if configured.",
+  "do_it_yourself": "Select a slot, calendar and guests in Calendar.",
+  "completion_evidence": "Single event and correct invitees across DST"
+ },
+ {
+  "source_id": "FG-065",
+  "source_number": 65,
+  "department": "Sales & client delivery",
+  "group": "Booking and customer care",
+  "title": "Rescheduling, reminders and no-shows",
+  "classification": "API-assisted with owner approval",
+  "links": [
+   {
+    "label": "Open calendar.google.com",
+    "url": "https://calendar.google.com/"
+   },
+   {
+    "label": "Website / reference",
+    "url": "https://developers.google.com/workspace/calendar/api/v3/reference/events/insert?hl=en"
+   }
+  ],
+  "steps": [
+   "Locate the original event and queued reminders",
+   "Move or cancel it and replace obsolete reminders",
+   "Verify the updated event, time zone and messages"
+  ],
+  "context": [
+   "Open calendar.google.comWebsite / reference"
+  ],
+  "bot_workflow": "Cancel obsolete reminders on changes, offer alternatives and log no-show rebooking.",
+  "do_it_yourself": "Update Calendar, review pending reminders and call when needed.",
+  "completion_evidence": "No stale reminders after cancel or reschedule"
+ },
+ {
+  "source_id": "FG-076",
+  "source_number": 76,
+  "department": "Sales & client delivery",
+  "group": "Booking and customer care",
+  "title": "Customer service automation",
+  "classification": "Internal MBM workflow to build or verify",
+  "links": [
+   {
+    "label": "Project reference",
+    "url": "https://github.com/moneymarquez/MADE-BY-MARQ"
+   }
+  ],
+  "steps": [
+   "Classify incoming requests and match an approved policy",
+   "Resolve routine cases or assign a named human for exceptions",
+   "Check reopened cases and client feedback"
+  ],
+  "context": [
+   "Use the client’s authorized workspace or business records for this task. Project reference"
+  ],
+  "bot_workflow": "Classify requests, retrieve approved policy, draft response and route exceptions.",
+  "do_it_yourself": "Staff reviews sensitive requests and takes ownership of unresolved cases.",
+  "completion_evidence": "Resolution time, reopen rate and satisfaction"
+ },
+ {
+  "source_id": "FG-080",
+  "source_number": 80,
+  "department": "Sales & client delivery",
+  "group": "Onboarding, delivery and reporting",
+  "title": "Countersign and onboarding gate",
+  "classification": "Internal MBM workflow to build or verify",
+  "links": [
+   {
+    "label": "Project reference",
+    "url": "https://github.com/moneymarquez/MADE-BY-MARQ"
+   }
+  ],
+  "steps": [
+   "Verify accepted proposal, client signature and initial payment",
+   "Owner reviews and countersigns the correct agreement",
+   "Release onboarding only after the required records reconcile"
+  ],
+  "context": [
+   "Use the client’s authorized workspace or business records for this task. Project reference"
+  ],
+  "bot_workflow": "Verify accepted proposal, client signature and required payment, request owner countersign, then release onboarding.",
+  "do_it_yourself": "Owner reviews commercial checklist and personally countersigns.",
+  "completion_evidence": "Blocked transitions return reason; project stays inactive until eligible"
+ },
+ {
+  "source_id": "FG-081",
+  "source_number": 81,
+  "department": "Sales & client delivery",
+  "group": "Onboarding, delivery and reporting",
+  "title": "Onboarding and asset collection",
+  "classification": "Internal MBM workflow to build or verify",
+  "links": [
+   {
+    "label": "Project reference",
+    "url": "https://github.com/moneymarquez/MADE-BY-MARQ"
+   }
+  ],
+  "steps": [
+   "Request client contacts, delegated access, brand kit and baselines",
+   "Test each grant without collecting personal passwords",
+   "Assign an owner and deadline to missing inputs"
+  ],
+  "context": [
+   "Use the client’s authorized workspace or business records for this task. Project reference"
+  ],
+  "bot_workflow": "Request approved contacts, account grants, brand files, baseline data and capacity constraints.",
+  "do_it_yourself": "Use intake checklist and record access tests without entering passwords in CRM.",
+  "completion_evidence": "Named owner for every missing input"
+ },
+ {
+  "source_id": "FG-089",
+  "source_number": 89,
+  "department": "Sales & client delivery",
+  "group": "Onboarding, delivery and reporting",
+  "title": "Project delivery and client reporting",
+  "classification": "Internal MBM workflow to build or verify",
+  "links": [
+   {
+    "label": "Project reference",
+    "url": "https://github.com/moneymarquez/MADE-BY-MARQ"
+   }
+  ],
+  "steps": [
+   "Compare actual tasks and deliverables to approved scope",
+   "Review release permissions as the intended client",
+   "Deliver the approved version and compare outcomes to baseline"
+  ],
+  "context": [
+   "Use the client’s authorized workspace or business records for this task. Project reference"
+  ],
+  "bot_workflow": "Convert approved scope to tasks and milestones; compare baseline, target and actual with sources.",
+  "do_it_yourself": "Review deliverable, approve release, inspect portal as client and discuss results.",
+  "completion_evidence": "Client can access only approved deliverables"
+ },
+ {
+  "source_id": "FG-134",
+  "source_number": 134,
+  "department": "Sales & client delivery",
+  "group": "Onboarding, delivery and reporting",
+  "title": "Private portal and release",
+  "classification": "Internal MBM workflow to build or verify",
+  "links": [
+   {
+    "label": "Project reference",
+    "url": "https://github.com/moneymarquez/MADE-BY-MARQ"
+   }
+  ],
+  "steps": [
+   "Select the approved deliverable and intended client",
+   "Preview access with client and unrelated tenant test accounts",
+   "Approve release and verify protected file access"
+  ],
+  "context": [
+   "Use the client’s authorized workspace or business records for this task. Project reference"
+  ],
+  "bot_workflow": "Publish approved deliverable versions to client-scoped portal; record access and feedback.",
+  "do_it_yourself": "Preview as intended client, approve release and check revocation.",
+  "completion_evidence": "Another client cannot retrieve file or old private URL"
+ },
+ {
+  "source_id": "FG-135",
+  "source_number": 135,
+  "department": "Sales & client delivery",
+  "group": "Onboarding, delivery and reporting",
+  "title": "Baseline reporting and KPI definitions",
+  "classification": "Partial, conditional or multi-system API",
+  "links": [
+   {
+    "label": "Open analytics.google.com",
+    "url": "https://analytics.google.com/"
+   },
+   {
+    "label": "Website / reference",
+    "url": "https://developers.google.com/analytics/devguides/reporting/data/v1/rest/v1alpha/TopLevel/runReport"
+   }
+  ],
+  "steps": [
+   "Define each KPI’s unit, time window and source",
+   "Reconcile baseline, target and actual using matching definitions",
+   "Record freshness, gaps and a business decision"
+  ],
+  "context": [
+   "Open analytics.google.comWebsite / reference"
+  ],
+  "bot_workflow": "Store metric definitions, source IDs, units, windows, attribution and freshness; compare baseline, target and actual.",
+  "do_it_yourself": "Reconcile GA4, platform reports, CRM, payouts and returns with date/currency aligned.",
+  "completion_evidence": "Missing data explicitly unknown; show margin, retention and time saved"
+ },
+ {
+  "source_id": "FG-077",
+  "source_number": 77,
+  "department": "Commerce & finance",
+  "group": "Agreements and billing",
+  "title": "Agreements and signatures",
+  "classification": "Partial, conditional or multi-system API",
+  "links": [
+   {
+    "label": "Website / reference",
+    "url": "https://www.docuseal.com/docs/api"
+   }
+  ],
+  "steps": [
+   "Open the approved DocuSeal template and proposal version",
+   "Verify signer identity, signing order and all commercial terms",
+   "Authorize delivery and confirm the completed agreement record"
+  ],
+  "context": [
+   "Open the client’s self-hosted DocuSeal instance from its saved connection. Website / reference"
+  ],
+  "bot_workflow": "Merge approved terms into versioned template, stage signature request and consume signer events.",
+  "do_it_yourself": "Owner reviews, authorizes send and checks signer identity/status in DocuSeal.",
+  "completion_evidence": "Signed version linked; individual signer completion distinguished from full agreement"
+ },
+ {
+  "source_id": "FG-078",
+  "source_number": 78,
+  "department": "Commerce & finance",
+  "group": "Agreements and billing",
+  "title": "Deposits, invoices and installments",
+  "classification": "API-assisted with owner approval",
+  "links": [
+   {
+    "label": "Open dashboard.stripe.com",
+    "url": "https://dashboard.stripe.com/"
+   },
+   {
+    "label": "Website / reference",
+    "url": "https://docs.stripe.com/api"
+   }
+  ],
+  "steps": [
+   "Select the client, currency, deposit or installment schedule",
+   "Review invoice lines and issue only with authorization",
+   "Match verified Stripe payment to the engagement ledger"
+  ],
+  "context": [
+   "Open dashboard.stripe.comWebsite / reference"
+  ],
+  "bot_workflow": "Create approved Stripe objects keyed to engagement and schedule. Reconcile provider callbacks.",
+  "do_it_yourself": "Issue or inspect invoice in Stripe Dashboard and match it to ledger.",
+  "completion_evidence": "Verified payment amount, currency, mode and engagement"
+ },
+ {
+  "source_id": "FG-079",
+  "source_number": 79,
+  "department": "Commerce & finance",
+  "group": "Agreements and billing",
+  "title": "Refunds and disputes",
+  "classification": "API-assisted with owner approval",
+  "links": [
+   {
+    "label": "Open dashboard.stripe.com",
+    "url": "https://dashboard.stripe.com/"
+   },
+   {
+    "label": "Website / reference",
+    "url": "https://docs.stripe.com/api"
+   }
+  ],
+  "steps": [
+   "Open the original payment and inspect reason and deadline",
+   "Gather evidence or prepare the refund amount for approval",
+   "Submit authorized action and reconcile provider outcome"
+  ],
+  "context": [
+   "Open dashboard.stripe.comWebsite / reference"
+  ],
+  "bot_workflow": "Gather order, communication and delivery evidence; draft refund or dispute case and track deadline.",
+  "do_it_yourself": "Authorized owner approves amount or submits evidence after review.",
+  "completion_evidence": "Ledger includes reversal, fee and final status"
+ },
+ {
+  "source_id": "FG-085",
+  "source_number": 85,
+  "department": "Commerce & finance",
+  "group": "Agreements and billing",
+  "title": "Recurring billing and membership",
+  "classification": "Partial, conditional or multi-system API",
+  "links": [
+   {
+    "label": "Open dashboard.stripe.com",
+    "url": "https://dashboard.stripe.com/"
+   },
+   {
+    "label": "Website / reference",
+    "url": "https://docs.stripe.com/api"
+   }
+  ],
+  "steps": [
+   "Review plan price, interval, trial and cancellation terms",
+   "Test a renewal, failed payment and cancellation",
+   "Compare customer access with billing state"
+  ],
+  "context": [
+   "Open dashboard.stripe.comWebsite / reference"
+  ],
+  "bot_workflow": "Map plans, entitlements, renewal dates, failed payments and cancellation policy.",
+  "do_it_yourself": "Approve prices, test renewal and cancellation in sandbox.",
+  "completion_evidence": "No stale access or repeated collection after cancellation"
+ },
+ {
+  "source_id": "FG-086",
+  "source_number": 86,
+  "department": "Commerce & finance",
+  "group": "Agreements and billing",
+  "title": "Bookkeeping and reconciliation",
+  "classification": "Partial, conditional or multi-system API",
+  "links": [
+   {
+    "label": "Open qbo.intuit.com",
+    "url": "https://qbo.intuit.com/"
+   },
+   {
+    "label": "Website / reference",
+    "url": "https://developer.intuit.com/app/developer/qbo/docs/develop"
+   }
+  ],
+  "steps": [
+   "Export provider payout, fee, dispute and refund details",
+   "Match net deposits to bank transactions",
+   "Have the bookkeeper resolve differences and close the period"
+  ],
+  "context": [
+   "Open qbo.intuit.comWebsite / reference"
+  ],
+  "bot_workflow": "Match provider payouts, fees, refunds and deposits to ledger; stage accounting entries.",
+  "do_it_yourself": "Bookkeeper reviews exceptions and closes period in existing accounting system.",
+  "completion_evidence": "Payout-to-bank tie-out and approved corrections"
+ },
+ {
+  "source_id": "FG-082",
+  "source_number": 82,
+  "department": "Commerce & finance",
+  "group": "Storefront and fulfillment",
+  "title": "Product and inventory catalog",
+  "classification": "Partial, conditional or multi-system API",
+  "links": [
+   {
+    "label": "Open admin.shopify.com",
+    "url": "https://admin.shopify.com/"
+   },
+   {
+    "label": "Website / reference",
+    "url": "https://shopify.dev/docs/api/admin-graphql/latest"
+   }
+  ],
+  "steps": [
+   "Map each SKU, variant, price and inventory location",
+   "Enter or import a small sample and review stock rules",
+   "Reconcile quantities before publishing the full catalog"
+  ],
+  "context": [
+   "Open admin.shopify.comWebsite / reference"
+  ],
+  "bot_workflow": "Map products, variants, SKUs, prices, media, inventory locations and source-of-truth rules.",
+  "do_it_yourself": "Review sample products, location quantities and stock policy in Shopify.",
+  "completion_evidence": "No orphan variants; inventory reconciliation passed"
+ },
+ {
+  "source_id": "FG-083",
+  "source_number": 83,
+  "department": "Commerce & finance",
+  "group": "Storefront and fulfillment",
+  "title": "Storefront and checkout",
+  "classification": "Partial, conditional or multi-system API",
+  "links": [
+   {
+    "label": "Open admin.shopify.com",
+    "url": "https://admin.shopify.com/"
+   },
+   {
+    "label": "Website / reference",
+    "url": "https://shopify.dev/docs/api/admin-graphql/latest"
+   }
+  ],
+  "steps": [
+   "Build collections and preview product pages",
+   "Review shipping, tax, payment and return settings with client",
+   "Run a test purchase through cancellation or refund"
+  ],
+  "context": [
+   "Open admin.shopify.comWebsite / reference"
+  ],
+  "bot_workflow": "Prepare theme, collections, product pages, shipping and payment settings in preview.",
+  "do_it_yourself": "Client validates taxes, payment onboarding, returns, mobile checkout and test orders.",
+  "completion_evidence": "Approved test order through refund or cancellation"
+ },
+ {
+  "source_id": "FG-084",
+  "source_number": 84,
+  "department": "Commerce & finance",
+  "group": "Storefront and fulfillment",
+  "title": "Fulfillment, labels and returns",
+  "classification": "Partial, conditional or multi-system API",
+  "links": [
+   {
+    "label": "Website / reference",
+    "url": "https://docs.goshippo.com/"
+   }
+  ],
+  "steps": [
+   "Check destination, dimensions, weight and service level",
+   "Prepare a label and confirm physical packing and handoff",
+   "Verify tracking, inventory decrement and return path"
+  ],
+  "context": [
+   "Use the client’s authorized workspace or business records for this task. Website / reference"
+  ],
+  "bot_workflow": "Sync eligible orders, compare rates, prepare approved labels and ingest tracking and return events.",
+  "do_it_yourself": "Warehouse confirms weight, dimensions, physical shipment and exceptions.",
+  "completion_evidence": "Shipment and inventory match; duplicate labels prevented"
+ },
+ {
+  "source_id": "FG-068",
+  "source_number": 68,
+  "department": "Automation & Academy",
+  "group": "Messaging, voice and chat",
+  "title": "SMS registration and lifecycle",
+  "classification": "Partial, conditional or multi-system API",
+  "links": [
+   {
+    "label": "Open console.twilio.com",
+    "url": "https://console.twilio.com/"
+   },
+   {
+    "label": "Website / reference",
+    "url": "https://www.twilio.com/docs/trust-hub/registrations"
+   }
+  ],
+  "steps": [
+   "Identify sender type and destination country",
+   "Complete required registration with consent evidence and samples",
+   "Test opt-out, quiet hours and failure handling"
+  ],
+  "context": [
+   "Open console.twilio.comWebsite / reference"
+  ],
+  "bot_workflow": "Collect proof of consent, register eligible sender, handle STOP, failures and quiet hours.",
+  "do_it_yourself": "Complete registration and review actual message samples by country.",
+  "completion_evidence": "Suppressed numbers blocked across retry paths"
+ },
+ {
+  "source_id": "FG-069",
+  "source_number": 69,
+  "department": "Automation & Academy",
+  "group": "Messaging, voice and chat",
+  "title": "WhatsApp business messaging",
+  "classification": "Partial, conditional or multi-system API",
+  "links": [
+   {
+    "label": "Open business.facebook.com",
+    "url": "https://business.facebook.com/"
+   },
+   {
+    "label": "Website / reference",
+    "url": "https://business.whatsapp.com/policy"
+   }
+  ],
+  "steps": [
+   "Verify the client’s business number and permissions",
+   "Select an eligible template or permitted response and check opt-in",
+   "Test delivery and reply routing before approved use"
+  ],
+  "context": [
+   "Open business.facebook.comWebsite / reference"
+  ],
+  "bot_workflow": "Select eligible sender and approved template as required; route replies and delivery callbacks.",
+  "do_it_yourself": "Client authorizes business number and reviews message in WhatsApp tools.",
+  "completion_evidence": "Opt-in evidence, template state and delivery outcome"
+ },
+ {
+  "source_id": "FG-070",
+  "source_number": 70,
+  "department": "Automation & Academy",
+  "group": "Messaging, voice and chat",
+  "title": "AI receptionist and call routing",
+  "classification": "Partial, conditional or multi-system API",
+  "links": [
+   {
+    "label": "Open console.twilio.com",
+    "url": "https://console.twilio.com/"
+   },
+   {
+    "label": "Website / reference",
+    "url": "https://www.twilio.com/en-us/pricing?cq_med=&cq_net=g&cq_plac=&cq_plt=gp&cq_pos=&gad=1"
+   }
+  ],
+  "steps": [
+   "Write business-hours rules, approved answers and transfer numbers",
+   "Test a synthetic call for lead capture, booking, silence and human transfer",
+   "Review summary, recording preference and fallback behavior"
+  ],
+  "context": [
+   "Open console.twilio.comWebsite / reference"
+  ],
+  "bot_workflow": "Route inbound call by hours and language; answer from approved knowledge, capture lead, check availability and transfer.",
+  "do_it_yourself": "Staff can answer directly, take message, book or review call summary.",
+  "completion_evidence": "Fixture calls cover transfer, silence, outage and no recording permission"
+ },
+ {
+  "source_id": "FG-071",
+  "source_number": 71,
+  "department": "Automation & Academy",
+  "group": "Messaging, voice and chat",
+  "title": "Voice escalation and cost control",
+  "classification": "Partial, conditional or multi-system API",
+  "links": [
+   {
+    "label": "Open console.twilio.com",
+    "url": "https://console.twilio.com/"
+   },
+   {
+    "label": "Website / reference",
+    "url": "https://www.twilio.com/docs/voice/twiml/dial"
+   }
+  ],
+  "steps": [
+   "Set maximum duration, usage limits and callback owner",
+   "Call the fixture with the transfer destination unavailable",
+   "Verify voicemail or callback task and cost alert"
+  ],
+  "context": [
+   "Open console.twilio.comWebsite / reference"
+  ],
+  "bot_workflow": "Set call duration limits, fallback voicemail, human handoff and per-client usage alerts.",
+  "do_it_yourself": "Review transfer number, geography, disclosure and recording decision.",
+  "completion_evidence": "Failed handoff produces staff callback task"
+ },
+ {
+  "source_id": "FG-072",
+  "source_number": 72,
+  "department": "Automation & Academy",
+  "group": "Messaging, voice and chat",
+  "title": "Website AI sales assistant",
+  "classification": "Internal MBM workflow to build or verify",
+  "links": [
+   {
+    "label": "Project reference",
+    "url": "https://github.com/moneymarquez/MADE-BY-MARQ"
+   }
+  ],
+  "steps": [
+   "Load approved answers, service area and handoff rules",
+   "Test common questions, unknown prices and sensitive requests",
+   "Check source-backed answers and human takeover"
+  ],
+  "context": [
+   "Use the client’s authorized workspace or business records for this task. Project reference"
+  ],
+  "bot_workflow": "Retrieve approved business facts, qualify visitors, offer booking and hand off unknown answers.",
+  "do_it_yourself": "Edit knowledge and take over conversation in CRM.",
+  "completion_evidence": "Answer sources, consent and escalation recorded"
+ },
+ {
+  "source_id": "FG-127",
+  "source_number": 127,
+  "department": "Automation & Academy",
+  "group": "Agents, modules and training",
+  "title": "DEV-150 Agent registry and Academy",
+  "classification": "Internal MBM workflow to build or verify",
+  "links": [
+   {
+    "label": "Project reference",
+    "url": "https://github.com/moneymarquez/MADE-BY-MARQ"
+   }
+  ],
+  "steps": [
+   "Define role, tools, budget, knowledge and evaluation cases",
+   "Run certification and inspect failed scenarios",
+   "Grant only passed capabilities and record rollback version"
+  ],
+  "context": [
+   "Use the client’s authorized workspace or business records for this task. Project reference"
+  ],
+  "bot_workflow": "Define roles, knowledge, SOPs, versions, evaluation, model budget, tool grants, certification and pause control. Preserve Backend builder decision.",
+  "do_it_yourself": "Train and evaluate each role against representative failures before granting capabilities.",
+  "completion_evidence": "Only certified role/version assigned eligible work"
+ },
+ {
+  "source_id": "FG-128",
+  "source_number": 128,
+  "department": "Automation & Academy",
+  "group": "Agents, modules and training",
+  "title": "DEV-151 Agent runs and review",
+  "classification": "Internal MBM workflow to build or verify",
+  "links": [
+   {
+    "label": "Project reference",
+    "url": "https://github.com/moneymarquez/MADE-BY-MARQ"
+   }
+  ],
+  "steps": [
+   "Select an approved task and a qualified agent",
+   "Review run logs, draft, revisions and approval event",
+   "Verify one completed task and no duplicate dispatch"
+  ],
+  "context": [
+   "Use the client’s authorized workspace or business records for this task. Project reference"
+  ],
+  "bot_workflow": "Orchestrator checks scope, prerequisites, skill and budget; logs draft, revision, approval and completion.",
+  "do_it_yourself": "Review output, request revisions or pause agent.",
+  "completion_evidence": "Append-only history and evidence per task"
+ },
+ {
+  "source_id": "FG-129",
+  "source_number": 129,
+  "department": "Automation & Academy",
+  "group": "Agents, modules and training",
+  "title": "DEV-160 Automation registry",
+  "classification": "Internal MBM workflow to build or verify",
+  "links": [
+   {
+    "label": "Project reference",
+    "url": "https://github.com/moneymarquez/MADE-BY-MARQ"
+   }
+  ],
+  "steps": [
+   "Enter module owner, provider, scopes, costs and prerequisites",
+   "Define test, consent and fallback requirements",
+   "Record catalog availability separately from client activation"
+  ],
+  "context": [
+   "Use the client’s authorized workspace or business records for this task. Project reference"
+  ],
+  "bot_workflow": "Record provider choices, scopes, setup and usage cost, consent, owner, flags, failures and measured outcomes.",
+  "do_it_yourself": "Compare manual, available, configured, tested, approved, live, paused and failed states.",
+  "completion_evidence": "Availability distinct from client-specific activation"
+ },
+ {
+  "source_id": "FG-130",
+  "source_number": 130,
+  "department": "Automation & Academy",
+  "group": "Agents, modules and training",
+  "title": "DEV-161 Client installations",
+  "classification": "Internal MBM workflow to build or verify",
+  "links": [
+   {
+    "label": "Project reference",
+    "url": "https://github.com/moneymarquez/MADE-BY-MARQ"
+   }
+  ],
+  "steps": [
+   "Create a client-specific installation and credential reference",
+   "Run fixture and scoped access checks",
+   "Record activation approval and test independent pause"
+  ],
+  "context": [
+   "Use the client’s authorized workspace or business records for this task. Project reference"
+  ],
+  "bot_workflow": "Create tenant installation with credential reference, prerequisites, fixture tests, budget and approved activation.",
+  "do_it_yourself": "Use setup checklist, verify readback and revoke access in test.",
+  "completion_evidence": "One tenant can pause without affecting another"
+ },
+ {
+  "source_id": "FG-133",
+  "source_number": 133,
+  "department": "Automation & Academy",
+  "group": "Agents, modules and training",
+  "title": "Team onboarding and access removal",
+  "classification": "Internal MBM workflow to build or verify",
+  "links": [
+   {
+    "label": "Project reference",
+    "url": "https://github.com/moneymarquez/MADE-BY-MARQ"
+   }
+  ],
+  "steps": [
+   "Select a role and assign relevant training and tools",
+   "Verify certification and grant approved access",
+   "At departure revoke grants and confirm sessions expire"
+  ],
+  "context": [
+   "Use the client’s authorized workspace or business records for this task. Project reference"
+  ],
+  "bot_workflow": "Use role templates, training assignments, certification and access expiration.",
+  "do_it_yourself": "Manager reviews responsibilities and verifies access removal at departure.",
+  "completion_evidence": "Approved roles, completed training and revoked sessions"
+ },
+ {
+  "source_id": "FG-136",
+  "source_number": 136,
+  "department": "Automation & Academy",
+  "group": "Agents, modules and training",
+  "title": "Continuous learning",
+  "classification": "Internal MBM workflow to build or verify",
+  "links": [
+   {
+    "label": "Project reference",
+    "url": "https://github.com/moneymarquez/MADE-BY-MARQ"
+   }
+  ],
+  "steps": [
+   "Select a verified project outcome and remove identifying data",
+   "Draft a lesson with source evidence and limits",
+   "Have a reviewer approve it and rerun relevant evaluations"
+  ],
+  "context": [
+   "Use the client’s authorized workspace or business records for this task. Project reference"
+  ],
+  "bot_workflow": "Draft de-identified lessons from verified wins and failures; version SOP changes and rerun Academy tests.",
+  "do_it_yourself": "Expert approves or rejects promotion and checks client confidentiality.",
+  "completion_evidence": "Traceable training revision with rollback"
+ },
+ {
+  "source_id": "FG-019",
+  "source_number": 19,
+  "department": "Backend & infrastructure",
+  "group": "Web operations and deployment",
+  "title": "Domain and ownership",
+  "classification": "Partial, conditional or multi-system API",
+  "links": [
+   {
+    "label": "Website / reference",
+    "url": "https://developers.cloudflare.com/api/resources/dns/subresources/records/"
+   }
+  ],
+  "steps": [
+   "Look up the registrar, registrant and renewal date",
+   "Confirm the client controls recovery and payment details",
+   "Record access grants and renewal reminders"
+  ],
+  "context": [
+   "Use the client’s authorized workspace or business records for this task. Website / reference"
+  ],
+  "bot_workflow": "Inventory registrar, registrant, renewals, recovery contact and DNS zone.",
+  "do_it_yourself": "Owner buys or claims domain and retains recovery access.",
+  "completion_evidence": "Verified owner and renewal reminder"
+ },
+ {
+  "source_id": "FG-020",
+  "source_number": 20,
+  "department": "Backend & infrastructure",
+  "group": "Web operations and deployment",
+  "title": "DNS and TLS cutover",
+  "classification": "API-assisted with owner approval",
+  "links": [
+   {
+    "label": "Open dash.cloudflare.com",
+    "url": "https://dash.cloudflare.com/"
+   },
+   {
+    "label": "Website / reference",
+    "url": "https://developers.cloudflare.com/api/resources/dns/subresources/records/"
+   }
+  ],
+  "steps": [
+   "Export existing DNS records and note email dependencies",
+   "Review proposed changes and cutover time with the owner",
+   "Apply approved changes and verify HTTPS, mail and rollback values"
+  ],
+  "context": [
+   "Open dash.cloudflare.comWebsite / reference"
+  ],
+  "bot_workflow": "Diff existing records, preserve mail records, stage changes and verify resolution from outside.",
+  "do_it_yourself": "Review Cloudflare DNS, certificate and hostname before switching.",
+  "completion_evidence": "Working site and mail plus rollback values"
+ },
+ {
+  "source_id": "FG-025",
+  "source_number": 25,
+  "department": "Backend & infrastructure",
+  "group": "Web operations and deployment",
+  "title": "Performance and reliability",
+  "classification": "Documented external API",
+  "links": [
+   {
+    "label": "Website / reference",
+    "url": "https://developers.google.com/speed/docs/insights/v5/get-started"
+   }
+  ],
+  "steps": [
+   "Test the homepage and a high-value landing page",
+   "Identify the largest delays and fix assets or templates",
+   "Repeat measurements under comparable conditions"
+  ],
+  "context": [
+   "Use the client’s authorized workspace or business records for this task. Website / reference"
+  ],
+  "bot_workflow": "Run PageSpeed checks on representative templates and monitor real traffic separately.",
+  "do_it_yourself": "Inspect slow pages on a mobile connection.",
+  "completion_evidence": "Before/after measurements by template"
+ },
+ {
+  "source_id": "FG-026",
+  "source_number": 26,
+  "department": "Backend & infrastructure",
+  "group": "Web operations and deployment",
+  "title": "Site launch and migration",
+  "classification": "API-assisted with owner approval",
+  "links": [
+   {
+    "label": "Website / reference",
+    "url": "https://docs.dokploy.com/docs/api/reference-postgres"
+   }
+  ],
+  "steps": [
+   "Map old URLs to new destinations and prepare rollback",
+   "Approve the release and deploy the reviewed revision",
+   "Test redirects, checkout or lead form and monitoring"
+  ],
+  "context": [
+   "Open the client’s Dokploy instance from its saved connection. Website / reference"
+  ],
+  "bot_workflow": "Build redirects, preview canonical URLs, check forms and prepare rollback.",
+  "do_it_yourself": "Approve release in Dokploy and test a real user journey under authorized conditions.",
+  "completion_evidence": "Release ID and post-launch checks"
+ },
+ {
+  "source_id": "FG-101",
+  "source_number": 101,
+  "department": "Backend & infrastructure",
+  "group": "Web operations and deployment",
+  "title": "Infrastructure provisioning",
+  "classification": "API-assisted with owner approval",
+  "links": [
+   {
+    "label": "Website / reference",
+    "url": "https://docs.dokploy.com/docs/api/reference-postgres"
+   }
+  ],
+  "steps": [
+   "Create separate database, app and worker settings per environment",
+   "Review service health checks and rollback target",
+   "Deploy only with authorization and verify release ID"
+  ],
+  "context": [
+   "Open the client’s Dokploy instance from its saved connection. Website / reference"
+  ],
+  "bot_workflow": "Plan isolated Dokploy API and worker services, Postgres DB and per-environment settings; stage config diff.",
+  "do_it_yourself": "Review service settings and approve deployment in Dokploy.",
+  "completion_evidence": "Health checks, release ID and rollback target"
+ },
+ {
+  "source_id": "FG-137",
+  "source_number": 137,
+  "department": "Backend & infrastructure",
+  "group": "Web operations and deployment",
+  "title": "Release and incident management",
+  "classification": "Partial, conditional or multi-system API",
+  "links": [
+   {
+    "label": "Website / reference",
+    "url": "https://docs.github.com/en/rest"
+   }
+  ],
+  "steps": [
+   "Record release revision, migration impact and rollback owner",
+   "Test compatibility, backup restoration and incident alerts",
+   "Obtain deployment approval and verify recovery evidence"
+  ],
+  "context": [
+   "Open the client’s Dokploy instance from its saved connection. Website / reference"
+  ],
+  "bot_workflow": "Stage migrations, test compatibility and provider flags, capture backup and alert thresholds.",
+  "do_it_yourself": "Owner approves staging or production separately; operator executes reviewed rollback if needed.",
+  "completion_evidence": "Deployment evidence, responsible person and recovery drill"
+ },
+ {
+  "source_id": "FG-102",
+  "source_number": 102,
+  "department": "Backend & infrastructure",
+  "group": "Database and recovery",
+  "title": "Database and tenant isolation",
+  "classification": "Internal MBM workflow to build or verify",
+  "links": [
+   {
+    "label": "Website / reference",
+    "url": "https://www.postgresql.org/docs/current/ddl-rowsecurity.html"
+   }
+  ],
+  "steps": [
+   "Map tenant ownership and least-privilege roles",
+   "Test reads and writes as two different tenants",
+   "Review privileged exceptions and capture denial evidence"
+  ],
+  "context": [
+   "Use the client’s authorized workspace or business records for this task. Website / reference"
+  ],
+  "bot_workflow": "Use scoped application roles, tenant keys, permissions and tested row-level policies as defense in depth. Keep existing auth.",
+  "do_it_yourself": "Test with two tenants plus staff and portal roles; inspect privileged paths.",
+  "completion_evidence": "Cross-tenant reads and writes denied"
+ },
+ {
+  "source_id": "FG-103",
+  "source_number": 103,
+  "department": "Backend & infrastructure",
+  "group": "Database and recovery",
+  "title": "Supabase dependency removal",
+  "classification": "Partial, conditional or multi-system API",
+  "links": [
+   {
+    "label": "Website / reference",
+    "url": "https://supabase.com/docs/guides/self-hosting"
+   }
+  ],
+  "steps": [
+   "Inventory used Auth, Storage, Realtime and function dependencies",
+   "Map a replacement and test existing data and sessions",
+   "Compare parity and prepare rollback before cutover"
+  ],
+  "context": [
+   "Use the client’s authorized workspace or business records for this task. Website / reference"
+  ],
+  "bot_workflow": "Inventory Auth, Storage, Realtime, functions and policies before switching. Map only actually used features.",
+  "do_it_yourself": "Compare authentication, assets and event delivery on staging before cutover.",
+  "completion_evidence": "Parity tests and approved rollback; Postgres alone supplies database functions"
+ },
+ {
+  "source_id": "FG-104",
+  "source_number": 104,
+  "department": "Backend & infrastructure",
+  "group": "Database and recovery",
+  "title": "Assets and backups",
+  "classification": "Partial, conditional or multi-system API",
+  "links": [
+   {
+    "label": "Website / reference",
+    "url": "https://docs.dokploy.com/docs/api/reference-backup"
+   }
+  ],
+  "steps": [
+   "Configure off-host backup destination and retention",
+   "Restore database and sample assets into a clean environment",
+   "Compare ledger totals, signed files and elapsed recovery time"
+  ],
+  "context": [
+   "Open the client’s Dokploy instance from its saved connection. Website / reference"
+  ],
+  "bot_workflow": "Store scoped artifacts in object storage; schedule database backups and keep recovery credentials separately.",
+  "do_it_yourself": "Restore to a clean database, recover assets and compare ledger counts and signed files.",
+  "completion_evidence": "Measured recovery time and latest recoverable transaction"
+ },
+ {
+  "source_id": "FG-105",
+  "source_number": 105,
+  "department": "Backend & infrastructure",
+  "group": "Database and recovery",
+  "title": "Point-in-time recovery",
+  "classification": "Partial, conditional or multi-system API",
+  "links": [
+   {
+    "label": "Website / reference",
+    "url": "https://www.postgresql.org/docs/current/backup.html"
+   }
+  ],
+  "steps": [
+   "Choose recovery point and time objectives",
+   "Configure base backups and WAL archiving with lag alerts",
+   "Restore to a selected timestamp and measure the gap"
+  ],
+  "context": [
+   "Use the client’s authorized workspace or business records for this task. Website / reference"
+  ],
+  "bot_workflow": "Add WAL archiving and base backups if recovery objective requires it; monitor lag and retention.",
+  "do_it_yourself": "Restore to a timestamp before a synthetic bad change.",
+  "completion_evidence": "Recovered state, missed interval and tested runbook"
+ },
+ {
+  "source_id": "FG-106",
+  "source_number": 106,
+  "department": "Backend & infrastructure",
+  "group": "Integrations and controls",
+  "title": "Job queue and outbox",
+  "classification": "Internal MBM workflow to build or verify",
+  "links": [
+   {
+    "label": "Website / reference",
+    "url": "https://www.postgresql.org/docs/current/sql-select.html"
+   }
+  ],
+  "steps": [
+   "Create a durable action key and queue state alongside the business event",
+   "Test worker failure immediately after a provider write",
+   "Reconcile remote state before retrying and inspect duplicate counts"
+  ],
+  "context": [
+   "Use the client’s authorized workspace or business records for this task. Website / reference"
+  ],
+  "bot_workflow": "Persist intent with state change, lease jobs, bound retries and quarantine failures. Use client/action/version key.",
+  "do_it_yourself": "Inspect stuck jobs and replay only after remote-state reconciliation.",
+  "completion_evidence": "Worker crash after remote success causes no duplicate action"
+ },
+ {
+  "source_id": "FG-107",
+  "source_number": 107,
+  "department": "Backend & infrastructure",
+  "group": "Integrations and controls",
+  "title": "Adapter onboarding and secrets",
+  "classification": "Partial, conditional or multi-system API",
+  "links": [
+   {
+    "label": "Website / reference",
+    "url": "https://developers.google.com/google-ads/api/rest/auth"
+   }
+  ],
+  "steps": [
+   "Identify required provider scopes and tenant account",
+   "Store a credential reference and test scoped reads",
+   "Revoke access and verify queued actions stop"
+  ],
+  "context": [
+   "Use the client’s authorized workspace or business records for this task. Website / reference"
+  ],
+  "bot_workflow": "Store credential references, tenant grants, scopes, expiry, provider version and read/write capability separately.",
+  "do_it_yourself": "Client authorizes provider. Staff verifies correct remote account and least privilege.",
+  "completion_evidence": "Revocation stops queued and future jobs"
+ },
+ {
+  "source_id": "FG-108",
+  "source_number": 108,
+  "department": "Backend & infrastructure",
+  "group": "Integrations and controls",
+  "title": "Consent and offboarding",
+  "classification": "Partial, conditional or multi-system API",
+  "links": [
+   {
+    "label": "Website / reference",
+    "url": "https://commission.europa.eu/law/law-topic/data-protection/international-dimension-data-protection/rules-international-data-transfers_en"
+   }
+  ],
+  "steps": [
+   "Export scope of consent, data purpose and outstanding actions",
+   "Record withdrawal, revoke grants and stop deliveries",
+   "Verify deletion or retention decisions and offboarding evidence"
+  ],
+  "context": [
+   "Use the client’s authorized workspace or business records for this task. Website / reference"
+  ],
+  "bot_workflow": "Track consent text, purpose, channel, territory, timestamp, withdrawal and retention. Build export, revoke, delete and evidence workflow.",
+  "do_it_yourself": "Review client contract and applicable rules; disconnect assets and test access revocation.",
+  "completion_evidence": "No subsequent sends or orphaned agency control"
+ },
+ {
+  "source_id": "FG-109",
+  "source_number": 109,
+  "department": "Backend & infrastructure",
+  "group": "Integrations and controls",
+  "title": "Cost and approval controls",
+  "classification": "Internal MBM workflow to build or verify",
+  "links": [
+   {
+    "label": "Project reference",
+    "url": "https://github.com/moneymarquez/MADE-BY-MARQ"
+   }
+  ],
+  "steps": [
+   "Set tenant budget, operation, audience, destination and expiry",
+   "Approve the exact proposed payload",
+   "Change a sensitive field in test and verify fresh approval is required"
+  ],
+  "context": [
+   "Use the client’s authorized workspace or business records for this task. Project reference"
+  ],
+  "bot_workflow": "Bind approval to client, payload hash, provider account, audience, budget, time window and approver. Invalidate changed proposals.",
+  "do_it_yourself": "Review exact external action, approve once and pause tenant or provider when needed.",
+  "completion_evidence": "Changed audience, creative or spend triggers new review"
+ },
+ {
+  "source_id": "FG-110",
+  "source_number": 110,
+  "department": "Backend & infrastructure",
+  "group": "Integrations and controls",
+  "title": "Provider events and outages",
+  "classification": "Partial, conditional or multi-system API",
+  "links": [
+   {
+    "label": "Website / reference",
+    "url": "https://docs.stripe.com/webhooks"
+   }
+  ],
+  "steps": [
+   "Register a fixture endpoint and capture expected event types",
+   "Test duplicate, out-of-order and delayed callbacks",
+   "Reconcile missed events and inspect quarantine"
+  ],
+  "context": [
+   "Use the client’s authorized workspace or business records for this task. Website / reference"
+  ],
+  "bot_workflow": "Verify callbacks by provider mechanism, deduplicate, handle reordering, poll missed events and reconcile before retry.",
+  "do_it_yourself": "Operator inspects provider state, quarantined payload and recovery guide.",
+  "completion_evidence": "Outage, stale status and duplicate tests pass"
+ },
+ {
+  "source_id": "FG-098",
+  "source_number": 98,
+  "department": "Product & operations",
+  "group": "Planning and owner decisions",
+  "title": "Fresh audit and reconciliation",
+  "classification": "Partial, conditional or multi-system API",
+  "links": [
+   {
+    "label": "Website / reference",
+    "url": "https://docs.github.com/en/rest"
+   }
+  ],
+  "steps": [
+   "Record main commit and map each brief requirement to files and tests",
+   "Review reference repositories for reusable behavior",
+   "Separate test evidence from staging and production verification"
+  ],
+  "context": [
+   "Use the client’s authorized workspace or business records for this task. Website / reference"
+  ],
+  "bot_workflow": "Compare main SHA, tests, migrations, docs and both briefs across five named repos. Mark code/test state separately from verified environment.",
+  "do_it_yourself": "Reviewer traces questionnaire to portal and lists gaps, conflicts, owners and reused components.",
+  "completion_evidence": "Dated audit, evidence and reuse matrix; reference repos retain separate data"
+ },
+ {
+  "source_id": "FG-099",
+  "source_number": 99,
+  "department": "Product & operations",
+  "group": "Planning and owner decisions",
+  "title": "Planning and workspace SOP",
+  "classification": "Internal MBM workflow to build or verify",
+  "links": [
+   {
+    "label": "Project reference",
+    "url": "https://github.com/moneymarquez/Madebymarq-workspace"
+   }
+  ],
+  "steps": [
+   "Open progress, owner tasks and decisions before planning",
+   "Assign developer work and owner actions to their canonical queues",
+   "Update handoff with completed work, blockers and next action"
+  ],
+  "context": [
+   "Use the client’s authorized workspace or business records for this task. Project reference"
+  ],
+  "bot_workflow": "Update existing architecture, specs, migrations, DEV briefs, dependency tracker, risks, tests, owner decisions, permissions and preview docs.",
+  "do_it_yourself": "Read Progress and canonical owner register; workspace Open Tasks links to it. Review RUN issue and claude-ready rules.",
+  "completion_evidence": "One actionable owner queue and clear handoff"
+ },
+ {
+  "source_id": "FG-100",
+  "source_number": 100,
+  "department": "Product & operations",
+  "group": "Planning and owner decisions",
+  "title": "Design and policy decisions",
+  "classification": "Human or specialist completion",
+  "links": [
+   {
+    "label": "Project reference",
+    "url": "https://github.com/moneymarquez/MADE-BY-MARQ"
+   }
+  ],
+  "steps": [
+   "List unresolved decisions with prior approvals and alternatives",
+   "Prepare previews or examples for each decision",
+   "Capture owner approval with date and scope"
+  ],
+  "context": [
+   "Use the client’s authorized workspace or business records for this task. Project reference"
+  ],
+  "bot_workflow": "Prepare owner decision register for drawer, desktop, roles, phases, catalog ownership, pricing, practice, Academy, guide depth, demo names, mobile onboarding and billing.",
+  "do_it_yourself": "Cristopher resolves decisions that change earlier approvals.",
+  "completion_evidence": "Versioned decisions and reviewed previews"
+ },
+ {
+  "source_id": "FG-112",
+  "source_number": 112,
+  "department": "Product & operations",
+  "group": "Projects, maps and guided learning",
+  "title": "DEV-101 Projects creation",
+  "classification": "Internal MBM workflow to build or verify",
+  "links": [
+   {
+    "label": "Project reference",
+    "url": "https://github.com/moneymarquez/MADE-BY-MARQ"
+   }
+  ],
+  "steps": [
+   "Open Projects with an eligible and ineligible client",
+   "Add the creation action and route to missing approvals",
+   "Verify only the eligible case activates"
+  ],
+  "context": [
+   "Use the client’s authorized workspace or business records for this task. Project reference"
+  ],
+  "bot_workflow": "Add visible New Project action and missing prerequisite links.",
+  "do_it_yourself": "Start from eligible and ineligible clients and follow missing steps.",
+  "completion_evidence": "Only eligible client activates"
+ },
+ {
+  "source_id": "FG-118",
+  "source_number": 118,
+  "department": "Product & operations",
+  "group": "Projects, maps and guided learning",
+  "title": "DEV-120 Company Scaling Map",
+  "classification": "Internal MBM workflow to build or verify",
+  "links": [
+   {
+    "label": "Project reference",
+    "url": "https://github.com/moneymarquez/MADE-BY-MARQ"
+   }
+  ],
+  "steps": [
+   "Map existing backend stages to visual groups",
+   "Aggregate real records and add a table equivalent",
+   "Drill into each count and reconcile against source records"
+  ],
+  "context": [
+   "Use the client’s authorized workspace or business records for this task. Project reference"
+  ],
+  "bot_workflow": "Aggregate twelve real lifecycle stages from backend records and provide accessible table.",
+  "do_it_yourself": "Compare stage counts to drill-down records.",
+  "completion_evidence": "No fabricated progress or double-counted client"
+ },
+ {
+  "source_id": "FG-119",
+  "source_number": 119,
+  "department": "Product & operations",
+  "group": "Projects, maps and guided learning",
+  "title": "DEV-121 Explain",
+  "classification": "Internal MBM workflow to build or verify",
+  "links": [
+   {
+    "label": "Project reference",
+    "url": "https://github.com/moneymarquez/MADE-BY-MARQ"
+   }
+  ],
+  "steps": [
+   "Write purpose, data, manual steps, failure modes and success evidence",
+   "Place contextual help next to the exact action",
+   "Complete the task using the help alone"
+  ],
+  "context": [
+   "Use the client’s authorized workspace or business records for this task. Project reference"
+  ],
+  "bot_workflow": "Attach contextual purpose, input, action, manual steps, risks and verification to each workflow.",
+  "do_it_yourself": "Open Explain from current task and follow its manual route.",
+  "completion_evidence": "Shown explanation matches actual state"
+ },
+ {
+  "source_id": "FG-120",
+  "source_number": 120,
+  "department": "Product & operations",
+  "group": "Projects, maps and guided learning",
+  "title": "DEV-122 Guided Mode",
+  "classification": "Internal MBM workflow to build or verify",
+  "links": [
+   {
+    "label": "Project reference",
+    "url": "https://github.com/moneymarquez/MADE-BY-MARQ"
+   }
+  ],
+  "steps": [
+   "Choose a synthetic workflow and write step checkpoints",
+   "Walk it manually through the app and correct gaps",
+   "Version the guide and request content approval"
+  ],
+  "context": [
+   "Use the client’s authorized workspace or business records for this task. Project reference"
+  ],
+  "bot_workflow": "Create versioned, reviewable walkthroughs for lead, proposal, payments, projects, agents and reports.",
+  "do_it_yourself": "Run a synthetic practice case and approve guide content.",
+  "completion_evidence": "Manual completion returns to same workflow state"
+ },
+ {
+  "source_id": "FG-124",
+  "source_number": 124,
+  "department": "Product & operations",
+  "group": "Projects, maps and guided learning",
+  "title": "DEV-140 Generate project plan",
+  "classification": "Internal MBM workflow to build or verify",
+  "links": [
+   {
+    "label": "Project reference",
+    "url": "https://github.com/moneymarquez/MADE-BY-MARQ"
+   }
+  ],
+  "steps": [
+   "Expand approved scope into tasks, owners, budget and milestones",
+   "Check deliverables against the signed version",
+   "Remove or seek approval for any out-of-scope work"
+  ],
+  "context": [
+   "Use the client’s authorized workspace or business records for this task. Project reference"
+  ],
+  "bot_workflow": "Expand approved service versions into budgeted tasks and deliverables.",
+  "do_it_yourself": "Review plan against signed scope and change-control rules.",
+  "completion_evidence": "Every task traces to approved scope"
+ },
+ {
+  "source_id": "FG-125",
+  "source_number": 125,
+  "department": "Product & operations",
+  "group": "Projects, maps and guided learning",
+  "title": "DEV-141 Dependencies and gates",
+  "classification": "Internal MBM workflow to build or verify",
+  "links": [
+   {
+    "label": "Project reference",
+    "url": "https://github.com/moneymarquez/MADE-BY-MARQ"
+   }
+  ],
+  "steps": [
+   "Draw prerequisite relationships and approval gates",
+   "Test a cycle, blocked prerequisite and reopened task",
+   "Verify progress reflects actual completion"
+  ],
+  "context": [
+   "Use the client’s authorized workspace or business records for this task. Project reference"
+  ],
+  "bot_workflow": "Validate prerequisites, prevent cycles and recalculate progress on verified completion.",
+  "do_it_yourself": "Inspect blocked task and complete its actual prerequisite.",
+  "completion_evidence": "No impossible or silently skipped dependency"
+ },
+ {
+  "source_id": "FG-126",
+  "source_number": 126,
+  "department": "Product & operations",
+  "group": "Projects, maps and guided learning",
+  "title": "DEV-142 Templates and practice",
+  "classification": "Internal MBM workflow to build or verify",
+  "links": [
+   {
+    "label": "Project reference",
+    "url": "https://github.com/moneymarquez/MADE-BY-MARQ"
+   }
+  ],
+  "steps": [
+   "Preview an existing template and choose practice mode",
+   "Create a synthetic client and run the learning workflow",
+   "Confirm external writes and production analytics remain isolated"
+  ],
+  "context": [
+   "Use the client’s authorized workspace or business records for this task. Project reference"
+  ],
+  "bot_workflow": "Preview template or create synthetic practice workspace with external actions disabled.",
+  "do_it_yourself": "Run full exercise and inspect production reports.",
+  "completion_evidence": "No practice data in live analytics, no external sends"
+ },
+ {
+  "source_id": "FG-131",
+  "source_number": 131,
+  "department": "Product & operations",
+  "group": "Projects, maps and guided learning",
+  "title": "DEV-170 Project Scaling Map",
+  "classification": "Internal MBM workflow to build or verify",
+  "links": [
+   {
+    "label": "Project reference",
+    "url": "https://github.com/moneymarquez/MADE-BY-MARQ"
+   }
+  ],
+  "steps": [
+   "Join milestones, gates, blockers and deliverables to project stages",
+   "Compare company map with project detail",
+   "Trace each visible status to a backend record"
+  ],
+  "context": [
+   "Use the client’s authorized workspace or business records for this task. Project reference"
+  ],
+  "bot_workflow": "Join project stages, tasks, approvals, modules, agents, deliveries and actual results.",
+  "do_it_yourself": "Follow a blocked node to underlying record or list view.",
+  "completion_evidence": "Company and project status reconcile"
+ },
+ {
+  "source_id": "FG-121",
+  "source_number": 121,
+  "department": "Product & operations",
+  "group": "Service catalog and acceptance",
+  "title": "DEV-130 Service catalog schema",
+  "classification": "Internal MBM workflow to build or verify",
+  "links": [
+   {
+    "label": "Project reference",
+    "url": "https://github.com/moneymarquez/MADE-BY-MARQ"
+   }
+  ],
+  "steps": [
+   "Define service fields and independent phase and complexity dimensions",
+   "Import a small sample with editable unapproved estimates",
+   "Validate dependencies, required fields and version history"
+  ],
+  "context": [
+   "Use the client’s authorized workspace or business records for this task. Project reference"
+  ],
+  "bot_workflow": "Version services with inputs, phase, complexity, roles, dependencies, hours, cost, price, checks and outcome.",
+  "do_it_yourself": "Catalog editor imports source catalog and marks estimates unapproved.",
+  "completion_evidence": "Six phases independent of complexity; no invented approved prices"
+ },
+ {
+  "source_id": "FG-122",
+  "source_number": 122,
+  "department": "Product & operations",
+  "group": "Service catalog and acceptance",
+  "title": "DEV-131 Catalog UI",
+  "classification": "Internal MBM workflow to build or verify",
+  "links": [
+   {
+    "label": "Project reference",
+    "url": "https://github.com/moneymarquez/MADE-BY-MARQ"
+   }
+  ],
+  "steps": [
+   "Create filters for client need, constraints and prerequisites",
+   "Select or omit services for a novel business model",
+   "Save rationale and verify recommendations remain editable"
+  ],
+  "context": [
+   "Use the client’s authorized workspace or business records for this task. Project reference"
+  ],
+  "bot_workflow": "Filter by diagnosed need, budget, prerequisites, industry applicability and lifecycle.",
+  "do_it_yourself": "Add, omit or substitute a service, recording rationale.",
+  "completion_evidence": "Custom sector can select any applicable service"
+ },
+ {
+  "source_id": "FG-123",
+  "source_number": 123,
+  "department": "Product & operations",
+  "group": "Service catalog and acceptance",
+  "title": "DEV-132 Proposal builder",
+  "classification": "Internal MBM workflow to build or verify",
+  "links": [
+   {
+    "label": "Project reference",
+    "url": "https://github.com/moneymarquez/MADE-BY-MARQ"
+   }
+  ],
+  "steps": [
+   "Select versioned services and generate three scoped tiers",
+   "Edit price and exclusions and recalculate totals",
+   "Test hard blockers, version hash and approval before sending"
+  ],
+  "context": [
+   "Use the client’s authorized workspace or business records for this task. Project reference"
+  ],
+  "bot_workflow": "Attach selected services to three editable packages and compute fees, exclusions and pass-through costs.",
+  "do_it_yourself": "Review totals, hard blockers, acceptance version and content hash.",
+  "completion_evidence": "Approved immutable version before sending"
+ },
+ {
+  "source_id": "FG-132",
+  "source_number": 132,
+  "department": "Product & operations",
+  "group": "Service catalog and acceptance",
+  "title": "DEV-171 Acceptance evidence",
+  "classification": "Internal MBM workflow to build or verify",
+  "links": [
+   {
+    "label": "Project reference",
+    "url": "https://github.com/moneymarquez/MADE-BY-MARQ"
+   }
+  ],
+  "steps": [
+   "Run the synthetic 24-step engagement scenario",
+   "Repeat with missing consent, provider outage, duplicate events and denied roles",
+   "Package evidence and unresolved failures for review"
+  ],
+  "context": [
+   "Use the client’s authorized workspace or business records for this task. Project reference"
+  ],
+  "bot_workflow": "Exercise all 24 lifecycle steps including agreement acceptance, payment, countersign, agent review and delivery. Add negative and duplicate cases.",
+  "do_it_yourself": "Review logs, screenshots, role tests, fixture provider records and rollback evidence.",
+  "completion_evidence": "Independent replay on synthetic data without live side effects"
+ }
+]

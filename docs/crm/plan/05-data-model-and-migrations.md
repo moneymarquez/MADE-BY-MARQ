@@ -48,3 +48,44 @@ The numbers below are **proposed**. The final number is assigned when the migrat
   - Nothing is discarded. Raw answers stay in `submitted_snapshot`.
 - **EcoDeMarq:** nothing is copied. Concepts are ported in code with provenance noted in `docs/crm/PROVENANCE.md`.
 - **Mastermind:** nothing is copied. It is a UX reference only.
+
+---
+
+## December 10 update: what was built, and the new proposed migrations
+
+### Built since the Dec 9 plan
+
+The applied set on main at `361f10a` is 0001–0010 and 0012–0014. **Number 0011 was never used.** It stays unused, because a gap is harmless and renumbering would break checksums.
+
+| Built | Was proposed as | Notes |
+|---|---|---|
+| `0009_pay_links` | M-0009 | As proposed |
+| `0010_agreement_pay_links` | (new in DEV-011) | Agreement-bound redirect links |
+| `0012_intake` | M-0012 | As proposed |
+| `0013_messaging` | M-0013 | Plus delivery columns for WhatsApp |
+| `0014_scheduling` | M-0014 | Calendar connections, OAuth states, holds, sync |
+| `0015_diagnostics` | M-116 (DEV-125 part) | **Draft PR #41, not merged.** Business profiles, diagnostics, findings, recommendations, roadmap; approval kind `diagnostic`. `question_modules` comes with DEV-126. Roadmap column is `window_days`. |
+
+**Renumbering:** the unbuilt Dec 9 proposals (deal fields, people and labels, qualification, discovery, agent usage, KPIs, onboarding requirements, billing extensions, RLS) keep their **names** but lose their numbers. Each takes the next free number when it is built, in build order. The table below uses **M-1xx** labels for the Dec 10 proposals to avoid any clash.
+
+### Dec 10 proposals (all additive, each with a down file)
+
+| Label | Brief | Purpose | Change (summary) |
+|---|---|---|---|
+| **M-115 guides** | DEV-121, DEV-122 | Explain and Guided Mode | `guides` (org, key, version, status draft/approved/retired, body jsonb, applies_to, source, approved_by/at; unique (org, key, version)). `memberships.preferences jsonb default '{}'`. |
+| **M-116 diagnostics** | DEV-125, DEV-126 | Business profile and diagnostic | `business_profiles` (client, version, industry_text **not null, no enum**, naics_code check `^[0-9]{2,6}$`, stage_situations text[] with an element check, geographies/customer_types/goals/constraints jsonb, size_band). `diagnostics` (engagement, profile_version, status, content_hash, approved_by/at, generated_by). `diagnostic_findings` (dimension check over the 23 keys, kind, statement, evidence_label, evidence jsonb, severity, confidence, root_cause_hypothesis). `diagnostic_recommendations` (finding_ids, service or module code and version, decision, **rationale not null**, expected_impact, estimates). `diagnostic_roadmap_items`. `question_modules` (key, version, status, kind core/situation/playbook/custom, questions jsonb, retired_keys text[]). `approvals.kind` adds `diagnostic`, `question_module`. |
+| **M-117 service catalog** | DEV-130 | Versioned catalog | `service_catalog_items` per [12 §3.1](12-scaling-engine-spec.md#31-schema-service_catalog_items-versioned). Unique (org, service_code, version). `phase` and `complexity` as **separate** columns. `price_status` and `estimate_status` default `unapproved`. `retired_service_codes` (a code can never return). `approvals.kind` adds `catalog_item`. |
+| **M-118 proposal options** | DEV-132 | Tiers | `proposal_versions.options jsonb` (nullable; null = today's behaviour), `accepted_option text`. A check that `accepted_option` is one of the option keys. |
+| **M-119 playbooks** | DEV-135 | Optional packages | `playbooks` (key, version, status, match jsonb, question_modules, service_codes, module_codes, risks, specialists, kpis, source, approved_by/at). `business_profiles.playbook_key/version` (nullable). |
+| **M-120 agent registry and dispatch** | DEV-150, DEV-151 | Roles and dispatch | `role_folders` gains mission, approved_tools, allowed_data, prohibited_actions, knowledge_sources jsonb and `kind` (`agent, builder`). `dispatch_requests` (task, agent, capability, **idempotency_key unique**, status, refusal_reason, parent_request_id). Capability enum adds `draft_diagnostic`, `research`. |
+| **M-121 automation modules** | DEV-160, DEV-161 | Registry and installations | `automation_modules` per [12 §4.1](12-scaling-engine-spec.md#41-automation_modules-versioned-catalog). `client_module_installations` with the 8-state check and a transition table (`module_transitions`, append-only, by trigger like `0006`). |
+
+### New invariants (each one gets a test)
+
+1. `industry_text` accepts any non-empty string. **No industry enum exists anywhere.**
+2. A catalog row's approved price never changes in place; any change creates a new version.
+3. A retired service code, question key or module code is never reused.
+4. A proposal version with `options = null` prices, hashes and accepts exactly as before M-118.
+5. An installation reaches `live` only through `approved`, with the flag on, a non-fixture provider and consent recorded.
+6. No job, provider call or agent run executes for a client with `is_demo = true`, except fixture providers.
+7. `dispatch_requests.idempotency_key` is unique, so a task dispatched twice runs once.

@@ -1,5 +1,7 @@
 # Made by Marq operations CRM: master research and implementation plan
 
+> **December 10 update.** The Dec 10 master brief (Business Scaling Engine, AI workforce, automation infrastructure, universal business support) is reconciled in **[11](11-reconciliation-2026-12-10.md)** and specified in **[12](12-scaling-engine-spec.md)**, with additions to 02, 05–10 and `../permissions.md`. See [the Dec 10 deliverables](#december-10-deliverables) below.
+
 **Date:** 2026-12-09.
 **For:** owner review (Cristopher).
 **Prepared from:** `MADE-BY-MARQ@bbb60aa`, `mastermind-by-marq@c16464f`, `ecodemarq@58f32f7`, `ecodemarq-workspace@cc5d048`, `madebymarq-workspace@9bca889` (PR #1 at `e7c86b5`).
@@ -88,3 +90,39 @@ These come first. DEV-001 fixes the crash; DEV-010 (issue #14) fixes the other t
 - No EcoDeMarq data was copied.
 - Nothing from excluded businesses was used.
 - The raw research notes stay out of the repo because one of them quotes a label naming an excluded business. Every claim here cites code paths directly instead.
+
+## December 10 deliverables
+
+Prepared from `MADE-BY-MARQ@361f10a` and the same reference revisions as above. A proposal only: nothing is authorized, built, merged, deployed, sent or spent.
+
+| # | Brief §20 deliverable | Where |
+|---|---|---|
+| 1 | Current-state GitHub audit | [11 §1](11-reconciliation-2026-12-10.md#1-current-state-by-brief-section) |
+| 2 | Gap analysis against the three visions | [11 §2](11-reconciliation-2026-12-10.md#2-gap-analysis-against-the-three-visions) |
+| 3 | Reuse and conflict matrix | [12 §10](12-scaling-engine-spec.md#10-reuse-and-conflict-matrix), [11 §3](11-reconciliation-2026-12-10.md#3-design-conflicts-and-how-this-plan-resolves-them) |
+| 4 | Revised architecture decisions | [02, ADR-12…18](02-architecture-decisions.md#december-10-additions-adr-12adr-18-proposed) |
+| 5 | Functional specification | [12](12-scaling-engine-spec.md) (and [03](03-functional-spec.md) for existing screens) |
+| 6 | Database and migration plan | [05, Dec 10 update](05-data-model-and-migrations.md#december-10-update-what-was-built-and-the-new-proposed-migrations) |
+| 7 | Implementation briefs | [06, DEV-1xx](06-implementation-briefs.md#december-10-additions-dev-1xx-business-scaling-engine) |
+| 8 | Dependency-aware task tracker | [07](07-task-tracker.md), graph in [06](06-implementation-briefs.md#dependency-graph-dev-1xx) |
+| 9 | Risk register | [08, R-25…36](08-risk-register.md#december-10-additions-r-25r-36) |
+| 10 | Test plan | [09 §5–6](09-test-plan.md#5-dec-10-end-to-end-synthetic-scenario) |
+| 11 | Owner decision register | [10, D-24…37](10-owner-decisions.md#december-10-brief-consolidated-decision-table-d-24d-37) |
+| 12 | Design preview requirements | [design-previews README](../design-previews/README.md#next-round-dev-110-preview-requirements-december-10-brief-not-started) |
+| 13 | AI service catalog schema | [12 §3](12-scaling-engine-spec.md#3-universal-service-catalog) |
+| 14 | AI automation registry schema | [12 §4](12-scaling-engine-spec.md#4-ai-automation-module-registry) |
+| 15 | Agent governance and Academy | [12 §9](12-scaling-engine-spec.md#9-agent-workforce), [03 §8](03-functional-spec.md#8-agents) |
+| 16 | Industry playbook framework | [12 §11](12-scaling-engine-spec.md#11-industry-playbooks-optional-packages) |
+| 17 | Cost and provider research matrix | [04](04-integration-research.md) (voice placeholder added; all prices unverified) |
+| 18 | Staging acceptance checklist | [09 §6](09-test-plan.md#6-scaling-engine-acceptance-dec-10-brief) |
+
+**Headline findings:**
+1. **Most of the brief's commercial and delivery core already exists:** the twelve stages, gated proposals, contract to cash, onboarding, projects with task dependencies, the Academy, scheduling and WhatsApp. Nothing needs rebuilding.
+2. **Nothing is Verified.** All of it is fixture-tested only; the staging journeys (#16, #23) are the next real proof.
+3. **The scaling engine is new:**
+   - diagnostic, adaptive questions, catalogs, module registry, Scaling Map, Explain, practice projects;
+   - all specified as additive tables and screens on top of what exists.
+4. **Three source documents are missing** (OT-BRIEF-01). The catalogs will not be filled with invented services or prices.
+5. **The navigation conflict is resolved:** you chose the drawer on Dec 10 (D-24). The visuals are approved from the DEV-110 previews (PR #40) first. DEV-100 (PR #38) fixes the current shell meanwhile.
+6. **Answer the open decisions in one place:** the [consolidated D-24…D-37 table](10-owner-decisions.md#december-10-brief-consolidated-decision-table-d-24d-37). **Owner tasks** live only in the [owner dashboard](../../ops/owner-tasks/README.md#owner-dashboard-as-of-2026-12-10).
+

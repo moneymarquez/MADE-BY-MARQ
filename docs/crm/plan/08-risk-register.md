@@ -33,3 +33,20 @@
 | R-22 | **No deployment evidence** for anything | 3 | 2 | 6 | Staging first, with dated `/readyz` evidence | OT-STAGING-01 |
 | R-23 | **Unreviewed rollback** in production | 1 | 3 | 3 | Rollback gate with an approval reference | DEV-008 |
 | R-24 | **Secrets or PII leak into issues, docs or logs** | 1 | 3 | 3 | Env-var names only; audit redaction (exists); hashed phone and IP in consent evidence | All |
+
+## December 10 additions (R-25…R-36)
+
+| ID | Risk | L | I | Score | Mitigation | Owner / task |
+|---|---|---|---|---|---|---|
+| R-25 | **Invented expertise**: the diagnostic or an agent states regulatory, legal or industry facts it cannot support | 3 | 3 | 9 | Evidence labels on every finding; `unknown` and `specialist_needed` kinds; owner approval of each diagnostic; agents draft only | DEV-125, DEV-151 |
+| R-26 | **Invented prices**: hundreds of catalog rows get confident numbers with no basis | 3 | 3 | 9 | Every row starts `unapproved`; nulls where the source has no number; owner confirms any unapproved price used on a proposal | DEV-130, DEV-132, D-28 |
+| R-27 | **The source catalogs are missing** (not in any repository) | 3 | 2 | 6 | OT-BRIEF-01; schemas ship without seed data; nothing is invented to fill the gap | OT-BRIEF-01 |
+| R-28 | **Navigation change regresses an approved design** (drawer vs. the bottom bar approved Dec 10) | 2 | 2 | 4 | Owner chose the drawer (D-24, Dec 10). Previews first (DEV-110, PR #40); DEV-112 is built only after the visuals are approved; the old shell is kept until then | D-24 (decided) |
+| R-29 | **Practice data leaks into real analytics, or a practice project sends something** | 2 | 3 | 6 | `is_demo` enforced in `wrapProvider` and `agentGate`, not the UI; analytics exclusion tested | DEV-142 |
+| R-30 | **The Scaling Map shows fabricated progress or readiness** | 2 | 3 | 6 | Server-side figures only, each with a `source`; planned items labelled; list-view equivalent | DEV-120 |
+| R-31 | **Duplicate agent execution** of the same task | 2 | 2 | 4 | Unique idempotency key on dispatch; one in-flight run per task | DEV-151 |
+| R-32 | **AI receptionist records calls without valid consent**, or runs up per-minute cost | 2 | 3 | 6 | Disclosure at call start; two-party consent as default; minute caps with pause at 100%; counsel first | DEV-162, OT-LEGAL-02 |
+| R-33 | **Scope creep**: 21 new briefs on top of an unverified money path | 3 | 2 | 6 | Staging journeys (#16, #23) stay P0; Phase 0 first; one brief per PR | OT-STAGING-01 |
+| R-34 | **Hard-coded industry list creeps in** (an enum, a required dropdown) | 2 | 2 | 4 | Invariant 1 in [05](05-data-model-and-migrations.md); the unknown-industry acceptance test | DEV-125, DEV-135 |
+| R-35 | **Promised outcomes**: proposals or reports read as guarantees | 2 | 3 | 6 | `expected_impact` is a hypothesis field, labelled as one; client reports compare baseline, target and actual only | DEV-132, DEV-061 |
+| R-36 | **Made by Marq facts live in EcoDeMarq's workspace** (`knowledge/madebymarq/`) | 2 | 1 | 2 | Re-verify; move only with owner approval | OT-WORKSPACE-02 |

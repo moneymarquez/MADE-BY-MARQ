@@ -4,6 +4,191 @@ Newest first. Each entry records what changed, what was verified and how, what i
 
 Evidence labels: **confirmed** (a test or command in this repository showed it), **inferred** (follows from code that was read, not executed end to end), **unverified** (needs a live service or the owner).
 
+## 2026-12-10 (evening): proposals → plans → Task Desk; billing, team, backups
+
+| PR | What | Base | Migration | CI |
+|---|---|---|---|---|
+| #51 | DEV-013: disputes, partial refunds, async payments, reconciliation (append-only ledger; job off by default) | main | 0023 | green |
+| #52 | DEV-140/141: draft plan from the accepted option; dependencies, progress, health with reasons | #50 | none | green |
+| #53 | DEV-062 + FG-133: person page, onboarding checklist, owner-only access removal in one transaction | main | none | green |
+| #54 | Task Desk run from a generated task (no duplicate task); D-29 five-diagnostic checkpoint (notice only, no switch) | #52 | none | green (after a test-timing fix) |
+| #55 | N-04: encrypted ops backups, scratch-DB restore drill, runbook; nothing scheduled | main | none | green |
+| #56 | DEV-040 Billing tab v1: balances, installments, reconciliation queue; owner-only CSV and link actions; manager read-only (D-11) | #51 | none | green |
+
+**Fixes made during review:**
+- a flaky sealed-secret tamper test (fixed on #50; the same test on main and the other branches can still flake until #50 merges);
+- an async browser assertion on #54;
+- the #49 token release now fails closed.
+
+**Owner review points:**
+- the #52 default roles and health thresholds;
+- #53 removal suspends rather than deletes, and ends sessions in every organization;
+- the #55 RPO/RTO and destination (OT-BACKUP-01);
+- **D-42**: should pay-link issue and revoke on the client record become owner-only?
+
+## 2026-12-10 (day): owner review of #38/#39; readiness policy; next roadmap batch
+
+### Owner review applied (PRs stay drafts; nothing merged)
+- **#38:** adds phone tests at 390×844 for the empty Projects page and the open More sheet. The bar sits flush at y=844, and every sheet item is visible above it.
+  - 820 and 1440 are pixel-identical to main.
+  - B-R10: Onboarding shows in the phone More sheet for owner and staff.
+  - The portal `color-scheme` change was reverted.
+- **#39:** one authoritative project-readiness policy (`server/ops/readiness.ts`) for the server, the candidate list and the onboarding gate.
+  - All four requirements are needed.
+  - Payment and countersign can be waived only by explicit per-requirement owner waivers (step-up, reason, audited).
+  - Legacy manual-onboarding approvals fail closed.
+  - Staff get 403 on create.
+  - A 14-state loop proves the screen and the server agree. CI is green.
+- **Conflict rule** (owner): #37/#38/#39 clash only in `PROGRESS.md` (keep every entry); #42/#38 clash in `browser.test.ts` (keep both tests).
+
+### New draft PRs
+| PR | What | Base | Migration |
+|---|---|---|---|
+| #48 | Appointment reminders (FG-065): 24 h and 2 h; both flags off; fixed template | main | none |
+| #49 | Connector approvals (N-02, FG-109): payload-bound `ad_change`/`publish`/`dns_change`; durable single-use tokens; encrypted per-client credentials | #45 | 0021 |
+| #50 | DEV-132 catalog-driven proposal options (server-priced; client picks one) | #47 | 0020 |
+
+**Review fix on #49:** a claimed authorization is now released for retry only when the provider refused before acting. A timeout or unknown error keeps it spent (fail closed), and unit tests cover both paths.
+
+### In progress
+- DEV-140/141: plan generation, dependencies, progress and health (on #50).
+- DEV-013: disputes, partial refunds and reconciliation (on main, 0023; job off by default).
+
+## 2026-12-10 (overnight): Task Desk, client connectors, Academy practicals
+
+### Draft PRs added (none merged; nothing deployed; no live provider, account or spend)
+| PR | What | Base | Migration |
+|---|---|---|---|
+| #45 | Reusable client connector framework: fixture adapters for 9 capability families; spend, scheduled-post and DNS actions need a single-use authorization token | #44 | none |
+| #46 | Task Desk: 137 field-guide workflows importable as drafts; `workflow_runs` tied to one project task; owner, delegate and agent modes all go through `authorizeExecution` | #44 | 0018 |
+| #47 | Academy: certification needs a passed, human-verified practice run plus owner approval, and expires; practice clients are blocked from external actions at every layer | #46 | 0019 |
+
+### Verified
+- **confirmed:** on the combined #46 + #47 branch, the full suite including browser tests passed: 33 files, 440 tests. `tsc` (both), lint and both builds passed.
+- **confirmed:** #45 passed CI (Workers Builds, image, test, ops).
+- **Merge fixes on #47:** the 0019 approval-kind list keeps `workflow_run`. Task Desk runs pass the client to the gate, so practice clients are refused external actions. The Task Desk test certifies its agent through a verified practice run rather than loosening the rule.
+
+### Open
+- **Owner tasks:** OT-FG-01 (import and approve workflows), OT-ACAD-01 (first exam and certification), OT-CONN-01 (connectors, one at a time).
+- **Decisions:** D-40 (whether practice runs may call the approved model) and D-41 (self-verification).
+- **Not built:** live connector adapters; per-client OAuth token storage (needs a migration); a shared store for the single-use tokens; the Scaling Map follow-up showing diagnostics and workflow runs (needs #42 and the stack merged).
+
+## 2026-12-10 (night): Scaling Map, adaptive questionnaires, catalog and execution foundations; field guide received
+
+**Owner direction:**
+- Decisions D-19 and D-25…D-37 are answered (option A, with clarifications).
+- A continuous-execution directive: finish the current work, then build the **Automation Field Guide** (137 workflows) into a native Task Desk.
+
+### Draft PRs added (none merged; nothing deployed)
+| PR | What | Base | CI |
+|---|---|---|---|
+| #42 | DEV-120 Scaling Map v1 (existing data only) | main | green |
+| #43 | DEV-126 adaptive questionnaires (migration 0016) | #41 | green |
+| #44 | Service Catalog, module registry, connectors, execution grants and the `authorizeExecution` gate (migration 0017) | #43 | running |
+
+### Other work
+- **D-37 voice research** is in `docs/crm/research/voice-receptionist.md`. **Every figure is unverified**, because the network blocked the vendor sites.
+- **The DEV-110 previews are published** as a private owner page (the link is in OT-DESIGN-02).
+- **The field guide v1** is stored verbatim in `madebymarq-workspace/sources/field-guide/`, with a lossless parsed JSON: 137 tasks, IDs FG-001…FG-137, in 9 departments.
+
+### Evidence
+- **confirmed:** #44 was merged with #43 locally and the whole chain was tested: 389 tests, 20 browser tests, type checks, lint and both builds.
+- **confirmed:** owner-task counts, by script: 33 total; 19 open, 3 decision needed, 8 blocked, 3 done.
+
+### Not verified
+Everything runs on fixtures only. No provider facts are verified.
+
+### Next
+1. Reconcile the 137 workflows with existing work (in progress).
+2. Build the Task Desk on the catalog (no separate system).
+3. Academy certification by demonstrated execution.
+
+## 2026-12-10 (later): owner direction applied; Phase 0, DEV-110 and DEV-125 in draft PRs
+
+**Branch:** `claude/new-session-y02hvu` (PR #37, docs only, not merged).
+
+### Owner direction recorded (Dec 10, chat)
+- **D-24 decided:** a left hamburger drawer replaces the bottom bar and tablet icon rail. The look is Apple-inspired in white, cream and gold. The visuals are approved from the DEV-110 previews before the redesign is built.
+- **Authorized:** DEV-100, DEV-101, the DEV-110 previews, and the DEV-125 work.
+- **Priority order given** (12 items). It is reconciled with the dependencies and split into parallel lanes in [07 §C.1](plan/07-task-tracker.md#c1-owner-priority-order-reconciled-with-the-real-dependencies).
+- **Catalogs and the redesign brief:** these will be stored as versioned source documents in `madebymarq-workspace`. They are starting points, not limits, and no prices, costs or capabilities will be invented.
+- **`madebymarq-workspace` is the coordination and handoff hub** for every session (Progress and Open Tasks). The **only** owner-task register is `ops/owner-tasks/README.md`; the workspace and the plan link to it.
+
+### Work completed
+| Item | PR | CI |
+|---|---|---|
+| DEV-100 phone shell repairs | #38 (draft) | green |
+| DEV-101 empty states + New Project from a client | #39 (draft) | green |
+| DEV-110 static previews (64 screenshots, axe 0) | #40 (draft) | green |
+| DEV-125 business profile and diagnostic v1 (migration 0015) | #41 (draft) | running at the time of writing |
+
+PR #37 corrections:
+- a consolidated D-24…D-37 decision table: ID, question, options, recommendation, why, blocks, can change later;
+- an owner dashboard plus a full 32-row register index in `ops/owner-tasks/README.md`, including what blocks staging, production and each integration, and short step-by-step sections for the 11 tasks that had none;
+- the duplicate owner list removed from `07`;
+- C-1, R-28 and ADR-18 marked decided;
+- the 0015 migration recorded in `05`.
+
+### Evidence
+- **confirmed:** local full suites, type checks, lint and builds on each branch. CI is listed above.
+- **confirmed:** the owner-task counts (32 total: 19 open, 3 decision needed, 7 blocked, 3 done or closed) come from a script run over the register index.
+
+### Not verified
+Everything runs on fixtures. Nothing is deployed and no integration is active.
+
+### Next
+1. DEV-126 (adaptive questionnaires) on its own branch, after DEV-125.
+2. Owner: review #37–#41, approve the PR #40 visuals, answer D-25…D-37, and send the catalogs (OT-BRIEF-01).
+
+## 2026-12-10: December 10 master brief reconciled (Business Scaling Engine)
+
+### Done
+- **Audit:** a fresh read-only audit of main at `361f10a`, after PRs #32–#36 merged, plus the four reference repositories. It is in `docs/crm/plan/11-reconciliation-2026-12-10.md` with the brief's four labels:
+  - **Implemented:** lifecycle, commercial path, delivery, Academy, scheduling, WhatsApp, security.
+  - **Partially implemented:** mobile shell, empty states, project creation, Billing screen, Agents screen.
+  - **Planned:** diagnostic, catalogs, module registry, Scaling Map, Explain, practice projects, playbooks.
+  - **Verified:** none.
+- **Spec:** `12-scaling-engine-spec.md`:
+  - The diagnostic.
+  - Adaptive questionnaires.
+  - The service catalog and automation module schemas, with prices unapproved by default.
+  - The AI receptionist design.
+  - The Scaling Map (phases as display groups over the twelve stages).
+  - Explain and Guided Mode, the proposal options, New Project, templates and practice projects.
+  - The agent workforce and dispatch.
+  - Industry playbooks as optional packages.
+  - The universal-industry amendment, step by step.
+  - The reuse and conflict matrix.
+- **Plan files updated:**
+  - ADR-12…18
+  - migration proposals M-115…121, with 0011 noted as never used
+  - DEV-100…171 briefs, plus four added briefs (DEV-125, 126, 135, 162) and a dependency graph
+  - the tracker refreshed (15 Dec 9 tasks merged, none verified)
+  - risks R-25…36
+  - the 24-step synthetic scenario and its negative tests
+  - the unknown-industry acceptance test and the staging acceptance checklist
+  - decisions D-24…37, with D-01, D-03, D-09, D-10 and D-15…17 recorded as decided
+  - proposed permission rows
+  - the DEV-110 preview requirements
+- **Owner tasks added:** OT-REVIEW-02, OT-BRIEF-01, OT-DESIGN-02, OT-LEGAL-02, OT-WORKSPACE-02.
+
+### Found
+- **Source documents missing:** the December 10 redesign brief, the Business Scaling Task Catalog and the AI Automation Catalog are not in any repository (OT-BRIEF-01). The catalogs stay unseeded rather than invented.
+- **Navigation conflict:** the brief's drawer navigation changes the design approved on Dec 10. It is held behind D-24 and previews; DEV-100 fixes the current shell first.
+- **Mobile defects (confirmed by reading code):**
+  - no `viewport-fit=cover`
+  - a sticky, not fixed, bottom bar
+  - `100vh`
+  - 15px inputs (iOS zoom)
+  - the More sheet without a focus trap
+  - no New Project action
+
+### Not verified
+Everything. No staging or production evidence exists for any part of the CRM.
+
+### Next
+The owner reviews OT-REVIEW-02 and answers D-24…37. DEV-100 and DEV-101 are prepared as separate draft PRs for review.
+
 ## 2026-12-10: DEV-101 empty states and New Project from a client
 
 **Branch:** `claude/dev-101-new-project` (draft PR, not merged, not deployed). This builds on project creation that already works (`POST /api/engagements/:id/project`); nothing about it is rebuilt.
