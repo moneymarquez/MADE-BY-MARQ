@@ -1,112 +1,154 @@
 # 07. Master task tracker
 
-**Snapshot:** 2026-12-09, from `MADE-BY-MARQ@bbb60aa`.
+**Snapshot:** 2026-12-10, from `MADE-BY-MARQ@361f10a`. It replaces the Dec 9 snapshot taken at `bbb60aa`.
 
-This page is a **navigational snapshot**. The canonical records are GitHub issues: the existing `OT-*` entries in `ops/owner-tasks/README.md`, and the issues listed under "Link".
+This page is a **navigational snapshot**. The canonical records are:
+- the `OT-*` entries in `ops/owner-tasks/README.md` (owner tasks; ADR-10);
+- GitHub issues and PRs (development tasks).
 
-New owner tasks get permanent `MBM-TASK-####` IDs, per the proposed workspace SOP, **when their issue is created**. Search for an existing issue first; never reuse an ID. No issue was created for this plan without the owner's approval.
+New owner tasks get permanent `MBM-TASK-####` IDs **when their issue is created** (D-19, still open). Search for an existing issue first and never reuse an ID. No issue was created for this plan without the owner's approval.
 
 ## Status meanings
 
 | Status | Meaning |
 |---|---|
-| `decision needed` | Waiting on an owner decision in [10](10-owner-decisions.md). |
-| `open` | Can be done now. |
-| `blocked` | Waiting on another task. |
-| `in progress` | Being worked on. |
-| `done (unverified)` | Code or docs exist, but the owner-run evidence is missing. |
-| `verified` | The evidence is recorded. |
+| `decision needed` | Waiting on an owner decision in [10](10-owner-decisions.md) |
+| `open` | Can be done now |
+| `blocked` | Waiting on another task |
+| `in progress` | Being worked on |
+| `merged (unverified)` | Code is on main with fixture tests; no owner-run evidence yet |
+| `verified` | Evidence is recorded |
 
-**Nothing is `verified` because code exists.**
+**Nothing is `verified` because code exists.** Nothing on this page is verified yet.
 
 ## Running counts
 
-| | Total | Open | Decision needed | Blocked | In progress | Done (unverified) | Verified |
+| | Total | Open | Decision needed | Blocked | In draft PR | Merged (unverified) | Verified |
 |---|---|---|---|---|---|---|---|
-| Owner tasks | 24 | 11 | 6 | 7 | 0 | 0 | 0 |
-| Development tasks | 37 | 0 authorized\* | n/a | n/a | 0 | 0 | 0 |
+| Owner tasks | 37 | 19 | 3 | 12 | n/a | n/a | 0 (3 done or closed without evidence) |
+| Development tasks (Dec 9 set) | 37 | n/a | n/a | n/a | 0 | 15 | 0 |
+| Development tasks (Dec 10 set, DEV-1xx) | 21 | n/a | n/a | n/a | 7 briefs in draft PRs (DEV-100, 101, 110, 120, 125, 126; DEV-130/160 schema parts), plus Task Desk, client connectors and Academy practicals (#45–#47) | 0 | 0 |
 
-\* **Development tasks:** every DEV task is a **proposal awaiting authorization**. The only exception is the issue #12 part of DEV-007, which is already `claude-ready` and not started. 14 DEV tasks have no dependency and can start as soon as they are authorized; 23 also wait on a decision or another task (some only softly).
+## A. Owner tasks
 
----
+**The owner-task list lives in exactly one place:** [`ops/owner-tasks/README.md`](../../ops/owner-tasks/README.md#owner-dashboard-as-of-2026-12-10). It holds the dashboard, the full register index, what blocks staging, production and each integration, and the exact steps for each task. This page no longer keeps its own copy, so the two can't drift.
 
-## A. Owner tasks (Cristopher)
+## B. Development tasks: December 9 set
 
-| ID | Title | Priority | Status | Depends on | Done when (evidence) | Link |
-|---|---|---|---|---|---|---|
-| OT-REVIEW-01 | Review this plan; authorize Phase 0 (DEV-001…009) and DEV-010, DEV-020 | P0 | open | none | `claude-ready` issues created, or a written go | (new issue) |
-| OT-STAGING-01 | Staging ops app, DB and migrations on Dokploy | P0 | open | none | `/readyz` shows 8 applied migrations, 0 pending, no drift; screenshot dated. Issue #16's "7 migrations" claim needs re-checking: main now has 8 | `ops/owner-tasks/README.md:290` |
-| OT-AUTH-01 | Supabase Auth plus owner bootstrap on staging | P0 | open | OT-STAGING-01; DEV-006 for the audit step | Owner signs in with TOTP; denied attempts visible in Team → Audit | `README.md:29` |
-| OT-LOGIN-01 | Partner Login domain `ops.madebymarquez.com`: DNS, TLS, `VITE_PARTNER_LOGIN_URL` | P1 | blocked | DEV-007 (#12 docs), OT-STAGING-01 | Footer link opens the login page over HTTPS | #12, `README.md:89` |
-| OT-STORAGE-01 | Private storage bucket for client uploads | P1 | open | OT-STAGING-01 | Upload and download in staging; bucket not public | `README.md:109` |
-| OT-STRIPE-01 | Stripe **sandbox** keys (restricted) and webhook secret on staging | P0 | open | OT-STAGING-01 | A test payment applied by webhook; a refund shows `refunded` (corrected expectation) | `README.md:185` |
-| OT-STRIPE-02 | Payment and countersign order | P0 | decision needed | D-04 | Decision recorded | `README.md:214` |
-| OT-DOCUSEAL-01 | DocuSeal plan, template and signer roles; webhook auth method | P0 | decision needed | D-03 | Sandbox submission signed; webhook received | `README.md:135` |
-| OT-CAL-01 | Calendar authority | P1 | decision needed | D-09 | Decision recorded | `README.md:165` |
-| OT-EMAIL-01 | Sender domain (SPF/DKIM) and a synthetic inbox | P1 | open | OT-STAGING-01; DEV-004 to approve sends in the UI | Fixture-free test email received at the synthetic inbox | `README.md:227` |
-| OT-AGENT-01 | Agent roles, Anthropic workspace, key and monthly cap | P1 | decision needed | D-13 | Dedicated workspace with a spend limit; key stored as a secret | `README.md:255` |
-| OT-DATA-01 | Import legacy website leads and audits (dry run → apply) | P1 | blocked | OT-STAGING-01 | Import counts match the source; nothing discarded | `README.md:275` |
-| OT-STAGING-02 | Synthetic end-to-end run and rollout decision | P1 | decision needed | D-20 | Decision recorded | `README.md:321` |
-| OT-PAY-E2E | Staging test-mode payment journey (14 steps, [09 §3](09-test-plan.md#3-staging-test-mode)) | P0 | blocked | DEV-010, DEV-011, OT-STRIPE-01, OT-DOCUSEAL-01 | Evidence pack signed by the owner | #16 |
-| OT-FUNNEL-E2E | Staging intake run with the owner's own phone | P1 | blocked | DEV-051…054 | Evidence pack; written go/no-go | #23 |
-| OT-DESIGN-01 | Approve the design previews (white vs cream, logo use) | P1 | done (2026-12-10: white page, cream for raised surfaces only; Fraunces Overview title; no changes) | DEV-020 | Written approval of one variant | (new issue) |
-| OT-NET-01 | Allow vendor-doc hosts for research, or paste the pages | P2 | open | none | DEV-002 can verify facts | (new issue) |
-| OT-LEGAL-01 | Counsel review: WhatsApp consent text, TCPA/Utah, privacy policy | P0 before any real message | open | none | Written advice on file | (new issue) |
-| OT-TAX-01 | CPA: Utah taxability per line type, registrations, tax codes | P1 before live payments | open | none | Written advice; product/tax-code map | (new issue) |
-| OT-WA-01 | Meta Business Portfolio, business verification, dedicated number, display name | P1 | decision needed | D-10 | WABA created; verification submitted | (new issue) |
-| OT-GOOGLE-01 | Google OAuth app ("In production") or Workspace service account | P1 | blocked | D-09 | Test calendar connected in staging | (new issue) |
-| OT-AGENT-02 | Review the six agent-folder packets | P2 | blocked | DEV-072 | Per-folder decision recorded | (new issue) |
-| OT-WORKSPACE-01 | Review `madebymarq-workspace` PR #1 (workspace SOP) | P2 | open | none | Merged or changes requested | madebymarq-workspace #1 |
-| OT-ECO-01 | Confirm no real client received an EcoDeMarq pay link (D-21) | P1 | open | none | Written confirmation | (new issue) |
+| ID | Title | Status | Link |
+|---|---|---|---|
+| DEV-001, DEV-003 | Portal crash; honest UI copy | merged (unverified) | #25 |
+| DEV-004, DEV-005 | Deliveries UI; client-record editing | merged (unverified) | #29 |
+| DEV-006, DEV-008, DEV-009 | Audit and System tabs; rollback gate; upload download | merged (unverified) | #28 |
+| DEV-007 | Docs corrections (#12) | merged | #26 |
+| DEV-010 | Pay link and real checkout (#14) | merged (unverified) | #27 |
+| DEV-011 | DocuSeal redirect to the pay link (#15) | merged (unverified) | #33 |
+| DEV-012 | Payments pause keeps webhooks (#17) | merged (unverified) | #32 |
+| DEV-020 | Design previews | done; approved | #30 |
+| DEV-021 | Design system and shell | merged | #31 |
+| DEV-051 | Quiz intake and WhatsApp consent (#19) | merged (unverified) | #34 |
+| DEV-052 | Google Calendar + Meet (#20) | merged (unverified) | #35 |
+| DEV-053 | WhatsApp adapter (#21) | merged (unverified) | #36 |
+| DEV-054 | Qualification state machine (#22) | proposed | #22 |
+| DEV-002 | Verify vendor facts | blocked | OT-NET-01 |
+| DEV-013 | Reconciliation, disputes, partial refunds | proposed | none |
+| DEV-030…033 | Overview v2, deal board, forecast, list/import UI | proposed; **overlaps DEV-113/114** (fold in when built) | none |
+| DEV-040 | Billing tab v1 | proposed; D-11, D-35 | none |
+| DEV-041 | Site pay broker → ops | proposed | none |
+| DEV-050 | Editable onboarding requirements | proposed | none |
+| DEV-055 | Discovery draft and owner briefing | proposed; **overlaps DEV-125** | none |
+| DEV-060, DEV-061 | KPIs and health; client monthly report | proposed; DEV-170 needs DEV-060 | none |
+| DEV-062 | Team person page | proposed | none |
+| DEV-070 | LLM adapter and usage ledger | proposed; D-13 | none |
+| DEV-071 | Agents tab | **superseded by DEV-150** | none |
+| DEV-072, DEV-073 | Agent review packets; eval scenarios | proposed | none |
+| DEV-080 | Analytics v2 | proposed | none |
+| DEV-090 | Acceptance suite | **superseded by DEV-171** | none |
+| DEV-091 | Postgres RLS | proposed (before a second organization) | none |
 
-**Counts:**
-- **Open (11):** REVIEW-01, STAGING-01, AUTH-01, STORAGE-01, STRIPE-01, EMAIL-01, NET-01, LEGAL-01, TAX-01, WORKSPACE-01, ECO-01.
-- **Decision needed (6):** STRIPE-02, DOCUSEAL-01, CAL-01, AGENT-01, STAGING-02, WA-01.
-- **Blocked (6):** LOGIN-01, DATA-01, PAY-E2E, FUNNEL-E2E, GOOGLE-01, AGENT-02.
-- **Done (1):** DESIGN-01.
+## C. Development tasks: December 10 set (DEV-1xx)
 
-Some "open" tasks can start now but only finish after OT-STAGING-01 (AUTH-01, STORAGE-01, STRIPE-01, EMAIL-01).
+**Authorized on Dec 10:** DEV-100, DEV-101, DEV-110 and DEV-125. Everything else is `proposed`; the briefs are in [06](06-implementation-briefs.md#december-10-additions-dev-1xx-business-scaling-engine). Decisions are in the [consolidated table](10-owner-decisions.md#december-10-brief-consolidated-decision-table-d-24d-37).
 
-## B. Development tasks (Claude)
+### C.1 Owner priority order, reconciled with the real dependencies
 
-| ID | Title | Priority | Status | Depends on | Acceptance | Link |
-|---|---|---|---|---|---|---|
-| DEV-001 | Portal crash on proposals (B-01) | P0 | proposed | none | [06](06-implementation-briefs.md#dev-001-fix-the-portal-crash-on-proposals-b-01-p0) | none |
-| DEV-002 | Verify vendor facts | P2 | proposed | OT-NET-01 | 06 | none |
-| DEV-003 | Honest UI copy and results | P1 | proposed | none | 06 | none |
-| DEV-004 | Deliveries UI | P1 | proposed | none | 06 | none |
-| DEV-005 | Client-record editing | P1 | proposed | none | 06 | none |
-| DEV-006 | Team Audit and System tabs | P1 | proposed | none | 06 | none |
-| DEV-007 | Docs corrections incl. issue #12 | P1 | #12 part authorized, not started | none | 06 | #12 |
-| DEV-008 | Rollback approval gate | P2 | proposed | none | 06 | none |
-| DEV-009 | Staff download of uploads | P2 | proposed | none | 06 | none |
-| DEV-010 | Pay link and real checkout | P0 | proposed | none | 06 | #14 |
-| DEV-011 | DocuSeal redirect and webhook auth | P0 | proposed | DEV-010, D-03 | 06 | #15 |
-| DEV-012 | Payments pause keeps webhooks | P1 | proposed | DEV-010 | 06 | #17 |
-| DEV-013 | Reconciliation, disputes, partial refunds | P1 | proposed | DEV-010 | 06 | none |
-| DEV-020 | Design previews | P1 | done (#30) | none | 06 | none |
-| DEV-021 | Design system and shell | P1 | in review (draft PR) | OT-DESIGN-01 | 06 | none |
-| DEV-030 | Overview v2 | P1 | proposed | DEV-021 (soft) | 06 | none |
-| DEV-031 | Deal board | P1 | proposed | DEV-021 (soft) | 06 | none |
-| DEV-032 | Forecast view | P2 | proposed | D-14, DEV-031 | 06 | none |
-| DEV-033 | List, inbox, import UI | P2 | proposed | none | 06 | none |
-| DEV-040 | Billing tab v1 | P1 | proposed | DEV-010, D-11 | 06 | none |
-| DEV-041 | Site broker → ops | P1 | proposed | DEV-010 | 06 | none |
-| DEV-050 | Editable onboarding requirements | P2 | proposed | none | 06 | none |
-| DEV-051 | Quiz and intake ingest | P1 | proposed | D-16, D-17, D-10 (consent wording) | 06 | #19 |
-| DEV-052 | Google Calendar and Meet | P1 | proposed | D-09 | 06 | #20 |
-| DEV-053 | WhatsApp adapter | P1 | proposed | D-10, OT-LEGAL-01 | 06 | #21 |
-| DEV-054 | Qualification state machine | P1 | proposed | DEV-051…053, D-15 | 06 | #22 |
-| DEV-055 | Discovery draft and owner briefing | P2 | proposed | DEV-052 | 06 | none |
-| DEV-060 | Projects KPIs and health | P2 | proposed | none | 06 | none |
-| DEV-061 | Client monthly report | P2 | proposed | DEV-060 | 06 | none |
-| DEV-062 | Team person page | P2 | proposed | DEV-006 | 06 | none |
-| DEV-070 | LLM adapter and usage ledger | P1 | proposed | D-13 | 06 | none |
-| DEV-071 | Agents tab | P2 | proposed | DEV-070 (soft) | 06 | none |
-| DEV-072 | Agent review packets | P2 | proposed | none | 06 | none |
-| DEV-073 | Evaluation scenarios and rubrics | P2 | proposed | DEV-072 | 06 | none |
-| DEV-080 | Analytics v2 | P2 | proposed | DEV-051, DEV-070 (parts) | 06 | none |
-| DEV-090 | Acceptance suite and evidence pack | P1 | proposed | Phases 2 and 4 | 06 | none |
-| DEV-091 | Postgres RLS | P3 | proposed | second organization | 06 | none |
+| # | Owner priority | Briefs | Status | Real dependencies | Lane |
+|---|---|---|---|---|---|
+| 1 | Mobile shell fixes | DEV-100 | **draft PR #38**, CI green | none | UI |
+| 2 | Empty states + New Project from client | DEV-101 | **draft PR #39**, CI green | none (merge after #38; only PROGRESS conflicts) | UI |
+| 3 | Design previews → redesign | DEV-110, then DEV-111 → DEV-112 → DEV-113/114 | **DEV-110 draft PR #40**, CI green. DEV-111 onward waits for your visual approval (OT-DESIGN-02). | DEV-112 needs D-24 (decided) and D-25 | UI |
+| 4 | Universal diagnostic + adaptive discovery | DEV-125, then DEV-126 | **DEV-125 draft PR #41; DEV-126 draft PR #43** (stacked on #41) | DEV-126 needs DEV-125's tables; D-36 (built as the recommendation) | Data |
+| 5 | Service Catalog | DEV-130 schema, DEV-131 UI | **Schema and API in draft PR #44** (stacked on #43). **Task Desk in draft PR #46**: 137 field-guide workflows importable as drafts, plus one run model for all three modes | The **schema** can start now; the **seed** needs OT-BRIEF-01; prices need D-28. DEV-131 also needs DEV-111. | Data |
+| 6 | AI Automation Module Registry | DEV-160, DEV-161 | **Schema, API, connectors and installations in draft PR #44**; **reusable client connectors (fixtures, gated spend/DNS) in draft PR #45** | Schema can start now; seed needs OT-BRIEF-01 | Data |
+| 7 | Catalog-driven proposals | DEV-132 | **draft PR #50** (on #47) | DEV-130 (with approved rows) | Data |
+| 8 | Scaling Map | DEV-120 (v1), DEV-170 (v2) | **v1 in draft PR #42** | **v1 uses only existing data**, so it could be pulled earlier; it looks best after DEV-111. v2 needs 125, 132, 151, 161 and DEV-060. | UI |
+| 9 | Plan generation | DEV-140, 141, 142 | **DEV-140/141 draft PR #52** (on #50); Task Desk link and D-29 checkpoint #54; DEV-142 proposed | DEV-132; DEV-142 also needs DEV-101 and D-30 | Data |
+| 10 | Agent execution infrastructure | DEV-150, 151, DEV-070 | **Execution grants and the `authorizeExecution` gate are in draft PR #44**; Task Desk runs use it (#46); the rest is proposed | DEV-150 needs DEV-111; live runs need D-13 and OT-AGENT-01 | Agents |
+| 11 | Academy + Guided Mode | DEV-121, 122 (plus the Academy inside DEV-150) | **Certification by verified practice runs in draft PR #47**; Guided Mode proposed | DEV-111; D-31, D-32 | UI |
+| 12 | Integration verification + acceptance | DEV-171 + the staging owner tasks | proposed | Everything above; OT-STAGING-01 onward | All |
 
-**Startable on authorization (14):** DEV-001, 003, 004, 005, 006, 007, 008, 009, 010, 020, 033, 050, 060, 072. The recommended first batch is DEV-001, 003, 004, 005, 006, 007, 010 and 020.
+**Where the dependencies differ from your order:**
+- **5 and 6 can start before 3 finishes.** Their schemas and APIs don't depend on the redesign; only their screens do (DEV-131 needs DEV-111).
+- **5's and 6's content** waits for your catalogs (OT-BRIEF-01). Until then the tables exist and stay empty; nothing is invented.
+- **8 (Scaling Map v1)** has no hard dependency and could move up if you want it sooner.
+
+**Parallel lanes:**
+- **UI lane** (one at a time, because these share the shell files): 100 → 101 → 110 → *your approval* → 111 → 112 → 113/114 → 120 → 121/122.
+- **Data lane** (new files, safe to run alongside the UI lane): 125 → 126 → 130 → 160 → 132 → 140/141.
+- **Agents lane:** 150/151 after 111.
+- **End:** 171.
+
+**Owner direction, Dec 10 (second message):**
+- D-19 and D-25…D-37 are decided (option A).
+- Start the catalog and module-registry **database foundations** now, and move Scaling Map v1 forward.
+- Every service and automation must be executable three ways: by the owner manually, delegated to a human, or by a certified AI agent under a grant. Autonomy grows through certification, scoped permissions, budgets, approval policies and audit logs.
+- Integrations are reusable connectors shared across clients.
+- **D-29 checkpoint:** after **five real approved diagnostics**, present the evidence and ask the owner whether to make the diagnostic mandatory. It is never switched automatically.
+
+**Field guide (owner directive, Dec 10 night):** reconciled in [13](13-field-guide-reconciliation.md). PR stack, review in this order:
+- #41 (diagnostic, migration 0015)
+- → #43 (adaptive questionnaires, 0016)
+- → #44 (catalog, registry and execution, 0017)
+- → #46 (Task Desk, 0018)
+- → #47 (Academy practicals, 0019).
+
+#45 (client connectors, no migration) sits on #44, with #49 (connector approvals, 0021) on it.
+
+#50 (DEV-132, 0020) sits on #47, then #52 (DEV-140/141) and #54 (Task Desk from plan tasks, D-29 checkpoint).
+
+On main: #42 (Scaling Map v1), #48 (appointment reminders), #51 (DEV-013 reconciliation, 0023), #53 (DEV-062 team person page and access removal) and #55 (backups and restore drill).
+
+New owner tasks: OT-FG-01, OT-ACAD-01 and OT-CONN-01. New decisions: D-40 and D-41.
+
+**Next authorized-ready step:** DEV-126 (adaptive questionnaires). It follows DEV-125 in your item 4, so it is covered by your Dec 10 authorization of the diagnostic and adaptive discovery work.
+
+### C.2 All DEV-1xx briefs
+
+| ID | Title | Priority | Depends on | Owner decision | Status |
+|---|---|---|---|---|---|
+| DEV-100 | Mobile shell hotfix | P0 | none | none | draft PR #38 |
+| DEV-101 | Projects empty state + New Project from client | P0 | none | none | draft PR #39 |
+| DEV-110 | Design previews (drawer, sheets, Scaling Map, Explain, catalog) | P1 | none | D-25, D-31, D-34 (D-24 decided) | draft PR #40 |
+| DEV-111 | Tokens and UI kit | P1 | DEV-100, DEV-110 + visual approval | none | proposed |
+| DEV-112 | Hamburger drawer shell | P1 | DEV-111 | D-24 **decided**, D-25 | proposed |
+| DEV-113 | Overview, Onboarding, Projects restyle | P2 | DEV-111 | none | proposed |
+| DEV-114 | Outreach, Team, Analytics, auth, portal restyle | P2 | DEV-111 | none | proposed |
+| DEV-120 | Scaling Map v1 | P1 | DEV-111 (soft) | none | proposed |
+| DEV-121 | Explain system | P2 | DEV-111 | D-32 | proposed |
+| DEV-122 | Guided Mode and guide library | P2 | DEV-121 | D-32 | proposed |
+| DEV-125 | Business profile and diagnostic v1 | P1 | none | D-29 (built as advisory) | draft PR #41 |
+| DEV-126 | Adaptive questionnaires | P1 | DEV-125 | D-36 | next |
+| DEV-130 | Service catalog schema and seed | P1 | **OT-BRIEF-01** (seed only) | D-27, D-28 | proposed |
+| DEV-131 | Service catalog UI | P2 | DEV-130, DEV-111 | D-28 | proposed |
+| DEV-132 | Catalog-driven proposal builder | P1 | DEV-130 | D-28 | proposed |
+| DEV-135 | Industry playbook packages | P2 | DEV-125, DEV-126, DEV-130 | D-36 | proposed |
+| DEV-140 | Generate plans from approved services | P2 | DEV-132 | none | proposed |
+| DEV-141 | Task dependencies, gates, progress | P2 | DEV-140 (soft) | none | proposed |
+| DEV-142 | Project detail v2, templates, practice projects | P2 | DEV-101, DEV-140 | D-30 | proposed |
+| DEV-150 | Agent registry and screen | P2 | DEV-111 | D-23, D-26, D-31 | proposed |
+| DEV-151 | Run logs, event logs, review queue | P2 | DEV-150 (DEV-070 for live) | D-13 | proposed |
+| DEV-160 | Automation module registry | P2 | **OT-BRIEF-01** (seed only) | D-28 | proposed |
+| DEV-161 | Client module installations | P3 | DEV-160 | none | proposed |
+| DEV-162 | AI receptionist research and fixture interface | P3 | DEV-160 | D-37 | proposed |
+| DEV-170 | Scaling Map v2 | P3 | DEV-120, DEV-125, DEV-132, DEV-151, DEV-161, DEV-060 | none | proposed |
+| DEV-171 | Full acceptance suite and evidence pack | P1 at the end | all | D-20 | proposed |

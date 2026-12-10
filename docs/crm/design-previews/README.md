@@ -88,3 +88,30 @@ NODE_PATH=/opt/node-tools/node_modules node docs/crm/design-previews/capture.mjs
 This needs Playwright with Chromium and `axe-core` (already a dev dependency). It only talks to a local server on 127.0.0.1, and it exits non-zero if any view has an axe violation.
 
 Font licences (SIL OFL) are in `assets/fonts/`.
+
+---
+
+## Next round: DEV-110 preview requirements (December 10 brief; not started)
+
+**Status:** requirements only. DEV-110 builds these as new static views in this folder, using the same method: no data, no API calls, a "Preview: not live" label on every view, and axe at 390, 820 and 1440. **The approved DEV-020 design stays the live design** until the owner picks a variant (OT-DESIGN-02).
+
+| View | What it must show | Decision it informs |
+|---|---|---|
+| Drawer shell, three widths | Left hamburger drawer with the six groups in [plan 12 §12](../plan/12-scaling-engine-spec.md#12-navigation-proposed-needs-d-24); header with section title; backdrop; first item focused | D-24 |
+| Pinned desktop sidebar | Same groups pinned at ≥1100px, collapsible; compared side by side with the drawer | D-25 |
+| Current shell, repaired | The DEV-100 fixed bottom bar and safe areas, so the drawer is compared with a working baseline, not a broken one | D-24 |
+| Sheets | Bottom sheet (phone), side sheet (tablet/desktop), confirmation sheet with a danger action | none |
+| Empty states | Projects, Leads, Approvals, Onboarding: title, one sentence of why, the next step | none |
+| New Project sheet | Three paths: from a client (with met and unmet prerequisites), from a template (preview), practice (with its banner) | D-30 |
+| Scaling Map, company | Phases over the twelve stages, counts, bottlenecks with blocker text, approvals, integrations; **planned items outlined and labelled**; the list-view toggle | none |
+| Scaling Map, client | Stage, diagnostic, services, modules, milestones with dependency edges, gates, blockers | none |
+| Explain sheet | The eight answers, with the live "happening now" answer citing its source; a draft-guide badge | D-32 |
+| Service Catalog | List with family, phase and complexity filters; detail with versions; "Estimate, not approved" price chip | D-27, D-28 |
+| Agents roster | Roles with kind (agent or builder), lifecycle step, planned roles styled as planned | D-26, D-31 |
+| Mobile onboarding | Onboarding reached from the drawer and an Overview card | D-34 |
+
+**Rules carried over from DEV-020:**
+- The brand tokens, the official wordmark, Fraunces and Inter.
+- Contrast at WCAG AA.
+- Reduced-motion variants for any animation.
+- Synthetic names only (D-33).

@@ -174,3 +174,40 @@ The defaults depend on D-13:
 - Add Postgres RLS as defense in depth **before** any second organization or client-facing direct database access (R-09).
 - Do not touch Mastermind's Supabase.
 - No shared database or credentials with EcoDeMarq.
+
+---
+
+## December 10 additions (ADR-12…ADR-18), proposed
+
+### ADR-12: Industry-agnostic by construction
+- **Industry is free text plus an optional NAICS code.** No enum, required dropdown or code branch keys off industry.
+- Playbooks are optional, versioned data packages that are **suggested**, never required.
+- The system records `unknown` and `specialist_needed` findings rather than filling gaps.
+- **Consequence:** a new industry never needs a developer. Quality depends on research evidence and owner review, which the diagnostic makes visible.
+
+### ADR-13: Catalogs are versioned data with owner-approved prices
+- The service catalog and the automation module registry are separate tables, linked by code. Rows are versioned, and approval is per version.
+- Every imported number starts `unapproved`.
+- Service **phase**, **complexity** and proposal **option** are three separate concepts.
+
+### ADR-14: The diagnostic is a record, not a document
+- Findings, recommendations and roadmap items are rows with evidence labels. The report is a view.
+- Approval is hash-bound through the existing approvals table.
+- It sits beside the lifecycle (not a new stage), so the twelve stage ids and their blockers stay unchanged.
+
+### ADR-15: Orchestrator dispatch is idempotent and draft-only
+- Dispatch records carry a unique idempotency key.
+- Agent proposals of external actions become approval requests. Nothing executes because an agent proposed it.
+- Action classes follow a fail-closed split: internal drafts and research are automatic; anything external, spending, publishing or config-changing needs the owner. This is EcoDeMarq's pattern, re-implemented with no shared runtime.
+
+### ADR-16: Status shown is status stored
+- The Scaling Map, Overview tiles, module states and agent readiness are computed on the server from rows. Each figure carries a `source`.
+- Planned capability is visually distinct and labelled with text.
+
+### ADR-17: Practice isolation is enforced at the provider layer
+- Practice projects live under an `is_demo` client.
+- `wrapProvider` (outbox), the pay and e-sign paths and `agentGate` refuse demo clients outside fixture mode. UI hiding is secondary.
+
+### ADR-18: Navigation follows the owner's decision, behind previews
+- **Decided Dec 10:** the owner chose the left drawer (D-24), changing the approved bottom bar and icon rail. It ships only after the owner approves the visuals from the DEV-110 previews (PR #40).
+- Until then, DEV-100 repairs the approved shell.

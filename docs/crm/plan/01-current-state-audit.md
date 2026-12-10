@@ -1,5 +1,7 @@
 # 01. Current-state audit
 
+> **Superseded for current state (Dec 10):** this audit describes `bbb60aa`. For main at `361f10a`, with the four labels Implemented / Partially implemented / Planned / Verified, read [11](11-reconciliation-2026-12-10.md). The defects in §3 that are fixed are marked there.
+
 **Date:** 2026-12-09. **Audited revisions:**
 - `MADE-BY-MARQ@bbb60aa` (main, the merge of PR #13)
 - `mastermind-by-marq@c16464f`

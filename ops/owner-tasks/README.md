@@ -11,6 +11,91 @@ Status values: `open` · `decision needed` · `in progress` · `verified` (with 
 
 Environments: `staging` = the authorized staging ops app with `OPS_ENVIRONMENT=staging`; `production` = `OPS_ENVIRONMENT=production`. Each environment has its **own** database, Supabase project or auth settings, storage bucket and provider credentials. Nothing is shared with EcoDeMarq, Mastermind or any other business.
 
+## Owner dashboard (as of 2026-12-10)
+
+**This file is the one canonical owner-task register** (ADR-10, confirmed by the owner as D-19 on Dec 10). GitHub Issues may mirror an entry where useful, and each mirrored issue links back here. If the two disagree, this file wins and the issue is corrected. The plan tracker (`docs/crm/plan/07-task-tracker.md`) and the coordination workspace (`madebymarq-workspace/open-tasks/`) link here and don't keep their own copy.
+
+| Total | Completed or closed | Remaining | Open (can do now) | Decision needed | Blocked by another task |
+|---|---|---|---|---|---|
+| 37 | 3 | 34 | 19 | 3 | 12 |
+
+### Blocking a working staging app (do in this order)
+1. **OT-STAGING-01**: staging app, database and migrations on Dokploy.
+2. **OT-AUTH-01**: Supabase Auth and the owner bootstrap.
+3. **OT-STORAGE-01**: private bucket, needed for uploads.
+
+After these three, every fixture workflow can run on staging.
+
+### Blocking the staging journeys
+- **Payments journey (#16, OT-PAY-E2E):** OT-STRIPE-01 (sandbox keys) and OT-DOCUSEAL-01 (template and signer roles).
+- **Intake journey (#23, OT-FUNNEL-E2E):** OT-CAL-01, OT-WA-01, OT-EMAIL-01 and OT-INTAKE-01, plus DEV-054 (code).
+
+### Blocking production (in addition to everything above)
+OT-STAGING-02 (rollout decision), OT-STRIPE-02 (payment order), OT-STRIPE-03 (live payments runbook), OT-LEGAL-01 (counsel: messaging), OT-TAX-01 (CPA), OT-PAY-E2E and OT-FUNNEL-E2E (evidence packs), OT-LOGIN-01 (live domain), OT-ECO-01 (no stray pay links).
+
+### Blocking each integration
+| Integration | Owner tasks | Flag that stays off until then |
+|---|---|---|
+| Sign-in (Supabase Auth) | OT-AUTH-01 | n/a: fixture IdP outside staging |
+| Stripe (test, then live) | OT-STRIPE-01 → OT-STRIPE-02 → OT-TAX-01 → OT-STRIPE-03 | `OPS_FLAG_PAYMENTS` |
+| DocuSeal | OT-DOCUSEAL-01 | fixture e-signature |
+| Google Calendar and Meet | OT-CAL-01 | `OPS_FLAG_CALENDAR` |
+| Email | OT-EMAIL-01 | `OPS_FLAG_EMAIL` |
+| WhatsApp (Meta Cloud API) | OT-WA-01, OT-LEGAL-01 | `OPS_FLAG_WHATSAPP` |
+| Website quiz intake | OT-INTAKE-01 | site `/api/intake` |
+| File storage | OT-STORAGE-01 | fixture storage |
+| AI agents (Anthropic) | OT-AGENT-01, then OT-AGENT-02 | `OPS_FLAG_AGENT_ACTIONS` |
+| AI receptionist (research only) | OT-LEGAL-02, OT-NET-01 (to verify `docs/crm/research/voice-receptionist.md`; every figure is currently unverified) | not built |
+| Service and automation catalogs | OT-BRIEF-01 | tables stay empty, nothing is invented |
+
+### Needs you now (no setup required)
+- **OT-REVIEW-02:** review the draft PRs #37–#41 (and the new ones as they open). Decisions D-19 and D-24…D-37 were all answered on Dec 10.
+- **OT-DESIGN-02**: approve or adjust the visuals in PR #40.
+- **OT-BRIEF-01**: send the three source documents.
+
+### Register index (every owner task)
+"Steps" points to the section below, where the exact instructions are.
+
+| ID | Task | Status | Blocks | Steps |
+|---|---|---|---|---|
+| OT-REVIEW-02 | Review the Dec 10 draft PRs | open (all Dec 10 decisions answered; PR review remains) | merging | [section](#ot-review-02--review-the-december-10-reconciliation-and-authorize-the-first-work) |
+| OT-BRIEF-01 | Provide the redesign brief and the two catalogs | open | DEV-130 seed, DEV-160 seed | [section](#ot-brief-01--provide-the-three-source-documents-the-brief-refers-to) |
+| OT-DESIGN-02 | Approve the DEV-110 visual design | open (PR #40; live preview link in the section) | DEV-111, DEV-112 | [section](#ot-design-02--choose-the-navigation-and-new-screen-designs) |
+| OT-LEGAL-02 | Counsel: receptionist call recording | open | any voice pilot | [section](#ot-legal-02--counsel-review-ai-receptionist-call-recording) |
+| OT-WORKSPACE-02 | Move Made by Marq notes out of EcoDeMarq's workspace? | open | none | [section](#ot-workspace-02--made-by-marq-notes-stored-in-ecodemarqs-workspace) |
+| OT-STAGING-01 | Staging app, DB, migrations | open | staging | [section](#ot-staging-01--staging-environment-database-and-migrations) |
+| OT-AUTH-01 | Supabase Auth and owner bootstrap | open | staging | [section](#ot-auth-01--made-by-marq-supabase-project-and-authentication) |
+| OT-STORAGE-01 | Private storage bucket | open | uploads on staging | [section](#ot-storage-01--private-file-storage) |
+| OT-STRIPE-01 | Stripe sandbox keys and webhook | open | payments journey | [section](#ot-stripe-01--stripe-account-keys-and-webhook) |
+| OT-STRIPE-02 | Payment and countersign order | decision needed | production | [section](#ot-stripe-02--approve-the-payment-and-countersign-sequence) |
+| OT-STRIPE-03 | Live payments readiness | blocked (STRIPE-01, STRIPE-02, STAGING-02) | live payments | [section](#ot-stripe-03--live-payments-readiness-pause-and-daily-reconciliation) |
+| OT-DOCUSEAL-01 | DocuSeal template and signer roles | open (D-03 decided) | payments journey | [section](#ot-docuseal-01--docuseal-agreements) |
+| OT-CAL-01 | Google Workspace OAuth client | open (D-09 decided) | intake journey | [section](#ot-cal-01--google-calendar-and-meet) |
+| OT-EMAIL-01 | Sender domain and synthetic inbox | open | intake journey | [section](#ot-email-01--email-sender-synthetic-inbox-and-recipients) |
+| OT-WA-01 | Meta Cloud API, number, webhook | open (D-10 decided) | intake journey | [section](#ot-wa-01--whatsapp-connect-the-meta-cloud-api-staging-first) |
+| OT-INTAKE-01 | Connect the website quiz | blocked (STAGING-01) | intake journey | [section](#ot-intake-01--quiz-intake-connect-the-website-to-the-lead-inbox) |
+| OT-LOGIN-01 | Partner Login domain | blocked (STAGING-01) | production | [section](#ot-login-01--point-the-websites-partner-login-link-at-the-ops-sign-in-page) |
+| OT-DATA-01 | Import legacy website leads | blocked (STAGING-01) | none | [section](#ot-data-01--import-website-leads) |
+| OT-AGENT-01 | Agent roles, Anthropic workspace, cap | decision needed (D-13, D-23) | real agent runs | [section](#ot-agent-01--agent-role-review-and-activation) |
+| OT-AGENT-02 | Review agent-folder packets | blocked (DEV-072) | agent review | [section](#ot-agent-02--review-the-agent-folder-packets) |
+| OT-STAGING-02 | Synthetic end-to-end run and rollout | decision needed (D-20) | production | [section](#ot-staging-02--synthetic-end-to-end-run-and-rollout-decision) |
+| OT-PAY-E2E | Staging payment journey (#16) | blocked (STRIPE-01, DOCUSEAL-01) | production | [section](#ot-pay-e2e--staging-test-mode-payment-journey-issue-16) |
+| OT-FUNNEL-E2E | Staging intake journey (#23) | blocked (DEV-054, WA-01, CAL-01) | production | [section](#ot-funnel-e2e--staging-intake-journey-issue-23) |
+| OT-LEGAL-01 | Counsel: WhatsApp consent, TCPA/Utah, privacy | open | any real message | [section](#ot-legal-01--counsel-messaging-consent-and-privacy) |
+| OT-TAX-01 | CPA: Utah taxability and tax codes | open | live payments | [section](#ot-tax-01--cpa-sales-tax) |
+| OT-NET-01 | Allow vendor-doc hosts, or paste pages | open | DEV-002, DEV-162 research | [section](#ot-net-01--let-research-reach-vendor-documentation) |
+| OT-WORKSPACE-01 | Review `madebymarq-workspace` PR #1 | open | workspace becomes the hub | [section](#ot-workspace-01--review-the-workspace-governance-pr) |
+| OT-ECO-01 | Confirm no real client got an EcoDeMarq pay link | open | production | [section](#ot-eco-01--confirm-no-stray-ecodemarq-pay-links) |
+| OT-FUNNEL-DECIDE | Remaining items in #18 | open | none | [section](#ot-funnel-decide--close-out-issue-18) |
+| OT-QMOD-01 | Approve the generic question modules (at least the core) | blocked (PR #43 must merge first) | adaptive questionnaires | [section](#ot-qmod-01--approve-the-generic-question-modules) |
+| OT-FG-01 | Import the 137 field-guide workflows and approve the first ones | blocked (PRs #44 and #46 must merge and run where you can sign in) | Task Desk workflows usable for runs and proposals | [section](#ot-fg-01--import-and-approve-the-field-guide-workflows) |
+| OT-ACAD-01 | Approve the first practice exam and certify the first agent | blocked (PR #47 must merge; decisions D-40, D-41, D-13) | any AI agent execution | [section](#ot-acad-01--approve-the-first-practice-exam-and-certify-an-agent) |
+| OT-CONN-01 | Set up one client connector at a time (Google, Meta Ads, Buffer, Cloudflare and others) | blocked (PR #45 must merge; live adapter code not written yet) | real client integrations | [section](#ot-conn-01--set-up-client-connectors-one-at-a-time) |
+| OT-BACKUP-01 | Choose backup destination, retention and RPO/RTO; schedule daily backup and quarterly restore drill | blocked (OT-STAGING-01; PR #55 must merge) | production readiness | full steps arrive with PR #55 (`ops/owner-tasks/README.md` § OT-BACKUP-01) |
+| OT-DESIGN-01 | Approve DEV-020 previews | **done** (Dec 10, PR #30) | n/a | n/a |
+| OT-REVIEW-01 | Review the Dec 9 plan | **done** (per-issue authorizations) | n/a | n/a |
+| OT-GOOGLE-01 | Google choice | **closed** (merged into OT-CAL-01) | n/a | n/a |
+
 ## Open owner decisions
 
 These choices block specific workflows. Everything independent of them is built and tested with fixture providers.
@@ -18,7 +103,8 @@ These choices block specific workflows. Everything independent of them is built 
 | ID | Decision | Default until decided | Blocks |
 |---|---|---|---|
 | OT-STRIPE-02 | Payment and countersign sequence | Code enforces the **proposed** sequence: client signs → first installment verified paid (signed Stripe event) → owner countersign → onboarding | Live use of C03 |
-| OT-CAL-01 | Google Calendar + Meet decided (D-09); Workspace or personal Gmail still to confirm | Google adapter built (issue #20); fixture calendar until the Google variables are set and `OPS_FLAG_CALENDAR` is on | Real invites and Meet links |
+| OT-CAL-01 | Decided (D-09): Google Calendar + Meet on **Google Workspace**, Internal consent screen (owner, Dec 10). Setup steps remain. | Google adapter built (issue #20); fixture calendar until the Google variables are set and `OPS_FLAG_CALENDAR` is on | Real invites and Meet links |
+| OT-REVIEW-02 | December 10 brief: D-25…D-37 in the consolidated table in `docs/crm/plan/10-owner-decisions.md` (D-24 decided: drawer) | DEV-100, DEV-101, DEV-110 and DEV-125 authorized and in draft PRs; the live design is unchanged until the DEV-110 visuals are approved | DEV-111 onward |
 | OT-DOCUSEAL-01 (part) | Agreement template and signer roles | Fixture e-signature | C02 beyond fixtures |
 | OT-AGENT-01 (part) | Which imported agent roles to activate, model account and spend limits | All SOPs are drafts; all agent capabilities pending | D05 beyond fixtures |
 | OT-STAGING-02 | Rollout: pilot scope and go-live | Nothing deployed | E04, any live use |
@@ -87,7 +173,7 @@ Losing the authenticator: there is no in-app bypass on purpose. Remove the facto
 
 ## OT-LOGIN-01 — Point the website's "Partner Login" link at the ops sign-in page
 
-- [ ] **Status:** open (domain decided)
+- [ ] **Status:** blocked by OT-STAGING-01 (domain decided)
 - **Owner:** owner · **Environment:** staging, then production
 
 **Action and reason.** The public site's footer has a discreet **Partner Login** link on every page. Its target is the ops app's `/login` page, which runs on its own origin, so the site needs that URL at build time. Until it is set, the link opens the site's `#/partner-login` page, which says plainly that partner sign-in is not connected yet.
@@ -133,7 +219,7 @@ Only an `https://` URL is accepted (or `http://localhost` for local testing); an
 
 ## OT-DOCUSEAL-01 — DocuSeal agreements
 
-- [ ] **Status:** decision needed (template and signer roles)
+- [ ] **Status:** open (D-03 decided; the template and signer-role setup remains)
 - **Owner:** owner · **Environment:** staging (sandbox), then production · **Checkpoint:** C02
 
 **Action and reason.** Agreements are created from an owner-approved proposal version and sent through DocuSeal only after a separate owner approval. Use a **Made by Marq** DocuSeal account. Do not use the EcoDeMarq DocuSeal account or its connector.
@@ -468,3 +554,250 @@ Never set `OPS_FIXTURE_AUTH_SECRET` on staging or production; fixture auth is re
 **Live activation** additionally requires `OPS_ENVIRONMENT=production`, `OPS_PROVIDER_MODE=live` and `OPS_LIVE_APPROVAL_REF` set to a reference for your written approval (for example the PR comment or RUN id). The service refuses live mode without it. Flags (`OPS_FLAG_*`) are switched on one at a time. For payments, follow OT-STRIPE-03.
 
 **Blocks:** the PR leaving draft (E04), any production use. **Evidence / date:** _none yet._
+
+---
+
+## OT-REVIEW-02 — Review the December 10 reconciliation and authorize the first work
+
+- [ ] **Status:** open
+- **Owner:** owner · **Environment:** none (review) · **Checkpoint:** `docs/crm/plan/11-reconciliation-2026-12-10.md`
+
+**Action and reason.** The December 10 master brief adds a Business Scaling Engine (diagnostic, service catalog, automation modules, Scaling Map, Explain and Guided Mode, practice projects, agents and playbooks). The plan reconciles it with what is already built, so nothing is rebuilt and nothing you approved earlier is reversed silently.
+
+1. **Done Dec 10:** you authorized DEV-100, DEV-101, DEV-110 and DEV-125, and decided D-24 (left drawer).
+2. Review the draft PRs, but don't merge them until you say so:
+   - **#37**: the plan, with the consolidated decision table;
+   - **#38**: DEV-100 phone shell fixes;
+   - **#39**: DEV-101 empty states and New Project;
+   - **#40**: DEV-110 previews;
+   - the DEV-125 diagnostic PR, once opened.
+3. **Done Dec 10:** D-19 and D-25…D-37 answered (option A, with clarifications on D-26, D-29 and D-37).
+4. Say which PRs to merge, and in what order. Recommended: #38, then #39 (keep both PROGRESS entries), then #37, then #40 after you approve the visuals.
+
+**Evidence / date:** _none yet._
+
+---
+
+## OT-BRIEF-01 — Provide the three source documents the brief refers to
+
+- [ ] **Status:** open
+- **Owner:** owner · **Environment:** none · **Checkpoint:** DEV-130, DEV-160
+
+**Action and reason.** The December 10 brief cites the **December 10 redesign brief**, the **Complete Business Scaling Task Catalog** and the **Made by Marq AI Automation Catalog**. None of them is in any repository. Without them the catalog tables can be built, but they stay empty: the plan will not invent hundreds of services or prices.
+
+1. Add the three files to `madebymarq-workspace` (for example under `briefs/` and `catalogs/`) in a PR, or paste them into a session.
+2. If a file contains client names or prices you do not want in a repository, say so; the importer can read a local file instead.
+
+**Evidence / date:** _none yet._
+
+---
+
+## OT-DESIGN-02 — Choose the navigation and new screen designs
+
+- [ ] **Status:** open (the previews are ready in draft PR #40)
+- **Owner:** owner · **Environment:** none · **Checkpoint:** DEV-111, DEV-112
+
+**Action and reason.** You approved the left drawer (D-24, Dec 10) and asked to approve the actual visuals before the redesign is built.
+1. Open the private preview page at https://claude.ai/artifact/QXi6Zgs3QctxsfehubLGv1 (only you can see it). You can also use PR #40 → Files → `docs/crm/design-previews/dev110/screenshots/`, or open `dev110/index.html` from the branch `claude/dev-110-design-previews` in a browser.
+2. Use the toolbar to switch views and widths, and to compare **drawer everywhere**, **pinned sidebar on desktop** (D-25) and the current bar.
+3. Reply with "approved", or with the changes you want. (D-25, D-31 and D-34 were answered on Dec 10: pinned sidebar on desktop, Academy under Agents, Onboarding in the drawer.)
+
+**Evidence / date:** _none yet._
+
+---
+
+## OT-LEGAL-02 — Counsel review: AI receptionist call recording
+
+- [ ] **Status:** open
+- **Owner:** owner · **Environment:** none · **Checkpoint:** DEV-162 (before any voice pilot)
+
+**Action and reason.** An AI receptionist that records or transcribes calls needs a disclosure, and some states require every party's consent. Ask counsel for the disclosure wording and the states where recording must stay off. Nothing is built against a real voice provider before this.
+
+**Evidence / date:** _none yet._
+
+---
+
+## OT-WORKSPACE-02 — Made by Marq notes stored in EcoDeMarq's workspace
+
+- [ ] **Status:** open
+- **Owner:** owner · **Environment:** none · **Checkpoint:** after OT-WORKSPACE-01
+
+**Action and reason.** `ecodemarq-workspace` has a `knowledge/madebymarq/` folder (current state, decisions, roadmap). Made by Marq's records belong in its own workspace. Decide whether to re-verify and move them; nothing is copied without your approval.
+
+**Evidence / date:** _none yet._
+
+---
+
+## OT-AGENT-02 — Review the agent-folder packets
+
+- [ ] **Status:** blocked (by DEV-072, which builds the review packets)
+- **Owner:** owner · **Environment:** none · **Checkpoint:** DEV-150
+
+**Action and reason.** Each imported agent folder becomes a review packet: its role, SOP, tools and risks. When DEV-072 produces them, read each one and reply per folder with "keep as draft", "send to review" or "retire". Nothing is activated by this step.
+
+**Evidence / date:** _none yet._
+
+---
+
+## OT-PAY-E2E — Staging test-mode payment journey (issue #16)
+
+- [ ] **Status:** blocked (by OT-STRIPE-01 and OT-DOCUSEAL-01)
+- **Owner:** owner · **Environment:** staging · **Checkpoint:** C02–C04
+
+**Action and reason.** This proves contract to cash on staging with test money. Do it only after the two blockers are done.
+1. Follow the checklist in issue #16, using a synthetic client and a Stripe test card.
+2. Record the evidence the issue asks for (screenshots with dates, the webhook outcome, countersign, onboarding start) in a comment on #16.
+3. Reply "pay journey passed" or describe what failed.
+
+**Evidence / date:** _none yet._
+
+---
+
+## OT-FUNNEL-E2E — Staging intake journey (issue #23)
+
+- [ ] **Status:** blocked (by DEV-054, OT-WA-01 and OT-CAL-01)
+- **Owner:** owner · **Environment:** staging · **Checkpoint:** B01–B04
+
+**Action and reason.** This proves quiz → lead → message → meeting on staging with synthetic people only.
+1. Follow the checklist in issue #23.
+2. Post the evidence pack and your go or no-go on #23.
+
+**Evidence / date:** _none yet._
+
+---
+
+## OT-LEGAL-01 — Counsel: messaging consent and privacy
+
+- [ ] **Status:** open
+- **Owner:** owner · **Environment:** none · **Checkpoint:** before any real WhatsApp, SMS or email outreach
+
+**Action and reason.** Real outreach needs reviewed consent wording, TCPA and Utah rules, and a privacy policy.
+1. Send counsel the current consent text (on the website quiz and in `docs/crm/` from DEV-051), the WhatsApp template list, and the privacy policy page.
+2. Record the written advice, or a link to it, here. Don't paste privileged text into a public place.
+
+**Evidence / date:** _none yet._
+
+---
+
+## OT-TAX-01 — CPA: sales tax
+
+- [ ] **Status:** open
+- **Owner:** owner · **Environment:** none · **Checkpoint:** before live payments (OT-STRIPE-03)
+
+**Action and reason.** Ask your CPA whether Made by Marq's services are taxable in Utah (and anywhere else you sell), which registrations you need, and which Stripe Tax codes apply. Record the answer here. No code changes are needed until it is known.
+
+**Evidence / date:** _none yet._
+
+---
+
+## OT-NET-01 — Let research reach vendor documentation
+
+- [ ] **Status:** open
+- **Owner:** owner · **Environment:** Claude cloud environment settings · **Checkpoint:** DEV-002, DEV-162
+
+**Action and reason.** This session's network blocks most vendor sites, so prices and features can't be verified and stay marked "unverified". Pick one:
+- A. In the Claude Code environment settings, allow the specific vendor documentation hosts a session asks for.
+- B. Paste the vendor pages into a session.
+
+**Evidence / date:** _none yet._
+
+---
+
+## OT-WORKSPACE-01 — Review the workspace governance PR
+
+- [ ] **Status:** open
+- **Owner:** owner · **Environment:** GitHub · **Checkpoint:** `madebymarq-workspace` becomes the coordination hub
+
+**Action and reason.** `madebymarq-workspace` PR #1 (your branch `setup/mbm-001-workspace-governance`) adds the session SOP, Progress and Open Tasks folders. A follow-up PR stacked on it fills in the current status.
+1. Review PR #1 and merge it when you're happy.
+2. Then review the stacked PR (its base is your branch) and merge it after #1.
+
+**Evidence / date:** _none yet._
+
+---
+
+## OT-ECO-01 — Confirm no stray EcoDeMarq pay links
+
+- [ ] **Status:** open
+- **Owner:** owner · **Environment:** EcoDeMarq Stripe dashboard (read-only check) · **Checkpoint:** before production (D-21)
+
+**Action and reason.** Payments for Made by Marq must run only through Made by Marq's own Stripe account.
+1. In EcoDeMarq's Stripe dashboard, check Payment Links and Checkout Sessions for any Made by Marq client.
+2. Reply "none found", or list what you found here without amounts or personal data.
+
+**Evidence / date:** _none yet._
+
+---
+
+## OT-FUNNEL-DECIDE — Close out issue #18
+
+- [ ] **Status:** open
+- **Owner:** owner · **Environment:** GitHub · **Checkpoint:** none
+
+**Action and reason.** Most of #18 is decided (D-09, D-10, D-15, D-16, D-17). Read the remaining unchecked items on issue #18, answer them in a comment, and close the issue.
+
+**Evidence / date:** _none yet._
+
+---
+
+## OT-QMOD-01 — Approve the generic question modules
+
+- [ ] **Status:** blocked (until PR #41 and PR #43 are merged and running somewhere you can sign in, either staging or locally)
+- **Owner:** owner · **Environment:** staging · **Checkpoint:** DEV-126
+
+**Action and reason.** Adaptive questionnaires use only question modules that you have approved. The system ships 15 generic modules as **drafts**: the universal core, six situations and eight business models. They contain no prices and no client names. Until at least the core is approved, starting a questionnaire returns "modules not approved". Nothing else is affected.
+1. Sign in as the owner and open **Question modules** (in the client record's Diagnostic area, or the modules list).
+2. Read the **core** module and press **Submit for approval**. Then open **Overview → Approvals** and approve it (this needs step-up).
+3. Repeat for any situation or business-model modules you want active. Unapproved ones are simply left out.
+
+**Unlocks:** adaptive questionnaires and prefilling a diagnostic from answers. **Verify:** start a questionnaire on a synthetic client; it shows the core questions.
+
+**Evidence / date:** _none yet._
+
+---
+## OT-FG-01 — Import and approve the field-guide workflows
+
+- [ ] **Status:** blocked (until PRs #44 and #46 are merged and running on staging or locally)
+- **Owner:** owner · **Environment:** staging first · **Checkpoint:** Task Desk
+
+**Action and reason.** The 137 workflows from the automation field guide become catalog items, but only as **drafts**. A draft can't be run by anyone else, offered in a proposal, or given to an agent. Prices, costs and times are blank, and every provider is marked unverified. Nothing is invented.
+1. Sign in as the owner and open **Delivery → Task Desk**.
+2. Press **Import field guide** and read the dry-run summary: it should say 137 rows, 88 client services and 49 internal builds, with nothing written yet.
+3. Press **Apply**. Running it again changes nothing.
+4. Open the workflows you want first. Fill in or correct the steps, prices and times, then press **Submit for approval** and approve in **Overview → Approvals** (this needs step-up).
+
+**Unlocks:** delegated and agent runs of those workflows, and offering them in proposals. You can do any workflow yourself ("Do it myself") as soon as it's imported. **Verify:** start a run on a synthetic client; a task appears on the project and asks for completion evidence.
+
+**Evidence / date:** _none yet._
+
+---
+## OT-ACAD-01 — Approve the first practice exam and certify an agent
+
+- [ ] **Status:** blocked (until PR #47 is merged; decide D-40, D-41 and D-13 first)
+- **Owner:** owner · **Environment:** staging · **Checkpoint:** Academy
+
+**Action and reason.** An AI agent can act only after it has shown it can do the job: a passed practice run in a practice client, checked by a person, plus your approval. Certification expires (12 months by default).
+1. Open **Team → Agents → Practicals**, read the exam and approve it (this needs step-up).
+2. Press **Start attempt** for the agent and let it run in the practice client.
+3. Check the evidence against each pass criterion and record your verdicts.
+4. Open **Readiness**: when every item is ticked, approve the capability in **Overview → Approvals**.
+
+**Unlocks:** execution grants for that agent and capability. **Verify:** Readiness shows "certified" with an expiry date.
+
+**Evidence / date:** _none yet._
+
+---
+## OT-CONN-01 — Set up client connectors one at a time
+
+- [ ] **Status:** blocked (until PR #45 is merged; each provider also needs its live adapter written and staging-verified)
+- **Owner:** owner · **Environment:** staging, then production · **Checkpoint:** per connector
+
+**Action and reason.** One connector serves every client: you set up the developer account once, and each client grants access to their own account. Everything runs on test data until you do this. Credential **names** are listed in `docs/crm/integrations/connector-framework.md`. Put the values in Dokploy's environment settings, **never in chat**.
+1. Pick a provider (Google comes first, because Search Console, GA4 and Business Profile share one setup).
+2. Create the developer or app account the doc names. Note any cost before you create it, and don't create a paid account without deciding to.
+3. Put the credentials into staging, then turn on that connector's `OPS_FLAG_CONNECTOR_<KEY>` flag on staging only.
+4. Run **Check connection** on a synthetic installation.
+
+**Unlocks:** real reads for that provider. Spend and publishing still need a budgeted execution grant and approval. **Verify:** the check passes on staging and no value appears in any log or response.
+
+**Evidence / date:** _none yet._
