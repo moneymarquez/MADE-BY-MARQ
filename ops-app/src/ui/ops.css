@@ -45,6 +45,12 @@ input:hover, select:hover, textarea:hover { border-color: var(--ink-4); }
 .b-failed, .b-dead, .b-suspended, .b-rejected, .b-suppressed, .b-offboarded, .b-expired, .b-needs_reconciliation { background: var(--err-bg); color: var(--err-fg); }
 .b-blocked, .b-review_requested, .b-returned, .b-stale, .b-fixture, .b-off { background: var(--warn-bg); color: var(--warn-fg); }
 
+.b-met { background: var(--ok-bg); color: var(--ok-fg); }
+.b-not_met { background: var(--warn-bg); color: var(--warn-fg); }
+/* Planned (not built yet): outlined, with the word, never filled like data. */
+.b-planned { text-transform: capitalize; background: transparent; color: var(--ink-3); border: 1px dashed var(--ink-4); }
+.b-planned::before { background: transparent; border: 1px solid currentColor; }
+
 /* Notices and loading/empty/error states */
 .note { padding: var(--s3) var(--s4); border-radius: var(--r); border: 1px solid var(--line); background: var(--info-bg); color: var(--ink); font-size: 14px; }
 .note.ok { background: var(--ok-bg); border-color: transparent; color: var(--ok-fg); }
@@ -169,3 +175,20 @@ dialog::backdrop { background: rgb(27 27 27 / .35); }
 .auth-card .stack > button[type='submit'] { width: 100%; }
 .auth-foot { color: var(--ink-4); }
 .qr { border: 1px solid var(--line); }
+
+/* ── Scaling Map (DEV-120), live tokens only; restyled by DEV-111 ───── */
+.map-tools { margin-bottom: var(--s4); gap: var(--s3); }
+.map-tools button[aria-pressed='true'] { background: var(--cream); border-color: var(--ink); }
+.phases { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--s3); grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); }
+.phase { border: 1px solid var(--line); border-radius: var(--r); padding: var(--s3) var(--s4); background: var(--surface); }
+.phase h3 { margin: 0; }
+.phase-count { margin: var(--s1) 0 var(--s2); font-size: 14px; }
+.phase-count strong { font: 600 26px/1.1 var(--font-display); }
+.phase .kv li { font-size: 13px; padding: var(--s1) 0; flex-wrap: nowrap; }
+ul.plain { list-style: none; margin: 0; padding: 0; }
+.stepper { list-style: none; margin: 0 0 var(--s4); padding: 0; display: grid; gap: 2px; grid-template-columns: repeat(auto-fit, minmax(96px, 1fr)); }
+.step { display: grid; gap: 2px; padding: var(--s2) var(--s3); border-radius: 6px; background: var(--info-bg); color: var(--ink-3); font-size: 13px; }
+.step-name { font-weight: 650; }
+.step-state { font-size: 12px; }
+.step.s-done { background: var(--cream); color: var(--ink); }
+.step.s-current { background: var(--ink); color: var(--on-ink); }
