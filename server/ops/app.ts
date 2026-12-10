@@ -648,6 +648,8 @@ export async function buildOpsApp(deps: OpsAppDeps): Promise<FastifyInstance> {
   route('GET', '/api/engagements/:id/diagnostics', { params: idParams }, (ctx, { params }) => dx.listForEngagement(ctx, params.id));
   route('POST', '/api/engagements/:id/diagnostics', { params: idParams, body: empty.optional() }, (ctx, { params }) => dx.createDiagnostic(ctx, params.id));
   route('GET', '/api/engagements/:id/diagnostic-readiness', { params: idParams }, (ctx, { params }) => dx.proposalReadiness(ctx, params.id));
+  // D-29 checkpoint: read-only evidence; never changes the advisory policy.
+  route('GET', '/api/diagnostics/checkpoint', {}, (ctx) => dx.diagnosticsCheckpoint(ctx));
   route('GET', '/api/diagnostics/:id', { params: idParams }, (ctx, { params }) => dx.getDiagnostic(ctx, params.id));
   route('POST', '/api/diagnostics/:id/submit', { params: idParams, body: empty.optional() }, (ctx, { params }) => dx.submitDiagnostic(ctx, params.id));
   route('POST', '/api/diagnostics/:id/new-version', { params: idParams, body: empty.optional() }, (ctx, { params }) => dx.newVersion(ctx, params.id));

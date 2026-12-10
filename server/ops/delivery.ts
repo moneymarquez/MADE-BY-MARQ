@@ -7,7 +7,7 @@ import { conflict, fromPg, invalid, notFound } from './errors';
 import { contentHash, sha256hex } from './crypto';
 import { requestApproval } from './commercial';
 import { createDeliveryDraft } from './deliveries';
-import { itemDescription, type PlanItem } from './plan-generation';
+import { TASK_CATALOG_CODE_SQL, itemDescription, type PlanItem } from './plan-generation';
 
 // Projects, scaling plans, the shared human/agent task queue, Dispatch,
 // artifacts, owner-approved releases and recurring service (D02, D03, E01).
@@ -226,7 +226,7 @@ export async function tasksFor(ctx: Ctx, f: { projectId?: string; mine?: boolean
   }
   if (f.status) { params.push(f.status); where.push(`t.status=$${params.length}`); }
   return many(ctx.db, `select t.*, p.name as project_name, c.name as client_name,
-      coalesce(mm.display_name, mm.email, ai.name) as assignee_name,
+      coalesce(mm.display_name, mm.email, ai.name) as assignee_name, ${TASK_CATALOG_CODE_SQL} as "catalogCode",
       (select coalesce(json_agg(d.depends_on_task_id), '[]') from ops.task_dependencies d where d.task_id=t.id) as depends_on
      from ops.tasks t join ops.projects p on p.id=t.project_id join ops.clients c on c.id=t.client_id
      left join ops.memberships mm on t.assignee_kind='membership' and mm.id=t.assignee_id

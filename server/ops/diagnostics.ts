@@ -1,7 +1,7 @@
 import type { Queryable, Tx } from './db';
 import { one, many, tx } from './db';
 import type { Ctx, MembershipRef } from './context';
-import { assertClientAccess } from './authz';
+import { assertClientAccess, requireRole } from './authz';
 import { audit, emitEvent } from './audit';
 import { conflict, fromPg, invalid, notFound } from './errors';
 import { contentHash } from './crypto';
@@ -570,4 +570,36 @@ export async function applyDiagnosticDecision(c: Tx, ctx: Ctx, a: { subject_id: 
   await audit(c, ctx, { action: 'diagnostic.approve', subjectType: 'diagnostic', subjectId: d.id, outcome: 'succeeded', version: d.version, scope: { client_id: d.client_id, engagement_id: d.engagement_id }, metadata: { content_hash: d.content_hash } });
   await emitEvent(c, { organizationId: d.organization_id, name: 'diagnostic.approved', dedupeKey: `diagnostic.approved:${d.id}`, engagementId: d.engagement_id, clientId: d.client_id, props: { version: d.version } });
   return null;
+}
+
+// ── D-29 checkpoint (advisory only) ──────────────────────────────────────
+// The owner decided diagnostics stay advisory. After five real approved
+// diagnostics the owner is shown the evidence and asked whether to make them
+// required. This only READS: it changes no setting, flag or row, ever.
+export const D29_THRESHOLD = 5;
+
+/** Owner and manager. Counts currently approved diagnostics (one per
+ *  engagement: approving a new version supersedes the old one), excluding
+ *  practice (is_demo) companies and engagements. */
+export async function diagnosticsCheckpoint(ctx: Ctx) {
+  const m = requireRole(ctx, 'owner', 'manager');
+  const rows = await many<{ id: string; client_id: string; client_name: string; engagement_id: string; version: number; approved_at: Date | null; findings: number; proposal: boolean; project: boolean }>(ctx.db,
+    `select d.id, d.client_id, c.name as client_name, d.engagement_id, d.version, d.approved_at,
+        (select count(*)::int from ops.diagnostic_findings f where f.diagnostic_id=d.id) as findings,
+        exists (select 1 from ops.proposal_versions pv where pv.engagement_id=d.engagement_id) as proposal,
+        exists (select 1 from ops.projects p where p.engagement_id=d.engagement_id) as project
+       from ops.diagnostics d join ops.clients c on c.id=d.client_id join ops.engagements e on e.id=d.engagement_id
+      where d.organization_id=$1 and d.status='approved' and not c.is_demo and not e.is_demo
+      order by d.approved_at desc nulls last, d.id`, [m.organizationId]);
+  return {
+    decision: 'D-29',
+    policy: 'advisory',
+    count: rows.length,
+    threshold: D29_THRESHOLD,
+    reached: rows.length >= D29_THRESHOLD,
+    evidence: rows.slice(0, 20).map((r) => ({
+      diagnosticId: r.id, clientId: r.client_id, client: r.client_name, engagementId: r.engagement_id, version: r.version,
+      approvedAt: r.approved_at, findings: r.findings, proposalFollowed: r.proposal, projectFollowed: r.project,
+    })),
+  };
 }

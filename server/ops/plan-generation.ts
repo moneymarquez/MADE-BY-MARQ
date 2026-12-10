@@ -311,6 +311,15 @@ export function itemDescription(i: PlanItem) {
   ].join('\n');
 }
 
+/** SQL (task alias `t`) for the catalog code of a task created from a
+ *  generated plan: the newest approved or superseded plan version of the
+ *  task's project whose provenance holds the task's milestone key. Null for
+ *  any other task. The same source `itemMeta` reads for progress. */
+export const TASK_CATALOG_CODE_SQL = `(case when t.origin='milestone' and t.origin_ref is not null then (
+    select pv.provenance->'generated'->'items'->t.origin_ref->>'catalogCode' from ops.plan_versions pv
+     where pv.project_id=t.project_id and pv.status in ('approved','superseded') and (pv.provenance->'generated'->'items') ? t.origin_ref
+     order by pv.version desc limit 1) end)`;
+
 // ── Dependencies, gates, progress and health (DEV-141) ──────────────────
 type TaskRow = { id: string; title: string; status: string; origin: string; origin_ref: string | null; due_at: Date | null; assignee_name: string | null; version: number; depends_on: string[] };
 const OPEN = (s: string) => s !== 'done' && s !== 'cancelled';
