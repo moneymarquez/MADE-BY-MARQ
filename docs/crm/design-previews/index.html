@@ -1,0 +1,536 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Made by Marq Ops · design previews (DEV-020)</title>
+<meta name="claude:search" content="Clickable design preview of a small agency's operations app in a light white-and-gold style. Switch between Overview, a Pipedrive-style deals board with list and forecast views, a client record and Billing, and toggle white or cream surfaces. Sample content only; a static mock-up for design approval.">
+<!--
+  DEV-020: static, clickable design previews for owner approval (OT-DESIGN-01).
+  No data, no network, no deploy. Every name, number and address below is
+  made-up sample content. Tokens follow docs/crm/plan/03-functional-spec.md §0.
+  URL options:  #overview | #outreach | #client | #billing
+                ?surface=white|cream   ?headline=mbm   ?view=board|list|forecast
+-->
+<style>
+@font-face { font-family: 'Fraunces Variable'; src: url(assets/fonts/fraunces-latin-wght-normal.woff2) format('woff2'); font-weight: 100 900; font-display: block; }
+@font-face { font-family: 'Inter Variable'; src: url(assets/fonts/inter-latin-wght-normal.woff2) format('woff2'); font-weight: 100 900; font-display: block; }
+@font-face { font-family: 'MBM Headline'; src: url(assets/fonts/roboto-serif-condensed-bold-headline.woff2) format('woff2'); font-weight: 700; font-display: block; }
+
+:root {
+  /* 03 §0 tokens */
+  --surface: #ffffff;
+  --surface-raised: #fffdf7;
+  --cream: #fff7e6;
+  --line: #e6d8bd;
+  --ink: #1b1b1b;
+  --ink-2: #3a3731;
+  --ink-3: #4d4940;
+  --ink-4: #625c50;           /* lightest text colour allowed on white */
+  --gold: #f4b63d;            /* fills only, never text */
+  --gold-ink: #8a5a00;
+  --ok: #1f7a45;  --ok-bg: #e8f4ec;
+  --warn: #8a5a00; --warn-bg: #fff1d1;
+  --err: #b42318;  --err-bg: #fdeceb;
+  --info-bg: #f1efe9;
+  --focus-ring: 0 0 0 2px #1b1b1b, 0 0 0 6px rgba(244,182,61,.45);
+  --font-display: 'Fraunces Variable', Georgia, serif;
+  --font-body: 'Inter Variable', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --r: 10px;
+  /* 4/8-pt spacing */
+  --s1: 4px; --s2: 8px; --s3: 12px; --s4: 16px; --s5: 24px; --s6: 32px; --s7: 48px;
+}
+/* D-01 variant: cream surface */
+html[data-surface="cream"] { --surface: #fff7e6; --surface-raised: #fffdf7; --cream: #fbecd0; --info-bg: #f6eedd; }
+
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+body { font: 15px/1.5 var(--font-body); color: var(--ink); background: var(--surface); -webkit-font-smoothing: antialiased; }
+h1, h2, h3 { font-family: var(--font-display); font-weight: 600; letter-spacing: -.01em; margin: 0; line-height: 1.15; }
+h1 { font-size: 30px; } h2 { font-size: 19px; } h3 { font-size: 15px; font-family: var(--font-body); font-weight: 650; letter-spacing: 0; }
+html[data-headline="mbm"] h1.page-title { font-family: 'MBM Headline', var(--font-display); font-weight: 700; font-size: 40px; letter-spacing: -.02em; }
+p { margin: 0; }
+a { color: var(--gold-ink); }
+button, select, input { font: inherit; color: inherit; }
+:focus-visible { outline: none; box-shadow: var(--focus-ring); border-radius: 6px; }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.muted { color: var(--ink-4); }
+.small { font-size: 13px; }
+.num { font-variant-numeric: tabular-nums; }
+
+/* Preview banner (not part of the app) */
+.pv { display: flex; flex-wrap: wrap; gap: var(--s2) var(--s4); align-items: center; padding: var(--s2) var(--s4); background: var(--ink); color: #fff7e6; font-size: 13px; }
+.pv strong { font-weight: 650; }
+.pv .seg button { background: transparent; color: #fff7e6; border: 1px solid #6b6455; padding: 4px 10px; min-height: 32px; cursor: pointer; }
+.pv .seg button[aria-pressed="true"] { background: #fff7e6; color: var(--ink); border-color: #fff7e6; }
+.pv .seg button:first-child { border-radius: 6px 0 0 6px; } .pv .seg button:last-child { border-radius: 0 6px 6px 0; }
+.pv .seg { display: inline-flex; background: transparent; border: 0; overflow: visible; }
+.pv :focus-visible { box-shadow: 0 0 0 2px #fff7e6, 0 0 0 5px rgba(244,182,61,.6); }
+
+/* Shell */
+.shell { --sw: 248px; display: grid; grid-template-columns: var(--sw) 1fr; min-height: calc(100vh - 48px); background: linear-gradient(90deg, var(--surface-raised) calc(var(--sw) - 1px), var(--line) 0 var(--sw), transparent 0); }
+.side { background: var(--surface-raised); border-right: 1px solid var(--line); padding: var(--s5) var(--s4); display: flex; flex-direction: column; gap: var(--s5); position: sticky; top: 0; height: 100vh; }
+.side .brand img { width: 150px; height: auto; display: block; }
+.side .brand .mark { display: none; }
+.navgroup h2 { font: 650 11px/1 var(--font-body); letter-spacing: .08em; text-transform: uppercase; color: var(--ink-4); margin: 0 0 var(--s2) var(--s3); }
+.nav { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
+.nav a { display: flex; align-items: center; gap: var(--s3); padding: 0 var(--s3); min-height: 40px; border-radius: 8px; text-decoration: none; color: var(--ink-2); font-weight: 520; }
+.nav a:hover { background: var(--cream); color: var(--ink); }
+.nav a[aria-current="page"] { background: var(--cream); color: var(--ink); font-weight: 650; box-shadow: inset 3px 0 0 var(--gold); }
+.nav svg { width: 20px; height: 20px; flex: none; }
+.nav .badge { margin-left: auto; font-size: 12px; font-weight: 650; background: var(--ink); color: #fff7e6; border-radius: 999px; padding: 0 7px; line-height: 20px; }
+.side .me { margin-top: auto; display: flex; gap: var(--s3); align-items: center; font-size: 13px; }
+.mode { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 650; border: 1px solid var(--line); border-radius: 999px; padding: 2px 10px; background: var(--surface); color: var(--ink-2); }
+.mode::before { content: ''; width: 8px; height: 8px; border-radius: 50%; background: var(--gold); }
+
+.main { min-width: 0; padding: var(--s6) var(--s6) var(--s7); }
+.top { display: flex; align-items: flex-end; justify-content: space-between; gap: var(--s4); flex-wrap: wrap; margin-bottom: var(--s5); }
+.top .eyebrow { font: 650 12px/1 var(--font-body); letter-spacing: .08em; text-transform: uppercase; color: var(--gold-ink); margin-bottom: var(--s2); }
+.actions { display: flex; gap: var(--s2); flex-wrap: wrap; align-items: center; }
+
+.bottombar { display: none; }
+
+/* Controls */
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: var(--s2); min-height: 44px; padding: 0 var(--s4); border-radius: 8px; border: 1px solid var(--ink); background: var(--ink); color: #fff7e6; font-weight: 600; cursor: pointer; text-decoration: none; white-space: nowrap; }
+.btn.secondary { background: var(--surface-raised); color: var(--ink); border-color: var(--line); }
+.btn.secondary:hover { border-color: var(--ink-4); }
+.btn.ghost { background: transparent; border-color: transparent; color: var(--ink); }
+.btn.sm { min-height: 36px; padding: 0 var(--s3); font-size: 14px; }
+.btn svg { width: 18px; height: 18px; }
+.select, .search { min-height: 44px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface-raised); padding: 0 var(--s3); }
+.search { width: 220px; }
+.seg { display: inline-flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; background: var(--surface-raised); }
+.seg button { border: 0; background: transparent; padding: 0 var(--s4); min-height: 42px; cursor: pointer; font-weight: 550; color: var(--ink-3); }
+.seg button + button { border-left: 1px solid var(--line); }
+.seg button[aria-pressed="true"] { background: var(--cream); color: var(--ink); font-weight: 650; box-shadow: inset 0 -2px 0 var(--gold); }
+
+/* Chips: colour plus a text label, never colour alone */
+.chip { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 650; line-height: 1; padding: 5px 8px; border-radius: 999px; white-space: nowrap; background: var(--info-bg); color: var(--ink-2); }
+.chip::before { content: ''; width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
+.chip.ok { background: var(--ok-bg); color: var(--ok); }
+.chip.warn { background: var(--warn-bg); color: var(--warn); }
+.chip.err { background: var(--err-bg); color: var(--err); }
+.chip.plain::before { display: none; }
+
+.card { background: var(--surface-raised); border: 1px solid var(--line); border-radius: var(--r); }
+.pad { padding: var(--s5); }
+.grid { display: grid; gap: var(--s4); }
+.stack { display: grid; gap: var(--s3); }
+.row { display: flex; gap: var(--s3); align-items: center; flex-wrap: wrap; }
+.between { justify-content: space-between; }
+.avatar { width: 28px; height: 28px; border-radius: 50%; display: inline-grid; place-items: center; font: 650 11px/1 var(--font-body); background: var(--ink); color: #fff7e6; flex: none; }
+.avatar.alt { background: var(--gold); color: var(--ink); }
+
+/* Overview */
+.ov { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.stat { display: grid; gap: var(--s2); padding: var(--s5); text-decoration: none; color: inherit; min-height: 148px; }
+.stat:hover { border-color: var(--ink-4); }
+.stat .label { font-weight: 600; color: var(--ink-2); }
+.stat .value { font: 600 38px/1 var(--font-display); letter-spacing: -.02em; }
+.stat .meta { font-size: 13px; color: var(--ink-4); margin-top: auto; }
+.stat .bar { height: 6px; border-radius: 4px; background: var(--cream); overflow: hidden; }
+.stat .bar i { display: block; height: 100%; background: var(--gold); }
+.stat.na .value { font-size: 20px; font-family: var(--font-body); font-weight: 650; color: var(--ink-2); }
+.two { grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); }
+.list { list-style: none; margin: 0; padding: 0; }
+.list li { display: flex; gap: var(--s3); align-items: center; padding: var(--s3) 0; border-top: 1px solid var(--line); }
+.list li:first-child { border-top: 0; }
+.list .grow { flex: 1; min-width: 0; }
+
+/* Outreach board (Pipedrive-style) */
+.toolbar { display: flex; gap: var(--s2); flex-wrap: wrap; align-items: center; margin-bottom: var(--s4); }
+.toolbar .spacer { flex: 1; }
+.board { display: grid; grid-auto-flow: column; grid-auto-columns: 220px; gap: var(--s3); overflow-x: auto; padding-bottom: var(--s3); scroll-snap-type: x proximity; }
+.col { background: var(--cream); border-radius: var(--r); display: flex; flex-direction: column; min-height: 420px; scroll-snap-align: start; }
+html[data-surface="cream"] .col { background: #fbefd6; }
+.colhead { padding: var(--s3) var(--s3) var(--s2); border-bottom: 2px solid var(--line); }
+.colhead h2 { font: 650 14px/1.2 var(--font-body); display: flex; justify-content: space-between; gap: var(--s2); }
+.colhead .tot { font-size: 13px; color: var(--ink-3); margin-top: 4px; }
+.colhead .tot b { color: var(--ink); font-weight: 650; }
+.cards { display: grid; gap: var(--s2); padding: var(--s2); align-content: start; }
+.deal { background: var(--surface-raised); border: 1px solid var(--line); border-radius: 8px; padding: var(--s3); display: grid; gap: var(--s2); position: relative; }
+.deal:hover { border-color: var(--ink-4); box-shadow: 0 1px 2px rgba(27,27,27,.06); }
+.deal .co { font-weight: 650; text-decoration: none; color: var(--ink); }
+.deal .co:hover { text-decoration: underline; }
+.deal .val { font-size: 13px; color: var(--ink-3); }
+.deal .val b { color: var(--ink); font-weight: 650; }
+.deal .foot { display: flex; align-items: center; gap: var(--s2); }
+.deal .foot .grow { flex: 1; }
+.next { display: inline-flex; align-items: center; gap: 6px; border: 0; background: transparent; padding: 4px 6px; margin: -4px -6px; border-radius: 6px; cursor: pointer; font-size: 12px; font-weight: 600; min-height: 28px; }
+.next i { width: 10px; height: 10px; border-radius: 50%; flex: none; }
+.next.ok { color: var(--ok); } .next.ok i { background: var(--ok); }
+.next.err { color: var(--err); } .next.err i { background: var(--err); }
+.next.none { color: var(--warn); } .next.none i { background: var(--gold); box-shadow: inset 0 0 0 1px var(--warn); }
+.dots { display: flex; gap: 3px; } .dots i { width: 14px; height: 4px; border-radius: 2px; background: var(--line); } .dots i.on { background: var(--gold); }
+.ring { --p: 0; width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; font: 650 10px/1 var(--font-body); background: conic-gradient(var(--rc, var(--ok)) calc(var(--p) * 1%), var(--line) 0); position: relative; flex: none; }
+.ring::before { content: ''; position: absolute; inset: 3px; border-radius: 50%; background: var(--surface-raised); }
+.ring span { position: relative; color: var(--ink); }
+.ring.amber { --rc: var(--gold); } .ring.red { --rc: var(--err); }
+.menu-btn { border: 0; background: transparent; width: 32px; height: 32px; border-radius: 6px; cursor: pointer; display: grid; place-items: center; color: var(--ink-3); }
+.menu-btn:hover { background: var(--cream); }
+.pop { position: absolute; z-index: 20; right: 8px; top: 100%; margin-top: 4px; width: 248px; background: var(--surface-raised); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 8px 24px rgba(27,27,27,.14); padding: var(--s3); display: grid; gap: var(--s2); font-size: 13px; }
+.pop[hidden] { display: none; }
+.pop h3 { font-size: 13px; }
+.pop .opt { text-align: left; border: 0; background: transparent; padding: 8px; border-radius: 6px; cursor: pointer; min-height: 36px; }
+.pop .opt:hover { background: var(--cream); }
+.addcard { border: 1px dashed var(--line); border-radius: 8px; background: transparent; min-height: 40px; color: var(--ink-3); cursor: pointer; font-weight: 600; }
+.addcard:hover { border-color: var(--ink-4); color: var(--ink); }
+.notice { display: flex; gap: var(--s3); align-items: flex-start; padding: var(--s4); border-radius: var(--r); background: var(--info-bg); border: 1px solid var(--line); font-size: 14px; }
+.notice svg { width: 20px; height: 20px; flex: none; color: var(--gold-ink); margin-top: 1px; }
+
+/* Tables */
+.tablewrap { overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; font-size: 14px; }
+th { text-align: left; font-size: 12px; font-weight: 650; letter-spacing: .04em; text-transform: uppercase; color: var(--ink-3); padding: var(--s3); border-bottom: 1px solid var(--line); white-space: nowrap; }
+td { padding: var(--s3); border-bottom: 1px solid var(--line); vertical-align: middle; }
+tr:last-child td { border-bottom: 0; }
+tbody tr:hover { background: var(--cream); }
+td.r, th.r { text-align: right; }
+
+/* Client record */
+.rec { grid-template-columns: minmax(0, 2fr) minmax(280px, 1fr); align-items: start; }
+.tabs { display: flex; gap: var(--s1); border-bottom: 1px solid var(--line); margin-bottom: var(--s4); overflow-x: auto; }
+.tabs button { border: 0; background: transparent; padding: 0 var(--s3); min-height: 44px; cursor: pointer; font-weight: 550; color: var(--ink-3); border-bottom: 2px solid transparent; margin-bottom: -1px; white-space: nowrap; }
+.tabs button[aria-selected="true"] { color: var(--gold-ink); border-bottom-color: var(--gold); font-weight: 650; }
+.timeline { list-style: none; margin: 0; padding: 0; position: relative; }
+.timeline li { display: grid; grid-template-columns: 28px 1fr; gap: var(--s3); padding-bottom: var(--s4); position: relative; }
+.timeline li::before { content: ''; position: absolute; left: 13px; top: 28px; bottom: 0; width: 2px; background: var(--line); }
+.timeline li:last-child::before { display: none; }
+.timeline .ic { width: 28px; height: 28px; border-radius: 50%; background: var(--cream); display: grid; place-items: center; border: 1px solid var(--line); }
+.timeline .ic svg { width: 14px; height: 14px; color: var(--gold-ink); }
+.steps { display: flex; gap: 2px; margin-top: var(--s3); }
+.steps span { flex: 1; text-align: center; font-size: 12px; font-weight: 600; padding: 6px 4px; background: var(--info-bg); color: var(--ink-3); }
+.steps span.done { background: var(--cream); color: var(--ink); }
+.steps span.cur { background: var(--ink); color: #fff7e6; }
+.steps span:first-child { border-radius: 6px 0 0 6px; } .steps span:last-child { border-radius: 0 6px 6px 0; }
+.kv { display: grid; grid-template-columns: auto 1fr; gap: var(--s2) var(--s4); font-size: 14px; margin: 0; }
+.kv dt { color: var(--ink-4); } .kv dd { margin: 0; font-weight: 550; }
+
+/* Billing */
+.bstats { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.money { font: 600 28px/1.1 var(--font-display); letter-spacing: -.01em; }
+
+.toast { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); background: var(--ink); color: #fff7e6; padding: 12px 16px; border-radius: 10px; font-size: 14px; max-width: min(560px, 92vw); z-index: 50; box-shadow: 0 8px 24px rgba(0,0,0,.2); }
+.toast[hidden] { display: none; }
+section[hidden] { display: none; }
+
+/* Tablet: collapsible icon rail (700–1099px) */
+@media (max-width: 1099px) {
+  .shell { --sw: 72px; }
+  .side { padding: var(--s4) var(--s2); align-items: center; gap: var(--s4); }
+  .side .brand .word { display: none; } .side .brand .mark { display: block; width: 40px; height: 40px; }
+  .navgroup h2 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+  .nav a { justify-content: center; padding: 0; width: 48px; min-height: 48px; position: relative; }
+  .nav a span.t { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+  .nav .badge { position: absolute; top: 4px; right: 2px; font-size: 11px; padding: 0 5px; line-height: 16px; }
+  .side .me .who, .side .me .mode { display: none; }
+  .main { padding: var(--s5); }
+  .ov { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .two, .rec { grid-template-columns: 1fr; }
+  .bstats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .search { width: 180px; }
+}
+/* Mobile (<700px): bottom tab bar, boards stack into stage sections, no dragging */
+@media (max-width: 699px) {
+  .shell { display: block; background: none; min-height: 0; }
+  .acts li { flex-wrap: wrap; }
+  .acts li .grow { flex: 1 1 calc(100% - 48px); }
+  .acts li .btn { flex: 1; }
+  .side { display: none; }
+  .main { padding: var(--s4) var(--s4) var(--s6); }
+  h1 { font-size: 26px; }
+  html[data-headline="mbm"] h1.page-title { font-size: 32px; }
+  .mtop { display: flex !important; }
+  .ov, .bstats { grid-template-columns: 1fr 1fr; gap: var(--s3); }
+  .stat { padding: var(--s4); min-height: 128px; } .stat .value { font-size: 30px; }
+  .board { grid-auto-flow: row; grid-auto-columns: auto; overflow: visible; }
+  .col { min-height: 0; }
+  .search { width: 100%; }
+  .toolbar .spacer { display: none; }
+  .hide-m { display: none !important; }
+  .bottombar { display: grid; grid-template-columns: repeat(5, 1fr); position: sticky; bottom: 0; background: var(--surface-raised); border-top: 1px solid var(--line); padding: 4px 4px calc(4px + env(safe-area-inset-bottom)); z-index: 30; }
+  .bottombar a { display: grid; justify-items: center; gap: 2px; padding: 6px 0; min-height: 52px; font-size: 11px; font-weight: 600; text-decoration: none; color: var(--ink-3); border-radius: 8px; }
+  .bottombar a[aria-current="page"] { color: var(--ink); background: var(--cream); }
+  .bottombar svg { width: 22px; height: 22px; }
+  .table-m thead { display: none; }
+  .table-m tr { display: grid; grid-template-columns: 1fr auto; gap: 4px var(--s3); padding: var(--s3) var(--s4); border-bottom: 1px solid var(--line); }
+  .table-m td { border: 0; padding: 0; }
+  .table-m td.r { text-align: right; }
+  .table-m td.hm { display: none; }
+}
+.mtop { display: none; align-items: center; justify-content: space-between; margin-bottom: var(--s4); }
+.mtop img { height: 28px; width: auto; }
+</style>
+</head>
+<body>
+
+<div class="pv" role="region" aria-label="Preview controls (not part of the app)">
+  <strong>Design preview · DEV-020 · sample content only</strong>
+  <span>Surface:</span>
+  <span class="seg" data-ctl="surface"><button type="button" data-v="white">White</button><button type="button" data-v="cream">Cream</button></span>
+  <span>Overview title:</span>
+  <span class="seg" data-ctl="headline"><button type="button" data-v="fraunces">Fraunces</button><button type="button" data-v="mbm">MBM Headline</button></span>
+</div>
+
+<div class="shell">
+  <nav class="side" aria-label="Main">
+    <a class="brand" href="#overview" aria-label="Made by Marq ops, Overview">
+      <img class="word" src="assets/wordmark-charcoal.png" width="640" height="148" alt="">
+      <img class="mark" src="assets/marq-mark.png" width="40" height="40" alt="">
+    </a>
+    <div class="navgroup"><h2>Today</h2><ul class="nav" id="nav-today"></ul></div>
+    <div class="navgroup"><h2>Sell</h2><ul class="nav" id="nav-sell"></ul></div>
+    <div class="navgroup"><h2>Deliver</h2><ul class="nav" id="nav-deliver"></ul></div>
+    <div class="navgroup"><h2>Business</h2><ul class="nav" id="nav-business"></ul></div>
+    <div class="me"><span class="avatar">MQ</span><span class="who">Marq<br><span class="muted small">Owner</span></span><span class="mode">Test mode</span></div>
+  </nav>
+
+  <main class="main" id="main">
+    <div class="mtop"><img src="assets/wordmark-charcoal.png" width="640" height="148" alt="Made by Marq"><span class="mode">Test mode</span></div>
+
+    <!-- OVERVIEW -->
+    <section id="s-overview" aria-labelledby="h-overview">
+      <div class="top">
+        <div><p class="eyebrow">Wednesday, December 9</p><h1 class="page-title" id="h-overview">Good morning, Marq.</h1></div>
+        <div class="actions"><a class="btn secondary sm" href="#outreach" data-act="Opens Outreach with the lead inbox">Lead inbox</a><button class="btn sm" type="button" data-act="POST /api/deals: create a company and its first deal">+ Deal</button></div>
+      </div>
+      <div class="grid ov">
+        <a class="card stat" href="#outreach" data-act="Opens /app/outreach/leads?status=new"><span class="label">New leads to review</span><span class="value num">6</span><span class="meta">2 arrived today · Opens the lead inbox</span></a>
+        <a class="card stat" href="#outreach" data-act="Opens the list filtered to upcoming meetings"><span class="label">Meetings, next 7 days</span><span class="value num">3</span><span class="meta">Next: Juniper Bakery, today 2:30 PM</span></a>
+        <a class="card stat" href="#outreach" data-act="Opens the list filtered to stage Proposal"><span class="label">Proposals waiting</span><span class="value num">4</span><span class="meta">$18,600 proposal value · 1 awaiting the client</span></a>
+        <a class="card stat" href="#billing" data-act="Opens /app/billing?queue=attention"><span class="label">Payments needing attention</span><span class="value num">2</span><span class="meta">1 overdue · 1 needs reconciliation</span></a>
+        <a class="card stat" href="#overview" data-act="Opens the approval queue"><span class="label">Your approvals</span><span class="value num">5</span><span class="meta">3 outreach emails · 1 proposal · 1 refund</span></a>
+        <a class="card stat" href="#overview" data-act="Opens /app/projects?health=at_risk"><span class="label">Projects at risk</span><span class="value num">1</span><div class="bar" aria-hidden="true"><i style="width:22%"></i></div><span class="meta">Harbor Dental · 2 tasks overdue</span></a>
+        <a class="card stat" href="#overview" data-act="Opens /app/agents?tab=reviews"><span class="label">Agent drafts to review</span><span class="value num">2</span><span class="meta">Site audit · Follow-up email</span></a>
+        <div class="card stat na" role="group" aria-label="Integration health"><span class="label">Integration health</span><span class="value">Not available</span><span class="meta">The worker has not reported in 15 minutes. Shown instead of a zero.</span></div>
+      </div>
+      <div class="grid two" style="margin-top:var(--s4)">
+        <div class="card pad">
+          <div class="row between" style="margin-bottom:var(--s3)"><h2>Approvals</h2><span class="chip plain">5 waiting</span></div>
+          <ul class="list acts">
+            <li><span class="avatar alt" aria-hidden="true">JB</span><div class="grow"><b>Outreach email to Juniper Bakery</b><p class="small muted">Drafted by Dana · first contact · consent: opted in on the website form</p></div><button class="btn secondary sm" type="button" data-act="POST /api/approvals/:id/decide (reject needs a reason, shown on the timeline)">Reject</button><button class="btn sm" type="button" data-act="POST /api/approvals/:id/decide (owner + step-up)">Approve</button></li>
+            <li><span class="avatar alt" aria-hidden="true">NF</span><div class="grow"><b>Proposal v2 for Northfield Plumbing</b><p class="small muted">$7,400 · 50/50 payment plan</p></div><button class="btn secondary sm" type="button" data-act="Opens the proposal to review">Review</button></li>
+            <li><span class="avatar alt" aria-hidden="true">HD</span><div class="grow"><b>Refund $450 to Harbor Dental</b><p class="small muted">Requested by Sam · duplicate payment</p></div><button class="btn secondary sm" type="button" data-act="Opens the refund to review (owner + step-up)">Review</button></li>
+          </ul>
+        </div>
+        <div class="card pad">
+          <h2 style="margin-bottom:var(--s3)">Recent activity</h2>
+          <ul class="list small">
+            <li><span class="chip ok">Paid</span><span class="grow">Cedar &amp; Pine paid installment 1 of 2</span><span class="muted">9:12 AM</span></li>
+            <li><span class="chip plain">Signed</span><span class="grow">Northfield Plumbing signed the agreement</span><span class="muted">Yesterday</span></li>
+            <li><span class="chip plain">Lead</span><span class="grow">New lead from the website quiz: Lumen Yoga</span><span class="muted">Yesterday</span></li>
+            <li><span class="chip warn">Blocked</span><span class="grow">Questionnaire for Oak Street Cafe needs a primary contact email</span><span class="muted">Mon</span></li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <!-- OUTREACH -->
+    <section id="s-outreach" aria-labelledby="h-outreach" hidden>
+      <div class="top">
+        <div><p class="eyebrow">Sell</p><h1 id="h-outreach">Outreach</h1></div>
+        <div class="actions"><button class="btn secondary sm hide-m" type="button" data-act="Opens the lead inbox (6 new)">Lead inbox · 6</button><button class="btn" type="button" data-act="POST /api/deals: create a company and its first deal in one step">+ Deal</button></div>
+      </div>
+      <div class="toolbar" role="toolbar" aria-label="Board view and filters">
+        <span class="seg" data-ctl="view" role="group" aria-label="View"><button type="button" data-v="board">Board</button><button type="button" data-v="list">List</button><button type="button" data-v="forecast">Forecast</button></span>
+        <label class="sr" for="pipe">Pipeline</label><select id="pipe" class="select hide-m"><option>Sales pipeline</option></select>
+        <label class="sr" for="own">Owner</label><select id="own" class="select"><option>Everyone</option><option>Marq</option><option>Dana</option><option>Sam</option></select>
+        <span class="spacer"></span>
+        <label class="sr" for="q">Search deals</label><input id="q" class="search" type="search" placeholder="Search deals">
+      </div>
+      <div id="v-board"><div class="board" id="board" tabindex="0" role="region" aria-label="Deals board, scroll sideways to see every stage"></div></div>
+      <div id="v-list" hidden><div class="card tablewrap"><table class="table-m"><caption class="sr">Deals</caption><thead><tr><th>Company</th><th class="hm">Stage</th><th class="r">Value</th><th class="hm">Owner</th><th>Next step</th></tr></thead><tbody id="listbody"></tbody></table></div></div>
+      <div id="v-forecast" hidden>
+        <div class="notice" role="status"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 8v5M12 16h.01"/></svg><div><b>Forecast needs stage probabilities: owner decision D-14.</b><p class="muted">Once you set a win probability for each stage, this view shows value by expected close month and stage, and the weighted total. Until then it stays empty instead of guessing.</p></div></div>
+      </div>
+    </section>
+
+    <!-- CLIENT RECORD -->
+    <section id="s-client" aria-labelledby="h-client" hidden>
+      <p class="small"><a href="#outreach">← Outreach</a></p>
+      <div class="top" style="margin-top:var(--s2)">
+        <div><p class="eyebrow">Company · Prospect</p><h1 id="h-client">Juniper Bakery</h1><p class="muted small" style="margin-top:6px">juniperbakery.example · Portland, OR · Owner: Marq</p></div>
+        <div class="actions"><button class="btn secondary sm" type="button" data-act="PATCH /api/clients/:id (version-guarded)">Edit company</button><button class="btn secondary sm" type="button" data-act="Opens the Move to… menu, then POST /api/engagements/:id/transition">Move to…</button><button class="btn sm" type="button" data-act="POST /api/clients/:id/deliveries (draft, needs owner approval)">Draft email</button></div>
+      </div>
+      <div class="card pad" style="margin-bottom:var(--s4)">
+        <div class="row between"><div><h2>Website rebuild</h2><p class="small muted">Deal value <b class="num" style="color:var(--ink)">$6,200</b> · proposal value (v1, approved)</p></div><span class="chip warn">Waiting on client · 2 days</span></div>
+        <div class="steps" aria-label="Stage: Proposal, step 5 of 8"><span class="done">Lead</span><span class="done">Qualifying</span><span class="done">Meeting</span><span class="done">Discovery</span><span class="cur" aria-current="step">Proposal</span><span>Agreement</span><span>Payment</span><span>Won</span></div>
+      </div>
+      <div class="grid rec">
+        <div>
+          <div class="tabs" role="tablist" aria-label="Record"><button role="tab" aria-selected="true" type="button">Timeline</button><button role="tab" aria-selected="false" type="button" data-act="Shows contacts, the primary contact and consent by channel">Contacts</button><button role="tab" aria-selected="false" type="button" data-act="Shows every proposal version and the agreement">Proposals</button><button role="tab" aria-selected="false" type="button" data-act="Shows installments and pay links">Billing</button><button role="tab" aria-selected="false" type="button" data-act="Shows onboarding and project files">Files</button></div>
+          <div class="card pad">
+            <ol class="timeline">
+              <li><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="M4 6h16v12H4zM4 7l8 6 8-6"/></svg></span><div><b>Proposal v1 sent</b> <span class="muted small">· Today, 10:04 AM · Marq</span><p class="small muted">Website rebuild, 3 pages + booking. $6,200, 50% on signing.</p></div></li>
+              <li><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><rect x="4" y="5" width="16" height="15" rx="2"/><path d="M8 3v4M16 3v4M4 10h16"/></svg></span><div><b>Discovery call held</b> <span class="muted small">· Mon, Dec 7 · 30 min</span><p class="small muted">Wants online pre-orders before the holidays. Decision maker: Ana Ruiz.</p></div></li>
+              <li><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="M5 12l4 4 10-10"/></svg></span><div><b>Questionnaire completed</b> <span class="muted small">· Dec 4</span><p class="small muted">Budget range $5–8k · launch by January.</p></div></li>
+              <li><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></span><div><b>Lead created from the website quiz</b> <span class="muted small">· Dec 2</span></div></li>
+            </ol>
+          </div>
+        </div>
+        <div class="stack">
+          <div class="card pad stack">
+            <div class="row between"><h2>Next step</h2><span class="chip ok">Due Fri</span></div>
+            <p>Follow up on the proposal with Ana</p>
+            <div class="row"><button class="btn secondary sm" type="button" data-act="PATCH /api/engagements/:id (next action and due date)">Change</button><button class="btn secondary sm" type="button" data-act="POST /api/clients/:id/follow-ups/:fid/done">Mark done</button></div>
+          </div>
+          <div class="card pad stack">
+            <h2>Awaiting approval</h2>
+            <div class="row between"><div><b class="small">Email: “Your proposal, and two quick questions”</b><p class="small muted">To Ana Ruiz · drafted by Dana</p></div><span class="chip warn">Needs owner</span></div>
+            <div class="row"><button class="btn sm" type="button" data-act="POST /api/deliveries/:id/approve (outreach: owner only)">Approve</button><button class="btn ghost sm" type="button" data-act="POST /api/deliveries/:id/cancel">Cancel</button></div>
+            <p class="small muted">Email sending is off (OPS_FLAG_EMAIL). Approving records it; nothing is sent.</p>
+          </div>
+          <div class="card pad">
+            <h2 style="margin-bottom:var(--s3)">Primary contact</h2>
+            <dl class="kv"><dt>Name</dt><dd>Ana Ruiz</dd><dt>Email</dt><dd>ana@juniperbakery.example</dd><dt>Email consent</dt><dd><span class="chip ok">Opted in</span></dd><dt>SMS</dt><dd><span class="chip plain">Not asked</span></dd></dl>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- BILLING -->
+    <section id="s-billing" aria-labelledby="h-billing" hidden>
+      <div class="top">
+        <div><p class="eyebrow">Business</p><h1 id="h-billing">Billing</h1></div>
+        <div class="actions"><span class="mode">Stripe test mode</span><button class="btn secondary sm" type="button" data-act="Exports the ledger as CSV for the selected period">Export CSV</button></div>
+      </div>
+      <div class="grid bstats">
+        <div class="card stat"><span class="label">Collected this month</span><span class="money num">$9,850</span><span class="meta">6 payments · confirmed by Stripe</span></div>
+        <div class="card stat"><span class="label">Due in the next 30 days</span><span class="money num">$12,300</span><span class="meta">5 installments</span></div>
+        <div class="card stat"><span class="label">Overdue</span><span class="money num">$1,450</span><span class="meta">1 installment · 4 days</span></div>
+        <div class="card stat"><span class="label">Needs reconciliation</span><span class="money num">$450</span><span class="meta">1 receipt without a match</span></div>
+      </div>
+      <div class="tabs" role="tablist" aria-label="Queue" style="margin-top:var(--s5)"><button role="tab" aria-selected="true" type="button">Needs attention · 2</button><button role="tab" aria-selected="false" type="button" data-act="Shows upcoming installments">Upcoming · 5</button><button role="tab" aria-selected="false" type="button" data-act="Shows paid installments">Paid</button><button role="tab" aria-selected="false" type="button" data-act="Shows refunds and disputes">Refunds &amp; disputes</button></div>
+      <div class="card tablewrap">
+        <table class="table-m"><caption class="sr">Installments needing attention</caption>
+          <thead><tr><th>Client</th><th class="hm">Installment</th><th class="hm">Due</th><th class="r">Amount</th><th>Status</th><th class="hm"><span class="sr">Action</span></th></tr></thead>
+          <tbody>
+            <tr><td><b>Harbor Dental</b><br><span class="small muted">Practice site · 2 of 2</span></td><td class="hm">Balance</td><td class="hm">Dec 5</td><td class="r num">$1,450.00</td><td><span class="chip err">Overdue 4 days</span></td><td class="hm r"><button class="btn secondary sm" type="button" data-act="Copies a stable pay link for this installment (shown once)">Copy pay link</button></td></tr>
+            <tr><td><b>Cedar &amp; Pine</b><br><span class="small muted">Brand refresh · receipt</span></td><td class="hm">Unmatched receipt</td><td class="hm">Dec 8</td><td class="r num">$450.00</td><td><span class="chip warn">Needs reconciliation</span></td><td class="hm r"><button class="btn secondary sm" type="button" data-act="Opens the reconciliation sheet (owner)">Reconcile</button></td></tr>
+            <tr><td><b>Northfield Plumbing</b><br><span class="small muted">Website · 1 of 2</span></td><td class="hm">Deposit 50%</td><td class="hm">Dec 12</td><td class="r num">$3,700.00</td><td><span class="chip plain">Open</span></td><td class="hm r"><button class="btn secondary sm" type="button" data-act="Copies a stable pay link for this installment (shown once)">Copy pay link</button></td></tr>
+            <tr><td><b>Cedar &amp; Pine</b><br><span class="small muted">Brand refresh · 1 of 2</span></td><td class="hm">Deposit 50%</td><td class="hm">Dec 1</td><td class="r num">$2,100.00</td><td><span class="chip ok">Paid</span></td><td class="hm r"><button class="btn ghost sm" type="button" data-act="Opens the Stripe receipt record">Receipt</button></td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p class="small muted" style="margin-top:var(--s3)">A payment is only marked paid by Stripe’s signed webhook. The client’s return page never changes a status.</p>
+    </section>
+  </main>
+</div>
+
+<nav class="bottombar" aria-label="Main (mobile)" id="bottombar"></nav>
+<div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+
+<script>
+(() => {
+  const I = {
+    overview: '<path d="M4 13h6V4H4zM14 20h6v-9h-6zM4 20h6v-3H4zM14 4v3h6V4z"/>',
+    outreach: '<path d="M4 5h4v14H4zM10 5h4v9h-4zM16 5h4v6h-4z"/>',
+    onboarding: '<path d="M5 12l4 4 10-10"/><path d="M4 4h16v16H4z" opacity=".35"/>',
+    projects: '<path d="M3 7h18v12H3zM8 7V4h8v3"/>',
+    billing: '<rect x="3" y="6" width="18" height="13" rx="2"/><path d="M3 10h18M7 15h4"/>',
+    analytics: '<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>',
+    agents: '<rect x="5" y="8" width="14" height="11" rx="3"/><path d="M12 4v4M9 13h.01M15 13h.01"/>',
+    team: '<circle cx="9" cy="8" r="3"/><path d="M3 20c0-3 3-5 6-5s6 2 6 5M17 11a3 3 0 1 0 0-6M21 20c0-2-1-4-3-4.5"/>',
+    more: '<circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/>',
+  };
+  const svg = (k) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${I[k]}</svg>`;
+  const NAV = {
+    'nav-today': [['overview', 'Overview', '#overview']],
+    'nav-sell': [['outreach', 'Outreach', '#outreach', 6]],
+    'nav-deliver': [['onboarding', 'Onboarding', null], ['projects', 'Projects', null]],
+    'nav-business': [['billing', 'Billing', '#billing', 2], ['analytics', 'Analytics', null], ['agents', 'Agents', null], ['team', 'Team', null]],
+  };
+  for (const [id, items] of Object.entries(NAV)) {
+    document.getElementById(id).innerHTML = items.map(([k, t, href, n]) =>
+      `<li><a href="${href ?? '#'}" data-nav="${k}" ${href ? '' : `data-act="${t} is not part of this preview"`} aria-label="${t}${n ? `, ${n} need attention` : ''}">${svg(k)}<span class="t">${t}</span>${n ? `<span class="badge" aria-hidden="true">${n}</span>` : ''}</a></li>`).join('');
+  }
+  document.getElementById('bottombar').innerHTML = [['overview', 'Overview', '#overview'], ['outreach', 'Outreach', '#outreach'], ['projects', 'Projects', null], ['billing', 'Billing', '#billing'], ['more', 'More', null]]
+    .map(([k, t, href]) => `<a href="${href ?? '#'}" data-nav="${k}" ${href ? '' : `data-act="${t} is not part of this preview"`}>${svg(k)}<span>${t}</span></a>`).join('');
+
+  // Sales board: sample deals (fictional). value: null = no value yet.
+  const STAGES = [
+    ['New lead', 'estimated (manual)'], ['Qualifying', 'estimated (manual)'], ['Meeting booked', 'estimated (manual)'], ['Discovery', 'estimated (manual)'],
+    ['Proposal', 'proposal value'], ['Agreement', 'proposal value'], ['Payment', 'proposal value'], ['Won', 'proposal value'],
+  ];
+  const D = [
+    [0, 'Lumen Yoga', null, 'DA', ['none'], 0, 'Website quiz · 1 day ago'],
+    [0, 'Briar Books', 2500, 'SA', ['ok', 'Call Tue'], 1, 'Referral · 2 days ago'],
+    [1, 'Oak Street Cafe', 3200, 'MQ', ['err', 'Overdue 3d'], 4, 'Email · 4 days ago'],
+    [1, 'Tidewater Kayak', 4800, 'DA', ['ok', 'Today'], 1, 'Call · today'],
+    [2, 'Juniper Bakery', 6200, 'MQ', ['ok', 'Today 2:30'], 0, 'Meeting booked · 1 day ago'],
+    [3, 'Peak Physio', 5400, 'SA', ['none'], 2, 'Note · 2 days ago'],
+    [4, 'Northfield Plumbing', 7400, 'MQ', ['ok', 'Fri'], 2, 'Proposal v2 sent'],
+    [4, 'Copper Kettle', 5000, 'DA', ['err', 'Overdue 5d'], 5, 'Proposal v1 sent'],
+    [5, 'Harbor Dental', 2900, 'MQ', ['ok', 'Thu'], 1, 'Agreement sent'],
+    [6, 'Cedar & Pine', 4200, 'SA', ['ok', 'Dec 12'], 0, 'Deposit paid'],
+    [7, 'Riverbend Florist', 3600, 'MQ', ['none'], 0, 'Moved to onboarding'],
+  ];
+  const fmt = (n) => '$' + n.toLocaleString('en-US');
+  const ringCls = (d) => d > 3 ? 'red' : d > 1 ? 'amber' : '';
+  const nextHtml = (n, i) => {
+    const [k, t] = n;
+    const label = k === 'none' ? 'No next step' : k === 'err' ? t : t;
+    return `<button type="button" class="next ${k}" aria-expanded="false" aria-controls="pop${i}" data-pop="pop${i}"><i aria-hidden="true"></i>${k === 'ok' ? 'Next: ' : ''}${label}</button>`;
+  };
+  const board = document.getElementById('board');
+  board.innerHTML = STAGES.map(([name, basis], s) => {
+    const ds = D.map((d, i) => [d, i]).filter(([d]) => d[0] === s);
+    const vals = ds.map(([d]) => d[2]).filter((v) => v != null);
+    const tot = vals.length ? `<b class="num">${fmt(vals.reduce((a, b) => a + b, 0))}</b> · ${basis}${vals.length < ds.length ? ` · ${ds.length - vals.length} without value` : ''}` : 'No value yet';
+    return `<div class="col" role="group" aria-label="${name}, ${ds.length} deals">
+      <div class="colhead"><h2><span>${name}</span><span class="num">${ds.length}</span></h2><p class="tot">${tot}</p></div>
+      <div class="cards">${ds.map(([d, i]) => `
+        <article class="deal" aria-label="${d[1]}">
+          <div class="row between" style="flex-wrap:nowrap"><a class="co" href="#client">${d[1].replace('&', '&amp;')}</a>
+            <button type="button" class="menu-btn" aria-label="Move ${d[1]} to another stage" aria-expanded="false" aria-controls="mv${i}" data-pop="mv${i}">${svg('more')}</button></div>
+          <p class="val">${d[2] != null ? `<b class="num">${fmt(d[2])}</b> · ${basis === 'proposal value' ? 'proposal' : 'estimate'}` : 'No value yet'}</p>
+          <div class="dots" role="img" aria-label="Stage ${s + 1} of 8">${STAGES.map((_, j) => `<i class="${j <= s ? 'on' : ''}"></i>`).join('')}</div>
+          <div class="foot">${nextHtml(d[4], i)}<span class="grow"></span>
+            <span class="ring ${ringCls(d[5])}" style="--p:${Math.min(100, d[5] * 25 + 8)}" title="Waiting ${d[5]} days" aria-label="Waiting ${d[5]} days"><span>${d[5]}d</span></span>
+            <span class="avatar" title="Owner" aria-label="Owner ${({ MQ: 'Marq', DA: 'Dana', SA: 'Sam' })[d[3]]}">${d[3]}</span></div>
+          <div class="pop" id="pop${i}" hidden role="dialog" aria-label="Next step for ${d[1]}"><h3>Next step</h3><p>${d[4][0] === 'none' ? 'No next step is scheduled. Every open deal should have one.' : (d[4][0] === 'err' ? 'Follow up on the proposal. ' + d[4][1] + '.' : 'Follow-up call · ' + d[4][1])}</p><p class="muted">Last activity: ${d[6]}</p><button type="button" class="btn sm" data-act="PATCH /api/engagements/:id (next action and due date)">${d[4][0] === 'none' ? 'Schedule a next step' : 'Reschedule'}</button></div>
+          <div class="pop" id="mv${i}" hidden role="menu" aria-label="Move ${d[1]} to"><h3>Move to…</h3>${STAGES.filter((_, j) => j !== s).slice(0, 4).map(([n]) => `<button role="menuitem" type="button" class="opt" data-act="POST /api/engagements/:id/transition to ${n}. The server checks blockers; the card snaps back if refused.">${n}</button>`).join('')}<button role="menuitem" type="button" class="opt" data-act="Marks the deal lost with a reason code">Mark lost…</button></div>
+        </article>`).join('')}
+        <button type="button" class="addcard" data-act="Opens + Deal with the stage set to ${name}">+ Add deal</button>
+      </div></div>`;
+  }).join('');
+  document.getElementById('listbody').innerHTML = D.map((d) => `<tr><td><a class="co" href="#client" style="font-weight:650;color:var(--ink)">${d[1].replace('&', '&amp;')}</a></td><td class="hm">${STAGES[d[0]][0]}</td><td class="r num">${d[2] != null ? fmt(d[2]) : '<span class="muted">—</span>'}</td><td class="hm"><span class="avatar">${d[3]}</span></td><td><span class="chip ${d[4][0] === 'none' ? 'warn' : d[4][0]}">${d[4][0] === 'none' ? 'None' : d[4][1]}</span></td></tr>`).join('');
+
+  // Routing and preview controls.
+  const params = new URLSearchParams(location.search);
+  const state = { surface: params.get('surface') || 'white', headline: params.get('headline') || 'fraunces', view: params.get('view') || 'board' };
+  const apply = () => {
+    document.documentElement.dataset.surface = state.surface;
+    document.documentElement.dataset.headline = state.headline;
+    for (const v of ['board', 'list', 'forecast']) document.getElementById('v-' + v).hidden = state.view !== v;
+    document.querySelectorAll('[data-ctl]').forEach((g) => g.querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', String(state[g.dataset.ctl] === b.dataset.v))));
+  };
+  document.querySelectorAll('[data-ctl] button').forEach((b) => b.addEventListener('click', () => { state[b.parentElement.dataset.ctl] = b.dataset.v; apply(); }));
+  const route = () => {
+    const s = (location.hash.replace('#', '') || 'overview');
+    const known = ['overview', 'outreach', 'client', 'billing'];
+    const cur = known.includes(s) ? s : 'overview';
+    for (const k of known) document.getElementById('s-' + k).hidden = k !== cur;
+    const navKey = cur === 'client' ? 'outreach' : cur;
+    document.querySelectorAll('[data-nav]').forEach((a) => a.dataset.nav === navKey ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'));
+    window.scrollTo(0, 0);
+  };
+  addEventListener('hashchange', route);
+
+  // Popovers and "what this button does" toasts.
+  const toast = document.getElementById('toast'); let tt;
+  const closePops = (except) => document.querySelectorAll('.pop').forEach((p) => { if (p.id !== except) { p.hidden = true; document.querySelectorAll(`[data-pop="${p.id}"]`).forEach((b) => b.setAttribute('aria-expanded', 'false')); } });
+  document.addEventListener('click', (e) => {
+    const pb = e.target.closest('[data-pop]');
+    if (pb) { const p = document.getElementById(pb.dataset.pop); const open = p.hidden; closePops(pb.dataset.pop); p.hidden = !open; pb.setAttribute('aria-expanded', String(open)); e.stopPropagation(); return; }
+    const a = e.target.closest('[data-act]');
+    if (a) { if (a.getAttribute('href') === '#' || a.tagName === 'BUTTON') e.preventDefault(); toast.textContent = 'Preview only. In the app: ' + a.dataset.act; toast.hidden = false; clearTimeout(tt); tt = setTimeout(() => (toast.hidden = true), 3800); }
+    if (!e.target.closest('.pop')) closePops();
+  });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closePops(); });
+  apply(); route();
+})();
+</script>
+</body>
+</html>
