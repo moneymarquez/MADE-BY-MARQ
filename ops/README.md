@@ -81,6 +81,8 @@ node dist-server/ops.js migrate            # apply (needs owner approval on stag
 
 ## Backup and restore
 
+**Scripted, encrypted backups and a timed restore drill** are in `scripts/ops-backup.sh` and `scripts/ops-restore-drill.sh`. The runbook is [`docs/crm/runbooks/backup-and-restore.md`](../docs/crm/runbooks/backup-and-restore.md), covering scheduling, RPO/RTO, point-in-time recovery options and the quarterly drill. Nothing is scheduled until the owner does OT-BACKUP-01. The manual commands below still work and are what the scripts run.
+
 Use the database provider's scheduled backups (Supabase daily backups or point-in-time recovery). In addition, before any migration or rollback, take a logical backup of just the ops data. The procedure below is the one exercised by `tests/ops/backup.test.ts`.
 
 Use `pg_dump` and `pg_restore` of the **same major version as the database server** (`select version();`). A newer `pg_dump` writes settings an older server rejects; for example, a version 17+ dump fails to restore on 16 with `unrecognized configuration parameter "transaction_timeout"`.
