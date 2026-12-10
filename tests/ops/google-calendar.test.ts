@@ -77,7 +77,9 @@ describe('sealed refresh tokens', () => {
     expect(openSecret(key, sealed, 'calendar_connection:a')).toBe('1//refresh-token');
     expect(openSecret(key, sealed, 'calendar_connection:b')).toBeNull();
     expect(openSecret(Buffer.alloc(32, 2), sealed, 'calendar_connection:a')).toBeNull();
-    expect(openSecret(key, sealed.slice(0, -2) + 'AA', 'calendar_connection:a')).toBeNull();
+    // Always change the tail (a fixed 'AA' was a no-op whenever the sealed value already ended in 'AA').
+    const tail = sealed.slice(-2) === 'AA' ? 'BB' : 'AA';
+    expect(openSecret(key, sealed.slice(0, -2) + tail, 'calendar_connection:a')).toBeNull();
   });
 });
 
