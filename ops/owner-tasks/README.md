@@ -17,7 +17,7 @@ Environments: `staging` = the authorized staging ops app with `OPS_ENVIRONMENT=s
 
 | Total | Completed or closed | Remaining | Open (can do now) | Decision needed | Blocked by another task |
 |---|---|---|---|---|---|
-| 36 | 3 | 33 | 19 | 3 | 11 |
+| 37 | 3 | 34 | 19 | 3 | 12 |
 
 ### Blocking a working staging app (do in this order)
 1. **OT-STAGING-01**: staging app, database and migrations on Dokploy.
@@ -91,6 +91,7 @@ OT-STAGING-02 (rollout decision), OT-STRIPE-02 (payment order), OT-STRIPE-03 (li
 | OT-FG-01 | Import the 137 field-guide workflows and approve the first ones | blocked (PRs #44 and #46 must merge and run where you can sign in) | Task Desk workflows usable for runs and proposals | [section](#ot-fg-01--import-and-approve-the-field-guide-workflows) |
 | OT-ACAD-01 | Approve the first practice exam and certify the first agent | blocked (PR #47 must merge; decisions D-40, D-41, D-13) | any AI agent execution | [section](#ot-acad-01--approve-the-first-practice-exam-and-certify-an-agent) |
 | OT-CONN-01 | Set up one client connector at a time (Google, Meta Ads, Buffer, Cloudflare and others) | blocked (PR #45 must merge; live adapter code not written yet) | real client integrations | [section](#ot-conn-01--set-up-client-connectors-one-at-a-time) |
+| OT-BACKUP-01 | Choose backup destination, retention and RPO/RTO; schedule daily backup and quarterly restore drill | blocked (OT-STAGING-01; PR #55 must merge) | production readiness | full steps arrive with PR #55 (`ops/owner-tasks/README.md` § OT-BACKUP-01) |
 | OT-DESIGN-01 | Approve DEV-020 previews | **done** (Dec 10, PR #30) | n/a | n/a |
 | OT-REVIEW-01 | Review the Dec 9 plan | **done** (per-issue authorizations) | n/a | n/a |
 | OT-GOOGLE-01 | Google choice | **closed** (merged into OT-CAL-01) | n/a | n/a |

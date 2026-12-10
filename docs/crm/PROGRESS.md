@@ -4,6 +4,26 @@ Newest first. Each entry records what changed, what was verified and how, what i
 
 Evidence labels: **confirmed** (a test or command in this repository showed it), **inferred** (follows from code that was read, not executed end to end), **unverified** (needs a live service or the owner).
 
+## 2026-12-10 (evening): proposals → plans → Task Desk; billing, team, backups
+
+| PR | What | Base | Migration | CI |
+|---|---|---|---|---|
+| #51 | DEV-013: disputes, partial refunds, async payments, reconciliation (append-only ledger; job off by default) | main | 0023 | green |
+| #52 | DEV-140/141: draft plan from the accepted option; dependencies, progress, health with reasons | #50 | none | green |
+| #53 | DEV-062 + FG-133: person page, onboarding checklist, owner-only access removal in one transaction | main | none | green |
+| #54 | Task Desk run from a generated task (no duplicate task); D-29 five-diagnostic checkpoint (notice only, no switch) | #52 | none | re-running after a test-timing fix |
+| #55 | N-04: encrypted ops backups, scratch-DB restore drill, runbook; nothing scheduled | main | none | running |
+
+**Fixes made during review:**
+- a flaky sealed-secret tamper test (fixed on #50; the same test on main and the other branches can still flake until #50 merges);
+- an async browser assertion on #54;
+- the #49 token release now fails closed.
+
+**Owner review points:**
+- the #52 default roles and health thresholds;
+- #53 removal suspends rather than deletes, and ends sessions in every organization;
+- the #55 RPO/RTO and destination (OT-BACKUP-01).
+
 ## 2026-12-10 (day): owner review of #38/#39; readiness policy; next roadmap batch
 
 ### Owner review applied (PRs stay drafts; nothing merged)
