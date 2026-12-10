@@ -2,7 +2,7 @@ import type { Ctx } from './context';
 import { audit } from './audit';
 import { one, many, tx, type Tx } from './db';
 import { newToken, safeEqual, sha256hex } from './crypto';
-import { conflict, notFound } from './errors';
+import { conflict, notFound, unavailable } from './errors';
 import { assertClientAccess, requireRole } from './authz';
 import { ProviderError, type CheckoutSession } from './providers';
 import { clientMember } from './portal';
@@ -56,6 +56,7 @@ async function lockInstallment(c: Tx, id: string): Promise<InstRow | undefined> 
 }
 
 async function mint(c: Tx, ctx: Ctx, inst: InstRow, via: 'staff' | 'portal', by: string) {
+  if (ctx.cfg.pay.paused) throw unavailable('payments_paused', 'Payments are paused by the owner. No pay link can be issued until they are resumed.');
   if (!PAYABLE.includes(inst.status)) throw conflict('not_payable', `Payment ${inst.sequence} is ${inst.status}; a pay link can be issued only for an open payment.`);
   if (inst.livemode !== ctx.providers.payments.livemode) throw conflict('mode_mismatch', 'This payment and the configured payment mode differ (test vs live).');
   const revoked = await c.query(`update ops.pay_links set revoked_at=now(), revoked_reason='replaced' where installment_id=$1 and revoked_at is null`, [inst.id]);
@@ -143,7 +144,9 @@ async function resolve(ctx: Ctx, token: unknown): Promise<{ state: PayState; r?:
   const title = (await one<{ title: string }>(ctx.db, `select title from ops.engagements where id=$1`, [sched.engagement_id]))?.title ?? 'Made by Marq project';
   const r: Resolved = { linkId: link.id, orgId: link.organization_id, inst, sched, title };
   if (inst.status === 'paid') return { state: 'paid', r };
-  if (PAYABLE.includes(inst.status)) return { state: 'payable', r };
+  // Paused: nothing new can be paid (a payment already made still shows as
+  // paid above, and its webhook is still applied).
+  if (PAYABLE.includes(inst.status)) return ctx.cfg.pay.paused ? { state: 'unavailable' } : { state: 'payable', r };
   if (inst.status === 'pending') return { state: 'unavailable' };
   return { state: 'closed' }; // refunded, disputed, void, needs_reconciliation
 }

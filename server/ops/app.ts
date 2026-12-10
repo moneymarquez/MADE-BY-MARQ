@@ -201,6 +201,19 @@ export async function buildOpsApp(deps: OpsAppDeps): Promise<FastifyInstance> {
 
   // ── Health ────────────────────────────────────────────────────────────
   app.get('/healthz', async () => ({ status: 'ok', version: cfg.version }));
+  // What a payment made right now would be: real money (live), Stripe test
+  // mode, fixture, or nothing (off). Names and booleans only.
+  const paymentsState = () => ({
+    enabled: cfg.flags.payments,
+    paused: cfg.pay.paused,
+    mode: !cfg.flags.payments ? 'off' : providers.mode === 'fixture' ? 'fixture' : providers.payments.livemode ? 'live' : 'test',
+    live_approval_ref: cfg.liveApprovalRef ? 'set' : 'unset',
+  });
+  const paymentsBanner = () => {
+    const p = paymentsState();
+    const mode = p.mode === 'live' ? 'LIVE PAYMENTS: real money' : p.mode === 'test' ? 'Test payments (Stripe test mode)' : p.mode === 'fixture' ? 'Fixture payments (no provider)' : 'Payments off';
+    return p.paused && p.mode !== 'off' ? `${mode} · PAUSED: no new pay links or checkouts; webhooks still applied` : mode;
+  };
   app.get('/readyz', async (_req, reply) => {
     let database = 'ok';
     let migrations: { pending: string[]; drift: string[]; applied: number } | null = null;
@@ -212,7 +225,7 @@ export async function buildOpsApp(deps: OpsAppDeps): Promise<FastifyInstance> {
       database = 'unreachable';
     }
     const ok = database === 'ok' && statics.ready;
-    return reply.status(ok ? 200 : 503).send({ status: ok ? 'ok' : 'unavailable', checks: { database, static: statics.ready ? 'ok' : 'missing' }, migrations, manifest: runManifest(cfg) });
+    return reply.status(ok ? 200 : 503).send({ status: ok ? 'ok' : 'unavailable', banner: paymentsBanner(), payments: paymentsState(), checks: { database, static: statics.ready ? 'ok' : 'missing' }, migrations, manifest: runManifest(cfg) });
   });
 
   // ── Auth ──────────────────────────────────────────────────────────────
@@ -647,7 +660,11 @@ export async function buildOpsApp(deps: OpsAppDeps): Promise<FastifyInstance> {
     const orgId = await orgBySlug(params.org);
     const ev = providers.payments.verifyWebhook(req.rawBody ?? '', req.headers['stripe-signature'] as string | undefined);
     if (!ev) return reply.status(400).send({ error: 'invalid signature' });
-    if (!cfg.flags.payments) return reply.status(503).send({ error: 'payments disabled' }); // provider retries later
+    // Payments switched off: keep the verified receipt as `rejected` and
+    // answer 200, so Stripe does not queue retries (the receipt is the record
+    // to reconcile from). A pause (OPS_PAYMENTS_PAUSE) is not this: paused
+    // webhooks are applied normally.
+    if (!cfg.flags.payments) return { outcome: await com.rejectPaymentEvent(ctx, orgId, ev, 'payments_disabled') };
     return { outcome: await com.handlePaymentEvent(ctx, orgId, ev) };
   });
   route('POST', '/api/webhooks/docuseal/:org', { params: z.object({ org: z.string().max(63) }) }, async (ctx, { params, req, reply }) => {

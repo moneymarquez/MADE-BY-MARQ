@@ -199,7 +199,8 @@ After the decision, Claude builds the adapter and adds the exact variables, scop
 | `OPS_STRIPE_SECRET_KEY` | restricted key | **yes — can create charges** |
 | `OPS_STRIPE_WEBHOOK_SECRET` | `whsec_…` for this endpoint | **yes** |
 | `OPS_STRIPE_ACCOUNT_ID` | `acct_…`; events that name a different account, or the other mode, are rejected | no |
-| `OPS_FLAG_PAYMENTS` | `true` only when checkout should be created | no |
+| `OPS_FLAG_PAYMENTS` | `true` only when checkout should be created. While off, a verified webhook is stored as `rejected` (`payments_disabled`) and answered 200, so Stripe does not keep retrying. | no |
+| `OPS_PAYMENTS_PAUSE` | optional, default off. `true` stops new pay links and checkouts; webhooks are still applied (see OT-STRIPE-03). | no |
 | `OPS_STRIPE_PUBLISHABLE_KEY` | `pk_test_…` (or `pk_live_…` in live mode); payments stay off without it | no |
 | `OPS_SITE_ORIGIN` | `https://madebymarquez.com`. Pay links (`/#/pay/<token>`) and the Checkout return page live on the website. | no |
 | `OPS_PAY_BROKER_SECRET` | 32+ random characters; the website's `OPS_BROKER_SECRET` holds the same value | **yes** |
@@ -225,6 +226,47 @@ On the **website** for the same environment: `PAY_UPSTREAM=ops`, `OPS_BILLING_UR
 Confirm this order, or say what should differ (for example countersign before payment, or a deposit percentage). Record the decision and date here.
 
 **Blocks:** going live with payments. Fixture flows already prove the proposed order (`tests/ops/lifecycle.test.ts`).
+
+## OT-STRIPE-03 — Live payments: readiness, pause and daily reconciliation
+
+- [ ] **Status:** open (only after OT-STRIPE-01, OT-STRIPE-02 and OT-STAGING-02)
+- **Owner:** owner · **Environment:** production · **Checkpoint:** C03, E04
+
+**Action and reason.** Real money moves only after this checklist is complete and you have written the approval reference. Claude never turns live payments on, never sets live keys and never sends a real pay link (issue #17, DEV-012).
+
+### 1. Pre-flight (every item, in order, before the first live payment)
+
+1. **Account.** Stripe live account activated for Made by Marq: business details, bank account and statement descriptor (Settings → Business; Settings → Public details). The descriptor should read as Made by Marq so clients recognise the charge.
+2. **Production ops app.** A separate production ops app and database (`OPS_ENVIRONMENT=production`), with its own Supabase auth and storage (OT-AUTH-01 and OT-STORAGE-01 on production). Never reuse the staging database.
+3. **Live restricted key.** Live mode → Developers → API keys → create a **restricted key** with write access to Checkout Sessions only (as in OT-STRIPE-01, step 2). It starts with `rk_live_`. The app refuses a test key in live mode and the reverse.
+4. **Separate live webhook.** Live mode → Developers → Webhooks → a **new** endpoint `https://<production-ops-origin>/api/webhooks/stripe/made-by-marq` with the same events as OT-STRIPE-01, step 3. Its signing secret is different from the test one. Events from test mode are rejected (`mode_mismatch`), and so are events that name another account.
+5. **Contract and amounts.** The final DocuSeal contract template is approved (OT-DOCUSEAL-01), and the first real proposal's amounts and payment plan are approved by you in the app.
+6. **Environment (production).** `OPS_PROVIDER_MODE=live`, `OPS_STRIPE_MODE=live`, `OPS_STRIPE_SECRET_KEY` (**secret**), `OPS_STRIPE_WEBHOOK_SECRET` (**secret**), `OPS_STRIPE_ACCOUNT_ID`, `OPS_STRIPE_PUBLISHABLE_KEY` (`pk_live_…`), `OPS_PAY_BROKER_SECRET` (**secret**, new for production), and `OPS_LIVE_APPROVAL_REF` set to a reference for your written approval (for example the PR comment or RUN id). The service refuses `OPS_PROVIDER_MODE=live` without `OPS_ENVIRONMENT=production` and the approval reference.
+7. **Start paused.** Deploy first with `OPS_FLAG_PAYMENTS=true` **and** `OPS_PAYMENTS_PAUSE=true`.
+8. **Check `/readyz`.** `https://<production-ops-origin>/readyz` must show `"banner": "LIVE PAYMENTS: real money · PAUSED: …"`, `payments.mode` `live`, `payments.paused` `true` and `payments.live_approval_ref` `set`. If it says `test`, `fixture` or `off`, stop and fix the variables.
+9. **Website.** On the production website: `PAY_UPSTREAM=ops`, `OPS_BILLING_URL` (production ops origin), `OPS_BROKER_SECRET` (same value as `OPS_PAY_BROKER_SECRET`, **secret**), `PAY_PUBLIC_ORIGIN` and `PAY_STRIPE_MODE=live`.
+10. **Unpause and take one real payment.** Remove `OPS_PAYMENTS_PAUSE` (or set it to `false`) and redeploy. Pay the first, smallest real installment yourself or with a consenting client. Confirm the installment shows `paid`, the receipt is `applied`, and the amount matches the Stripe Dashboard. Then record the evidence below.
+
+### 2. Pausing payments (incident switch)
+
+Set `OPS_PAYMENTS_PAUSE=true` and redeploy. While paused:
+
+- no pay link can be issued (staff and the portal get "Payments are paused") and the pay page shows "temporarily unavailable, nothing charged" instead of a checkout;
+- **Stripe webhooks are still verified and applied**, so a client who already paid is marked paid and the next installment opens. Nothing backs up at Stripe.
+
+Use the pause, **not** `OPS_FLAG_PAYMENTS=false`, to stop payments. With the flag off, webhooks are only stored as `rejected` (`payments_disabled`) and nothing is applied, so a payment made in that window must be reconciled by hand (step 3, last item).
+
+### 3. Daily reconciliation (live)
+
+Once a day while live payments are on, and before any refund or payout question:
+
+1. **Stripe Dashboard → Payments** (yesterday, live mode): every succeeded payment matches exactly one installment marked `paid` in the ops app, with the same amount and currency.
+2. **Ops → Analytics → Operations**: "Needs reconciliation" is `0`, and webhooks "unprocessed / rejected (30 days)" did not grow. Open any item and resolve it with a note.
+3. **Stripe → Developers → Webhooks → the live endpoint**: no failed deliveries. If some failed, fix the cause, then use **Resend**; a resent event is `ignored_duplicate` when it was already applied.
+4. **Refunds and disputes** are made in the Stripe Dashboard only. They arrive by webhook and mark the installment `refunded` or `disputed`; there is no refund button in the app.
+5. **Payments made while `OPS_FLAG_PAYMENTS` was off** (receipts with reason `payments_disabled`): ask Claude for a reconciliation fix before turning payments back on. Do not edit installments in the database by hand.
+
+**Expected result:** `/readyz` shows the live banner, one real payment is recorded once, and reconciliation is clean for a week. **Evidence / date:** _none yet._
 
 ---
 
@@ -331,6 +373,6 @@ Never set `OPS_FIXTURE_AUTH_SECRET` on staging or production; fixture auth is re
 
 **Action.** After OT-AUTH-01 … OT-EMAIL-01 are verified on staging with `OPS_PROVIDER_MODE=sandbox`, run one synthetic lead-to-service flow: lead → questionnaire → meeting → proposal → agreement (DocuSeal sandbox) → payment (Stripe test) → countersign → onboarding → scaling project → one real human task assignment and one fixture agent draft → owner approval → delivery release → first service cycle. Record the evidence in the PR.
 
-**Live activation** additionally requires `OPS_ENVIRONMENT=production`, `OPS_PROVIDER_MODE=live` and `OPS_LIVE_APPROVAL_REF` set to a reference for your written approval (for example the PR comment or RUN id). The service refuses live mode without it. Flags (`OPS_FLAG_*`) are switched on one at a time.
+**Live activation** additionally requires `OPS_ENVIRONMENT=production`, `OPS_PROVIDER_MODE=live` and `OPS_LIVE_APPROVAL_REF` set to a reference for your written approval (for example the PR comment or RUN id). The service refuses live mode without it. Flags (`OPS_FLAG_*`) are switched on one at a time. For payments, follow OT-STRIPE-03.
 
 **Blocks:** the PR leaving draft (E04), any production use. **Evidence / date:** _none yet._
