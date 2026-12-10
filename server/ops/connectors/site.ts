@@ -27,12 +27,23 @@ export interface SiteConnector extends ConnectorAdapterBase {
   listZones(): Promise<Zone[]>;
   readZoneRecords(i: { zoneId: string }): Promise<DnsRecord[]>;
   proposeDnsChange(i: { zoneId: string; changes: DnsChange[] }): Promise<DnsProposal>;
+  /** Reads a proposal back (its zone and diff); changes nothing. */
+  getDnsProposal(i: { proposalId: string }): Promise<DnsProposal>;
   applyDnsChange(i: { proposalId: string; authorization: ConnectorAuthorization }): Promise<{ proposalId: string; applied: boolean; simulated: boolean; diff: DnsDiffLine[]; note: string }>;
   listPagesProjects(): Promise<PagesProject[]>;
 }
 
 export const SITE_GUARDS: GuardSpec<SiteConnector> = {
-  applyDnsChange: { classes: ['deploy', 'code_change'], budget: false },
+  // The owner approves the zone, the proposal and its exact diff (approval
+  // kind dns_change). The diff is read back from the provider at request
+  // and at use, so a changed proposal no longer matches.
+  applyDnsChange: {
+    method: 'site.applyDnsChange', classes: ['deploy', 'code_change'], budget: false,
+    payload: async (i, adapter) => {
+      const p = await (adapter as SiteConnector).getDnsProposal({ proposalId: String(i.proposalId ?? '') });
+      return { accountRef: p.zoneId, target: p.proposalId, budgetMinor: 0, content: { diff: p.diff } };
+    },
+  },
 };
 
 interface State { zones: Zone[]; records: DnsRecord[]; proposals: DnsProposal[]; projects: PagesProject[] }
@@ -88,6 +99,11 @@ export class FixtureSite extends FixtureBase implements SiteConnector {
     });
     const p: DnsProposal = { proposalId: this.world.nextId('dns_proposal'), zoneId: z.id, diff, applied: false, createdAt: this.now().toISOString() };
     this.st.proposals.push(p);
+    return structuredClone(p);
+  }
+  async getDnsProposal(i: { proposalId: string }) {
+    this.enter('site', 'getDnsProposal');
+    const p = this.st.proposals.find((x) => x.proposalId === i.proposalId) ?? this.notFound(`DNS proposal ${i.proposalId}`);
     return structuredClone(p);
   }
   async applyDnsChange(i: { proposalId: string; authorization: ConnectorAuthorization }) {

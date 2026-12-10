@@ -25,7 +25,12 @@ export interface SocialConnector extends ConnectorAdapterBase {
 }
 
 export const SOCIAL_GUARDS: GuardSpec<SocialConnector> = {
-  createPost: (i) => (i.mode === 'draft' ? null : { classes: ['external_send'], budget: false }),
+  // A scheduled post is a publish: the owner approves the channel, the time
+  // and the exact text (approval kind publish).
+  createPost: (i) => (i.mode === 'draft' ? null : {
+    method: 'social.createPost', classes: ['external_send'], budget: false,
+    payload: (x) => ({ accountRef: String(x.channelId ?? ''), target: x.scheduledAt == null ? null : String(x.scheduledAt), budgetMinor: 0, content: { text: x.text ?? null, mode: x.mode ?? null, idempotency_key: x.idempotencyKey ?? null } }),
+  }),
 };
 
 interface State { channels: SocialChannel[]; posts: SocialPost[] }

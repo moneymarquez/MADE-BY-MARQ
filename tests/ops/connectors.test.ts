@@ -3,8 +3,8 @@ import { describeDb, harness, type Harness, type Session } from './harness';
 import type { Ctx } from '../../server/ops/context';
 import type { Role } from '../../server/ops/context';
 import {
-  CONNECTOR_CATALOG, ConnectorError, FAMILIES, authorizeConnectorAction, chooseMode, connectorDefinition, fixtureWorld, mintAuthorization,
-  resolveConnector, seedConnectorCatalog, withConnectorRetry, type ConnectorAuthorization,
+  CONNECTOR_CATALOG, ConnectorError, FAMILIES, authorizeConnectorAction, chooseMode, connectorDefinition, fixtureWorld, issueConnectorAuthorization,
+  resolveConnector, seedConnectorCatalog, withConnectorRetry, type ConnectorActionMethod, type ConnectorAuthorization,
 } from '../../server/ops/connectors';
 import { signFixtureVoiceWebhook, FIXTURE_VOICE_SIGNATURE_HEADER } from '../../server/ops/connectors/voice';
 import { ProviderError } from '../../server/ops/providers';
@@ -43,10 +43,12 @@ describeDb('client-delivery connectors (fixtures)', () => {
     principal: { kind: 'user', userId: s.userId, email: s.email, sessionId: 'test', aal: 'aal2', steppedUpAt: null, membership: { id: s.membershipId, organizationId: orgId, role, status: 'active', clientId, email: s.email, displayName: null } },
   });
   const ownerSubject = () => ({ kind: 'membership' as const, membershipId: owner.membershipId });
-  const authorize = async (installationId: string, actionClass: 'spend' | 'deploy' | 'external_send' | 'read', budgetMinor: number) => {
-    const r = await authorizeConnectorAction(ownerCtx, { installationId, subject: ownerSubject(), actionClass, budgetMinor });
-    expect(r.decision.decision).toBe('allowed');
-    return r.authorization!;
+  // N-02: request (payload hashed) → owner approves with step-up → token issued.
+  const authorize = async (installationId: string, actionClass: 'spend' | 'deploy' | 'external_send', method: ConnectorActionMethod, input: Record<string, unknown>, connectorKey?: string) => {
+    const r = await authorizeConnectorAction(ownerCtx, { installationId, subject: ownerSubject(), actionClass, method, input, connectorKey });
+    expect(r.status).toBe('needs_approval');
+    ok(await owner.post(`/api/approvals/${r.approvalId}/decide`, { approve: true, subjectHash: r.subjectHash }), 'approve action');
+    return issueConnectorAuthorization(ownerCtx, r.authorizationId!);
   };
 
   beforeAll(async () => {
@@ -143,10 +145,11 @@ describeDb('client-delivery connectors (fixtures)', () => {
     expect(await ads.listCampaigns({ accountId: acct.id })).toHaveLength(1);
     const spend = await ads.readSpend({ accountId: acct.id, from: '2026-01-01', to: '2026-01-31' });
     expect(spend.spendMinor).toBe(spend.byCampaign.reduce((a, c) => a + c.spendMinor, 0));
-    const camp = await ads.createPausedCampaign({ accountId: acct.id, name: 'Synthetic draft', objective: 'leads', dailyBudgetMinor: 500, idempotencyKey: 'synthetic-camp-1', budgetMinor: 1000, authorization: await authorize(instA, 'spend', 1000) });
+    const campIn = { accountId: acct.id, name: 'Synthetic draft', objective: 'leads', dailyBudgetMinor: 500, idempotencyKey: 'synthetic-camp-1', budgetMinor: 1000 };
+    const camp = await ads.createPausedCampaign({ ...campIn, authorization: await authorize(instA, 'spend', 'ads.createPausedCampaign', campIn, 'meta_ads') });
     expect(camp.status).toBe('paused');
     // Same idempotency key: same campaign, no second one.
-    const again = await ads.createPausedCampaign({ accountId: acct.id, name: 'Synthetic draft', objective: 'leads', dailyBudgetMinor: 500, idempotencyKey: 'synthetic-camp-1', budgetMinor: 1000, authorization: await authorize(instA, 'spend', 1000) });
+    const again = await ads.createPausedCampaign({ ...campIn, authorization: await authorize(instA, 'spend', 'ads.createPausedCampaign', campIn, 'meta_ads') });
     expect(again.id).toBe(camp.id);
     expect(await ads.listCampaigns({ accountId: acct.id })).toHaveLength(2);
     expect(Object.keys(ads)).not.toContain('enableCampaign');
@@ -235,31 +238,37 @@ describeDb('client-delivery connectors (fixtures)', () => {
     const [acct] = await ads.listAdAccounts();
     const base = { accountId: acct.id, name: 'Synthetic guarded', objective: 'traffic', dailyBudgetMinor: 100, idempotencyKey: 'synthetic-guard-1', budgetMinor: 500 };
     await rejectsWith(ads.createPausedCampaign({ ...base } as never), 'not_authorized');
-    const forged: ConnectorAuthorization = { decisionId: '00000000-0000-4000-8000-000000000000', organizationId: h.orgId, installationId: instA, actionClass: 'spend', budgetMinor: 500, grantId: null, expiresAt: new Date(Date.now() + 60_000).toISOString() };
+    const forged: ConnectorAuthorization = { decisionId: '00000000-0000-4000-8000-000000000000', token: 'forged-token-value-0123456789', organizationId: h.orgId, installationId: instA, connectorKey: 'google_ads', actionClass: 'spend', budgetMinor: 500, payloadHash: '0'.repeat(64), grantId: null, expiresAt: new Date(Date.now() + 60_000).toISOString() };
     await rejectsWith(ads.createPausedCampaign({ ...base, authorization: forged }), 'not_authorized');
     await rejectsWith(ads.createPausedCampaign({ ...base, authorization: { ...forged, decisionId: '' } }), 'not_authorized');
-    // A client is denied by the gate and gets no token.
-    const denied = await authorizeConnectorAction(ownerCtx, { installationId: instA, subject: { kind: 'membership', membershipId: clientUser.membershipId }, actionClass: 'spend', budgetMinor: 500 });
+    // A client is denied by the gate: no approval and no authorization row.
+    const denied = await authorizeConnectorAction(ownerCtx, { installationId: instA, subject: { kind: 'membership', membershipId: clientUser.membershipId }, actionClass: 'spend', method: 'ads.createPausedCampaign', input: base, connectorKey: 'google_ads' });
+    expect(denied.status).toBe('denied');
     expect(denied.decision.decision).toBe('denied');
-    expect(denied.authorization).toBeNull();
-    // Wrong class, too small a budget, another installation, or altered: refused.
-    await rejectsWith(ads.createPausedCampaign({ ...base, authorization: await authorize(instA, 'read', 500) }), 'not_authorized');
-    await rejectsWith(ads.createPausedCampaign({ ...base, budgetMinor: 501, authorization: await authorize(instA, 'spend', 500) }), 'not_authorized');
-    await rejectsWith(ads.createPausedCampaign({ ...base, authorization: await authorize(instB, 'spend', 500) }), 'not_authorized');
-    const real = await authorize(instA, 'spend', 500);
+    expect(denied.authorizationId).toBeNull();
+    // Wrong class: refused at request time.
+    await expect(authorizeConnectorAction(ownerCtx, { installationId: instA, subject: ownerSubject(), actionClass: 'read', method: 'ads.createPausedCampaign', input: base, connectorKey: 'google_ads' })).rejects.toMatchObject({ status: 400 });
+    // A changed budget, another installation, or an altered token: refused.
+    await rejectsWith(ads.createPausedCampaign({ ...base, budgetMinor: 501, authorization: await authorize(instA, 'spend', 'ads.createPausedCampaign', base, 'google_ads') }), 'not_authorized');
+    const [acctB] = await (await resolveConnector(ownerCtx, instB, 'ads', { connectorKey: 'google_ads' })).adapter.listAdAccounts();
+    await rejectsWith(ads.createPausedCampaign({ ...base, authorization: await authorize(instB, 'spend', 'ads.createPausedCampaign', { ...base, accountId: acctB.id }, 'google_ads') }), 'not_authorized');
+    const real = await authorize(instA, 'spend', 'ads.createPausedCampaign', base, 'google_ads');
     await rejectsWith(ads.createPausedCampaign({ ...base, authorization: { ...real, budgetMinor: 5000 } }), 'not_authorized');
     // A retryable failure leaves the token usable; success spends it.
     fixtureWorld(h.providers).simulateFailure('rate_limited', { family: 'ads' });
     await rejectsWith(ads.createPausedCampaign({ ...base, authorization: real }), 'rate_limited');
     const c = await ads.createPausedCampaign({ ...base, authorization: real });
     expect(c.status).toBe('paused');
-    await rejectsWith(ads.createPausedCampaign({ ...base, idempotencyKey: 'synthetic-guard-2', authorization: real }), 'not_authorized');
+    await rejectsWith(ads.createPausedCampaign({ ...base, authorization: real }), 'not_authorized');
     // Expired tokens are refused.
-    const old = mintAuthorization({ organizationId: h.orgId, installationId: instA, actionClass: 'spend', budgetMinor: 500, grantId: null }, new Date(Date.now() - 3_600_000));
-    await rejectsWith(ads.createPausedCampaign({ ...base, idempotencyKey: 'synthetic-guard-3', authorization: old }), 'not_authorized');
+    const base3 = { ...base, idempotencyKey: 'synthetic-guard-3' };
+    const old = await authorize(instA, 'spend', 'ads.createPausedCampaign', base3, 'google_ads');
+    await h.db.query(`update ops.connector_action_authorizations set expires_at=now() - interval '1 minute' where id=$1`, [old.decisionId]);
+    await rejectsWith(ads.createPausedCampaign({ ...base3, authorization: { ...old, expiresAt: (await h.db.query(`select expires_at from ops.connector_action_authorizations where id=$1`, [old.decisionId])).rows[0].expires_at.toISOString() } }), 'not_authorized');
     // Pause is spend-affecting too.
-    await rejectsWith(ads.pauseCampaign({ accountId: acct.id, campaignId: c.id, budgetMinor: 0 } as never), 'not_authorized');
-    expect((await ads.pauseCampaign({ accountId: acct.id, campaignId: c.id, budgetMinor: 0, authorization: await authorize(instA, 'spend', 0) })).status).toBe('paused');
+    const pauseIn = { accountId: acct.id, campaignId: c.id, budgetMinor: 0 };
+    await rejectsWith(ads.pauseCampaign(pauseIn as never), 'not_authorized');
+    expect((await ads.pauseCampaign({ ...pauseIn, authorization: await authorize(instA, 'spend', 'ads.pauseCampaign', pauseIn, 'google_ads') })).status).toBe('paused');
     // Every attempt asked the gate, which audited it.
     expect((await h.db.query(`select count(*)::int n from ops.audit_events where action='execution.authorize'`)).rows[0].n).toBeGreaterThan(5);
     expect((await h.db.query(`select count(*)::int n from ops.audit_events where action='connector.authorize'`)).rows[0].n).toBeGreaterThan(5);
@@ -269,16 +278,17 @@ describeDb('client-delivery connectors (fixtures)', () => {
     const before = await site.readZoneRecords({ zoneId: zone.id });
     const p = await site.proposeDnsChange({ zoneId: zone.id, changes: [{ op: 'delete', recordId: before[2].id }] });
     await rejectsWith(site.applyDnsChange({ proposalId: p.proposalId } as never), 'not_authorized');
-    await rejectsWith(site.applyDnsChange({ proposalId: p.proposalId, authorization: await authorize(instA, 'spend', 0) }), 'not_authorized');
-    const applied = await site.applyDnsChange({ proposalId: p.proposalId, authorization: await authorize(instA, 'deploy', 0) });
+    await expect(authorizeConnectorAction(ownerCtx, { installationId: instA, subject: ownerSubject(), actionClass: 'spend', method: 'site.applyDnsChange', input: { proposalId: p.proposalId } })).rejects.toMatchObject({ status: 400 });
+    const applied = await site.applyDnsChange({ proposalId: p.proposalId, authorization: await authorize(instA, 'deploy', 'site.applyDnsChange', { proposalId: p.proposalId }) });
     expect(applied).toMatchObject({ applied: false, simulated: true });
     expect(await site.readZoneRecords({ zoneId: zone.id })).toEqual(before); // never applied in fixture mode
 
     const social = (await resolveConnector(ownerCtx, instA, 'social')).adapter;
     const [ch] = await social.listChannels();
     const at = new Date(Date.now() + 86_400_000).toISOString();
-    await rejectsWith(social.createPost({ channelId: ch.id, text: 'Synthetic scheduled', mode: 'scheduled', scheduledAt: at, idempotencyKey: 'synthetic-sched-1' } as never), 'not_authorized');
-    const sched = await social.createPost({ channelId: ch.id, text: 'Synthetic scheduled', mode: 'scheduled', scheduledAt: at, idempotencyKey: 'synthetic-sched-1', authorization: await authorize(instA, 'external_send', 0) });
+    const schedIn = { channelId: ch.id, text: 'Synthetic scheduled', mode: 'scheduled' as const, scheduledAt: at, idempotencyKey: 'synthetic-sched-1' };
+    await rejectsWith(social.createPost(schedIn as never), 'not_authorized');
+    const sched = await social.createPost({ ...schedIn, authorization: await authorize(instA, 'external_send', 'social.createPost', schedIn) });
     expect(sched.status).toBe('scheduled');
     await rejectsWith(social.deleteDraft({ postId: sched.id }), 'invalid');
   });
@@ -318,7 +328,7 @@ describeDb('client-delivery connectors (fixtures)', () => {
     // Clients and staff cannot resolve connectors.
     await expect(resolveConnector(clientCtx, instA, 'ads')).rejects.toMatchObject({ status: 403 });
     await expect(resolveConnector(ctxFor(staff, 'staff'), instA, 'ads')).rejects.toMatchObject({ status: 403 });
-    await expect(authorizeConnectorAction(clientCtx, { installationId: instA, subject: ownerSubject(), actionClass: 'spend', budgetMinor: 1 })).rejects.toMatchObject({ status: 403 });
+    await expect(authorizeConnectorAction(clientCtx, { installationId: instA, subject: ownerSubject(), actionClass: 'spend', method: 'ads.pauseCampaign', input: { accountId: 'x', campaignId: 'y', budgetMinor: 1 } })).rejects.toMatchObject({ status: 403 });
   });
 
   it('resolution: fixture unless the flag is on and every credential is set; the live placeholder throws not_configured', async () => {
