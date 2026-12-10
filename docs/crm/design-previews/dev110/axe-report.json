@@ -1,0 +1,300 @@
+{
+  "rules": [
+    "wcag2a",
+    "wcag2aa",
+    "wcag21aa"
+  ],
+  "views": [
+    {
+      "shot": "shell-overview-390",
+      "violations": []
+    },
+    {
+      "shot": "shell-overview-820",
+      "violations": []
+    },
+    {
+      "shot": "shell-overview-1440",
+      "violations": []
+    },
+    {
+      "shot": "shell-drawer-open-390",
+      "violations": []
+    },
+    {
+      "shot": "shell-drawer-open-820",
+      "violations": []
+    },
+    {
+      "shot": "shell-drawer-open-1440",
+      "violations": []
+    },
+    {
+      "shot": "components-390",
+      "violations": []
+    },
+    {
+      "shot": "components-820",
+      "violations": []
+    },
+    {
+      "shot": "components-1440",
+      "violations": []
+    },
+    {
+      "shot": "components-loading-390",
+      "violations": []
+    },
+    {
+      "shot": "components-loading-820",
+      "violations": []
+    },
+    {
+      "shot": "components-loading-1440",
+      "violations": []
+    },
+    {
+      "shot": "sheet-390",
+      "violations": []
+    },
+    {
+      "shot": "sheet-820",
+      "violations": []
+    },
+    {
+      "shot": "sheet-1440",
+      "violations": []
+    },
+    {
+      "shot": "confirm-danger-390",
+      "violations": []
+    },
+    {
+      "shot": "confirm-danger-820",
+      "violations": []
+    },
+    {
+      "shot": "confirm-danger-1440",
+      "violations": []
+    },
+    {
+      "shot": "toast-390",
+      "violations": []
+    },
+    {
+      "shot": "toast-820",
+      "violations": []
+    },
+    {
+      "shot": "toast-1440",
+      "violations": []
+    },
+    {
+      "shot": "empty-states-390",
+      "violations": []
+    },
+    {
+      "shot": "empty-states-820",
+      "violations": []
+    },
+    {
+      "shot": "empty-states-1440",
+      "violations": []
+    },
+    {
+      "shot": "new-project-client-390",
+      "violations": []
+    },
+    {
+      "shot": "new-project-client-820",
+      "violations": []
+    },
+    {
+      "shot": "new-project-client-1440",
+      "violations": []
+    },
+    {
+      "shot": "new-project-template-390",
+      "violations": []
+    },
+    {
+      "shot": "new-project-template-820",
+      "violations": []
+    },
+    {
+      "shot": "new-project-template-1440",
+      "violations": []
+    },
+    {
+      "shot": "new-project-practice-390",
+      "violations": []
+    },
+    {
+      "shot": "new-project-practice-820",
+      "violations": []
+    },
+    {
+      "shot": "new-project-practice-1440",
+      "violations": []
+    },
+    {
+      "shot": "map-company-390",
+      "violations": []
+    },
+    {
+      "shot": "map-company-820",
+      "violations": []
+    },
+    {
+      "shot": "map-company-1440",
+      "violations": []
+    },
+    {
+      "shot": "map-company-list-390",
+      "violations": []
+    },
+    {
+      "shot": "map-company-list-820",
+      "violations": []
+    },
+    {
+      "shot": "map-company-list-1440",
+      "violations": []
+    },
+    {
+      "shot": "map-client-390",
+      "violations": []
+    },
+    {
+      "shot": "map-client-820",
+      "violations": []
+    },
+    {
+      "shot": "map-client-1440",
+      "violations": []
+    },
+    {
+      "shot": "explain-390",
+      "violations": []
+    },
+    {
+      "shot": "explain-820",
+      "violations": []
+    },
+    {
+      "shot": "explain-1440",
+      "violations": []
+    },
+    {
+      "shot": "catalog-390",
+      "violations": []
+    },
+    {
+      "shot": "catalog-820",
+      "violations": []
+    },
+    {
+      "shot": "catalog-1440",
+      "violations": []
+    },
+    {
+      "shot": "catalog-detail-390",
+      "violations": []
+    },
+    {
+      "shot": "catalog-detail-820",
+      "violations": []
+    },
+    {
+      "shot": "catalog-detail-1440",
+      "violations": []
+    },
+    {
+      "shot": "agents-390",
+      "violations": []
+    },
+    {
+      "shot": "agents-820",
+      "violations": []
+    },
+    {
+      "shot": "agents-1440",
+      "violations": []
+    },
+    {
+      "shot": "diagnostic-390",
+      "violations": []
+    },
+    {
+      "shot": "diagnostic-820",
+      "violations": []
+    },
+    {
+      "shot": "diagnostic-1440",
+      "violations": []
+    },
+    {
+      "shot": "pinned-overview-1440",
+      "violations": []
+    },
+    {
+      "shot": "pinned-collapsed-map-1440",
+      "violations": []
+    },
+    {
+      "shot": "pinned-client-map-1440",
+      "violations": []
+    },
+    {
+      "shot": "pinned-below-1100-drawer-820",
+      "violations": []
+    },
+    {
+      "shot": "current-bar-overview-390",
+      "violations": []
+    },
+    {
+      "shot": "current-bar-overview-820",
+      "violations": []
+    },
+    {
+      "shot": "current-bar-overview-1440",
+      "violations": []
+    }
+  ],
+  "behaviour": [
+    {
+      "width": 390,
+      "focusInDrawer": true,
+      "pageInert": true,
+      "escapeCloses": true,
+      "focusReturnsToHamburger": true,
+      "sheetFocus": true,
+      "sheetFocusReturns": true,
+      "reducedMotionTransition": "0s",
+      "pass": true
+    },
+    {
+      "width": 820,
+      "focusInDrawer": true,
+      "pageInert": true,
+      "escapeCloses": true,
+      "focusReturnsToHamburger": true,
+      "sheetFocus": true,
+      "sheetFocusReturns": true,
+      "reducedMotionTransition": "0s",
+      "pass": true
+    },
+    {
+      "width": 1440,
+      "focusInDrawer": true,
+      "pageInert": true,
+      "escapeCloses": true,
+      "focusReturnsToHamburger": true,
+      "sheetFocus": true,
+      "sheetFocusReturns": true,
+      "reducedMotionTransition": "0s",
+      "pass": true
+    }
+  ]
+}
