@@ -12,6 +12,7 @@ import { requestApproval } from './commercial';
 import { CATALOG, catalogImportApply, catalogImportDryRun, isUsable, versionView, type ExecutionMode } from './catalog';
 import { authorizeExecution, recordExecutionUsage, type ExecutionDecision } from './execution';
 import { checkAssignee, moveTaskIn, projectScope } from './delivery';
+import { TASK_CATALOG_CODE_SQL } from './plan-generation';
 
 // Task Desk: the owner's Automation Field Guide as a native part of the
 // Service Catalog (no second system). A workflow IS a catalog item; its
@@ -222,6 +223,9 @@ export async function startRun(ctx: Ctx, code: string, i: RunInput) {
   if (i.clientId) await assertClientAccess(ctx, ctx.db, i.clientId);
   const { p } = await projectScope(ctx.db, ctx, i.projectId);
   if (i.clientId && p.client_id !== i.clientId) throw invalid('That project belongs to a different company.');
+  // A linked task must be this project's, and a task from a generated plan
+  // must be for this catalog item (checked again under lock below).
+  if (i.taskId) await checkLinkedTask(ctx.db, ctx, m.organizationId, i.taskId, i.projectId, item.code);
 
   // 3. Who does it.
   let assignee: { kind: 'membership' | 'agent'; id: string };
@@ -264,11 +268,12 @@ export async function startRun(ctx: Ctx, code: string, i: RunInput) {
     await tx(ctx.db, async (c) => {
       let taskId: string;
       if (i.taskId) {
-        const t = await one<{ id: string; status: string }>(c, `select id, status from ops.tasks where id=$1 and project_id=$2 and organization_id=$3 for update`, [i.taskId, i.projectId, m.organizationId]);
-        if (!t) throw notFound('task');
+        const t = await checkLinkedTask(c, ctx, m.organizationId, i.taskId, i.projectId, item.code, true);
         if (t.status === 'done' || t.status === 'cancelled') throw conflict('bad_state', `That task is ${t.status}.`);
+        // DEV-141: a task still waiting for prerequisites stays to do.
+        const waiting = await one(c, `select 1 from ops.task_dependencies d join ops.tasks x on x.id=d.depends_on_task_id where d.task_id=$1 and x.status <> 'done' limit 1`, [t.id]);
         await c.query(`update ops.tasks set assignee_kind=$2, assignee_id=$3, evidence_required=true, status=case when $4 then 'in_progress' else status end, version=version+1, updated_at=now() where id=$1`,
-          [t.id, assignee.kind, assignee.id, status === 'in_progress' && t.status === 'todo']);
+          [t.id, assignee.kind, assignee.id, status === 'in_progress' && t.status === 'todo' && !waiting]);
         await audit(c, ctx, { action: 'task.assign', subjectType: 'task', subjectId: t.id, outcome: 'succeeded', metadata: { kind: assignee.kind, workflow_run_id: runId } });
         taskId = t.id;
       } else {
@@ -305,6 +310,23 @@ export async function startRun(ctx: Ctx, code: string, i: RunInput) {
     throw fromPg(err) ?? err;
   }
   return { run: await runView(ctx.db, runId), replayed: false };
+}
+
+/** The task a run links to: 404 when it is missing or outside the caller's
+ *  scope; 409 when it is another project's task, or when the generated plan
+ *  it came from names a different catalog item. Never creates anything. */
+async function checkLinkedTask(q: Tx | Ctx['db'], ctx: Ctx, orgId: string, taskId: string, projectId: string, code: string, lock = false) {
+  const t = await one<{ id: string; status: string; project_id: string; catalog_code: string | null }>(q,
+    `select t.id, t.status, t.project_id, ${TASK_CATALOG_CODE_SQL} as catalog_code from ops.tasks t where t.id=$1 and t.organization_id=$2${lock ? ' for update of t' : ''}`, [taskId, orgId]);
+  if (!t) throw notFound('task');
+  if (t.project_id !== projectId) {
+    await projectScope(q, ctx, t.project_id); // out of scope: the same 404 as a missing task
+    throw conflict('task_project_mismatch', 'That task belongs to a different project. Choose the task’s own project.');
+  }
+  if (t.catalog_code && t.catalog_code !== code) {
+    throw conflict('catalog_mismatch', `That task is for ${t.catalog_code} in the approved plan, not ${code}. Start it from ${t.catalog_code}.`, { taskCatalogCode: t.catalog_code, code });
+  }
+  return t;
 }
 
 async function lockRun(c: Tx, ctx: Ctx, id: string) {

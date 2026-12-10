@@ -18,7 +18,7 @@ import { ConsentCard, ContactsCard, EditCompany, EngagementDetails, FollowUpsCar
 import { WhatsAppPanel, WhatsAppTemplates } from './whatsapp';
 import { DiagnosticNote, DiagnosticPanel } from './diagnostic';
 import { QuestionModules } from './adaptive';
-import { ProjectWorkflowRuns, RunWorkflowCard, TaskDesk } from './taskdesk';
+import { ProjectWorkflowRuns, RunWorkflowCard, TaskDesk, TaskDeskRunDialog, type LinkedTask } from './taskdesk';
 import { ProjectProgress } from './progress';
 
 import { PersonPage } from './person';
@@ -260,10 +260,13 @@ function Section({ name, rest, me, go, refresh }: { name: string; rest: string[]
 // ── Overview ────────────────────────────────────────────────────────────
 function Overview({ me }: { me: Me }) {
   const [r, reload] = useResource<any>('/api/overview');
+  const owner = me.membership!.role === 'owner';
+  const [cp] = useResource<any>(owner ? '/api/diagnostics/checkpoint' : null);
   return (
     <View r={r} retry={reload}>
       {(d) => (
         <div className="grid">
+          {owner && cp.state === 'ready' && cp.data.reached ? <D29Notice cp={cp.data} /> : null}
           {me.membership!.role !== 'staff' ? (
             <section className="card wide" aria-labelledby="ov-appr">
               <h2 id="ov-appr">Waiting for approval</h2>
@@ -312,6 +315,29 @@ function Overview({ me }: { me: Me }) {
         </div>
       )}
     </View>
+  );
+}
+
+/** D-29: diagnostics stay advisory. Once five real diagnostics are approved
+ *  the owner is asked to review the evidence and decide. A notice only: the
+ *  policy is never changed from here or automatically. */
+function D29Notice({ cp }: { cp: any }) {
+  return (
+    <section className="card wide" aria-labelledby="ov-d29">
+      <h2 id="ov-d29">Decision to review (D-29)</h2>
+      <p className="note" role="note">Five diagnostics done: review the evidence and decide whether diagnostics should be required (D-29). <a href="#ov-d29-evidence">Review the evidence</a></p>
+      <p className="small muted">{cp.count} approved diagnostics for real companies (practice companies are not counted). Diagnostics stay advisory until you decide otherwise; nothing changes on its own.</p>
+      <div id="ov-d29-evidence" tabIndex={-1}>
+        <h3>Evidence</h3>
+        <Table empty="" rows={cp.evidence} cols={[
+          ['Company', (x) => x.client],
+          ['Approved', (x) => (x.approvedAt ? day(x.approvedAt) : '—')],
+          ['Findings', (x) => x.findings],
+          ['Proposal followed', (x) => (x.proposalFollowed ? 'Yes' : 'No')],
+          ['Project followed', (x) => (x.projectFollowed ? 'Yes' : 'No')],
+        ]} />
+      </div>
+    </section>
   );
 }
 
@@ -765,14 +791,25 @@ function ProjectDetail({ id, me }: { id: string; me: Me }) {
   const a = useAction();
   const q = useAsk();
   const [capture, setCapture] = useState('');
+  const [linkRun, setLinkRun] = useState<{ code: string; task: LinkedTask } | null>(null);
+  const [runsKey, setRunsKey] = useState(0);
   const canTriage = me.membership!.role !== 'staff';
+  const who = { role: me.membership!.role as 'owner' | 'manager' | 'staff', membershipId: me.membership!.id };
   return (
     <div className="grid">
       <section className="card wide" aria-labelledby="pj-t">
         <h2 id="pj-t">Tasks</h2>
         <View r={tasks} retry={reloadT}>
           {(rows) => <Table empty="No tasks yet. Approve a plan or triage a capture." rows={rows} cols={[
-            ['Task', (t) => t.title],
+            ['Task', (t) => (
+              <>
+                {t.title}
+                {t.catalogCode ? <span className="small muted"> · <span className="mono">{t.catalogCode}</span></span> : null}
+                {t.catalogCode && canTriage && t.status !== 'done' && t.status !== 'cancelled' ? (
+                  <div><button type="button" className="secondary sm" onClick={() => setLinkRun({ code: t.catalogCode, task: { id: t.id, title: t.title, projectId: t.project_id, clientId: t.client_id, projectName: t.project_name } })}>Do this with Task Desk</button></div>
+                ) : null}
+              </>
+            )],
             ['Assignee', (t) => t.assignee_name ?? (t.assignee_id ? label(t.assignee_kind) : <span className="muted">unassigned</span>)],
             ['Status', (t) => <Badge v={t.status} />],
             ['Move', (t) => (
@@ -795,6 +832,7 @@ function ProjectDetail({ id, me }: { id: string; me: Me }) {
         </View>
         {a.node}
         {q.node}
+        {linkRun ? <TaskDeskRunDialog code={linkRun.code} task={linkRun.task} who={who} onClose={() => setLinkRun(null)} onDone={() => { reloadT(); setRunsKey((k) => k + 1); }} /> : null}
       </section>
       <ProjectProgress key={tasks.state === 'ready' ? tasks.data.map((t) => `${t.id}:${t.version}`).join() : 'loading'} projectId={id} onGenerated={() => { reloadP(); reloadT(); }} />
       <section className="card" aria-labelledby="pj-d">
@@ -842,7 +880,7 @@ function ProjectDetail({ id, me }: { id: string; me: Me }) {
       </section>
       <ProjectWork projectId={id} role={me.membership!.role as 'owner' | 'manager' | 'staff'} tasks={tasks.state === 'ready' ? tasks.data : []} onDone={reloadT} />
       <ServicePanel projectId={id} role={me.membership!.role as 'owner' | 'manager' | 'staff'} />
-      <ProjectWorkflowRuns projectId={id} who={{ role: me.membership!.role as 'owner' | 'manager' | 'staff', membershipId: me.membership!.id }} />
+      <ProjectWorkflowRuns key={runsKey} projectId={id} who={who} />
     </div>
   );
 }

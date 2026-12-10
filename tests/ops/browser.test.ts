@@ -968,6 +968,83 @@ const VIEWPORTS = [
     await ctx.close();
   }, 90_000);
 
+  it('project page: "Do this with Task Desk" on a generated task pre-fills the run dialog and links the task; Overview shows the D-29 notice (desktop)', async () => {
+    // Setup through the API with a new owner (sign-ins are rate limited per user).
+    const o = await h.user('owner-link@ui.test', 'owner');
+    await o.stepUp();
+    const decide = async (kind: string, subjectId: string) => {
+      const a = (await o.get('/api/approvals')).body.find((x: any) => x.kind === kind && x.subject_id === subjectId);
+      expect((await o.post(`/api/approvals/${a.id}/decide`, { approve: true, subjectHash: a.subject_hash })).body.status).toBe('approved');
+    };
+    await o.post('/api/catalog/families', { key: 'link_ui', title: 'Synthetic linked UI services' });
+    const r = (await o.post('/api/catalog/items', { code: 'UI-LINK', name: 'Booking page', familyKey: 'link_ui', phase: 'synthetic', complexity: 'basic', unit: 'flat',
+      content: { description: 'Synthetic', priceMinMinor: 50_000, priceMaxMinor: 50_000, executionModes: ['owner_manual', 'human_delegate', 'ai_agent'], workflow: [{ key: 'setup', title: 'Set up booking page' }] } })).body;
+    await o.post(`/api/catalog/versions/${r.versionId}/submit`, {});
+    await decide('catalog_version', r.versionId);
+    const lead = (await o.post('/api/leads', { businessName: 'Link Larder', contactEmail: 'll@linklarder.example', contactName: 'Lin' })).body;
+    const conv = (await o.post(`/api/leads/${lead.id}/convert`, {})).body;
+    const pr = (await o.post(`/api/engagements/${conv.engagementId}/proposal-options`, { currency: 'usd', scope: 'Synthetic', paymentPlan: [{ label: 'Deposit', percent: 100, dueDays: 0 }], options: [{ name: 'Essential', lines: [{ catalogVersionId: r.versionId, quantity: 1 }] }] })).body;
+    await o.post(`/api/proposals/${pr.id}/submit`, {});
+    await decide('proposal', pr.id);
+    const hash = (await h.db.query(`select content_hash from ops.proposal_versions where id=$1`, [pr.id])).rows[0].content_hash;
+    expect((await o.post(`/api/proposals/${pr.id}/record-acceptance`, { contentHash: hash, contactId: conv.contactId, option: 'option-1' })).status).toBe(200);
+    const pid = (await h.db.query(`insert into ops.projects (organization_id, client_id, engagement_id, name, created_by) values ($1,$2,$3,'Link Larder launch',$4) returning id`,
+      [h.orgId, conv.clientId, conv.engagementId, o.membershipId])).rows[0].id;
+    const g = (await o.post(`/api/projects/${pid}/plan/generate`, {})).body;
+    await o.post(`/api/plans/${g.id}/submit`, {});
+    await decide('plan', g.id);
+    const task = (await h.db.query(`select id from ops.tasks where project_id=$1 and origin_ref='ui-link-setup'`, [pid])).rows[0];
+    const tasksBefore = (await h.db.query(`select count(*)::int n from ops.tasks where project_id=$1`, [pid])).rows[0].n;
+    // Five approved diagnostics for real (synthetic, non-practice) companies reach the D-29 checkpoint.
+    const before = (await o.get('/api/diagnostics/checkpoint')).body.count as number;
+    for (let i = before; i < 5; i += 1) {
+      const l = (await o.post('/api/leads', { businessName: `Diag Deli ${i}`, contactEmail: `dd${i}@diagdeli${i}.example`, contactName: `Di ${i}` })).body;
+      const c = (await o.post(`/api/leads/${l.id}/convert`, {})).body;
+      await o.put(`/api/clients/${c.clientId}/profile`, { basedOnVersion: null, businessName: `Diag Deli ${i}`, industryText: 'synthetic food', stageSituations: ['healthy_growth'] });
+      const d = (await o.post(`/api/engagements/${c.engagementId}/diagnostics`, {})).body;
+      await o.post(`/api/diagnostics/${d.id}/findings`, { dimension: 'web_presence', kind: 'problem', statement: 'Synthetic: no booking page.', evidenceLabel: 'verified' });
+      await o.post(`/api/diagnostics/${d.id}/submit`, {});
+      await decide('diagnostic', d.id);
+    }
+    expect((await o.get('/api/diagnostics/checkpoint')).body.reached).toBe(true);
+
+    const ctx = await browser.newContext({ bypassCSP: true, viewport: { width: 1366, height: 900 } });
+    const page = await ctx.newPage();
+    const errors: string[] = [];
+    page.on('pageerror', (e: Error) => errors.push(e.message));
+    await signIn(page, 'owner-link@ui.test');
+    // Overview: the owner-only D-29 notice, a notice with a link to the evidence and no switch.
+    const notice = page.getByRole('region', { name: 'Decision to review (D-29)' });
+    await shown(notice.getByText(/Five diagnostics done: review the evidence and decide whether diagnostics should be required \(D-29\)/));
+    await notice.getByRole('link', { name: 'Review the evidence' }).click();
+    await shown(notice.getByRole('cell', { name: 'Diag Deli 4' }));
+    expect(await notice.getByRole('checkbox').count()).toBe(0);
+    expect(await notice.getByRole('switch').count()).toBe(0);
+    expect(await notice.getByRole('button').count()).toBe(0);
+    await axe(page, 'overview with the D-29 notice (desktop)');
+
+    await page.goto(`${ORIGIN}/app/projects/${pid}`);
+    await page.getByRole('button', { name: 'Do this with Task Desk' }).click();
+    const dialog = page.getByRole('dialog');
+    await shown(dialog.getByRole('heading', { name: 'Do this with Task Desk: UI-LINK' }));
+    // Options load asynchronously: wait for the pre-selected value rather than reading once.
+    await expect.poll(() => dialog.getByRole('combobox', { name: /^Company/ }).inputValue(), { timeout: 10_000 }).toBe(conv.clientId);
+    // Options load asynchronously: wait for the pre-selected value rather than reading once.
+    await expect.poll(() => dialog.getByRole('combobox', { name: /^Project/ }).inputValue(), { timeout: 10_000 }).toBe(pid);
+    expect(await dialog.getByRole('textbox', { name: 'Task' }).inputValue()).toBe('Set up booking page');
+    for (const name of ['Do it myself', 'Delegate', 'Assign to agent']) await shown(dialog.getByRole('radio', { name }));
+    expect(await dialog.getByRole('radio', { name: 'Do it myself' }).isChecked()).toBe(true);
+    await axe(page, 'task desk run dialog from a plan task (desktop)');
+    await dialog.getByRole('button', { name: 'Start' }).click();
+    await shown(dialog.getByText('Started on the existing task.'));
+    await dialog.getByRole('button', { name: 'Close' }).click();
+    const runs = (await h.db.query(`select r.task_id, r.mode from ops.workflow_runs r join ops.catalog_items i on i.id=r.catalog_item_id where i.code='UI-LINK'`)).rows;
+    expect(runs).toEqual([{ task_id: task.id, mode: 'owner_manual' }]);
+    expect((await h.db.query(`select count(*)::int n from ops.tasks where project_id=$1`, [pid])).rows[0].n).toBe(tasksBefore);
+    expect(errors).toEqual([]);
+    await ctx.close();
+  }, 120_000);
+
   it('public questionnaire autosaves and submits without an account', async () => {
     const ctx = await browser.newContext({ bypassCSP: true, viewport: { width: 820, height: 1180 } });
     const page = await ctx.newPage();

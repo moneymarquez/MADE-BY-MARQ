@@ -65,6 +65,7 @@ Human and agent identities are separate tables and separate principal kinds; aud
 | Diagnostic | View or save the business profile (each save is a new version) | ✓ | ✓ | scoped | diagnostic |
 | | Draft a diagnostic; add, edit or remove findings, recommendations and roadmap items (draft only); submit; start a new version | ✓ | ✓ | scoped | diagnostic |
 | | Approve a diagnostic (approval queue, hash-bound) | step-up | — | — | diagnostic |
+| | View the D-29 checkpoint (`GET /api/diagnostics/checkpoint`: approved diagnostics for real companies, threshold 5, evidence). Read-only; it never changes the advisory policy. The Overview notice is shown to the owner only | ✓ | ✓ | — (403; clients 403) | taskdesk-plan-link |
 | Adaptive questionnaires | List, view, create draft question modules (new version per key); submit a module for approval; preview for any profile | ✓ | ✓ | — | adaptive |
 | | Approve a question module version (approval queue, hash-bound; retires the previous version) | step-up | — | — | adaptive |
 | | Preview a client's assembled questions; start, fill in, save and submit an adaptive questionnaire; prefill the draft diagnostic | ✓ | ✓ | scoped | adaptive |
@@ -103,6 +104,9 @@ Human and agent identities are separate tables and separate principal kinds; aud
 | | Approve or reject a waiting agent run (approval queue, hash-bound; the gate is checked again) | step-up | — | — | taskdesk |
 | | View runs; add evidence; complete (needs evidence; the assignee's completion goes to review, a manager's to done) | ✓ | ✓ | own runs / scoped | taskdesk |
 | | Cancel a run (an owner-manual run: owner only) | ✓ | ✓ | — | taskdesk |
+| | "Do this with Task Desk" on a task from an approved generated plan: the run links that task (no new task). Another project's task: 409 (404 when out of scope); a catalog item other than the task's plan provenance: 409 | ✓ (any mode) | ✓ (delegate, agent) | — (403) | taskdesk-plan-link |
+| | See a task's catalog code (`catalogCode` on project tasks and progress) | ✓ | ✓ | scoped | taskdesk-plan-link |
+
 
 
 

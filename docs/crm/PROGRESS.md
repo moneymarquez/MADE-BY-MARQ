@@ -4,6 +4,56 @@ Newest first. Each entry records what changed, what was verified and how, what i
 
 Evidence labels: **confirmed** (a test or command in this repository showed it), **inferred** (follows from code that was read, not executed end to end), **unverified** (needs a live service or the owner).
 
+## 2026-12-10: all twenty draft PRs (#37–#56) merged to main, test-only
+
+**Owner approval:** Cristopher approved merging #37–#56, including payments, sending and database changes, with the review addendum (D-40 no, stack order, #49/#53/#55 fixes). Everything stays test-only: no flag turned on, no env value or secret added or changed, nothing deployed.
+
+### Done
+- **Merge order:** #38, #39, #37; then #40, #42, #48, #51, #56, #53, #55; then the stack in migration order #41, #43, #44, #45, #46, #47, #50, #49, #52, #54. Each PR got main merged in right before it landed (no history rewritten), its conflicts resolved by hand in that merge commit, CI green, then a merge commit on main.
+- **Migrations:** `0023_reconciliation` (#51) became `0022_reconciliation`, so the chain on a fresh database is 0001–0010, 0012–0022 (0011 stays unused). With #49 after #50, 0021 lands after 0020. 0021's approvals kind list holds every kind (the earlier ones plus `workflow_run`, `academy_practical`, `ad_change`, `publish`, `dns_change`), and its down file restores 0019's list. Rollback tests that listed exact migration ids now check that the migration they own is among those rolled back (`toContain`), because later-numbered migrations can sit above them.
+- **Decisions:** D-38, D-39, D-41 option A; **D-40 NO for now** (fixture models only, revisit later); D-42 YES, built as its own change after this merge. #47: self-verification setting (`organizations.academy_self_verify`, on by default; `POST /api/academy/settings/self-verify`, owner + fresh sign-in, audited). #52: 7 days overdue = off track (`>=`, boundary tests). #53: removal suspends and ends every session. See [10-owner-decisions.md](plan/10-owner-decisions.md).
+- **Review fixes:**
+  - C (#49): both `authorizeExecution` calls in `connectors/authorizations.ts` pass the installation's client, so ad changes, publishes and DNS changes for a practice client are denied, for the owner too (new test).
+  - E (#53): the remove-access dialog and `permissions.md` say accounts outside the app (Google Workspace, GitHub, Dokploy, Stripe, DocuSeal, WhatsApp) are not touched. From #46 on, removal also revokes the person's open execution grants and cancels the open workflow runs assigned to them (new test; counted in the summary and the audit).
+  - F (#55): the runbook and OT-BACKUP-01 say `OPS_GOOGLE_TOKEN_KEY` must be backed up separately, and that "off-host" depends on the S3 upload, which isn't verified yet.
+  - #39 CI flake: the Team audit browser test now creates its own denied event.
+- **Kept:** #39's readiness policy and owner waivers unchanged (one shared rule for screen and server); white page with cream only on raised surfaces; Fraunces for titles.
+
+### Evidence
+- **confirmed:** every step was checked before it was pushed: `tsc -b`, `tsc -p tsconfig.server.json`, `lint` (no errors), `build`, `build:ops`, and the full suite including the browser file. Final tree: see the next entry or the merge report.
+- **confirmed:** on a fresh database every migration applies in order, all roll back, and all apply again.
+- **unverified:** any live provider (none was used).
+
+### Next
+- D-42 (owner-only pay links from the client record) lands as its own small PR.
+- Nothing is switched on. Each flag (`OPS_FLAG_*`), live provider mode and any deploy still needs its own owner approval and owner task.
+
+## 2026-12-10: Task Desk runs from generated plan tasks; the D-29 checkpoint (advisory only)
+
+**Branch:** `claude/taskdesk-plan-link`, from `claude/dev-140-plan-generation` (draft PR #52, the top of the stack #41 → #43 → #44 → #46 → #47 → #50 → #52; not merged or deployed). Synthetic data only. No provider was called and nothing was sent, signed or charged. **No migration.**
+
+### Done
+- **Catalog code on tasks.** A task created from an approved generated plan maps back to its catalog item through the plan provenance (`provenance.generated.items[<milestone key>].catalogCode`, newest approved or superseded version holding the key; `TASK_CATALOG_CODE_SQL` in `server/ops/plan-generation.ts`). `GET /api/tasks` now returns `catalogCode` (null for any other task); progress already did.
+- **"Do this with Task Desk"** on such a task in the project's Tasks table (owner and manager, open tasks). It opens the Task Desk run dialog (`TaskDeskRunDialog` in `ops-app/src/taskdesk.tsx`) with the workflow, company, project and task chosen and locked, and all three modes as radio options, each enabled or explained by the same rules as on the Task Desk (`modes` from `GET /api/task-desk/:code`). The server gates are unchanged.
+- **Link, don't duplicate.** The run is created with `taskId`; the existing link path reuses the task (no second task; one open run per task, as before). A linked task still waiting for a prerequisite stays `todo` instead of jumping to `in_progress` (DEV-141).
+- **Refusals** (`checkLinkedTask` in `server/ops/taskdesk.ts`, before the execution gate and again under the task lock): another project's task → 409 `task_project_mismatch` (404 when that project is outside the caller's scope); a catalog item different from the task's plan provenance → 409 `catalog_mismatch`. Tasks outside a generated plan can still be linked as before.
+- **D-29 checkpoint** (`GET /api/diagnostics/checkpoint`, owner and manager; `diagnosticsCheckpoint` in `server/ops/diagnostics.ts`). Read-only: the count of currently approved diagnostics (one per engagement), excluding practice (`is_demo`) companies and engagements; `threshold` 5; `reached`; evidence per diagnostic (company, approval date, findings, whether a proposal or project followed). **Diagnostics stay advisory; nothing changes the policy.**
+- **Overview notice** (owner only) once `reached`: "Five diagnostics done: review the evidence and decide whether diagnostics should be required (D-29)", with a link to the evidence table. A notice only: no switch or button.
+
+### Evidence
+- **confirmed:**
+  - `tests/ops/taskdesk-plan-link.test.ts` (8 tests): `catalogCode` on task reads and progress; a generated task links to exactly one run (replay returns it, a second run is refused) and the task count is unchanged; a mismatched item → 409 with nothing written; another project's task → 409 (manager) / 404-or-409; staff get 403 starting runs and scoped task reads; the checkpoint excludes practice and unapproved diagnostics; `reached` flips at 5; passing 5 changes no organization row, config or policy-related audit, reading the checkpoint changes no row in any `ops` table (sign-in sessions excepted), and a proposal without a diagnostic is still accepted; staff and client get 403.
+  - Browser: "project page: Do this with Task Desk … Overview shows the D-29 notice (desktop)": the dialog is pre-filled (company, project, task, three modes), axe-clean, the run links the task and the task count is unchanged; the notice shows with its evidence and no controls.
+  - Full suite: 36 files, 473 tests passing (the browser file re-run alone after port 3197 was busy). `tsc -b`, `tsc -p tsconfig.server.json`, `lint` (no errors), `build` and `build:ops` pass.
+- **unverified:** any live provider (none was used).
+
+### Deviations and notes
+- The checkpoint counts diagnostics whose status is `approved` now; a superseded earlier version of the same engagement is not counted twice.
+- The evidence list is capped at 20 rows.
+
+### Next
+- The owner reviews the D-29 evidence when the notice appears and decides; any change to the policy is a separate, owner-approved change.
+
 ## 2026-12-10: DEV-140 plans generated from approved services, DEV-141 dependencies, gates and progress
 
 **Branch:** `claude/dev-140-plan-generation`, from `claude/dev-132-proposal-builder` (draft PR #50, the top of the stack; not merged or deployed). Fixtures and synthetic data only. No provider was called and nothing was sent, signed or charged.
