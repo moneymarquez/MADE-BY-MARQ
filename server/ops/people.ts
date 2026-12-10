@@ -155,6 +155,10 @@ export interface RemovalSummary {
   tasksReassigned: number;
   tasksUnassigned: number;
   invitationsRevoked: number;
+  /** Their open execution grants (requested or active), now revoked. */
+  executionGrantsRevoked: number;
+  /** Open workflow runs assigned to them, now cancelled (their tasks are handed over as above). */
+  workflowRunsCancelled: number;
   reassignedTo: string | null;
 }
 
@@ -205,20 +209,34 @@ export async function removeAccess(ctx: Ctx, id: string, i: { reassignTo: string
       `update ops.tasks set assignee_kind=$3, assignee_id=$4, status=case when $4::uuid is null and status='in_progress' then 'todo' else status end, version=version+1, updated_at=now()
         where organization_id=$1 and assignee_kind='membership' and assignee_id=$2 and status not in ('done','cancelled') returning id`,
       [actor.organizationId, t.id, i.reassignTo ? 'membership' : null, i.reassignTo])).rows.map((r) => r.id);
+    // Their open execution grants and the open workflow runs assigned to them stop now too.
+    const xg = (await c.query<{ id: string }>(`update ops.execution_grants set status='revoked', revoked_at=now(), revoked_by=$3, revoke_reason='access removed'
+        where organization_id=$1 and subject_kind='membership' and membership_id=$2 and status in ('requested','active') returning id`, [actor.organizationId, t.id, actor.id])).rows.map((r) => r.id);
+    for (const gid of xg) {
+      await c.query(`update ops.approvals set status='invalidated', decided_at=now(), reason='grant revoked' where kind='execution_grant' and subject_id=$1 and status='pending'`, [gid]);
+      await audit(c, ctx, { action: 'execution.grant_revoke', subjectType: 'execution_grant', subjectId: gid, outcome: 'succeeded', metadata: { reason: 'access_removed', from_membership: t.id } });
+    }
+    const runs = (await c.query<{ id: string }>(`update ops.workflow_runs set status='cancelled', cancel_reason='Access removed.', version=version+1, updated_at=now()
+        where organization_id=$1 and assignee_kind='membership' and assignee_id=$2 and status not in ('done','cancelled') returning id`, [actor.organizationId, t.id])).rows.map((r) => r.id);
+    for (const rid of runs) {
+      await c.query(`update ops.approvals set status='invalidated', decided_at=now(), reason='run cancelled' where kind='workflow_run' and subject_id=$1 and status='pending'`, [rid]);
+      await audit(c, ctx, { action: 'workflow_run.cancel', subjectType: 'workflow_run', subjectId: rid, outcome: 'succeeded', metadata: { reason: 'access_removed', from_membership: t.id } });
+    }
     for (const taskId of moved) {
       await audit(c, ctx, i.reassignTo
         ? { action: 'task.assign', subjectType: 'task', subjectId: taskId, outcome: 'succeeded', metadata: { kind: 'membership', reason: 'access_removed', from_membership: t.id } }
         : { action: FLAG_ACTION, subjectType: 'task', subjectId: taskId, outcome: 'succeeded', metadata: { from_membership: t.id } });
     }
     const summary: RemovalSummary = {
-      membershipId: t.id, status, alreadyRemoved, changed: !alreadyRemoved || Boolean(grants.rowCount || sessions || moved.length || invites.rowCount),
+      membershipId: t.id, status, alreadyRemoved, changed: !alreadyRemoved || Boolean(grants.rowCount || sessions || moved.length || invites.rowCount || xg.length || runs.length),
       grantsRevoked: grants.rowCount ?? 0, sessionsEnded: sessions, invitationsRevoked: invites.rowCount ?? 0,
+      executionGrantsRevoked: xg.length, workflowRunsCancelled: runs.length,
       tasksReassigned: i.reassignTo ? moved.length : 0, tasksUnassigned: i.reassignTo ? 0 : moved.length, reassignedTo: i.reassignTo,
     };
     // Evidence: what was revoked, in the same transaction as the revocation.
     await audit(c, ctx, { action: 'membership.access_removed', subjectType: 'membership', subjectId: t.id, outcome: 'succeeded',
       metadata: { reason: i.reason, from_status: t.status, to_status: status, grants_revoked: summary.grantsRevoked, sessions_ended: sessions,
-        invitations_revoked: summary.invitationsRevoked, tasks_reassigned: summary.tasksReassigned, tasks_unassigned: summary.tasksUnassigned,
+        invitations_revoked: summary.invitationsRevoked, execution_grants_revoked: xg.length, workflow_runs_cancelled: runs.length, tasks_reassigned: summary.tasksReassigned, tasks_unassigned: summary.tasksUnassigned,
         reassigned_to: i.reassignTo, repeat: alreadyRemoved, changed: summary.changed } });
     return summary;
   });

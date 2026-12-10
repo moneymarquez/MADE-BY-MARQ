@@ -22,7 +22,7 @@ Human and agent identities are separate tables and separate principal kinds; aud
 
 - Suspended, offboarded and review-requested members get an explicit denial on every request.
 - Role change, suspension, offboarding and access revocation take effect **on the next request**: authorization reads the membership row each time, and sessions of offboarded or suspended members are revoked.
-- Access removal (DEV-062, FG-133) suspends the membership rather than offboarding it, so the owner can later reactivate it; company grants must then be granted again. The membership rows of every owner are locked during removal, so two owners removing each other at the same moment cannot leave the organization without an active owner. Removal does **not** touch accounts outside this app (Google Workspace, GitHub, Dokploy, Stripe, DocuSeal and WhatsApp); the dialog says so, and the owner removes those in each service.
+- Access removal (DEV-062, FG-133) suspends the membership rather than offboarding it, so the owner can later reactivate it; company grants must then be granted again. The membership rows of every owner are locked during removal, so two owners removing each other at the same moment cannot leave the organization without an active owner. Removal also revokes the person's open execution grants and cancels the open workflow runs assigned to them (their tasks are handed over or flagged as usual). Removal does **not** touch accounts outside this app (Google Workspace, GitHub, Dokploy, Stripe, DocuSeal and WhatsApp); the dialog says so, and the owner removes those in each service.
 - MFA is required before any internal workflow. A password-only session (`aal1`) can only finish enrollment or verification.
 
 ## Action matrix
@@ -85,6 +85,16 @@ Human and agent identities are separate tables and separate principal kinds; aud
 | | Request an execution grant (agent or delegate) | ✓ | ✓ | — | execution |
 | | Approve a grant (approval queue, hash-bound) | step-up | — | — | execution |
 | | Revoke a grant (immediate) | ✓ | — | — | execution |
+| Task Desk | View the desk (departments, groups, workflows, search, filters, counts) and any workflow's details and guide | ✓ | ✓ | ✓ | taskdesk |
+| | Import the field guide: dry run (no catalog writes) | ✓ | — | — | taskdesk |
+| | Import the field guide: apply (drafts only) | step-up | — | — | taskdesk |
+| | Start an owner-manual run (a draft version is allowed) | ✓ | — | — | taskdesk |
+| | Start a delegated run (approved version; assignee is a manager or staff member; the execution gate applies any limits) | ✓ | ✓ | — | taskdesk |
+| | Start an agent run (approved version; agent on the project; denied, waiting for approval, or allowed by the execution gate) | ✓ | ✓ | — | taskdesk |
+| | Approve or reject a waiting agent run (approval queue, hash-bound; the gate is checked again) | step-up | — | — | taskdesk |
+| | View runs; add evidence; complete (needs evidence; the assignee's completion goes to review, a manager's to done) | ✓ | ✓ | own runs / scoped | taskdesk |
+| | Cancel a run (an owner-manual run: owner only) | ✓ | ✓ | — | taskdesk |
+
 
 
 
