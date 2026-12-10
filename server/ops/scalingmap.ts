@@ -51,6 +51,7 @@ const FLAG_LABELS: Record<keyof OpsFlags, string> = {
   whatsapp: 'WhatsApp',
   reminders: 'Appointment reminders',
   remindersAuto: 'Automatic reminders (no per-message approval)',
+  reconciliation: 'Daily Stripe reconciliation job',
 };
 
 /** Which integrations are live. Names, flag names and states only, never a

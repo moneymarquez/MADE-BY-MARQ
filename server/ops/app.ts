@@ -31,6 +31,8 @@ import * as portal from './portal';
 import * as pay from './pay';
 import * as intake from './intake';
 import * as wa from './messaging';
+import * as recon from './reconciliation';
+
 import * as sm from './scalingmap';
 import { safeEqual } from './crypto';
 import { transition, blockers, nextStage, STAGES, type EngagementRow } from './lifecycle';
@@ -684,6 +686,12 @@ export async function buildOpsApp(deps: OpsAppDeps): Promise<FastifyInstance> {
   // ── Pay links (issue #14) ─────────────────────────────────────────────
   route('POST', '/api/installments/:id/pay-link', { params: idParams, body: empty }, (ctx, { params }) => pay.issuePayLink(ctx, params.id));
   route('POST', '/api/installments/:id/pay-link/revoke', { params: idParams, body: z.object({ reason: shortText(200) }) }, (ctx, { params, body }) => pay.revokePayLink(ctx, params.id, body.reason));
+  // ── Reconciliation (DEV-013). No amount is ever read from a request:
+  // the run reads Stripe (read-only) and the ledger; resolving changes no
+  // money. There is no "mark paid" and no refund route.
+  route('GET', '/api/billing/reconciliation', { query: z.object({ status: z.enum(['open', 'resolved', 'all']).optional() }) }, (ctx, { query }) => recon.queue(ctx, query.status ?? 'open'));
+  route('POST', '/api/billing/reconciliation/run', { body: z.object({ from: iso, to: iso }).strict() }, (ctx, { body }) => recon.runNow(ctx, body));
+  route('POST', '/api/billing/reconciliation/items/:id/resolve', { params: idParams, body: z.object({ note: shortText(2000) }).strict() }, (ctx, { params, body }) => recon.resolveItem(ctx, params.id, body.note));
   // Broker endpoints for the website's /#/pay/<token> page. Any failed check
   // gets the same bare 404 as an unknown route, so nothing about the
   // configuration leaks. The body is the token only; amounts are never read.

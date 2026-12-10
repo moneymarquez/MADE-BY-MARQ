@@ -78,6 +78,11 @@ Human and agent identities are separate tables and separate principal kinds; aud
 | | Activate or revoke an agent | step-up | — | — | academy |
 | | Assign an agent to a project, revoke a capability | ✓ | — | — | academy |
 | | Run an agent on its assigned task | ✓ | ✓ | — | academy |
+| Billing | View the reconciliation queue and recent runs (D-11: manager read-only) | ✓ | ✓ | — | reconciliation |
+| | Run reconciliation on demand (read-only at Stripe) | step-up | — | — | reconciliation |
+| | Resolve a reconciliation item with a note (audited; changes no money) | step-up | — | — | reconciliation |
+| | Mark paid, or issue a refund | — | — | — | none: no such route. Refunds are made in the Stripe Dashboard and arrive by webhook |
+
 | Scaling Map | Company map (`GET /api/scaling-map`): phase and stage counts, bottlenecks, pending approvals, integrations not live (read-only) | ✓ | ✓ | scoped (only their companies; approvals without a company hidden) | scalingmap, browser |
 | | Client map (`GET /api/clients/:id/scaling-map`): journey, gates, blockers, milestones, approvals (read-only) | ✓ | ✓ | scoped (404 otherwise) | scalingmap, browser |
 | Analytics | Funnel, sources, latency, billing, agents, operations | ✓ | ✓ | — | lifecycle (E02), browser |
@@ -123,4 +128,4 @@ These rows are **proposals** from [plan 12](plan/12-scaling-engine-spec.md). The
 
 ## Audit
 
-Every elevated action, and every denial of one, writes an `audit_events` row: actor, organization, correlation id, subject, outcome and redacted metadata. Denials are written outside the failing transaction so a rollback cannot erase them. The table is append-only: migration `0006_audit_append_only` rejects update, delete and truncate (`migrations` test).
+Every elevated action, and every denial of one, writes an `audit_events` row: actor, organization, correlation id, subject, outcome and redacted metadata. Denials are written outside the failing transaction so a rollback cannot erase them. The table is append-only: migration `0006_audit_append_only` rejects update, delete and truncate (`migrations` test). The money ledger (`ledger_entries`) is append-only too, from migration `0022_reconciliation` (`reconciliation` test): corrections such as dispute releases and refund reversals are new entries.

@@ -77,7 +77,12 @@ describe('sealed refresh tokens', () => {
     expect(openSecret(key, sealed, 'calendar_connection:a')).toBe('1//refresh-token');
     expect(openSecret(key, sealed, 'calendar_connection:b')).toBeNull();
     expect(openSecret(Buffer.alloc(32, 2), sealed, 'calendar_connection:a')).toBeNull();
-    expect(openSecret(key, sealed.slice(0, -2) + 'AA', 'calendar_connection:a')).toBeNull();
+    // Change one character in the middle: every bit of a middle base64 character is used, whereas the
+    // last character carries spare bits, so changing the tail could leave the bytes unchanged (flaky).
+    const i = Math.floor(sealed.length / 2) + [...sealed.slice(Math.floor(sealed.length / 2))].findIndex((c) => /[A-Za-z0-9]/.test(c));
+    const tampered = sealed.slice(0, i) + (sealed[i] === 'A' ? 'B' : 'A') + sealed.slice(i + 1);
+    expect(tampered).not.toBe(sealed);
+    expect(openSecret(key, tampered, 'calendar_connection:a')).toBeNull();
   });
 });
 

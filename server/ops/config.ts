@@ -35,6 +35,11 @@ export interface OpsFlags {
   /** WhatsApp sends leave the outbox (still owner-approved and gated by
    *  consent, the 24-hour window and recipient quiet hours). */
   whatsapp: boolean;
+  /** The worker enqueues the daily Stripe ↔ ledger reconciliation job
+   *  (read-only Stripe list calls). Off: reconciliation runs only when the
+   *  owner starts it. */
+  reconciliation: boolean;
+
   /** Appointment reminders (FG-065) are drafted from the fixed script at
    *  send time. Off: every due reminder is recorded skipped_flag_off. The
    *  channel's own flag (OPS_FLAG_EMAIL) must also be on. */
@@ -224,6 +229,8 @@ export const FLAG_ENV = {
   calendar: 'OPS_FLAG_CALENDAR',
   agentActions: 'OPS_FLAG_AGENT_ACTIONS',
   whatsapp: 'OPS_FLAG_WHATSAPP',
+  reconciliation: 'OPS_FLAG_RECONCILIATION',
+
   reminders: 'OPS_FLAG_REMINDERS',
   remindersAuto: 'OPS_FLAG_REMINDERS_AUTO',
 } as const satisfies Record<keyof OpsFlags, string>;
@@ -312,6 +319,8 @@ export function loadOpsConfig(raw: RawEnv = process.env): OpsConfig {
     calendar: flag(raw, FLAG_ENV.calendar),
     agentActions: flag(raw, FLAG_ENV.agentActions),
     whatsapp: flag(raw, FLAG_ENV.whatsapp),
+    reconciliation: flag(raw, FLAG_ENV.reconciliation),
+
     reminders: flag(raw, FLAG_ENV.reminders),
     remindersAuto: flag(raw, FLAG_ENV.remindersAuto),
   };
@@ -396,6 +405,11 @@ export function loadOpsConfig(raw: RawEnv = process.env): OpsConfig {
   if (providerMode !== 'fixture') {
     if (flags.payments && (!cfg.stripe.secretKey || !cfg.stripe.webhookSecret || !cfg.stripe.accountId || !cfg.stripe.publishableKey)) {
       problems.push('OPS_FLAG_PAYMENTS with a non-fixture provider needs OPS_STRIPE_SECRET_KEY, OPS_STRIPE_WEBHOOK_SECRET, OPS_STRIPE_ACCOUNT_ID and OPS_STRIPE_PUBLISHABLE_KEY');
+    }
+    // Reconciliation reads Stripe through the payments adapter; without it
+    // the fixture would be compared with the real ledger.
+    if (flags.reconciliation && !flags.payments) {
+      problems.push('OPS_FLAG_RECONCILIATION with a non-fixture provider needs OPS_FLAG_PAYMENTS (it reads Stripe with the payments key)');
     }
     if (flags.email && (!cfg.email.resendApiKey || !cfg.email.from)) {
       problems.push('OPS_FLAG_EMAIL with a non-fixture provider needs OPS_RESEND_API_KEY and OPS_EMAIL_FROM');
