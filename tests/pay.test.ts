@@ -24,7 +24,9 @@ const PAY_ENV = {
   PAY_STRIPE_MODE: 'test',
 };
 
-const CFG: PayConfig = { ecodemarqUrl: UPSTREAM, brokerSecret: SECRET, publicOrigin: ORIGIN, stripeMode: 'test' };
+const CFG: PayConfig = { upstream: 'ecodemarq', upstreamUrl: UPSTREAM, brokerSecret: SECRET, publicOrigin: ORIGIN, stripeMode: 'test' };
+const OPS_UPSTREAM = 'https://ops.madebymarq.test';
+const OPS_CFG: PayConfig = { upstream: 'ops', upstreamUrl: OPS_UPSTREAM, brokerSecret: SECRET, publicOrigin: ORIGIN, stripeMode: 'test' };
 
 const SUMMARY = {
   projectLabel: 'Website build',
@@ -112,6 +114,23 @@ describe('pay config', () => {
     expect(problems.join()).not.toContain('short');
   });
 
+  it('PAY_UPSTREAM picks the ops app with its own variables; EcoDeMarq stays the default', () => {
+    const problems: string[] = [];
+    expect(parsePayConfig({ PAY_UPSTREAM: 'ops', OPS_BILLING_URL: OPS_UPSTREAM, OPS_BROKER_SECRET: SECRET, PAY_PUBLIC_ORIGIN: ORIGIN, PAY_STRIPE_MODE: 'test' }, problems)).toEqual(OPS_CFG);
+    expect(problems).toEqual([]);
+    // EcoDeMarq variables don't satisfy the ops upstream.
+    parsePayConfig({ PAY_UPSTREAM: 'ops', ...PAY_ENV }, problems);
+    expect(problems.join()).toMatch(/missing: OPS_BILLING_URL, OPS_BROKER_SECRET/);
+    const p2: string[] = [];
+    parsePayConfig({ PAY_UPSTREAM: 'ops' }, p2);
+    expect(p2.join()).toMatch(/PAY_UPSTREAM=ops needs/);
+    const p3: string[] = [];
+    parsePayConfig({ PAY_UPSTREAM: 'stripe', ...PAY_ENV }, p3);
+    expect(p3.join()).toMatch(/PAY_UPSTREAM must be ecodemarq or ops/);
+    const p4: string[] = [];
+    expect(parsePayConfig({ PAY_UPSTREAM: 'ecodemarq', ...PAY_ENV }, p4)).toEqual(CFG);
+  });
+
   it('loads alongside a disabled backend', () => {
     const cfg = loadConfig({ BACKEND_MODE: 'disabled', ...PAY_ENV });
     expect(cfg.backendMode).toBe('disabled');
@@ -133,6 +152,24 @@ describe('pay broker', () => {
     expect(h.authorization).toBe(`Bearer ${SECRET}`);
     expect(h['x-embed-origin']).toBe(ORIGIN);
     expect(init.redirect).toBe('error');
+  });
+
+  it('ops upstream: same contract, at the ops app\'s /api/pay/* routes', async () => {
+    for (const action of ['summary', 'session'] as const) {
+      const up = fakeUpstream(() => json(action === 'summary' ? { state: 'payable', summary: SUMMARY } : SESSION));
+      const res = await handlePay(req(`/api/pay/${action}`, { token: TOKEN, amountCents: 1 }), OPS_CFG, 'ip', deps(up.fetchImpl));
+      const body = (await res.json()) as Record<string, unknown>;
+      expect(body.state).toBe('payable');
+      expect(up.calls[0].url).toBe(`${OPS_UPSTREAM}/api/pay/${action}`);
+      expect(JSON.parse(String(up.calls[0].init.body))).toEqual({ token: TOKEN });
+      const h = up.calls[0].init.headers as Record<string, string>;
+      expect(h.authorization).toBe(`Bearer ${SECRET}`);
+      expect(h['x-embed-origin']).toBe(ORIGIN);
+    }
+    // The ops app refusing the broker (bare 404) shows "unavailable".
+    const refused = fakeUpstream(() => json({ error: 'Not found.' }, 404));
+    const res = await handlePay(req('/api/pay/summary'), OPS_CFG, 'ip', deps(refused.fetchImpl));
+    expect(await res.json()).toEqual({ state: 'unavailable' });
   });
 
   it('marks every answer private and uncacheable', async () => {

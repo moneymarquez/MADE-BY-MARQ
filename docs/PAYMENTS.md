@@ -83,6 +83,7 @@ EcoDeMarq (feature off unless `BILLING_EMBED_ORIGIN` is set; misconfiguration fa
 - `BILLING_PUBLIC_URL` is not repurposed.
 
 Made by Marq (`/api/pay/*` returns 503 `{state:"unavailable"}` unless all are set):
+- `PAY_UPSTREAM`: `ecodemarq` (default) or `ops`. It picks which upstream the broker calls and which pair of variables below it reads. See [Ops upstream](#ops-upstream-pay_upstreamops).
 - `ECODEMARQ_BILLING_URL`: the https origin of the EcoDeMarq environment.
 - `ECODEMARQ_BROKER_SECRET`: the same value as `BILLING_EMBED_BROKER_SECRET`.
 - `PAY_PUBLIC_ORIGIN`: this site's origin, sent as `X-Embed-Origin`.
@@ -105,6 +106,52 @@ The full table is in [DEPLOYMENT.md](../DEPLOYMENT.md#environment-variables), an
   - `ECODEMARQ_BILLING_URL` here to the EcoDeMarq staging origin;
   - one new broker secret, on both sides;
   - `PAY_STRIPE_MODE=test`.
+
+## Ops upstream (`PAY_UPSTREAM=ops`)
+
+Issue #14. The same page and the same v1 contract, with the Made by Marq operations app (`server/ops`) as the upstream in place of EcoDeMarq. EcoDeMarq stays the default and is not removed; switching back is one variable.
+
+**Website (this server or the Worker):**
+- `PAY_UPSTREAM=ops`
+- `OPS_BILLING_URL`: the https origin of the ops app for this environment. The outbound allow-list lets only this origin through.
+- `OPS_BROKER_SECRET`: 32+ characters, the same value as the ops app's `OPS_PAY_BROKER_SECRET`.
+- `PAY_PUBLIC_ORIGIN` and `PAY_STRIPE_MODE`, as above. `PAY_PUBLIC_ORIGIN` must equal the ops app's `OPS_SITE_ORIGIN`.
+
+**Ops app:**
+- `OPS_PAY_BROKER_SECRET`: 32+ characters. Unset means `/api/pay/*` answers a bare 404 to everything.
+- `OPS_SITE_ORIGIN`: the website's origin. Pay links are `<OPS_SITE_ORIGIN>/#/pay/<token>`, and the broker's `X-Embed-Origin` must equal it.
+- `OPS_STRIPE_PUBLISHABLE_KEY`: `pk_test_…` or `pk_live_…`, matching `OPS_STRIPE_MODE`. It is required, with the secret key, for payments to turn on.
+- `OPS_PAY_LINK_TTL_DAYS`: default 30 (1 to 120).
+
+**Endpoints**, both `POST` with body `{ "token": "…" }` and nothing else used:
+- `/api/pay/summary` and `/api/pay/session` answer exactly the v1 shapes above.
+- Authentication: `Authorization: Bearer <OPS_PAY_BROKER_SECRET>` and `X-Embed-Origin: <OPS_SITE_ORIGIN>`, both compared in constant time. Any mismatch, or no secret configured, gets the same bare `404 {"error":"Not found.","code":"not_found"}`.
+- Rate limits: per caller and per token. Over the limit is `429 {"state":"unavailable"}`.
+- No browser Origin and no session cookie are involved; these are server-to-server calls.
+
+**Pay links.**
+- One per installment. The token is 32 random bytes (base64url, 43 characters), and only its SHA-256 is stored (`ops.pay_links`, migration `0009`).
+- Issued by the owner or a manager ("Copy pay link" on the client record's Payments table, `POST /api/installments/:id/pay-link`). The URL is shown once.
+- Issuing again rotates: the previous link answers `closed`. `POST /api/installments/:id/pay-link/revoke` revokes without a replacement. Both are audited.
+- A signed-in client can also press **Pay securely** in the portal. That issues a fresh link for their own open installment, which rotates any link sent earlier.
+- States:
+  - unknown token → `not_found`;
+  - revoked → `closed`;
+  - past `expires_at` → `expired`;
+  - payments off, or a test link on a live server (or the reverse) → `unavailable`;
+  - agreement not yet signed by the client → `not_signed`;
+  - installment `paid` → `paid`;
+  - installment `open`, `expired` or `failed` → `payable`;
+  - a later installment still `pending` → `unavailable`.
+
+**Checkout Session**, created on demand by `session`:
+- It is created for whichever installment the link names, so installments 2 and later get one too. A session is no longer created by a job at signature time.
+- The installment row is locked for the call. An open session with more than a minute left is reused, with the same client secret.
+- A session that is expired, or about to expire, is expired at Stripe and replaced. The new one uses the idempotency key `checkout:<installment>:<attempt>`.
+- A session Stripe reports `complete` before the webhook arrives answers `processing`, never a second session.
+- Embedded mode: `ui_mode=embedded_page`, with `return_url=<OPS_SITE_ORIGIN>/#/pay/return?session_id={CHECKOUT_SESSION_ID}`.
+- The amount and currency come only from the stored installment.
+- Only the signed Stripe webhook (`/api/webhooks/stripe/made-by-marq`) marks an installment paid and opens the next one. The return page and `onComplete` change nothing.
 
 ## Rollout and rollback
 

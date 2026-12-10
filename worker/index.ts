@@ -20,12 +20,15 @@ interface Env extends ApiEnv {
   ASSETS: { fetch: (request: Request) => Promise<Response> };
   ECODEMARQ_BILLING_URL?: string;
   ECODEMARQ_BROKER_SECRET?: string;
+  PAY_UPSTREAM?: string;
+  OPS_BILLING_URL?: string;
+  OPS_BROKER_SECRET?: string;
   PAY_PUBLIC_ORIGIN?: string;
   PAY_STRIPE_MODE?: string;
 }
 
 // Per-isolate only, so weaker than the Node server's limiter; the Worker is
-// the rollback path, and EcoDeMarq applies its own limits as well.
+// the rollback path, and the billing upstream applies its own limits as well.
 const limiter = new RateLimiter();
 
 export default {

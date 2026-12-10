@@ -20,7 +20,7 @@ async function main(): Promise<void> {
   if (cfg.backendMode === 'disabled') {
     blockOutboundFetch(
       (host) => jsonLogger.error({ msg: 'blocked outbound request (backend disabled)', host }),
-      cfg.pay ? [cfg.pay.ecodemarqUrl] : [],
+      cfg.pay ? [cfg.pay.upstreamUrl] : [],
     );
     jsonLogger.info({
       msg: 'backend disabled: audit saving, AI diagnosis, email and booking are off; outbound HTTP is blocked',

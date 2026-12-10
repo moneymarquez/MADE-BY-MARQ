@@ -95,6 +95,56 @@ All four were found by reading code and were not executed (labelled **confirmed*
 
 - Not checked against live storage: the download uses the same storage adapter as the portal, which is fixture-tested only.
 
+## 2026-12-09: Stable pay link and on-demand embedded checkout (DEV-010, issue #14)
+
+**Branch:** `claude/dev-010-pay-link` (draft PR against `main`; not merged).
+
+### Work completed
+
+- **Migration `0009_pay_links`** (+ down):
+  - `ops.pay_links` stores only the SHA-256 of a 32-byte base64url token, with issue and expiry times, revocation and reason, `last_opened_at`, and `livemode`.
+  - A partial unique index allows at most one active link per installment.
+  - Installments gain `checkout_expires_at` and `checkout_attempt`.
+- **Issuing links:**
+  - The owner or a manager issues or rotates a link with **Copy pay link** on the client record's Payments table. The URL is shown once.
+  - Rotating revokes the previous link. Revoking and issuing are both audited.
+  - Staff cannot issue links.
+  - A signed-in client can press **Pay securely** in the portal for their own open installment.
+- **Broker API** (`server/ops/pay.ts`): `POST /api/pay/summary` and `/api/pay/session` take the body `{token}` only.
+  - Callers authenticate with a bearer `OPS_PAY_BROKER_SECRET` and `X-Embed-Origin` equal to `OPS_SITE_ORIGIN`, compared in constant time. Any mismatch gets a bare 404.
+  - Requests are rate-limited per caller and per token.
+  - Responses follow the docs/PAYMENTS.md v1 contract, so the website's Pay page is unchanged.
+- **Checkout:**
+  - The embedded session (`ui_mode=embedded_page`, `return_url=<site>/#/pay/return?session_id={CHECKOUT_SESSION_ID}`) is created on demand for any open installment.
+  - An open session is reused. One that is expired or about to expire is replaced, with the deterministic key `checkout:<installment>:<attempt>`.
+  - A session Stripe reports complete answers `processing`.
+  - The `billing.checkout` job is no longer enqueued; its handler is a no-op for old rows. The fixture-only `checkoutUrlFor` path is removed.
+  - Only the webhook marks an installment paid.
+- **Website broker:** `PAY_UPSTREAM=ecodemarq|ops` (default `ecodemarq`, unchanged), plus `OPS_BILLING_URL` and `OPS_BROKER_SECRET`. The outbound allow-list follows the configured upstream. EcoDeMarq is kept.
+
+### Verified (confirmed)
+
+- **`tests/ops/pay-links.test.ts` (10 tests, fixture providers):**
+  - broker auth failures (wrong secret, wrong origin, no headers, cookie session, no secret configured) all get a bare 404;
+  - `not_signed`;
+  - minting is owner/manager only and stores only the hash;
+  - the summary matches the contract, and browser amounts are ignored by both calls;
+  - a session is reused, re-created after expiry (attempts 2 and 3), and answers `processing` when complete;
+  - rotate, revoke and expiry;
+  - a mode mismatch or payments off gives `unavailable`, and no checkout is created;
+  - the return page marks nothing paid;
+  - installments 2 and 3 become payable after earlier ones are paid by webhook;
+  - portal isolation.
+- **`tests/ops/lifecycle.test.ts`** now creates the session through a pay link and the broker.
+- **`tests/ops/adapters.test.ts`:** the Stripe embedded-session request shape, retrieve and expire.
+- **`tests/pay.test.ts`:** `PAY_UPSTREAM` config, and the ops upstream's URLs and headers.
+- **Full suite:** 250 tests passed, including the browser tests. lint, both `tsc` runs, `build` and `build:ops` are clean.
+
+### Open
+
+- **Unverified:** whether `ui_mode=embedded_page` and its parameters match Stripe's current API. That needs Stripe test mode (OT-STRIPE-01).
+- Staging needs the new variables on both sides (see OT-STRIPE-01 and docs/PAYMENTS.md).
+
 ## 2026-12-09: Partner Login hardening (issue #10, review of #8)
 
 **Branch:** `claude/partner-login-hardening` (PR #13). *Status updated 2026-12-09: merged into `main` (`bbb60aa`); not deployed.*

@@ -31,10 +31,21 @@ export interface ESignProvider {
   verifyWebhook(rawBody: string, headers: Record<string, string | undefined>): { id: string; type: string; submissionId: string; occurredAt: string } | null;
 }
 
+/** An embedded Checkout Session as the pay page needs it. The client secret
+ *  is never stored: it is read from the provider each time it is needed. */
+export interface CheckoutSession { checkoutRef: string; status: 'open' | 'complete' | 'expired'; clientSecret: string | null; expiresAt: Date }
+
 export interface PaymentsProvider {
   readonly account: string;
   readonly livemode: boolean;
-  createCheckout(i: { installmentId: string; amountMinor: number; currency: string; description: string; idempotencyKey: string }): Promise<{ checkoutRef: string; url: string }>;
+  /** Publishable key for the embedded checkout (pk_test_… / pk_live_…). */
+  readonly publishableKey: string | null;
+  /** Creates an embedded Checkout Session for one installment. Amount and
+   *  currency always come from the stored schedule, never from a browser. */
+  createCheckout(i: { installmentId: string; amountMinor: number; currency: string; description: string; idempotencyKey: string; returnUrl: string }): Promise<CheckoutSession>;
+  getCheckout(checkoutRef: string): Promise<CheckoutSession>;
+  /** Expires an open session so it can no longer be paid. */
+  expireCheckout(checkoutRef: string): Promise<void>;
   verifyWebhook(rawBody: string, signatureHeader: string | undefined, nowSec?: number): StripeLikeEvent | null;
 }
 export interface StripeLikeEvent {
@@ -97,7 +108,7 @@ export interface FixtureState {
   outages: Set<string>;
   sentEmails: EmailMessage[];
   submissions: Map<string, { templateRef: string; parties: unknown; cancelled: boolean }>;
-  checkouts: Map<string, { installmentId: string; amountMinor: number; currency: string }>;
+  checkouts: Map<string, { installmentId: string; amountMinor: number; currency: string; returnUrl: string; status: 'open' | 'complete' | 'expired'; expiresAt: Date }>;
   reservations: Map<string, { organizer: string; startsAt: Date; cancelled: boolean }>;
   objects: Map<string, { body: Buffer; mime: string }>;
   /** Next agent model outputs (FIFO); default is a deterministic draft. */
@@ -107,6 +118,7 @@ export interface FixtureState {
 export const FIXTURE_STRIPE_SECRET = 'whsec_fixture_only';
 export const FIXTURE_DOCUSEAL_SECRET = 'docuseal_fixture_only';
 export const FIXTURE_STRIPE_ACCOUNT = 'acct_fixture_mbm';
+export const FIXTURE_STRIPE_PUBLISHABLE_KEY = 'pk_test_fixture_mbm';
 
 export function fixtureProviders(): Providers & { state: FixtureState } {
   const state: FixtureState = {
@@ -120,6 +132,11 @@ export function fixtureProviders(): Providers & { state: FixtureState } {
   };
   const down = (p: string) => {
     if (state.outages.has(p)) throw new ProviderError(p, true, `${p} unavailable (fixture outage)`);
+  };
+  const fixtureSession = (ref: string): CheckoutSession => {
+    const c = state.checkouts.get(ref)!;
+    if (c.status === 'open' && c.expiresAt.getTime() <= Date.now()) c.status = 'expired';
+    return { checkoutRef: ref, status: c.status, clientSecret: c.status === 'open' ? `${ref}_secret_fx` : null, expiresAt: c.expiresAt };
   };
   const idem = new Map<string, string>();
   const once = (key: string, make: () => string) => {
@@ -166,14 +183,25 @@ export function fixtureProviders(): Providers & { state: FixtureState } {
     payments: {
       account: FIXTURE_STRIPE_ACCOUNT,
       livemode: false,
+      publishableKey: FIXTURE_STRIPE_PUBLISHABLE_KEY,
       async createCheckout(i) {
         down('payments');
         const ref = once(`pay:${i.idempotencyKey}`, () => {
           const r = `cs_test_fx_${randomUUID().replace(/-/g, '')}`;
-          state.checkouts.set(r, { installmentId: i.installmentId, amountMinor: i.amountMinor, currency: i.currency });
+          state.checkouts.set(r, { installmentId: i.installmentId, amountMinor: i.amountMinor, currency: i.currency, returnUrl: i.returnUrl, status: 'open', expiresAt: new Date(Date.now() + 24 * 3600_000) });
           return r;
         });
-        return { checkoutRef: ref, url: `https://checkout.fixture.invalid/${ref}` };
+        return fixtureSession(ref);
+      },
+      async getCheckout(ref) {
+        down('payments');
+        if (!state.checkouts.has(ref)) throw new ProviderError('payments', false, 'no such checkout session');
+        return fixtureSession(ref);
+      },
+      async expireCheckout(ref) {
+        down('payments');
+        const c = state.checkouts.get(ref);
+        if (c && c.status === 'open') c.status = 'expired';
       },
       verifyWebhook(raw, header, nowSec) {
         if (!verifyStripeLike(FIXTURE_STRIPE_SECRET, raw, header, nowSec)) return null;
@@ -309,34 +337,54 @@ function docuseal(cfg: OpsConfig, fetchImpl: typeof fetch): ESignProvider {
 }
 
 function stripe(cfg: OpsConfig, fetchImpl: typeof fetch): PaymentsProvider {
+  const headers = (extra: Record<string, string> = {}) => ({ Authorization: `Bearer ${cfg.stripe.secretKey}`, ...extra });
+  const call = async (url: string, init: RequestInit): Promise<Response> => {
+    try {
+      return await fetchImpl(url, { ...init, signal: AbortSignal.timeout(15_000) });
+    } catch {
+      throw new ProviderError('payments', true, 'Stripe unreachable (idempotent retry is safe)');
+    }
+  };
+  type Raw = { id: string; status: string | null; client_secret?: string | null; expires_at: number };
+  const toSession = (d: Raw): CheckoutSession => ({
+    checkoutRef: d.id,
+    status: d.status === 'complete' ? 'complete' : d.status === 'expired' ? 'expired' : 'open',
+    clientSecret: d.status === 'open' ? d.client_secret ?? null : null,
+    expiresAt: new Date(d.expires_at * 1000),
+  });
+  const base = 'https://api.stripe.com/v1/checkout/sessions';
   return {
     account: cfg.stripe.accountId ?? 'unset',
     livemode: cfg.stripe.mode === 'live',
+    publishableKey: cfg.stripe.publishableKey ?? null,
     async createCheckout(i) {
+      // Embedded checkout on the website's pay page. The return URL only
+      // shows "confirming": the signed webhook is what marks a payment.
       const body = new URLSearchParams({
         mode: 'payment',
+        ui_mode: 'embedded_page',
+        return_url: i.returnUrl,
         'line_items[0][price_data][currency]': i.currency,
         'line_items[0][price_data][unit_amount]': String(i.amountMinor),
         'line_items[0][price_data][product_data][name]': i.description,
         'line_items[0][quantity]': '1',
         'metadata[installment_id]': i.installmentId,
-        success_url: `${cfg.siteOrigin}/#/pay?status=returned`,
-        cancel_url: `${cfg.siteOrigin}/#/pay?status=cancelled`,
+        'payment_intent_data[metadata][installment_id]': i.installmentId,
+        client_reference_id: i.installmentId,
       });
-      let res: Response;
-      try {
-        res = await fetchImpl('https://api.stripe.com/v1/checkout/sessions', {
-          method: 'POST',
-          headers: { Authorization: `Bearer ${cfg.stripe.secretKey}`, 'Idempotency-Key': i.idempotencyKey, 'Content-Type': 'application/x-www-form-urlencoded' },
-          body,
-          signal: AbortSignal.timeout(15_000),
-        });
-      } catch {
-        throw new ProviderError('payments', true, 'Stripe unreachable (idempotent retry is safe)');
-      }
+      const res = await call(base, { method: 'POST', headers: headers({ 'Idempotency-Key': i.idempotencyKey, 'Content-Type': 'application/x-www-form-urlencoded' }), body });
       if (!res.ok) throw new ProviderError('payments', res.status >= 500 || res.status === 429, `Stripe ${res.status}`);
-      const d = (await res.json()) as { id: string; url: string };
-      return { checkoutRef: d.id, url: d.url };
+      return toSession((await res.json()) as Raw);
+    },
+    async getCheckout(ref) {
+      const res = await call(`${base}/${encodeURIComponent(ref)}`, { method: 'GET', headers: headers() });
+      if (!res.ok) throw new ProviderError('payments', res.status >= 500 || res.status === 429, `Stripe ${res.status}`);
+      return toSession((await res.json()) as Raw);
+    },
+    async expireCheckout(ref) {
+      const res = await call(`${base}/${encodeURIComponent(ref)}/expire`, { method: 'POST', headers: headers({ 'Idempotency-Key': `expire:${ref}`, 'Content-Type': 'application/x-www-form-urlencoded' }), body: '' });
+      // 400 here means the session is no longer open (already complete or expired).
+      if (!res.ok && res.status !== 400) throw new ProviderError('payments', res.status >= 500 || res.status === 429, `Stripe ${res.status}`);
     },
     verifyWebhook(raw, header, nowSec) {
       if (!cfg.stripe.webhookSecret || !verifyStripeLike(cfg.stripe.webhookSecret, raw, header, nowSec)) return null;
