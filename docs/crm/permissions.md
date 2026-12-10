@@ -10,7 +10,7 @@ Every rule below is enforced **on the server, on every request** (`server/ops/au
 | **Manager** | Same | All companies, pipeline and projects. Prepares commercial and delivery work. Cannot change rates once approved, contracts, payments, access, roles or agent capabilities. |
 | **Staff** | Same | Only companies they own, were explicitly granted (`client_access`), or have open assigned tasks in. Same "not found" answer for missing and forbidden records (no existence oracle). |
 | **Client** | Same account type, membership role `client` bound to one company | Portal projection of their own company only (`/api/portal*`). Never the staff API. Never sees internal notes, tasks, scores, transcripts, team paperwork or other clients' ids. |
-| **Agent** | No login. A service identity (`agent_identities`) invoked by an owner/manager on a task | Project-scoped (`agent_assignments`), capability-scoped (`agent_capabilities` tied to an approved SOP version and a passing, human-accepted evaluation), budget-capped. Today's runner (`runAgentTask`) drafts only. Catalog and module work beyond drafting is authorized only by an owner-approved execution grant through `authorizeExecution` ([execution model](execution-model.md)); no executor calls it yet. |
+| **Agent** | No login. A service identity (`agent_identities`) invoked by an owner/manager on a task | Project-scoped (`agent_assignments`), capability-scoped (`agent_capabilities` tied to an approved SOP version, a passing, human-accepted evaluation, a passed human-verified practical in a practice project, owner approval and an expiry; see [academy-certification.md](academy-certification.md)), budget-capped. Today's runner (`runAgentTask`) drafts only. Catalog and module work beyond drafting is authorized only by an owner-approved execution grant through `authorizeExecution` ([execution model](execution-model.md)); no executor calls it yet. |
 | **Guest** | Public questionnaire token (hashed, expiring, rotatable) | Read its questions, autosave, submit once. Nothing else. |
 | **Provider** | Webhook signature (`stripe-signature` HMAC with timestamp tolerance; DocuSeal shared header) | Its own receipt route. Deduplicated per provider, account, environment and event id. |
 
@@ -97,6 +97,11 @@ Human and agent identities are separate tables and separate principal kinds; aud
 | | Activate or revoke an agent | step-up | — | — | academy |
 | | Assign an agent to a project, revoke a capability | ✓ | — | — | academy |
 | | Run an agent on its assigned task | ✓ | ✓ | — | academy |
+| | Create a practical (always a draft; goes to the approval queue) | ✓ | ✓ | — | academy-practicals |
+| | Approve a practical (hash-bound, approval kind `academy_practical`) | step-up | — | — | academy-practicals |
+| | Start a practical attempt (practice client only), run it, record evidence | ✓ | ✓ | — | academy-practicals |
+| | Verify an attempt, criterion by criterion (not the person who started it, unless no other owner/manager exists) | ✓ | ✓ | — | academy-practicals |
+| | View readiness; edit an agent's profile | ✓ | ✓ | — | academy-practicals |
 | Analytics | Funnel, sources, latency, billing, agents, operations | ✓ | ✓ | — | lifecycle (E02), browser |
 | | Replay a dead-lettered job | ✓ | — | — | outbox-crm |
 
@@ -109,14 +114,19 @@ An agent run produces an effect (a draft attached to the task, moved to review) 
 1. `OPS_FLAG_AGENT_ACTIONS` is on.
 2. The agent is `active` (not pending, paused or revoked).
 3. It is assigned to the task's project and the task is assigned to it.
-4. It holds an `active` capability for the action, whose SOP version is still `approved` and whose evaluation is `passed` and human-`accepted`. A newer SOP version, or a failed re-evaluation, suspends the capability.
-5. The estimated cost fits its remaining budget.
+4. It holds an `active`, owner-approved, unexpired capability for the action, whose SOP version is still `approved`, whose evaluation is `passed` and human-`accepted`, and which is bound to a **passed practical attempt run in a practice client and verified by a person**. A newer SOP version, a failed re-evaluation or a failed practical suspends the capability.
+5. In a practice project, only fixture providers are used: no live model call and no spend.
+6. The estimated cost fits its remaining budget.
 
 Otherwise the run is recorded as `refused` with the reason. Output that proposes a side effect, or follows instructions found in client-supplied text, fails evaluation. Every run logs model, prompt version, SOP version, cost and outcome.
 
+## Practice environment (D-30)
+
+A practice client (`clients.is_demo = true`) can never send, charge, sign, spend or reach a live provider or model. Enforced in code: the outbox job layer refuses (dead-letters and audits `practice.job_refused`) any job whose subject belongs to a practice client; the pay page shows "unavailable" for one; `authorizeExecution` denies external classes; `agentGate` refuses practice-project runs unless providers are fixtures. Practice data is excluded from analytics unless `includeDemo=true`. See [academy-certification.md](academy-certification.md).
+
 ## Execution grants
 
-`authorizeExecution` (`server/ops/execution.ts`) answers `allowed`, `needs_approval` or `denied` with reasons, fails closed, and audits every decision (`execution.authorize`). The owner performs any approved item manually; managers and staff perform items whose approved version allows `human_delegate` (plus any owner-set limits); an agent needs an active, unexpired, unrevoked, untampered grant covering the code and action class, a current certification, budget room for the period, `OPS_FLAG_AGENT_ACTIONS` on for `external_send`/`spend`/`code_change`/`deploy`, and then the grant's approval policy. Clients are refused. See [execution-model.md](execution-model.md).
+`authorizeExecution` (`server/ops/execution.ts`) answers `allowed`, `needs_approval` or `denied` with reasons, fails closed, and audits every decision (`execution.authorize`). The owner performs any approved item manually; managers and staff perform items whose approved version allows `human_delegate` (plus any owner-set limits); an agent needs an active, unexpired, unrevoked, untampered grant covering the code and action class, a current certification, budget room for the period, `OPS_FLAG_AGENT_ACTIONS` on for `external_send`/`spend`/`code_change`/`deploy`, and then the grant's approval policy. Clients are refused. External action classes are denied for any request that names a practice (`is_demo`) client. See [execution-model.md](execution-model.md).
 
 ## Audit
 

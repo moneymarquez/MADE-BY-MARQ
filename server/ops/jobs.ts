@@ -11,6 +11,7 @@ import { alertBusyDay } from './busyday';
 import { executeAgreementSend, executeCheckout } from './commercial';
 import { ensureWatch, maintain, pollConference, reconcileUpcoming, syncConnection } from './scheduling';
 import { notifyOwnerOfQuizLead } from './intake';
+import { PRACTICE_REASON, auditPracticeRefusal, practiceJob } from './practice';
 
 // Outbox job handlers. Each handler is idempotent: it re-reads state, does
 // nothing if the effect already happened, and passes a stable idempotency
@@ -36,7 +37,7 @@ export function handlers(cfg: OpsConfig, providers: Providers): Record<string, J
       throw err;
     }
   };
-  return {
+  const all: Record<string, JobHandler> = {
     'delivery.send': async (job, { db }) => {
       const ctx = systemCtx(db, cfg, providers, job);
       const id = String(job.payload.deliveryId);
@@ -105,4 +106,17 @@ export function handlers(cfg: OpsConfig, providers: Providers): Record<string, J
       }
     },
   };
+  // Practice environment (D-30): before ANY handler reaches a provider, a
+  // job whose subject belongs to a practice (is_demo) client is refused for
+  // good (dead-lettered with the reason) and audited. Nothing is sent,
+  // charged, signed, booked or spent for a practice client.
+  return Object.fromEntries(Object.entries(all).map(([kind, run]) => [kind, async (job: OutboxJob, helpers: { db: Db; owner: string }) => {
+    const p = await practiceJob(helpers.db, job.payload ?? {});
+    if (p) {
+      if (kind === 'delivery.send' && typeof job.payload.deliveryId === 'string') await markDeliveryFailed(helpers.db, job.payload.deliveryId, PRACTICE_REASON);
+      await auditPracticeRefusal(helpers.db, systemCtx(helpers.db, cfg, providers, job), { organizationId: job.organization_id, action: 'practice.job_refused', subjectType: 'outbox_job', subjectId: job.id, clientId: p.clientId, detail: { kind, via: p.key } });
+      throw new PermanentJobError(PRACTICE_REASON);
+    }
+    return run(job, helpers);
+  }]));
 }

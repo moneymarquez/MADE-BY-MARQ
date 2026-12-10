@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, expect, it } from 'vitest';
 import { describeDb, harness, type Harness, type Session } from './harness';
 import { authorizeExecution, periodStart, recordExecutionUsage } from '../../server/ops/execution';
+import { passPractical } from './practical-fixture';
 
 // Execution authorization (the autonomy foundation): owner manual, human
 // delegate and certified AI agent within an owner-approved grant. SYNTHETIC
@@ -59,6 +60,7 @@ describeDb('execution authorization', () => {
     ok(await owner.post(`/api/academy/sops/${sopId}/approve`, {}));
     const ev = ok(await manager.post(`/api/academy/sops/${sopId}/evaluate`, { agentId }));
     ok(await manager.post(`/api/academy/evaluations/${ev.id}/review`, { decision: 'accepted' }));
+    await passPractical(h, owner, manager, agentId); // demonstrated execution, human-verified
     const cap = ok(await manager.post(`/api/agents/${agentId}/capabilities`, { capability: 'draft_task_output', sopVersionId: sopId, evaluationId: ev.id }));
     capId = cap.capabilityId;
     await approveKind('capability', capId);

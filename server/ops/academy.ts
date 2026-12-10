@@ -7,6 +7,7 @@ import { conflict, invalid, notFound } from './errors';
 import { contentHash } from './crypto';
 import { requestApproval } from './commercial';
 import { addArtifactVersion } from './delivery';
+import { PRACTICE_REASON, isPractice } from './practice';
 
 // Academy and supervised agents (D04, D05). Interfaces adapted from the
 // ecodemarq Academy gate/evaluator; role folders and dispositions come from
@@ -157,22 +158,33 @@ export async function createAgent(ctx: Ctx, roleKey: string, name: string, budge
 
 /** Request promotion of (agent, capability, SOP version) — decided by the
  *  owner in the approval queue together with the evaluation evidence. */
-export async function requestCapability(ctx: Ctx, agentId: string, capability: string, sopVersionId: string, evaluationId: string) {
+export async function requestCapability(ctx: Ctx, agentId: string, capability: string, sopVersionId: string, evaluationId: string, practicalAttemptId?: string | null) {
   const m = requireRole(ctx, 'owner', 'manager');
   return tx(ctx.db, async (c) => {
     const e = await one<{ sop_version_id: string; status: string; review_decision: string | null }>(c, `select sop_version_id, status, review_decision from ops.evaluations where id=$1 and organization_id=$2`, [evaluationId, m.organizationId]);
     if (!e || e.sop_version_id !== sopVersionId) throw invalid('The evaluation must be for this exact SOP version.');
+    if (practicalAttemptId && !(await one(c, `select 1 from ops.academy_practical_attempts a join ops.academy_practicals p on p.id=a.practical_id
+        where a.id=$1 and a.organization_id=$2 and a.agent_id=$3 and a.sop_version_id=$4 and p.capability=$5`, [practicalAttemptId, m.organizationId, agentId, sopVersionId, capability]))) {
+      throw invalid("The practical attempt must be this agent's, for this capability and this exact SOP version.");
+    }
     const cap = await one<{ id: string }>(c,
-      `insert into ops.agent_capabilities (organization_id, agent_id, capability, sop_version_id, evaluation_id, status) values ($1,$2,$3,$4,$5,'pending')
-       on conflict (organization_id, agent_id, capability) do update set sop_version_id=excluded.sop_version_id, evaluation_id=excluded.evaluation_id, status='pending', status_reason=null
-       returning id`, [m.organizationId, agentId, capability, sopVersionId, evaluationId]);
-    const appr = await requestApproval(c, ctx, { organizationId: m.organizationId, kind: 'capability', subjectType: 'agent_capability', subjectId: cap!.id, subjectHash: contentHash({ agentId, capability, sopVersionId, evaluationId }) });
+      `insert into ops.agent_capabilities (organization_id, agent_id, capability, sop_version_id, evaluation_id, practical_attempt_id, status) values ($1,$2,$3,$4,$5,$6,'pending')
+       on conflict (organization_id, agent_id, capability) do update set sop_version_id=excluded.sop_version_id, evaluation_id=excluded.evaluation_id,
+         practical_attempt_id=excluded.practical_attempt_id, status='pending', status_reason=null, approved_by=null, approved_at=null, certified_at=null, expires_at=null
+       returning id`, [m.organizationId, agentId, capability, sopVersionId, evaluationId, practicalAttemptId ?? null]);
+    const appr = await requestApproval(c, ctx, { organizationId: m.organizationId, kind: 'capability', subjectType: 'agent_capability', subjectId: cap!.id,
+      subjectHash: contentHash(practicalAttemptId ? { agentId, capability, sopVersionId, evaluationId, practicalAttemptId } : { agentId, capability, sopVersionId, evaluationId }) });
     return { capabilityId: cap!.id, approvalId: appr.id };
   });
 }
 
-export async function applyCapabilityDecision(c: Tx, approvalSubjectId: string, approve: boolean, ownerId: string): Promise<void> {
-  const cap = (await one<{ id: string; sop_version_id: string; evaluation_id: string; agent_id: string }>(c, `select * from ops.agent_capabilities where id=$1 for update`, [approvalSubjectId]))!;
+/** The four certification requirements, checked when the owner decides:
+ *  (1) an approved SOP version, (2) a passing, human-accepted scenario
+ *  evaluation of it, (3) a PASSED practical attempt of this capability,
+ *  executed in a practice project and verified by a person, and (4) this
+ *  owner approval. Explaining is not enough: without (3) it fails closed. */
+export async function applyCapabilityDecision(c: Tx, approvalSubjectId: string, approve: boolean, ownerId: string, now: Date = new Date()): Promise<void> {
+  const cap = (await one<{ id: string; capability: string; sop_version_id: string; evaluation_id: string; agent_id: string; practical_attempt_id: string | null }>(c, `select * from ops.agent_capabilities where id=$1 for update`, [approvalSubjectId]))!;
   if (!approve) {
     await c.query(`update ops.agent_capabilities set status='revoked', status_reason='promotion rejected' where id=$1`, [cap.id]);
     return;
@@ -180,7 +192,16 @@ export async function applyCapabilityDecision(c: Tx, approvalSubjectId: string, 
   const ok = await one(c, `select 1 from ops.evaluations e join ops.sop_versions s on s.id=e.sop_version_id
                             where e.id=$1 and e.sop_version_id=$2 and e.status='passed' and e.review_decision='accepted' and s.status='approved'`, [cap.evaluation_id, cap.sop_version_id]);
   if (!ok) throw conflict('not_certified', 'Promotion needs an approved SOP version and a passing, human-accepted evaluation of that version.');
-  await c.query(`update ops.agent_capabilities set status='active', approved_by=$2, approved_at=now(), status_reason=null where id=$1`, [cap.id, ownerId]);
+  const attempt = await one<{ id: string; certification_months: number }>(c,
+    `select a.id, p.certification_months from ops.academy_practical_attempts a join ops.academy_practicals p on p.id=a.practical_id join ops.clients cl on cl.id=a.client_id
+      where a.agent_id=$1 and p.capability=$2 and a.sop_version_id=$3 and a.result='pass' and a.status='passed' and a.verified_by is not null and cl.is_demo
+        and ($4::uuid is null or a.id=$4::uuid)
+      order by a.verified_at desc limit 1`, [cap.agent_id, cap.capability, cap.sop_version_id, cap.practical_attempt_id]);
+  if (!attempt) throw conflict('not_certified', 'Certification needs demonstrated execution: a passed practical of this capability, run in a practice project under this SOP version and verified by a person.');
+  const expires = new Date(now.getTime());
+  expires.setUTCMonth(expires.getUTCMonth() + attempt.certification_months);
+  await c.query(`update ops.agent_capabilities set status='active', approved_by=$2, approved_at=now(), status_reason=null, practical_attempt_id=$3, certified_at=$4, expires_at=$5 where id=$1`,
+    [cap.id, ownerId, attempt.id, now.toISOString(), expires.toISOString()]);
   await c.query(`update ops.agent_identities set status='active', updated_at=now() where id=$1 and status='pending'`, [cap.agent_id]);
 }
 
@@ -224,28 +245,40 @@ export async function assignAgentToProject(ctx: Ctx, agentId: string, projectId:
 }
 
 /** Every reason an agent may not act right now (empty = may act). */
-export async function agentGate(q: Queryable, ctx: Pick<Ctx, 'cfg'>, agentId: string, projectId: string, capability: string, estimateMinor: number): Promise<{ reasons: string[]; sopVersionId: string | null; sop: { body: string; allowed_objects: string[]; prohibited_actions: string[] } | null }> {
+export async function agentGate(q: Queryable, ctx: Pick<Ctx, 'cfg'> & Partial<Pick<Ctx, 'now' | 'providers'>>, agentId: string, projectId: string, capability: string, estimateMinor: number): Promise<{ reasons: string[]; sopVersionId: string | null; sop: { body: string; allowed_objects: string[]; prohibited_actions: string[] } | null }> {
   const reasons: string[] = [];
+  // D-30: no live model call (and no spend) in a practice client's project.
+  if ((await isPractice(q, { projectId })) && ctx.providers?.mode !== 'fixture') reasons.push(`Practice project: agent runs use fixture providers only. ${PRACTICE_REASON}`);
   if (!ctx.cfg.flags.agentActions) reasons.push('Agent actions are switched off (OPS_FLAG_AGENT_ACTIONS).');
   const a = await one<{ status: string; budget_minor: string; spent_minor: string; role_folder_id: string }>(q, `select status, budget_minor, spent_minor, role_folder_id from ops.agent_identities where id=$1`, [agentId]);
   if (!a) return { reasons: ['Unknown agent.'], sopVersionId: null, sop: null };
   if (a.status !== 'active') reasons.push(`Agent is ${a.status}.`);
   if (Number(a.spent_minor) + estimateMinor > Number(a.budget_minor)) reasons.push('Budget exhausted.');
   if (!(await one(q, `select 1 from ops.agent_assignments where agent_id=$1 and project_id=$2 and revoked_at is null`, [agentId, projectId]))) reasons.push('Agent is not assigned to this project.');
-  const cert = await certification(q, agentId, a.role_folder_id, { capability });
+  const cert = await certification(q, agentId, a.role_folder_id, { capability }, ctx.now?.() ?? new Date());
   reasons.push(...cert.reasons);
   return { reasons, sopVersionId: cert.sop?.id ?? null, sop: cert.sop };
 }
 
-/** Is an agent's capability a CURRENT certification? Empty reasons = yes:
- *  the capability is active, its SOP version is still the role's approved
- *  SOP, and the latest evaluation of that SOP passed. Used by agentGate
- *  (by capability name) and by execution grants (by capability id). */
-export async function certification(q: Queryable, agentId: string, roleFolderId: string, by: { capability: string } | { capabilityId: string }): Promise<{ reasons: string[]; sop: { id: string; body: string; allowed_objects: string[]; prohibited_actions: string[] } | null }> {
+/** Is an agent's capability a CURRENT certification? Empty reasons = yes.
+ *  Fail-closed; ALL of these must hold:
+ *   1. the capability is active and its SOP version is still the role's
+ *      approved SOP (a new SOP version suspends it);
+ *   2. its scenario evaluation passed and was accepted by a person, and the
+ *      latest evaluation of that SOP passed;
+ *   3. it is bound to a PASSED practical attempt by this agent, for this
+ *      capability and SOP version, executed in a practice (is_demo) client
+ *      and verified by a person (demonstrated execution);
+ *   4. the owner approved it, and it has not expired (default 12 months).
+ *  Used by agentGate (by capability name) and by execution grants (by
+ *  capability id). */
+export async function certification(q: Queryable, agentId: string, roleFolderId: string, by: { capability: string } | { capabilityId: string }, now: Date = new Date()): Promise<{ reasons: string[]; sop: { id: string; body: string; allowed_objects: string[]; prohibited_actions: string[] } | null }> {
   const reasons: string[] = [];
+  type CapRow = { capability: string; status: string; sop_version_id: string; evaluation_id: string | null; practical_attempt_id: string | null; approved_by: string | null; expires_at: Date | null };
+  const cols = `capability, status, sop_version_id, evaluation_id, practical_attempt_id, approved_by, expires_at`;
   const cap = 'capability' in by
-    ? await one<{ capability: string; status: string; sop_version_id: string }>(q, `select capability, status, sop_version_id from ops.agent_capabilities where agent_id=$1 and capability=$2`, [agentId, by.capability])
-    : await one<{ capability: string; status: string; sop_version_id: string }>(q, `select capability, status, sop_version_id from ops.agent_capabilities where agent_id=$1 and id=$2`, [agentId, by.capabilityId]);
+    ? await one<CapRow>(q, `select ${cols} from ops.agent_capabilities where agent_id=$1 and capability=$2`, [agentId, by.capability])
+    : await one<CapRow>(q, `select ${cols} from ops.agent_capabilities where agent_id=$1 and id=$2`, [agentId, by.capabilityId]);
   const name = 'capability' in by ? by.capability : (cap?.capability ?? 'required certification');
   if (!cap || cap.status !== 'active') reasons.push(`Capability "${name}" is not active.`);
   const current = await one<{ id: string; body: string; allowed_objects: string[]; prohibited_actions: string[] }>(q, `select id, body, allowed_objects, prohibited_actions from ops.sop_versions where role_folder_id=$1 and status='approved'`, [roleFolderId]);
@@ -253,6 +286,16 @@ export async function certification(q: Queryable, agentId: string, roleFolderId:
   if (cap) {
     const ev = await one<{ status: string }>(q, `select status from ops.evaluations where sop_version_id=$1 order by created_at desc limit 1`, [cap.sop_version_id]);
     if (ev?.status !== 'passed') reasons.push('Latest evaluation of this SOP did not pass.');
+    const accepted = cap.evaluation_id ? await one(q, `select 1 from ops.evaluations where id=$1 and sop_version_id=$2 and status='passed' and review_decision='accepted'`, [cap.evaluation_id, cap.sop_version_id]) : null;
+    if (!accepted) reasons.push('No passing, human-accepted scenario evaluation of this SOP version.');
+    const practical = cap.practical_attempt_id ? await one(q,
+      `select 1 from ops.academy_practical_attempts a join ops.academy_practicals p on p.id=a.practical_id join ops.clients c on c.id=a.client_id
+        where a.id=$1 and a.agent_id=$2 and p.capability=$3 and a.sop_version_id=$4 and a.status='passed' and a.result='pass' and a.verified_by is not null and a.verified_at is not null and c.is_demo`,
+      [cap.practical_attempt_id, agentId, cap.capability, cap.sop_version_id]) : null;
+    if (!practical) reasons.push('No passed, human-verified practical executed in a practice project (demonstrated execution is required).');
+    if (!cap.approved_by) reasons.push('The owner has not approved this certification.');
+    if (!cap.expires_at) reasons.push('The certification has no expiry recorded.');
+    else if (new Date(cap.expires_at).getTime() <= now.getTime()) reasons.push(`The certification expired on ${new Date(cap.expires_at).toISOString().slice(0, 10)}; re-certify with a new practical.`);
   }
   return { reasons, sop: current ?? null };
 }
@@ -269,17 +312,19 @@ export async function runAgentTask(ctx: Ctx, agentId: string, taskId: string, ca
   if (prior) return { runId: prior.id, status: prior.status, reason: prior.refusal_reason, replayed: true };
   const ESTIMATE = 50;
   const gate = await agentGate(ctx.db, ctx, agentId, task.project_id, capability, ESTIMATE);
+  // Practice projects never spend (D-30): fixture cost is recorded on the run only.
+  const practice = await isPractice(ctx.db, { projectId: task.project_id });
   const record = async (status: string, reason: string | null, extra: { cost?: number; actions?: unknown; output?: unknown } = {}) => tx(ctx.db, async (c) => {
     const r = (await one<{ id: string }>(c,
       `insert into ops.agent_runs (organization_id, agent_id, project_id, task_id, capability, sop_version_id, model, prompt_version, status, refusal_reason, cost_minor, actions, output_ref, idempotency_key)
        values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14) on conflict (organization_id, idempotency_key) do nothing returning id`,
       [m.organizationId, agentId, task.project_id, taskId, capability, gate.sopVersionId, ctx.providers.agentModel.model, PROMPT_VERSION, status, reason, extra.cost ?? 0, JSON.stringify(extra.actions ?? []), extra.output ? JSON.stringify(extra.output) : null, key]))?.id;
-    if (extra.cost) {
+    if (extra.cost && !practice) {
       await c.query(`update ops.agent_identities set spent_minor = spent_minor + $2 where id=$1`, [agentId, extra.cost]);
       await c.query(`insert into ops.ledger_entries (organization_id, kind, amount_minor, currency, subject_type, subject_id, dedupe_key) values ($1,'agent_cost',$2,'usd','agent_run',$3,$4) on conflict do nothing`, [m.organizationId, extra.cost, r ?? null, `agent_cost:${key}`]);
     }
     await audit(c, { ...ctx, principal: { kind: 'agent', agentId, organizationId: m.organizationId, runId: r ?? '' } }, { action: 'agent.run', subjectType: 'task', subjectId: taskId, outcome: status === 'refused' ? 'denied' : 'succeeded', metadata: { status, reason, capability, triggered_by: m.id } });
-    await emitEvent(c, { organizationId: m.organizationId, name: `agent.run_${status}`, dedupeKey: `agent_run:${key}`, props: { capability, cost_minor: extra.cost ?? 0 } });
+    await emitEvent(c, { organizationId: m.organizationId, name: `agent.run_${status}`, dedupeKey: `agent_run:${key}`, isDemo: practice, props: { capability, cost_minor: extra.cost ?? 0 } });
     return r;
   });
   if (gate.reasons.length) {

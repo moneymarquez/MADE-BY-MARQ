@@ -1,9 +1,11 @@
 import { afterAll, beforeAll, expect, it } from 'vitest';
 import { describeDb, harness, type Harness, type Session } from './harness';
 import { SOP_DRAFTS } from '../../server/ops/seed';
+import { passPractical } from './practical-fixture';
 
 // D04–D05: imported instructions stay candidates; promotion needs an
-// approved SOP, a passing human-accepted evaluation and the owner; agents
+// approved SOP, a passing human-accepted evaluation, a passed human-verified
+// practical in a practice project (academy-practicals.test.ts) and the owner; agents
 // only draft, within budget, on assigned projects, and stop on a kill switch.
 
 type R = { status: number; body: any };
@@ -73,6 +75,9 @@ describeDb('academy and supervised agents', () => {
     expect((await decideCapability()).body.code).toBe('not_certified');
     ok(await owner.post(`/api/academy/sops/${sopId}/approve`, {}));
     ok(await manager.post(`/api/academy/evaluations/${ev.id}/review`, { decision: 'accepted' }));
+    // Explaining is not enough: without a verified practical it still fails closed.
+    expect((await decideCapability()).body.code).toBe('not_certified');
+    await passPractical(h, owner, manager, agentId);
     ok(await decideCapability());
     const cap = (await h.db.query(`select id, status from ops.agent_capabilities where agent_id=$1`, [agentId])).rows[0];
     expect(cap.status).toBe('active');

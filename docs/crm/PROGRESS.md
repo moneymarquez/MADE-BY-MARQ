@@ -4,6 +4,30 @@ Newest first. Each entry records what changed, what was verified and how, what i
 
 Evidence labels: **confirmed** (a test or command in this repository showed it), **inferred** (follows from code that was read, not executed end to end), **unverified** (needs a live service or the owner).
 
+## 2026-12-10: Academy practicals (certification by demonstrated execution)
+
+**Branch:** `claude/academy-practicals`, cut from `claude/catalog-foundations` (draft PR #44; not merged or deployed). Fixtures and synthetic data only (owner decisions D-30 option A, D-31, D-39; spec 12 §8–§9).
+
+### Done
+- **Migration 0019** (`0019_academy_practicals.sql` + `.down.sql`; 0018 is left to the sibling task desk branch and is not needed):
+  - `academy_practicals`: versioned exam per capability or catalog item code (scenario, evidence checklist, pass criteria, `max_attempts` 3 per `window_days` 90, `certification_months` 12), draft until the owner approves its content hash (new approval kind `academy_practical`).
+  - `academy_practical_attempts`: agent, practical, SOP version, practice client/project/task (a trigger refuses non-`is_demo` clients), run, evidence, automatic checks, per-criterion human verdicts, verifier, score, result, timestamps.
+  - `agent_capabilities` gains `practical_attempt_id`, `certified_at`, `expires_at`; `agent_identities` gains a `profile` jsonb.
+- **Certification rule** (`certification()` in `academy.ts`, used by `agentGate` and `authorizeExecution`): active + current approved SOP + accepted passing evaluation + passed human-verified practical in a practice client + owner approval + not expired. Fails closed. Owner approval (`applyCapabilityDecision`) refuses without a verified practical and records the expiry. A new SOP, a failed evaluation or a failed practical suspends.
+- **Practice environment** (`server/ops/practice.ts`): every outbox job for a practice client is dead-lettered and audited before any provider call (`jobs.ts`); the pay page is `unavailable` for one (`pay.ts`); `authorizeExecution` denies external classes when the request names a practice client; `agentGate` refuses practice runs unless providers are fixtures; practice runs never charge the budget or ledger; analytics (`agentQuality`) and the overview's blocked list exclude practice data. `ensurePracticeProject` creates the synthetic practice client, engagement and project once.
+- **API** (owner/manager, zod `.strict()`): `GET/POST /api/academy/practicals`, `POST /api/academy/practicals/:id/approve`, `POST /api/academy/practicals/:id/attempts`, `GET /api/academy/attempts/:id`, `POST …/:id/run`, `POST …/:id/evidence`, `POST …/:id/verify`, `GET /api/academy/agents/:id/readiness`, `PATCH /api/academy/agents/:id/profile`; `practicalAttemptId` on capability requests; `clientId` on `/api/execution/authorize`.
+- **UI** (Team → Agents): Readiness checklist per agent, a Practicals list with Start attempt, and an attempt view with the evidence checklist and the verifier form.
+- **Docs:** `docs/crm/academy-certification.md`; rows in `permissions.md`; `execution-model.md` gate step 5.
+
+### Evidence
+- **confirmed:** `tests/ops/academy-practicals.test.ts` (13 tests): evaluation alone cannot certify; non-demo attempts refused (code and trigger); provider send, signature, checkout, pay page and external `authorizeExecution` blocked for a practice client; analytics exclusion; every criterion must be verified, self-verification refused when another verifier exists; attempt limit per window; expiry, failed re-check and a new SOP each make `authorizeExecution` deny; catalog-item practical required; hash-bound practical approval; staff/client refusals; audit rows; migration down then up.
+- **confirmed:** `academy.test.ts` and `execution.test.ts` now certify through a verified practical (`tests/ops/practical-fixture.ts`); the rule was not weakened. `catalog.test.ts` rollback assertions use `toContain`.
+- **confirmed:** `tsc -b`, server `tsc`, lint, `build`, `build:ops`; full suite (browser excluded) and the browser test alone pass.
+
+### Open
+- Practice runs need the fixture agent model (D-30: practice never calls a live model); certifying against a real model needs an owner decision.
+- The coordinator merges the approvals kind list with 0018's `workflow_run`.
+
 ## 2026-12-10: DEV-126 adaptive questionnaires
 
 **Branch:** `claude/dev-126-adaptive-questions`, cut from `claude/dev-125-diagnostic` (draft PR #41; not merged or deployed). Fixtures and synthetic data only (spec 12 §2 and §11, brief DEV-126, owner decision D-36).
