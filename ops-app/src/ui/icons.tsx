@@ -2,7 +2,7 @@
 // drawings as the DEV-020 previews. Decorative: every use sits next to a
 // text label, so they are hidden from assistive technology.
 
-export type IconName = 'overview' | 'outreach' | 'onboarding' | 'projects' | 'billing' | 'analytics' | 'agents' | 'team' | 'signout' | 'more';
+export type IconName = 'overview' | 'outreach' | 'onboarding' | 'projects' | 'billing' | 'analytics' | 'agents' | 'team' | 'taskdesk' | 'signout' | 'more';
 
 const PATHS: Record<Exclude<IconName, 'more'>, string> = {
   overview: 'M4 13h6V4H4zM14 20h6v-9h-6zM4 20h6v-3H4zM14 4v3h6V4z',
@@ -14,6 +14,7 @@ const PATHS: Record<Exclude<IconName, 'more'>, string> = {
   agents: 'M12 4v4M9 13h.01M15 13h.01',
   team: 'M3 20c0-3 3-5 6-5s6 2 6 5M17 11a3 3 0 1 0 0-6M21 20c0-2-1-4-3-4.5',
   signout: 'M15 4h4v16h-4M10 8l-4 4 4 4M6 12h10',
+  taskdesk: 'M9 4h6v3H9zM6 6H5v15h14V6h-1M9 12h6M9 16h4',
 };
 
 export function Icon({ name }: { name: IconName }) {

@@ -76,6 +76,15 @@ Human and agent identities are separate tables and separate principal kinds; aud
 | | Request an execution grant (agent or delegate) | ✓ | ✓ | — | execution |
 | | Approve a grant (approval queue, hash-bound) | step-up | — | — | execution |
 | | Revoke a grant (immediate) | ✓ | — | — | execution |
+| Task Desk | View the desk (departments, groups, workflows, search, filters, counts) and any workflow's details and guide | ✓ | ✓ | ✓ | taskdesk |
+| | Import the field guide: dry run (no catalog writes) | ✓ | — | — | taskdesk |
+| | Import the field guide: apply (drafts only) | step-up | — | — | taskdesk |
+| | Start an owner-manual run (a draft version is allowed) | ✓ | — | — | taskdesk |
+| | Start a delegated run (approved version; assignee is a manager or staff member; the execution gate applies any limits) | ✓ | ✓ | — | taskdesk |
+| | Start an agent run (approved version; agent on the project; denied, waiting for approval, or allowed by the execution gate) | ✓ | ✓ | — | taskdesk |
+| | Approve or reject a waiting agent run (approval queue, hash-bound; the gate is checked again) | step-up | — | — | taskdesk |
+| | View runs; add evidence; complete (needs evidence; the assignee's completion goes to review, a manager's to done) | ✓ | ✓ | own runs / scoped | taskdesk |
+| | Cancel a run (an owner-manual run: owner only) | ✓ | ✓ | — | taskdesk |
 | Onboarding | Start checklist (once), accept or return items | ✓ | ✓ | scoped | lifecycle |
 | | Waive a requirement | ✓ | ✓ | — | lifecycle |
 | Projects | Create the project (once) | ✓ | ✓ | scoped | lifecycle |
