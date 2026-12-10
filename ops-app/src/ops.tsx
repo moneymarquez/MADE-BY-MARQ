@@ -140,12 +140,34 @@ function Shell({ me, route, go, refresh }: { me: Me; route: string; go: (r: stri
   const current = SECTIONS.find((s) => s.key === section);
   const [menuOpen, setMenuOpen] = useState(false);
   const heading = useRef<HTMLHeadingElement>(null);
-  useEffect(() => { heading.current?.focus(); setMenuOpen(false); }, [section]);
+  const moreButton = useRef<HTMLButtonElement>(null);
+  const mainRef = useRef<HTMLElement>(null);
+  const returnFocus = useRef(false);
+  useEffect(() => { heading.current?.focus(); returnFocus.current = false; setMenuOpen(false); }, [section]);
+  // The phone "More" sheet is modal: the page behind it is inert and does not scroll, focus moves into
+  // the sheet, Escape or More closes it and focus goes back to More, and widening past phone size closes it.
   useEffect(() => {
-    if (!menuOpen) return;
+    if (!menuOpen) {
+      if (returnFocus.current) moreButton.current?.focus();
+      returnFocus.current = false;
+      return;
+    }
+    returnFocus.current = true;
+    const main = mainRef.current;
+    main?.setAttribute('inert', '');
+    document.body.classList.add('sheet-open');
+    document.querySelector<HTMLElement>('#side nav a')?.focus();
     const close = (e: KeyboardEvent) => { if (e.key === 'Escape') setMenuOpen(false); };
+    const wide = window.matchMedia('(min-width: 700px)');
+    const onWide = () => { if (wide.matches) { returnFocus.current = false; setMenuOpen(false); } };
     window.addEventListener('keydown', close);
-    return () => window.removeEventListener('keydown', close);
+    wide.addEventListener('change', onWide);
+    return () => {
+      main?.removeAttribute('inert');
+      document.body.classList.remove('sheet-open');
+      window.removeEventListener('keydown', close);
+      wide.removeEventListener('change', onWide);
+    };
   }, [menuOpen]);
 
   const allowed = (key: string) => SECTIONS.some((s) => s.key === key && s.roles.includes(role));
@@ -156,7 +178,7 @@ function Shell({ me, route, go, refresh }: { me: Me; route: string; go: (r: stri
     <div className={menuOpen ? 'app-shell more-open' : 'app-shell'}>
       <a className="skip" href="#main">Skip to content</a>
       <SideNav allowed={allowed} current={section} open={menuOpen} who={who} role={role} mode={me.providerMode} signOut={<SignOut className="secondary sm signout" />} />
-      <main id="main" className="main" tabIndex={-1}>
+      <main id="main" className="main" tabIndex={-1} ref={mainRef}>
         <div className="mtop"><Wordmark /><span className="row"><ModePill mode={me.providerMode} /><SignOut className="secondary sm" /></span></div>
         <div className="top">
           <div>{group ? <p className="eyebrow">{group}</p> : null}<h1 ref={heading} tabIndex={-1}>{current?.label ?? 'Not found'}</h1></div>
@@ -165,7 +187,7 @@ function Shell({ me, route, go, refresh }: { me: Me; route: string; go: (r: stri
           : !current.roles.includes(role) ? <Failure failure={{ kind: 'denied', message: 'This section is for the owner and managers.' }} />
             : <Section name={section} rest={rest} me={me} go={go} refresh={refresh} />}
       </main>
-      <BottomBar allowed={allowed} current={section} moreOpen={menuOpen} onMore={() => setMenuOpen((x) => !x)} />
+      <BottomBar allowed={allowed} current={section} moreOpen={menuOpen} onMore={() => setMenuOpen((x) => !x)} moreRef={moreButton} />
       <StepUp email={me.email} />
     </div>
   );
