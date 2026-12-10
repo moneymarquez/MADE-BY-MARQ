@@ -22,6 +22,28 @@ Evidence labels: **confirmed** (a test or command in this repository showed it),
   - once the project exists it leaves the list.
 - **confirmed:** a browser test at 390×844 checks the sheet's requirement list, that a not-ready engagement has no create button, the link to the client record, axe clean, and Close.
 
+### Review follow-up
+- Staff no longer see **New project**; owner and manager do. The server rules did not change: `createProject` still uses `assertClientAccess` and its own prerequisite checks.
+- `GET /api/project-candidates` now returns all four D-04 steps as read-only booleans, and `ready` is true only when all four are met:
+  - `proposal_accepted`: a `proposal_versions` row with `status='accepted'`;
+  - `payment_verified`: installment `sequence=1` is `paid` in `billing_installments`, joined to `billing_schedules` with matching `livemode`. Only a signed Stripe event sets `paid`. This is the same check countersign uses;
+  - `countersigned`: an `agreement_versions` row with `status='countersigned'`;
+  - `onboarding_complete`: `onboarding_checklists.completed_at` is set.
+- `createProject` is unchanged. It still requires an accepted proposal and completed onboarding. An owner can authorize manual onboarding without the payment gate (`payment_gate`/`manual_onboarding_reason`, checklist basis `manual_authorized`), so the lifecycle does not guarantee payment and countersign before onboarding. Requiring them on the server could refuse those engagements. The UI keeps **Create** disabled until all four are met.
+- Each unmet step is a link to where it is done:
+  - the client record's Proposals, Payments and Agreements headings (`#proposal-`, `#payment-`, `#agreement-<engagement>`), which open the commercial panel and scroll to the heading;
+  - the Onboarding page card (`#onboarding-<engagement>`).
+  Met steps show "Met".
+- The Projects empty state has the Projects nav icon and a "How projects work" list (the four steps, then "Create the project"). It shows one New project button. The header button appears only when there are rows. Empty and loading states no longer have dashed borders, in either stylesheet.
+- **confirmed:** browser tests cover the following.
+  - Not-ready (phone): four "Not yet" links with exact hrefs, Create disabled, axe clean, and the payment link opening the client record at Payments.
+  - Ready (desktop), seeded by SQL: all "Met". A double-click on Create gives exactly one `ops.projects` row, and the app opens `/app/projects/<id>`.
+  - Staff (tablet): no New project button, the steps list and icon are shown, there is no dashed border, and axe is clean.
+- **confirmed:** the lifecycle test covers:
+  - all four fields at each point;
+  - granted staff seeing the same row as the manager;
+  - an engagement with nothing recorded showing every step unmet and staying hidden from unscoped staff.
+
 ### Next
 - Template and practice project paths (DEV-142, after the owner approves the DEV-110 previews and decision D-30).
 

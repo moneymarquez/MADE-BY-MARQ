@@ -105,9 +105,10 @@ export function Loading({ label = 'Loading' }: { label?: string }) {
 }
 
 /** Empty state: what is missing, one sentence on why, and the next step. */
-export function Empty({ title, why, action, children }: { title: string; why?: ReactNode; action?: ReactNode; children?: ReactNode }) {
+export function Empty({ title, why, action, icon, children }: { title: string; why?: ReactNode; action?: ReactNode; icon?: ReactNode; children?: ReactNode }) {
   return (
     <div className="state empty">
+      {icon ? <span className="state-icon">{icon}</span> : null}
       <p className="state-title">{title}</p>
       {why ? <p className="state-why">{why}</p> : null}
       {children}
@@ -268,6 +269,23 @@ export function navigate(to: string, replace = false) {
   if (to === window.location.pathname + window.location.search + window.location.hash) return;
   window.history[replace ? 'replaceState' : 'pushState'](null, '', to);
   window.dispatchEvent(new PopStateEvent('popstate'));
+}
+
+/** Deep links to a section of a page (`/app/…#payment-<id>`): once `ready`,
+ *  opens a surrounding <details> and scrolls the element with that id into
+ *  view. Returns whether the hash names one of `ids`. */
+export function useHashTarget(ids: string[], ready: boolean): boolean {
+  const hash = typeof window === 'undefined' ? '' : window.location.hash.slice(1);
+  const hit = ids.includes(hash);
+  useEffect(() => {
+    if (!hit || !ready) return;
+    const el = document.getElementById(hash);
+    if (!el) return;
+    const d = el.closest('details');
+    if (d) d.open = true;
+    el.scrollIntoView({ block: 'start' });
+  }, [hit, ready, hash]);
+  return hit;
 }
 
 export function usePathRoute(): string {

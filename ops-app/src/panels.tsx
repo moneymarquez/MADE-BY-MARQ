@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react';
-import { Badge, Field, Table, View, day, label, money, post, useAction, useAsk, useResource, when } from './lib';
+import { Badge, Field, Table, View, day, label, money, post, useAction, useAsk, useHashTarget, useResource, when } from './lib';
 import { agentRunMessage, minutesBetween } from './messages';
 
 // Record-level panels for the commercial path, meetings, projects, service
@@ -55,6 +55,8 @@ export function CommercialPanel({ e, contacts, role, onChange }: { e: any; conta
   const [agr, setAgr] = useState({ templateRef: '', templateVersion: '1', agencySignerName: '', agencySignerEmail: '' });
   const primary = contacts.find((c) => c.id === e.primary_contact_id);
   const done = () => { reload(); onChange(); };
+  // New Project links here (#proposal-, #agreement-, #payment-<engagement>).
+  useHashTarget([`proposal-${e.id}`, `agreement-${e.id}`, `payment-${e.id}`], r.state === 'ready');
   const create = (ev: FormEvent) => {
     ev.preventDefault();
     let lineItems: ReturnType<typeof parseItems>;
@@ -71,7 +73,7 @@ export function CommercialPanel({ e, contacts, role, onChange }: { e: any; conta
       <View r={r} retry={reload}>
         {(d) => (
           <>
-            <h4>Proposals</h4>
+            <h4 id={`proposal-${e.id}`}>Proposals</h4>
             <Table empty="No proposal yet." rows={d.proposals} cols={[
               ['Version', (p) => `v${p.version}`],
               ['Status', (p) => <Badge v={p.status} />],
@@ -96,7 +98,7 @@ export function CommercialPanel({ e, contacts, role, onChange }: { e: any; conta
               </form>
             ) : null}
             {d.close ? <CloseSteps status={d.close} /> : null}
-            <h4>Agreements</h4>
+            <h4 id={`agreement-${e.id}`}>Agreements</h4>
             <Table empty="No agreement yet." rows={d.agreements} cols={[
               ['Version', (x) => `v${x.version}`],
               ['Status', (x) => <Badge v={x.status} />],
@@ -108,7 +110,7 @@ export function CommercialPanel({ e, contacts, role, onChange }: { e: any; conta
                 <button type="button" className="secondary" disabled={a.busy} onClick={() => void (async () => { const v = await q.ask({ title: 'Cancel this agreement', fields: [{ name: 'reason', label: 'Reason (recorded)', type: 'textarea', required: true }], confirmLabel: 'Cancel agreement', danger: true }); if (v) await a.run(async () => { await post(`/api/agreements/${x.id}/cancel`, { reason: v.reason }); done(); }, 'Agreement cancelled.'); })()}>Cancel</button>
               ) : '—'],
             ]} />
-            <h4>Payments</h4>
+            <h4 id={`payment-${e.id}`}>Payments</h4>
             <Table empty="No billing schedule yet. It starts when the client signs." rows={d.installments} cols={[
               ['#', (i) => i.sequence],
               ['Amount', (i) => money(i.amount_minor, i.currency)],

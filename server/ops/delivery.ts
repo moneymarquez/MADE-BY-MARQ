@@ -438,23 +438,31 @@ export async function openIssue(ctx: Ctx, servicePlanId: string, title: string, 
   });
 }
 
-/** Read-only: engagements at onboarding or later that have no project yet, with
- *  each prerequisite for `createProject` shown as met or unmet. Scoped like
- *  the client record (staff see only their clients). Creating still goes
- *  through `createProject`, which re-checks everything. */
+/** Read-only: engagements at onboarding or later that have no project yet,
+ *  with each step of the D-04 sequence shown as met or unmet: accepted
+ *  proposal → first installment verified paid (only a signed provider event
+ *  sets `paid`) → owner countersign → onboarding complete. Scoped like the
+ *  client record (staff see only their clients). `ready` needs all four.
+ *  Creating still goes through `createProject`, which re-checks the
+ *  proposal and onboarding (owner-authorized manual onboarding can skip the
+ *  payment gate, so the server does not require the other two). */
 export async function projectCandidates(ctx: Ctx) {
   const m = internal(ctx);
   const scope = clientScope(m, 'e.client_id', 3);
   const stages = STAGES.slice(STAGES.indexOf('onboarding'));
-  const rows = await many<{ engagement_id: string; client_id: string; client_name: string; title: string; stage: string; proposal_accepted: boolean; onboarding_complete: boolean }>(ctx.db,
+  const rows = await many<{ engagement_id: string; client_id: string; client_name: string; title: string; stage: string;
+    proposal_accepted: boolean; payment_verified: boolean; countersigned: boolean; onboarding_complete: boolean }>(ctx.db,
     `select e.id as engagement_id, e.client_id, c.name as client_name, e.title, e.stage,
             exists (select 1 from ops.proposal_versions pv where pv.engagement_id=e.id and pv.status='accepted') as proposal_accepted,
+            exists (select 1 from ops.billing_installments i join ops.billing_schedules s on s.id=i.schedule_id
+                     where s.engagement_id=e.id and i.sequence=1 and i.status='paid' and i.livemode = s.livemode) as payment_verified,
+            exists (select 1 from ops.agreement_versions a where a.engagement_id=e.id and a.status='countersigned') as countersigned,
             exists (select 1 from ops.onboarding_checklists oc where oc.engagement_id=e.id and oc.completed_at is not null) as onboarding_complete
        from ops.engagements e join ops.clients c on c.id=e.client_id
       where e.organization_id=$1 and e.stage = any($2::text[]) and ${scope.sql}
         and not exists (select 1 from ops.projects p where p.engagement_id=e.id)
       order by c.name, e.created_at`, [m.organizationId, stages, ...scope.params]);
-  return rows.map((r) => ({ ...r, ready: r.proposal_accepted && r.onboarding_complete }));
+  return rows.map((r) => ({ ...r, ready: r.proposal_accepted && r.payment_verified && r.countersigned && r.onboarding_complete }));
 }
 
 export async function projectsList(ctx: Ctx) {

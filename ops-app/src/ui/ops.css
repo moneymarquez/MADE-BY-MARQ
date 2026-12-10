@@ -50,9 +50,14 @@ input:hover, select:hover, textarea:hover { border-color: var(--ink-4); }
 .note.ok { background: var(--ok-bg); border-color: transparent; color: var(--ok-fg); }
 .note.err { background: var(--err-bg); border-color: transparent; color: var(--err-fg); }
 .note.warn { background: var(--warn-bg); border-color: transparent; color: var(--warn-fg); }
-.state { padding: var(--s5); border: 1px dashed var(--line); border-radius: var(--r); background: var(--surface-raised); }
+.state { padding: var(--s5); border: 0; border-radius: var(--r); background: var(--surface-raised); }
 .state-why { margin: var(--s1) 0 0; color: var(--ink-2); max-width: 60ch; }
 .state-action { margin-top: var(--s3); }
+.state-icon { display: inline-flex; width: 28px; height: 28px; color: var(--ink-3); margin-bottom: var(--s2); }
+.state-icon svg { width: 100%; height: 100%; }
+.state .state-sub { font-size: 1rem; margin: var(--s4) 0 var(--s1); }
+.state-steps { margin: 0; padding-left: 1.4em; max-width: 60ch; color: var(--ink-2); }
+.state-steps li + li { margin-top: var(--s1); }
 .section-actions { justify-content: space-between; margin-bottom: var(--s4); }
 .section-actions p { margin: 0; }
 .candidates { list-style: none; margin: var(--s3) 0; padding: 0; display: grid; gap: var(--s3); }
