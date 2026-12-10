@@ -16,7 +16,9 @@ node dist-server/ops.js <command>
   worker           outbox worker only (emails, DocuSeal sends, checkout creation, retries)
   migrate          apply pending migrations from ops/db/migrations (advisory-locked, transactional)
   migrate:status   list applied, pending and drifted migrations (no changes)
-  rollback <id|none>   run down migrations newer than <id> (none = all). Destroys data in the dropped tables.
+  rollback <id|none> --approval-ref <ref> --confirm <id|none>
+                       run down migrations newer than <id> (none = all). Destroys data in the dropped tables.
+                       Needs an owner approval reference; production also needs OPS_ROLLBACK_APPROVAL_REF.
   bootstrap-owner <org-slug> "<Org name>" <email> [--username <name>]
                    print a single-use owner account-setup link (24 h); the owner
                    chooses the password on that page. No password is created here.
@@ -71,7 +73,10 @@ node dist-server/ops.js migrate            # apply (needs owner approval on stag
 
 1. **Application rollback (preferred):** point the Dokploy app back at the previous image tag. Migrations are additive, so the previous version runs against the newer schema unless the release notes say otherwise.
 2. **Schema rollback (destroys data in the dropped objects):** take a backup first (below), then
-   `node dist-server/ops.js rollback 0004_delivery` keeps 0001–0004 and runs the down files of everything newer. `rollback none` removes every ops table. Down files are tested in `tests/ops/migrations.test.ts` (apply → roll back → re-apply).
+   `node dist-server/ops.js rollback 0004_delivery --approval-ref <ref> --confirm 0004_delivery` keeps 0001–0004 and runs the down files of everything newer. `rollback none … --confirm none` removes every ops table.
+   - `<ref>` is the owner's written approval, for example the issue or PR number where the owner approved the rollback. Without it, or with a `--confirm` that doesn't repeat the target, the command refuses.
+   - In production, set `OPS_ROLLBACK_APPROVAL_REF` to the same reference on the one-off container that runs the command. A mismatch is refused.
+   - Every attempt writes a `migration.rollback` audit row (allowed, then succeeded or error). The final row can't be written when the rollback removes the audit table itself. Down files are tested in `tests/ops/migrations.test.ts` (apply → roll back → re-apply).
 3. The website is unaffected either way: it does not read schema `ops`.
 
 ## Backup and restore

@@ -317,6 +317,22 @@ const VIEWPORTS = [
     await ctx.close();
   }, 60_000);
 
+  it('owner sees the Audit and System sections on Team, accessible; denied events are listed (desktop)', async () => {
+    // Its own owner account: sign-in attempts are rate limited per account.
+    await h.user('owner-audit@ui.test', 'owner');
+    const ctx = await browser.newContext({ bypassCSP: true, viewport: { width: 1280, height: 900 } });
+    const page = await ctx.newPage();
+    await signIn(page, 'owner-audit@ui.test');
+    await page.goto(`${ORIGIN}/app/team`);
+    await shown(page.getByRole('heading', { name: 'Audit' }));
+    await shown(page.getByRole('heading', { name: 'System' }));
+    await shown(page.getByText(/applied · 0 pending/));
+    await page.getByLabel('Outcome').selectOption('denied');
+    await page.getByRole('table').filter({ hasText: 'Outcome' }).first().waitFor();
+    await axe(page, 'team audit and system (desktop)');
+    await ctx.close();
+  }, 60_000);
+
   it('client portal shows only its own company and is accessible (phone)', async () => {
     const ctx = await browser.newContext({ bypassCSP: true, viewport: { width: 390, height: 844 } });
     const page = await ctx.newPage();
