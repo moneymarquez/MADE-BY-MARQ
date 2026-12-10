@@ -190,7 +190,8 @@ const VIEWPORTS = [
       };
       // Projects with nothing in it is a short page: the fixed bar still sits on the bottom edge.
       await page.goto(`${ORIGIN}/app/projects`);
-      await shown(page.getByText('No projects you can see yet.'));
+      // Since DEV-101 an owner (who may create projects) sees "No projects yet."; staff see the view-only line.
+      await shown(page.getByText(role === 'owner' ? 'No projects yet.' : 'No projects you can see yet.', { exact: true }));
       expect(await page.evaluate(() => (globalThis as any).document.documentElement.scrollHeight)).toBeLessThanOrEqual(844);
       await flush();
       // The open More sheet: the bar stays flush, and every link and button in the sheet is fully on
@@ -446,6 +447,139 @@ const VIEWPORTS = [
     // Calendar integration is off here, so the UI must say no invite was sent.
     await shown(page.getByText('Meeting saved as confirmed in the CRM. Calendar integration is off, so no invite was sent.'));
     await axe(page, 'client record panels (desktop)');
+    await ctx.close();
+  }, 60_000);
+
+  it('New Project from a client lists engagements with unmet prerequisites as links (phone)', async () => {
+    // Fixture: an engagement moved straight to onboarding, with none of the four steps done.
+    const o = await h.user('pm@ui.test', 'manager');
+    const lead = (await o.post('/api/leads', { businessName: 'Ready Rentals', contactEmail: 'rr@rentals.example' })).body;
+    const conv = (await o.post(`/api/leads/${lead.id}/convert`, {})).body;
+    await h.db.query(`update ops.engagements set stage='onboarding' where id=$1`, [conv.engagementId]);
+    const ctx = await browser.newContext({ bypassCSP: true, viewport: { width: 390, height: 844 } });
+    const page = await ctx.newPage();
+    await signIn(page, 'pm@ui.test');
+    await page.goto(`${ORIGIN}/app/projects`);
+    await shown(page.getByRole('heading', { name: 'Projects', level: 1 }));
+    // One New project button, whether the list is empty (empty-state action) or not (header).
+    await shown(page.getByRole('button', { name: 'New project' }));
+    expect(await page.getByRole('button', { name: 'New project' }).count()).toBe(1);
+    await page.getByRole('button', { name: 'New project' }).click();
+    const dlg = page.getByRole('dialog', { name: 'New project from a client' });
+    await shown(dlg.getByText('Ready Rentals'));
+    const reqs = dlg.getByRole('list', { name: 'Requirements for Ready Rentals' });
+    await expect.poll(() => reqs.getByRole('listitem').allInnerTexts())
+      .toEqual(['Not yet Accepted proposal', 'Not yet First payment verified', 'Not yet Agreement countersigned', 'Not yet Onboarding complete']);
+    // Each unmet step links to where it is done; Create stays disabled.
+    const rec = `/app/outreach/client/${conv.clientId}`;
+    const hrefs = await reqs.getByRole('link').evaluateAll((els: Array<{ getAttribute(n: string): string | null }>) => els.map((e) => e.getAttribute('href')));
+    expect(hrefs).toEqual([`${rec}#proposal-${conv.engagementId}`, `${rec}#payment-${conv.engagementId}`, `${rec}#agreement-${conv.engagementId}`, `/app/onboarding#onboarding-${conv.engagementId}`]);
+    expect(await dlg.getByRole('button', { name: 'Create project for Ready Rentals' }).isDisabled()).toBe(true);
+    await axe(page, 'New Project sheet (phone)');
+    // The payment link opens the client record with the Payments section shown.
+    await reqs.getByRole('link', { name: 'First payment verified' }).click();
+    await page.waitForURL(`${ORIGIN}${rec}#payment-${conv.engagementId}`);
+    await shown(page.locator(`[id="payment-${conv.engagementId}"]`));
+    await ctx.close();
+  }, 60_000);
+
+  it('New Project creates the project once for a ready engagement and opens it (desktop)', async () => {
+    const o = await h.user('pm-ready@ui.test', 'manager');
+    const lead = (await o.post('/api/leads', { businessName: 'Ready Rooftops', contactEmail: 'rt@rooftops.example' })).body;
+    const conv = (await o.post(`/api/leads/${lead.id}/convert`, {})).body;
+    // Fixture: all four steps recorded the way the lifecycle stores them.
+    const q = async (sql: string, p: unknown[]) => (await h.db.query(sql, p)).rows[0]?.id as string;
+    const by = await q(`select id from ops.memberships where organization_id=$1 and role='owner' limit 1`, [h.orgId]);
+    const base = [h.orgId, conv.clientId, conv.engagementId];
+    const pv = await q(`insert into ops.proposal_versions (organization_id, client_id, engagement_id, version, status, currency, line_items, total_minor, scope, content_hash, approved_hash, accepted_hash, accepted_at, created_by)
+                        values ($1,$2,$3,1,'accepted','usd','[]',100000,'Local search','h1','h1','h1',now(),$4) returning id`, [...base, by]);
+    const ag = await q(`insert into ops.agreement_versions (organization_id, client_id, engagement_id, proposal_version_id, version, status, template_ref, template_version, parties, content_hash, provider, provider_account, environment, client_signed_at, countersigned_at, countersigned_by, created_by)
+                        values ($1,$2,$3,$4,1,'countersigned','tpl','1','[]','h2','fixture','fixture','fixture',now(),now(),$5,$5) returning id`, [...base, pv, by]);
+    const sc = await q(`insert into ops.billing_schedules (organization_id, client_id, engagement_id, agreement_version_id, currency, total_minor, merchant_account, livemode)
+                        values ($1,$2,$3,$4,'usd',100000,'acct_fixture',false) returning id`, [...base, ag]);
+    await q(`insert into ops.billing_installments (organization_id, schedule_id, sequence, amount_minor, currency, due_at, status, paid_at, livemode) values ($1,$2,1,100000,'usd',now(),'paid',now(),false) returning id`, [h.orgId, sc]);
+    await q(`insert into ops.onboarding_checklists (organization_id, client_id, engagement_id, basis, completed_at) values ($1,$2,$3,'payment_verified',now()) returning id`, base);
+    await h.db.query(`update ops.engagements set stage='onboarding' where id=$1`, [conv.engagementId]);
+    const ctx = await browser.newContext({ bypassCSP: true, viewport: { width: 1366, height: 900 } });
+    const page = await ctx.newPage();
+    await signIn(page, 'pm-ready@ui.test');
+    await page.goto(`${ORIGIN}/app/projects`);
+    await page.getByRole('button', { name: 'New project' }).click();
+    const dlg = page.getByRole('dialog', { name: 'New project from a client' });
+    const reqs = dlg.getByRole('list', { name: 'Requirements for Ready Rooftops' });
+    await expect.poll(() => reqs.getByRole('listitem').allInnerTexts())
+      .toEqual(['Met Accepted proposal', 'Met First payment verified', 'Met Agreement countersigned', 'Met Onboarding complete']);
+    expect(await reqs.getByRole('link').count()).toBe(0);
+    const create = dlg.getByRole('button', { name: 'Create project for Ready Rooftops' });
+    expect(await create.isEnabled()).toBe(true);
+    await create.dblclick();
+    await page.waitForURL(/\/app\/projects\/[0-9a-f-]{36}$/);
+    const rows = (await h.db.query(`select id from ops.projects where engagement_id=$1`, [conv.engagementId])).rows;
+    expect(rows).toHaveLength(1);
+    expect(page.url()).toBe(`${ORIGIN}/app/projects/${rows[0].id}`);
+    await shown(page.getByRole('heading', { name: 'Assign work' }));
+    // Back on the list: one New project button (header), and the engagement is no longer offered.
+    await page.goto(`${ORIGIN}/app/projects`);
+    await shown(page.locator('main table').getByText('Ready Rooftops'));
+    expect(await page.getByRole('button', { name: 'New project' }).count()).toBe(1);
+    await ctx.close();
+  }, 60_000);
+
+  it('New Project shows an owner-waived payment as "Waived by owner" with its reason, and creates the project (desktop)', async () => {
+    const o = await h.user('pm-waived@ui.test', 'manager');
+    const own = await h.user('owner-waiver@ui.test', 'owner');
+    const lead = (await o.post('/api/leads', { businessName: 'Waived Windows', contactEmail: 'ww@windows.example' })).body;
+    const conv = (await o.post(`/api/leads/${lead.id}/convert`, {})).body;
+    // Fixture: accepted proposal, countersigned agreement, onboarding complete; first payment NOT paid.
+    const q = async (sql: string, p: unknown[]) => (await h.db.query(sql, p)).rows[0]?.id as string;
+    const base = [h.orgId, conv.clientId, conv.engagementId];
+    const pv = await q(`insert into ops.proposal_versions (organization_id, client_id, engagement_id, version, status, currency, line_items, total_minor, scope, content_hash, approved_hash, accepted_hash, accepted_at, created_by)
+                        values ($1,$2,$3,1,'accepted','usd','[]',100000,'Windows','h1','h1','h1',now(),$4) returning id`, [...base, own.membershipId]);
+    const ag = await q(`insert into ops.agreement_versions (organization_id, client_id, engagement_id, proposal_version_id, version, status, template_ref, template_version, parties, content_hash, provider, provider_account, environment, client_signed_at, countersigned_at, countersigned_by, created_by)
+                        values ($1,$2,$3,$4,1,'countersigned','tpl','1','[]','h2','fixture','fixture','fixture',now(),now(),$5,$5) returning id`, [...base, pv, own.membershipId]);
+    const sc = await q(`insert into ops.billing_schedules (organization_id, client_id, engagement_id, agreement_version_id, currency, total_minor, merchant_account, livemode)
+                        values ($1,$2,$3,$4,'usd',100000,'acct_fixture',false) returning id`, [...base, ag]);
+    await q(`insert into ops.billing_installments (organization_id, schedule_id, sequence, amount_minor, currency, due_at, status, livemode) values ($1,$2,1,100000,'usd',now(),'open',false) returning id`, [h.orgId, sc]);
+    await q(`insert into ops.onboarding_checklists (organization_id, client_id, engagement_id, basis, completed_at) values ($1,$2,$3,'manual_authorized',now()) returning id`, base);
+    await h.db.query(`update ops.engagements set stage='onboarding' where id=$1`, [conv.engagementId]);
+    // The owner (fresh step-up from sign-in) records the explicit waiver.
+    expect((await own.post(`/api/engagements/${conv.engagementId}/requirement-waivers`, { requirement: 'payment_verified', reason: 'Paid by bank transfer' })).status).toBe(200);
+    const ctx = await browser.newContext({ bypassCSP: true, viewport: { width: 1366, height: 900 } });
+    const page = await ctx.newPage();
+    await signIn(page, 'pm-waived@ui.test');
+    await page.goto(`${ORIGIN}/app/projects`);
+    await page.getByRole('button', { name: 'New project' }).click();
+    const dlg = page.getByRole('dialog', { name: 'New project from a client' });
+    const reqs = dlg.getByRole('list', { name: 'Requirements for Waived Windows' });
+    await expect.poll(() => reqs.getByRole('listitem').allInnerTexts()).toHaveLength(4);
+    const texts = await reqs.getByRole('listitem').allInnerTexts();
+    expect(texts[0]).toBe('Met Accepted proposal');
+    expect(texts[1]).toMatch(/^Waived by owner First payment verified \(Paid by bank transfer; .+\)$/);
+    expect(texts.slice(2)).toEqual(['Met Agreement countersigned', 'Met Onboarding complete']);
+    // A manager sees no Waive action.
+    expect(await dlg.getByRole('button', { name: /^Waive / }).count()).toBe(0);
+    await axe(page, 'New Project sheet with a waiver (desktop)');
+    const create = dlg.getByRole('button', { name: 'Create project for Waived Windows' });
+    expect(await create.isEnabled()).toBe(true);
+    await create.click();
+    await page.waitForURL(/\/app\/projects\/[0-9a-f-]{36}$/);
+    expect((await h.db.query(`select count(*)::int n from ops.projects where engagement_id=$1`, [conv.engagementId])).rows[0].n).toBe(1);
+    await ctx.close();
+  }, 60_000);
+
+  it('staff do not see the New project button; the empty state explains how projects work (tablet)', async () => {
+    await h.user('staff-np@ui.test', 'staff');
+    const ctx = await browser.newContext({ bypassCSP: true, viewport: { width: 820, height: 1180 } });
+    const page = await ctx.newPage();
+    await signIn(page, 'staff-np@ui.test');
+    await page.goto(`${ORIGIN}/app/projects`);
+    await shown(page.getByRole('heading', { name: 'How projects work' }));
+    await expect.poll(() => page.locator('main .state-steps li').allInnerTexts()).toHaveLength(5);
+    expect(await page.locator('main .state.empty svg').count()).toBe(1);
+    expect(await page.getByRole('button', { name: 'New project' }).count()).toBe(0);
+    // Empty states have no dashed border.
+    expect(await page.locator('main .state.empty').evaluate((el: any) => (globalThis as any).getComputedStyle(el).borderTopStyle)).not.toBe('dashed');
+    await axe(page, 'Projects empty state (staff, tablet)');
     await ctx.close();
   }, 60_000);
 

@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react';
-import { Badge, Field, Table, View, day, label, money, post, useAction, useAsk, useResource, when } from './lib';
+import { Badge, Field, Table, View, day, label, money, post, useAction, useAsk, useHashTarget, useResource, when } from './lib';
 import { agentRunMessage, minutesBetween } from './messages';
 
 // Record-level panels for the commercial path, meetings, projects, service
@@ -55,6 +55,8 @@ export function CommercialPanel({ e, contacts, role, onChange }: { e: any; conta
   const [agr, setAgr] = useState({ templateRef: '', templateVersion: '1', agencySignerName: '', agencySignerEmail: '' });
   const primary = contacts.find((c) => c.id === e.primary_contact_id);
   const done = () => { reload(); onChange(); };
+  // New Project links here (#proposal-, #agreement-, #payment-<engagement>).
+  useHashTarget([`proposal-${e.id}`, `agreement-${e.id}`, `payment-${e.id}`], r.state === 'ready');
   const create = (ev: FormEvent) => {
     ev.preventDefault();
     let lineItems: ReturnType<typeof parseItems>;
@@ -71,7 +73,7 @@ export function CommercialPanel({ e, contacts, role, onChange }: { e: any; conta
       <View r={r} retry={reload}>
         {(d) => (
           <>
-            <h4>Proposals</h4>
+            <h4 id={`proposal-${e.id}`}>Proposals</h4>
             <Table empty="No proposal yet." rows={d.proposals} cols={[
               ['Version', (p) => `v${p.version}`],
               ['Status', (p) => <Badge v={p.status} />],
@@ -96,7 +98,7 @@ export function CommercialPanel({ e, contacts, role, onChange }: { e: any; conta
               </form>
             ) : null}
             {d.close ? <CloseSteps status={d.close} /> : null}
-            <h4>Agreements</h4>
+            <h4 id={`agreement-${e.id}`}>Agreements</h4>
             <Table empty="No agreement yet." rows={d.agreements} cols={[
               ['Version', (x) => `v${x.version}`],
               ['Status', (x) => <Badge v={x.status} />],
@@ -108,7 +110,7 @@ export function CommercialPanel({ e, contacts, role, onChange }: { e: any; conta
                 <button type="button" className="secondary" disabled={a.busy} onClick={() => void (async () => { const v = await q.ask({ title: 'Cancel this agreement', fields: [{ name: 'reason', label: 'Reason (recorded)', type: 'textarea', required: true }], confirmLabel: 'Cancel agreement', danger: true }); if (v) await a.run(async () => { await post(`/api/agreements/${x.id}/cancel`, { reason: v.reason }); done(); }, 'Agreement cancelled.'); })()}>Cancel</button>
               ) : '—'],
             ]} />
-            <h4>Payments</h4>
+            <h4 id={`payment-${e.id}`}>Payments</h4>
             <Table empty="No billing schedule yet. It starts when the client signs." rows={d.installments} cols={[
               ['#', (i) => i.sequence],
               ['Amount', (i) => money(i.amount_minor, i.currency)],
@@ -132,7 +134,24 @@ export function CommercialPanel({ e, contacts, role, onChange }: { e: any; conta
             ) : null}
             <p className="muted small">Payments are marked paid only by a signed provider event. A client returning from checkout changes nothing.</p>
             {role === 'owner' && !d.onboarding.length ? (
-              <button type="button" className="secondary" disabled={a.busy} onClick={() => void (async () => { const v = await q.ask({ title: 'Onboard without the payment gate', body: 'Onboarding will start without a verified payment. Your reason is recorded in the audit log.', fields: [{ name: 'reason', label: 'Reason', type: 'textarea', required: true }], confirmLabel: 'Authorize' }); if (v) await a.run(async () => { await post(`/api/engagements/${e.id}/manual-onboarding`, { reason: v.reason }); done(); }, 'Manual onboarding authorized.'); })()}>Authorize manual onboarding</button>
+              <button type="button" className="secondary" disabled={a.busy} onClick={() => void (async () => {
+                const paid = d.installments.some((i: any) => i.sequence === 1 && i.status === 'paid');
+                const signed = d.agreements.some((x: any) => x.status === 'countersigned');
+                const v = await q.ask({
+                  title: 'Onboard without the payment gate',
+                  body: 'Onboarding will start without the standard checks. Choose each requirement you are waiving: every waiver is recorded separately in the audit log with your reason, and a project can only start when each unmet requirement has one. The accepted proposal and completed onboarding can never be waived.',
+                  fields: [
+                    { name: 'payment_verified', label: 'Waive: first payment verified', type: 'checkbox', initial: !paid },
+                    { name: 'countersigned', label: 'Waive: agreement countersigned', type: 'checkbox', initial: !signed },
+                    { name: 'reason', label: 'Reason (at least 5 characters)', type: 'textarea', required: true },
+                  ],
+                  confirmLabel: 'Authorize',
+                });
+                if (!v) return;
+                const waive = (['payment_verified', 'countersigned'] as const).filter((k) => v[k]);
+                if (!waive.length) { a.setMsg({ ok: false, text: 'Choose at least one requirement to waive.' }); return; }
+                await a.run(async () => { await post(`/api/engagements/${e.id}/manual-onboarding`, { reason: v.reason, waive }); done(); }, 'Manual onboarding authorized; each waiver was recorded.');
+              })()}>Authorize manual onboarding</button>
             ) : null}
           </>
         )}

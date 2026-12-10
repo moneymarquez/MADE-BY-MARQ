@@ -4,6 +4,68 @@ Newest first. Each entry records what changed, what was verified and how, what i
 
 Evidence labels: **confirmed** (a test or command in this repository showed it), **inferred** (follows from code that was read, not executed end to end), **unverified** (needs a live service or the owner).
 
+## 2026-12-10: DEV-101 empty states and New Project from a client
+
+**Branch:** `claude/dev-101-new-project` (draft PR, not merged, not deployed). This builds on project creation that already works (`POST /api/engagements/:id/project`); nothing about it is rebuilt.
+
+### Work completed
+- The shared empty state now has a title, one sentence explaining why the list is empty, and an optional next-step action. It is used on Projects, Leads, Approvals and Onboarding, and `Table` takes an optional `emptyState`.
+- Projects has a **New project** button. It opens a sheet listing client engagements at onboarding or later that have no project yet. For each one, the sheet shows "Accepted proposal" and "Onboarding complete" as met or not yet, in text, not colour alone. A ready engagement gets **Create project for …**; one that isn't ready links to its client record.
+- New read-only endpoint `GET /api/project-candidates`, scoped like the client record: staff see only clients they can access, and clients are refused. Creating still goes through `createProject`, which re-checks everything.
+
+### Evidence
+- **confirmed:** the lifecycle test covers:
+  - the candidate appears with onboarding unmet, and creating then is refused (409);
+  - granted staff see it; staff without access do not, and their create gets a 404;
+  - a client role gets a 403;
+  - once onboarding is complete it is `ready`;
+  - once the project exists it leaves the list.
+- **confirmed:** a browser test at 390×844 checks the sheet's requirement list, that a not-ready engagement has no create button, the link to the client record, axe clean, and Close.
+
+### Review follow-up
+- Staff no longer see **New project**; owner and manager do. The server rules did not change: `createProject` still uses `assertClientAccess` and its own prerequisite checks.
+- `GET /api/project-candidates` now returns all four D-04 steps as read-only booleans, and `ready` is true only when all four are met:
+  - `proposal_accepted`: a `proposal_versions` row with `status='accepted'`;
+  - `payment_verified`: installment `sequence=1` is `paid` in `billing_installments`, joined to `billing_schedules` with matching `livemode`. Only a signed Stripe event sets `paid`. This is the same check countersign uses;
+  - `countersigned`: an `agreement_versions` row with `status='countersigned'`;
+  - `onboarding_complete`: `onboarding_checklists.completed_at` is set.
+- `createProject` is unchanged. It still requires an accepted proposal and completed onboarding. An owner can authorize manual onboarding without the payment gate (`payment_gate`/`manual_onboarding_reason`, checklist basis `manual_authorized`), so the lifecycle does not guarantee payment and countersign before onboarding. Requiring them on the server could refuse those engagements. The UI keeps **Create** disabled until all four are met.
+- Each unmet step is a link to where it is done:
+  - the client record's Proposals, Payments and Agreements headings (`#proposal-`, `#payment-`, `#agreement-<engagement>`), which open the commercial panel and scroll to the heading;
+  - the Onboarding page card (`#onboarding-<engagement>`).
+  Met steps show "Met".
+- The Projects empty state has the Projects nav icon and a "How projects work" list (the four steps, then "Create the project"). It shows one New project button. The header button appears only when there are rows. Empty and loading states no longer have dashed borders, in either stylesheet.
+- **confirmed:** browser tests cover the following.
+  - Not-ready (phone): four "Not yet" links with exact hrefs, Create disabled, axe clean, and the payment link opening the client record at Payments.
+  - Ready (desktop), seeded by SQL: all "Met". A double-click on Create gives exactly one `ops.projects` row, and the app opens `/app/projects/<id>`.
+  - Staff (tablet): no New project button, the steps list and icon are shown, there is no dashed border, and axe is clean.
+- **confirmed:** the lifecycle test covers:
+  - all four fields at each point;
+  - granted staff seeing the same row as the manager;
+  - an engagement with nothing recorded showing every step unmet and staying hidden from unscoped staff.
+
+### Server readiness policy (review follow-up 2)
+This replaces the earlier note that `createProject` only checked the proposal and onboarding: the server and the UI now apply one policy.
+- `server/ops/readiness.ts` exports `projectReadiness(q, orgId, engagementId)` (and a batched `projectReadinessMany`). It returns `{ items: [{ key, met, waiver }], ready, missing }` for the four requirements:
+  - `proposal_accepted`: the strict lifecycle rule, `status='accepted'` with `accepted_hash = content_hash = approved_hash` (the `agreement` gate's definition);
+  - `payment_verified`: installment `sequence=1` is `paid` with `livemode` matching its schedule;
+  - `countersigned`: `agreement_versions.status='countersigned'`;
+  - `onboarding_complete`: `onboarding_checklists.completed_at` is set.
+  `ready` means every item is met or has a valid waiver. Only `payment_verified` and `countersigned` can be waived.
+- `createProject` calls it inside its transaction after locking the engagement; if not ready it returns the 409 `not_ready` with `details.missing`. Creating is owner/manager only (staff get 403; unscoped staff still get 404 from `assertClientAccess`). The duplicate guard still replays the existing id with `replayed: true`.
+- `GET /api/project-candidates` calls the same function, so `ready` there is exactly what create accepts. Each candidate also carries `items` (with waiver reason, decider and date) and `missing`; the four booleans stay.
+- **Waivers reuse approvals, no migration.** Each waiver is its own approved `ops.approvals` row: kind `manual_onboarding`, `subject_type 'project_requirement:payment_verified'` or `'project_requirement:countersigned'`, `subject_id` the engagement, `subject_hash = contentHash({ engagement_id, requirement })`, a reason of at least 5 characters, decided by the owner with fresh step-up, audited as `project.requirement_waived` with the requirement and reason. A row whose hash does not match its engagement and requirement is ignored.
+  - New `POST /api/engagements/:id/requirement-waivers` with strict body `{ requirement, reason }`; owner + step-up only (manager, staff and client get 403); idempotent (re-waiving returns the existing approval with `replayed: true`).
+  - `POST /api/engagements/:id/manual-onboarding` now takes strict `{ reason, waive }`, where `waive` names at least one of the two requirements, each once. The waivers are written in the same transaction.
+- **Legacy rows fail closed.** The engagement-level approval manual onboarding wrote before this change (`subject_type 'engagement'`) is still written as a history record but is NOT a waiver: an engagement with only that row and no payment or countersign cannot start a project until the owner records explicit waivers.
+- The lifecycle `onboarding` gate reads the same items. Payment-gate path: payment and countersign must be met (payment now also requires matching `livemode`, as countersign already did). Manual path: an owner reason, and each unmet payment/countersign item needs its waiver. So onboarding entry and project creation agree.
+- UI: New Project shows a waived item as "Waived by owner" with the reason and date; Create is enabled when the server says `ready`. The owner gets a **Waive…** action on an unmet payment or countersign item (step-up through the usual dialog). The manual-onboarding dialog has a checkbox per waivable requirement (at least one required) and explains that each waiver is recorded.
+- **confirmed:** `tests/ops/project-readiness.test.ts` (9 tests): standard creation; direct API with missing payment or countersign refused even with completed manual onboarding and a legacy approval; owner waivers allow creation, are audited and show in candidates; a waiver moved to another engagement does not count; manager/staff/client 403, owner without step-up `step_up_required`, empty/short reason and waiving the proposal or onboarding 400; staff 403 on create, unscoped staff 404, client 403; concurrent creates make one row and a replay returns the same id; a 14-state matrix where `candidates.ready` equals create succeeding; manual onboarding naming its waivers, with the onboarding gate and creation agreeing.
+- **confirmed:** browser test (desktop): a candidate with an owner-waived payment shows "Waived by owner First payment verified (reason; date)", no Waive action for the manager, axe clean, and Create makes the project.
+
+### Next
+- Template and practice project paths (DEV-142, after the owner approves the DEV-110 previews and decision D-30).
+
 ## 2026-12-10: DEV-100 phone shell repairs
 
 **Branch:** `claude/dev-100-mobile-shell` (draft PR, not merged, not deployed). Fixes the current phone shell only. The approved left drawer (D-24) replaces the bottom bar later, once the owner approves the DEV-110 previews.

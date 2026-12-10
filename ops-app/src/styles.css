@@ -46,16 +46,16 @@ input, select, textarea { font: inherit; color: var(--ink); background: var(--pa
 .center { max-width: 960px; margin: 3rem auto; padding: 0 1rem; } .center.narrow { max-width: 440px; }
 .note { padding: .6rem .8rem; border-radius: 8px; border: 1px solid var(--line); background: var(--panel); }
 .note.ok { border-color: var(--ok); color: var(--ok); } .note.err { border-color: var(--err); color: var(--err); } .note.warn { border-color: var(--warn); }
-.state { padding: 1.25rem; border: 1px dashed var(--line); border-radius: var(--radius); background: var(--panel); }
+.state { padding: 1.25rem; border: 0; border-radius: var(--radius); background: var(--panel); }
 .state-title { font-weight: 700; margin: 0 0 .25rem; }
-.state.failure { border-style: solid; border-color: var(--err); }
+.state.failure { border: 1px solid var(--err); }
 .spinner { display: inline-block; width: 1rem; height: 1rem; border: 2px solid var(--line); border-top-color: var(--accent); border-radius: 50%; animation: spin 1s linear infinite; vertical-align: -2px; }
 @keyframes spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .spinner { animation: none; } }
 .badge { display: inline-block; padding: .05rem .5rem; border-radius: 999px; font-size: .8rem; border: 1px solid var(--line); background: var(--bg); color: var(--ink); white-space: nowrap; }
 .b-paid, .b-accepted, .b-active, .b-done, .b-passed, .b-ok, .b-confirmed, .b-completed, .b-approved, .b-released, .b-claimed { border-color: var(--ok); color: var(--ok); }
 .b-failed, .b-dead, .b-suspended, .b-rejected, .b-suppressed, .b-offboarded, .b-expired, .b-needs_reconciliation { border-color: var(--err); color: var(--err); }
-.b-blocked, .b-review_requested, .b-returned, .b-stale, .b-fixture, .b-off { border-color: var(--warn); color: var(--warn); }
+.b-blocked, .b-review_requested, .b-returned, .b-stale, .b-fixture, .b-off, .b-waived { border-color: var(--warn); color: var(--warn); }
 
 /* Shell */
 .topbar { display: flex; align-items: center; gap: 1rem; padding: .5rem 1rem; border-bottom: 1px solid var(--line); background: var(--panel); position: sticky; top: 0; z-index: 5; box-shadow: inset 0 -2px 0 color-mix(in oklab, var(--accent) 35%, transparent); }
