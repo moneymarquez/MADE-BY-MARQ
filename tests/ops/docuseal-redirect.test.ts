@@ -104,6 +104,13 @@ describeDb('DocuSeal redirect to the pay link (issue #15)', () => {
     expect((await agreement(agreementId)).status).toBe('client_signed');
     expect(ok(await manager.get(`/api/engagements/${engagementId}/commercial`)).close).toBe('awaiting_payment');
 
+    // OPS_PAYMENTS_PAUSE (DEV-012) also covers the redirect link: no checkout while paused.
+    h.cfg.pay.paused = true;
+    try {
+      expect((await broker(h, 'summary', { token })).body).toEqual({ state: 'unavailable' });
+      expect((await broker(h, 'session', { token })).body).toEqual({ state: 'unavailable' });
+    } finally { h.cfg.pay.paused = false; }
+
     // The redirect link now shows payment 1, and countersign waits for it.
     const summary = (await broker(h, 'summary', { token })).body;
     expect(summary.state).toBe('payable');
