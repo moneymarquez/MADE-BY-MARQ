@@ -4,6 +4,39 @@ Newest first. Each entry records what changed, what was verified and how, what i
 
 Evidence labels: **confirmed** (a test or command in this repository showed it), **inferred** (follows from code that was read, not executed end to end), **unverified** (needs a live service or the owner).
 
+## 2026-12-10: DEV-125 business profile and universal business diagnostic v1
+
+**Branch:** `claude/dev-125-diagnostic` (not merged or deployed). Fixtures and synthetic data only; no agent drafting yet (spec 12 §1, brief DEV-125).
+
+### Done
+- **Migration 0015** (`0015_diagnostics.sql` + `.down.sql`; the DEV-125 part of plan M-116, numbered 0015 because it is the next free number):
+  - `business_profiles`: versioned per client; `industry_text` is required free text with **no enum**; optional NAICS (`^[0-9]{2,6}$`); `stage_situations` must hold at least one of the six situations; size band and source checks.
+  - `diagnostics`: versioned per engagement, bound to a profile version, `draft → in_review → approved → superseded`; one open and one approved version per engagement (partial unique indexes).
+  - `diagnostic_findings` (the 23 dimension keys, six kinds, four evidence labels, severity 1–3, not-applicable needs a reason, `resolved_at` only on blockers), `diagnostic_recommendations` (rationale required; a finding required unless `human_added`), `diagnostic_roadmap_items` (30/60/90).
+  - Approval kind `diagnostic` added; the down file removes those approvals and restores the old kind list.
+- **Server** (`server/ops/diagnostics.ts`):
+  - Every profile save is a new version (stale base refused).
+  - A diagnostic is drafted from the latest profile. For an idea-stage or pre-revenue profile, missing history becomes `unknown` findings, never failures.
+  - Rows change only while `draft`. Submitting creates a hash-bound owner approval over the canonical JSON of the profile version and every child row. `decide` re-hashes, invalidates on any mismatch, supersedes the previous approved version, and never moves the engagement stage. A rejection returns the version to draft.
+  - New version copies every row and remaps links.
+  - The report is assembled from rows on each read (spec §1.3 sections, plus unknowns, specialists, not-applicable and excluded-with-why).
+  - `proposalReadiness` is advisory only (D-29); nothing is blocked.
+  - Audit: profile save, diagnostic create, new version, submit, approve, reject.
+- **API** (zod `.strict()`, bounded): `GET/PUT /api/clients/:id/profile`; `GET/POST /api/engagements/:id/diagnostics`; `GET /api/engagements/:id/diagnostic-readiness`; `GET /api/diagnostics/:id` (with report); `POST /api/diagnostics/:id/{findings,recommendations,roadmap,submit,new-version}`; `PATCH/DELETE /api/diagnostic-{findings,recommendations,roadmap-items}/:id`. Approval goes through `/api/approvals/:id/decide` (owner + step-up).
+- **UI** (`ops-app/src/diagnostic.tsx`): a Diagnostic card on the client record (profile form, per-engagement versions, findings grouped by kind with evidence labels in words, add forms, recommendations with rationale and linked findings, 30/60/90 roadmap, Submit for approval, report). A soft note "No approved diagnostic yet (advisory)" on engagements up to the proposal stage.
+
+### Evidence
+- **confirmed:** `tests/ops/diagnostic.test.ts` (12 tests): idea stage with no financial data and seeded unknowns, "mobile sauna rental" accepted, NAICS validation, rationale and finding rules (API and database), edits refused after submit and after approval, stale and tampered hashes refused, rejection, new version supersedes on approval, out-of-scope staff 404, staff and managers cannot approve, client role refused, report sections, audit rows, down then up with live data.
+- **confirmed:** the browser test now saves a profile with a free-text industry and sees the advisory note on the client record (axe clean).
+- **confirmed:** `tsc -b`, server `tsc`, lint, `build`, `build:ops` and the full suite pass: 27 files, 350 tests (browser excluded); the browser test passes alone (19 tests).
+
+### Not verified
+- The UI was checked by the browser test's one path only, not by hand at every viewport.
+- Linking recommendations to catalog rows (DEV-130), agent drafting, adaptive questions (DEV-126) and the prefilled proposal builder (§7) are not built.
+
+### Next
+- DEV-126 adaptive questionnaires; DEV-130 service catalog (then `item_code` becomes a catalog reference).
+
 ## 2026-12-10: N-04 off-host backups, timed restore drill and PITR plan (FG-104, FG-105)
 
 **Branch:** `claude/backups-restore` (from `main`; no app migration, no infrastructure, nothing scheduled).

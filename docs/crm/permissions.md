@@ -59,6 +59,11 @@ Human and agent identities are separate tables and separate principal kinds; aud
 | | Create agreement draft | ✓ | ✓ | scoped | lifecycle |
 | | Countersign (after verified first installment) | step-up | — | — | lifecycle |
 | | Cancel an agreement | step-up | — | — | lifecycle |
+| | Authorize manual onboarding (no payment gate, reason recorded) | step-up | — | — | lifecycle |
+| Diagnostic | View or save the business profile (each save is a new version) | ✓ | ✓ | scoped | diagnostic |
+| | Draft a diagnostic; add, edit or remove findings, recommendations and roadmap items (draft only); submit; start a new version | ✓ | ✓ | scoped | diagnostic |
+| | Approve a diagnostic (approval queue, hash-bound) | step-up | — | — | diagnostic |
+
 | | Authorize manual onboarding (no payment gate; reason recorded; names each waived project requirement, at least one) | step-up | — | — | project-readiness |
 | | Waive a project requirement (`payment_verified` or `countersigned` only; reason required; one audited approval per requirement) | step-up | — | — | project-readiness |
 | Onboarding | Start checklist (once), accept or return items | ✓ | ✓ | scoped | lifecycle |

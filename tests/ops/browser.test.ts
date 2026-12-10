@@ -474,6 +474,14 @@ const VIEWPORTS = [
     await page.getByRole('button', { name: 'Add lead' }).click();
     await page.getByRole('row', { name: /Panel Plumbing/ }).getByRole('button', { name: 'Convert' }).click();
     await shown(page.getByRole('heading', { name: 'Panel Plumbing' }));
+    // DEV-125: the advisory readiness note, and a profile saved with a free-text industry.
+    await shown(page.getByText(/No approved diagnostic yet \(advisory\)/));
+    await page.getByText('Business profile', { exact: true }).click();
+    await page.getByLabel('Business name').fill('Panel Plumbing');
+    await page.getByLabel('Industry').fill('mobile sauna rental');
+    await page.getByLabel('early launch', { exact: true }).check();
+    await page.getByRole('button', { name: 'Save profile' }).click();
+    await shown(page.getByText('Profile saved as a new version.'));
     await page.getByText('Proposal, agreement and payment').click();
     await page.getByLabel('Scope (client-visible)').fill('Local SEO and booking funnel.');
     await page.getByLabel('Line items').fill('Website rebuild | 1 | 2400\nMonthly SEO | 3 | 500');

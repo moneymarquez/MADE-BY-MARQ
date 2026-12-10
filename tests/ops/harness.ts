@@ -90,6 +90,8 @@ export interface Session {
   get<T = any>(url: string): Promise<{ status: number; body: T }>;
   post<T = any>(url: string, body?: unknown, headers?: Record<string, string>): Promise<{ status: number; body: T }>;
   patch<T = any>(url: string, body?: unknown): Promise<{ status: number; body: T }>;
+  put<T = any>(url: string, body?: unknown): Promise<{ status: number; body: T }>;
+  del<T = any>(url: string): Promise<{ status: number; body: T }>;
   stepUp(): Promise<void>;
 }
 
@@ -139,6 +141,8 @@ export async function harness(over: Record<string, string> = {}): Promise<Harnes
         get: (url) => request(s.cookie, 'GET', url),
         post: (url, body, headers) => request(s.cookie, 'POST', url, body ?? {}, headers),
         patch: (url, body) => request(s.cookie, 'PATCH', url, body ?? {}),
+        put: (url, body) => request(s.cookie, 'PUT', url, body ?? {}),
+        del: (url) => request(s.cookie, 'DELETE', url, {}),
         async stepUp() {
           const pending = idp.issue(email, 'aal1');
           const r = await request(s.cookie, 'POST', '/api/auth/mfa/verify', { pending, factorId: s.factorId, code: fixtureTotp(s.factorId), purpose: 'step_up' });

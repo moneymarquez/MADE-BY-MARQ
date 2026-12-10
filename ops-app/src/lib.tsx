@@ -33,7 +33,7 @@ export function onSignedOut(fn: () => void) {
   return () => { authListeners.delete(fn); };
 }
 
-export async function api<T = any>(method: 'GET' | 'POST' | 'PATCH', path: string, body?: unknown, retried = false): Promise<T> {
+export async function api<T = any>(method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE', path: string, body?: unknown, retried = false): Promise<T> {
   let res: Response;
   try {
     res = await fetch(path, {
@@ -73,6 +73,8 @@ export async function api<T = any>(method: 'GET' | 'POST' | 'PATCH', path: strin
 export const get = <T = any,>(p: string) => api<T>('GET', p);
 export const post = <T = any,>(p: string, b?: unknown) => api<T>('POST', p, b);
 export const patch = <T = any,>(p: string, b?: unknown) => api<T>('PATCH', p, b);
+export const put = <T = any,>(p: string, b?: unknown) => api<T>('PUT', p, b);
+export const del = <T = any,>(p: string) => api<T>('DELETE', p, {});
 
 export type Resource<T> = { state: 'loading' } | { state: 'ready'; data: T } | { state: 'error'; failure: ApiFailure };
 
