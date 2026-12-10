@@ -537,7 +537,7 @@ With the app secret and verify token set, the webhook works even while `OPS_FLAG
 2. Domain: `ops-staging.madebymarquez.com` (https). Production later uses `ops.madebymarquez.com`.
 3. Database: a dedicated Postgres for staging. Put its URL in `OPS_DATABASE_URL` (user with rights on schema `ops` and the `public.ops_schema_migrations` ledger only).
 4. **Migration approval:** run `node dist-server/ops.js migrate:status`, review the pending list, then `node dist-server/ops.js migrate`. Migrations are additive (schema `ops`), each has a down file, and they run under an advisory lock.
-5. Backups: enable the database provider's daily backups. Do one manual restore drill (procedure in `ops/README.md`).
+5. Backups: enable the database provider's daily backups. Off-host backups and the timed restore drill are OT-BACKUP-01.
 
 | Variable | Value | Secret? |
 |---|---|---|
@@ -556,6 +556,41 @@ Never set `OPS_FIXTURE_AUTH_SECRET` on staging or production; fixture auth is re
 **Safe verification.** `GET /readyz` returns `ok` with database, static files, migrations (none pending) and the config manifest (no secrets shown). Then `node dist-server/ops.js seed-academy` (drafts only).
 
 **Expected result:** ready, version attributable to the deployed image. **Evidence / date:** _none yet._
+
+## OT-BACKUP-01 — Off-host ops backups and restore drills
+
+- [ ] **Status:** blocked by OT-STAGING-01
+- **Owner:** owner · **Environment:** staging, then production · **Checkpoint:** E03 · **Field guide:** FG-104, FG-105 (brief N-04)
+
+**Action and reason.** `scripts/ops-backup.sh` makes an encrypted backup of the ops data with a sha-256 manifest. `scripts/ops-restore-drill.sh` restores it into an empty scratch database and proves the counts, ledger sums and migrations match. Both are tested locally. **Nothing runs until you schedule it.** The full procedure, the trade-offs and what's unverified are in [`docs/crm/runbooks/backup-and-restore.md`](../../docs/crm/runbooks/backup-and-restore.md).
+
+1. **Choose the off-host destination:** a different provider or account from the database host, for example a Cloudflare R2 bucket (S3-compatible; **unverified** with these scripts). Create a key that can only write to that bucket, if the provider allows it. Set a lifecycle rule for remote retention.
+   Until the upload has run against that bucket, backups are only on the backup host's disk and are **not** off-host.
+   Also keep a copy of `OPS_GOOGLE_TOKEN_KEY` in your password manager, apart from the backups: it isn't in the backup, and without it restored Google tokens can't be decrypted.
+2. **Choose retention:** days of daily backups to keep locally (`--retention-days`) and remotely (the lifecycle rule).
+3. **Set RPO and RTO** (runbook §5). If the RPO must be shorter than a day, choose a point-in-time recovery option from runbook §6 (WAL-G, pgBackRest or a managed provider). That's a separate build.
+4. **Create the encryption key on your own device:** `age-keygen -o ops-backup.key`. The public key (`age1…`) goes to the backup job. Store the private key in your password manager and give it only to the drill job. Never paste either in a chat, issue or PR.
+5. **Set the variables in Dokploy** (job → Environment), never in chat:
+
+| Variable | Value | Secret? |
+|---|---|---|
+| `OPS_DATABASE_URL` | the environment's ops database URL (backup job) | **yes** |
+| `OPS_BACKUP_DIR` | a persistent volume path in the job container | no |
+| `OPS_BACKUP_AGE_RECIPIENT` | the age public key (backup job) | no |
+| `OPS_BACKUP_AGE_IDENTITY` or `OPS_BACKUP_AGE_IDENTITY_FILE` | the age private key, or a mounted file holding it (drill job only) | **yes** |
+| `OPS_BACKUP_RETENTION_DAYS` | your local retention | no |
+| `OPS_BACKUP_S3_BUCKET`, `OPS_BACKUP_S3_ENDPOINT`, `OPS_BACKUP_S3_PREFIX` | the off-host bucket (**unverified**) | no |
+| `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` | the bucket's write key | **yes** |
+| `OPS_RESTORE_DATABASE_URL` | an empty scratch database, created for each drill (drill job only) | **yes** |
+
+6. **Schedule:** a daily backup job (`scripts/ops-backup.sh`) and a quarterly drill job (`scripts/ops-restore-drill.sh`) in Dokploy (runbook §4; Dokploy's scheduling and alerting are **unverified**). Make sure a failed run alerts you.
+7. **First drill:** run the drill against a backup downloaded from the off-host bucket, following runbook §7. Record the evidence below (runbook §8).
+
+**Prerequisites:** OT-STAGING-01 (a database to back up). **Blocks:** production use without a tested recovery (E03).
+
+**Safe verification.** The drill prints `"ok": true` and exits 0 against a scratch database restored from the **off-host** copy. Point it at the source database once and confirm it refuses with exit 2.
+
+**Expected result:** daily encrypted backups off-host, a quarterly drill, and a measured RTO and RPO. **Evidence / date:** _none yet._ Record: the drill date, the backup name and `recovery_point`, `total_ms`, the measured RTO (including provisioning and download) and the RPO achieved.
 
 ## OT-STAGING-02 — Synthetic end-to-end run and rollout decision
 
