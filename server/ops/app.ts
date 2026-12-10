@@ -32,6 +32,7 @@ import * as pay from './pay';
 import * as intake from './intake';
 import * as wa from './messaging';
 import * as recon from './reconciliation';
+import * as billing from './billing';
 import { safeEqual } from './crypto';
 import { transition, blockers, nextStage, STAGES, type EngagementRow } from './lifecycle';
 import { replay } from './outbox';
@@ -678,6 +679,19 @@ export async function buildOpsApp(deps: OpsAppDeps): Promise<FastifyInstance> {
   route('GET', '/api/billing/reconciliation', { query: z.object({ status: z.enum(['open', 'resolved', 'all']).optional() }) }, (ctx, { query }) => recon.queue(ctx, query.status ?? 'open'));
   route('POST', '/api/billing/reconciliation/run', { body: z.object({ from: iso, to: iso }).strict() }, (ctx, { body }) => recon.runNow(ctx, body));
   route('POST', '/api/billing/reconciliation/items/:id/resolve', { params: idParams, body: z.object({ note: shortText(2000) }).strict() }, (ctx, { params, body }) => recon.resolveItem(ctx, params.id, body.note));
+  // ── Billing tab (DEV-040, D-11). Read model plus owner-only actions that
+  // reuse the pay-link and reconciliation functions. Bodies are strict and
+  // carry no amount; there is no "mark paid" and no refund route.
+  route('GET', '/api/billing', {}, (ctx) => billing.overview(ctx));
+  route('POST', '/api/billing/installments/:id/pay-link/rotate', { params: idParams, body: empty }, (ctx, { params }) => billing.rotateLink(ctx, params.id));
+  route('POST', '/api/billing/installments/:id/pay-link/revoke', { params: idParams, body: z.object({ reason: shortText(200) }).strict() }, (ctx, { params, body }) => billing.revokeLink(ctx, params.id, body.reason));
+  route('POST', '/api/billing/export', { body: z.object({ view: z.enum(['ledger', 'installments']) }).strict() }, async (ctx, { body, req, reply }) => {
+    const out = await billing.exportCsv(ctx, body.view);
+    // The ops UI asks for JSON (so a stale step-up goes through its dialog);
+    // other callers get the file itself.
+    if (String(req.headers.accept ?? '').includes('application/json')) return out;
+    return reply.header('Content-Type', 'text/csv; charset=utf-8').header('Content-Disposition', `attachment; filename="${out.filename}"`).send(out.csv);
+  });
   // Broker endpoints for the website's /#/pay/<token> page. Any failed check
   // gets the same bare 404 as an unknown route, so nothing about the
   // configuration leaks. The body is the token only; amounts are never read.

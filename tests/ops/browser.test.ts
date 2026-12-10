@@ -101,12 +101,12 @@ const VIEWPORTS = [
   }
 
   for (const vp of VIEWPORTS) {
-    it(`owner sees all six sections, each accessible (${vp.name})`, async () => {
+    it(`owner sees all seven sections, each accessible (${vp.name})`, async () => {
       const ctx = await browser.newContext({ bypassCSP: true, viewport: { width: vp.width, height: vp.height } });
       const page = await ctx.newPage();
       await signIn(page, 'owner@ui.test');
-      await expect.poll(() => navNames(page)).toEqual(['Overview', 'Outreach', 'Onboarding', 'Projects', 'Analytics', 'Team']);
-      for (const s of ['overview', 'outreach/pipeline', 'outreach/leads', 'onboarding', 'projects', 'team', 'analytics']) {
+      await expect.poll(() => navNames(page)).toEqual(['Overview', 'Outreach', 'Onboarding', 'Projects', 'Billing', 'Analytics', 'Team']);
+      for (const s of ['overview', 'outreach/pipeline', 'outreach/leads', 'onboarding', 'projects', 'billing', 'team', 'analytics']) {
         await page.goto(`${ORIGIN}/app/${s}`);
         await page.locator('main [role=status]').first().waitFor({ state: 'detached', timeout: 5000 }).catch(() => {});
         await page.waitForLoadState('networkidle');
@@ -117,14 +117,16 @@ const VIEWPORTS = [
       await ctx.close();
     }, 60_000);
 
-    it(`staff nav omits Analytics and a direct link is denied (${vp.name})`, async () => {
+    it(`staff nav omits Billing and Analytics and a direct link is denied (${vp.name})`, async () => {
       const ctx = await browser.newContext({ bypassCSP: true, viewport: { width: vp.width, height: vp.height } });
       const page = await ctx.newPage();
       await signIn(page, 'staff@ui.test');
       await expect.poll(() => navNames(page)).toEqual(['Overview', 'Outreach', 'Onboarding', 'Projects', 'Team']);
-      await page.goto(`${ORIGIN}/app/analytics`);
-      await shown(page.getByText('You don’t have access to this'));
-      await axe(page, `staff denied (${vp.name})`);
+      for (const s of ['analytics', 'billing']) {
+        await page.goto(`${ORIGIN}/app/${s}`);
+        await shown(page.getByText('You don’t have access to this'));
+        await axe(page, `staff denied ${s} (${vp.name})`);
+      }
       await ctx.close();
     }, 60_000);
   }
@@ -433,7 +435,7 @@ const VIEWPORTS = [
     await ctx.close();
   }, 60_000);
 
-  it('Partner Login: the owner sets a private password, then signs in by username and reaches all six sections (phone)', async () => {
+  it('Partner Login: the owner sets a private password, then signs in by username and reaches all seven sections (phone)', async () => {
     const { claimUrl } = await bootstrapOwner(h.db, ORIGIN, 'mbm-ui-owner', 'Made by Marq UI', 'zebra@ui.test', 24, 'fluffyzebra');
     const password = `Pw-${randomUUID()}`; // generated per run, never a fixed value
     const ctx = await browser.newContext({ bypassCSP: true, viewport: { width: 390, height: 844 } });
@@ -453,8 +455,8 @@ const VIEWPORTS = [
     await page.getByRole('button', { name: 'Verify and sign in' }).click();
     await page.waitForURL(`${ORIGIN}/app/overview`);
     await shown(page.getByRole('heading', { name: 'Overview', level: 1 }));
-    // All six sections through the phone "More" sheet, with the active one marked.
-    for (const [name, path] of [['Outreach', 'outreach'], ['Onboarding', 'onboarding'], ['Projects', 'projects'], ['Team', 'team'], ['Analytics', 'analytics'], ['Overview', 'overview']]) {
+    // All seven sections through the phone "More" sheet, with the active one marked.
+    for (const [name, path] of [['Outreach', 'outreach'], ['Onboarding', 'onboarding'], ['Projects', 'projects'], ['Billing', 'billing'], ['Team', 'team'], ['Analytics', 'analytics'], ['Overview', 'overview']]) {
       await page.getByRole('button', { name: 'More' }).click();
       await page.getByRole('navigation', { name: 'Sections' }).getByRole('link', { name }).click();
       await page.waitForURL(`${ORIGIN}/app/${path}`);
@@ -507,6 +509,87 @@ const VIEWPORTS = [
     await shown(page.getByText('Your password was changed and every existing session was signed out.'));
     await ctx.close();
   }, 90_000);
+
+  it('Billing tab: a new owner sees balances, payments and the queue, rotates and revokes a link and resolves an item; no mark-paid or refund button (desktop and phone)', async () => {
+    // A new owner (the owner sign-in limiter allows 10 a minute).
+    const bo = await h.user('billing-owner@ui.test', 'owner');
+    const lead = (await bo.post('/api/leads', { businessName: 'Billing UI Co', contactEmail: 'b@billing-ui.example', contactName: 'Bea' })).body;
+    const conv = (await bo.post(`/api/leads/${lead.id}/convert`, {})).body;
+    const p = (await bo.post(`/api/engagements/${conv.engagementId}/proposals`, { currency: 'USD', scope: 'Work', lineItems: [{ description: 'Work', quantity: 1, unitMinor: 120_000 }], paymentPlan: [{ label: 'Full', percent: 100, dueDays: 0 }] })).body;
+    const hash = (await h.db.query(`select content_hash from ops.proposal_versions where id=$1`, [p.id])).rows[0].content_hash;
+    await bo.post(`/api/proposals/${p.id}/submit`, {});
+    const decide = async (kind: string) => {
+      for (const a of ((await bo.get('/api/approvals')).body as Array<{ id: string; kind: string; subject_hash: string }>).filter((x) => x.kind === kind)) {
+        await bo.post(`/api/approvals/${a.id}/decide`, { approve: true, subjectHash: a.subject_hash, reason: null });
+      }
+    };
+    await decide('proposal');
+    await bo.post(`/api/proposals/${p.id}/record-acceptance`, { contentHash: hash, contactId: conv.contactId });
+    const ag = (await bo.post(`/api/proposals/${p.id}/agreement`, { templateRef: 'mbm-services', templateVersion: '2026-1', agencySignerName: 'Owner', agencySignerEmail: 'owner@example.test' })).body;
+    await decide('agreement_send');
+    await h.work();
+    expect((await bo.post('/api/dev/simulate/signature', { agreementId: ag.id })).status).toBe(200);
+    const inst = (await h.db.query(`select i.id from ops.billing_installments i join ops.billing_schedules s on s.id=i.schedule_id where s.engagement_id=$1`, [conv.engagementId])).rows[0].id;
+    expect((await bo.post(`/api/installments/${inst}/pay-link`, {})).status).toBe(200);
+    await h.db.query(`insert into ops.reconciliation_items (organization_id, source, kind, dedupe_key, provider_ref, currency, actual_minor, livemode) values ($1,'webhook','unmatched_event','ui:orphan','dp_ui_orphan','usd',999,false)`, [h.orgId]);
+
+    const noMoneyButtons = async (page: Page) => expect(await page.getByRole('button', { name: /mark.*paid|refund/i }).count()).toBe(0);
+
+    // Desktop: everything, then the three owner actions.
+    let ctx = await browser.newContext({ bypassCSP: true, viewport: { width: 1366, height: 900 } });
+    let page = await ctx.newPage();
+    await signIn(page, 'billing-owner@ui.test');
+    await expect.poll(() => navNames(page)).toContain('Billing');
+    await page.getByRole('navigation', { name: 'Sections' }).getByRole('link', { name: 'Billing' }).click();
+    await page.waitForURL(`${ORIGIN}/app/billing`);
+    await shown(page.getByRole('heading', { name: 'Billing', level: 1 }));
+    const main = page.locator('main');
+    await expect.poll(() => main.innerText()).toContain('Balances by engagement');
+    await expect.poll(() => main.getByRole('table').first().innerText()).toContain('Billing UI Co');
+    await expect.poll(() => main.innerText()).toContain('Payments off');
+    await expect.poll(() => main.innerText()).toContain('dp_ui_orphan');
+    await expect.poll(() => main.getByRole('button', { name: /^Export ledger/ }).count()).toBe(1);
+    await noMoneyButtons(page);
+    await page.waitForLoadState('networkidle');
+    await axe(page, 'billing (desktop)');
+
+    await main.getByRole('button', { name: /^Resolve: unmatched event/ }).click();
+    await page.getByLabel('Resolution note').fill('Test dispute, not a client');
+    await page.getByRole('button', { name: 'Resolve', exact: true }).click();
+    await shown(page.getByText('Item resolved.'));
+    await expect.poll(() => main.innerText()).not.toContain('dp_ui_orphan');
+
+    await main.getByRole('button', { name: /^Revoke link: payment 1 of/ }).click();
+    await page.getByLabel('Reason (recorded)').fill('Client asked for a new date');
+    await page.getByRole('button', { name: 'Revoke link', exact: true }).click();
+    await shown(page.getByText('Pay link revoked.'));
+    await expect.poll(() => main.getByRole('button', { name: /^Revoke link: payment 1 of/ }).count()).toBe(0);
+
+    await main.getByRole('button', { name: /^Rotate link: payment 1 of/ }).click();
+    await shown(page.getByText('New pay link issued.'));
+    await expect.poll(() => page.getByLabel('New pay link (shown once)').inputValue()).toContain('/#/pay/');
+    await noMoneyButtons(page);
+    await axe(page, 'billing after actions (desktop)');
+    await page.screenshot({ path: join(process.cwd(), 'test-results', 'ops-billing-desktop.png'), fullPage: true }).catch(() => {});
+    const actions = (await h.db.query(`select action from ops.audit_events where actor_id=$1 and outcome='succeeded' and action in ('reconciliation.resolve','pay_link.revoked','pay_link.issued') order by occurred_at`, [bo.membershipId])).rows.map((r: { action: string }) => r.action);
+    expect(actions.slice(-3)).toEqual(['reconciliation.resolve', 'pay_link.revoked', 'pay_link.issued']);
+    await ctx.close();
+
+    // Phone: the same section through the "More" sheet, accessible.
+    ctx = await browser.newContext({ bypassCSP: true, viewport: { width: 390, height: 844 } });
+    page = await ctx.newPage();
+    await signIn(page, 'billing-owner@ui.test');
+    await expect.poll(() => navNames(page)).toContain('Billing');
+    await page.getByRole('navigation', { name: 'Sections' }).getByRole('link', { name: 'Billing' }).click();
+    await page.waitForURL(`${ORIGIN}/app/billing`);
+    await expect.poll(() => page.locator('main').innerText()).toContain('Billing UI Co');
+    await expect.poll(() => page.locator('main').innerText()).toContain('Nothing to reconcile.');
+    await noMoneyButtons(page);
+    await page.waitForLoadState('networkidle');
+    await axe(page, 'billing (phone)');
+    await page.screenshot({ path: join(process.cwd(), 'test-results', 'ops-billing-phone.png'), fullPage: true }).catch(() => {});
+    await ctx.close();
+  }, 120_000);
 
   it('public site footer: "Partner Login" opens the ops sign-in page at every viewport', async () => {
     // Build the marketing site twice: once with the ops sign-in URL configured

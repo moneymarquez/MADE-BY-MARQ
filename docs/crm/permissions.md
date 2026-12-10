@@ -81,6 +81,10 @@ Human and agent identities are separate tables and separate principal kinds; aud
 | | Run reconciliation on demand (read-only at Stripe) | step-up | — | — | reconciliation |
 | | Resolve a reconciliation item with a note (audited; changes no money) | step-up | — | — | reconciliation |
 | | Mark paid, or issue a refund | — | — | — | none: no such route. Refunds are made in the Stripe Dashboard and arrive by webhook |
+| | Billing tab: balances by engagement, payment states, refunds, disputes, pay-link and checkout status (`GET /api/billing`; D-11) | ✓ | ✓ (read-only) | — | billing-tab, browser |
+| | Billing tab: checkout, refund and dispute history (signed provider events) | ✓ | — | — | billing-tab |
+| | Rotate or revoke a pay link from Billing (`/api/billing/installments/:id/pay-link/rotate`, `…/revoke`; reuses the pay-link functions; audited) | step-up | — | — | billing-tab, browser |
+| | Export ledger or payments CSV (`POST /api/billing/export`; integers of minor units plus currency; formula cells escaped; audited) | step-up | — | — | billing-tab |
 | Analytics | Funnel, sources, latency, billing, agents, operations | ✓ | ✓ | — | lifecycle (E02), browser |
 | | Replay a dead-lettered job | ✓ | — | — | outbox-crm |
 
