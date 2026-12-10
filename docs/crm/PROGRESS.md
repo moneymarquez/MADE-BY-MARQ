@@ -11,8 +11,9 @@ Evidence labels: **confirmed** (a test or command in this repository showed it),
 | #51 | DEV-013: disputes, partial refunds, async payments, reconciliation (append-only ledger; job off by default) | main | 0023 | green |
 | #52 | DEV-140/141: draft plan from the accepted option; dependencies, progress, health with reasons | #50 | none | green |
 | #53 | DEV-062 + FG-133: person page, onboarding checklist, owner-only access removal in one transaction | main | none | green |
-| #54 | Task Desk run from a generated task (no duplicate task); D-29 five-diagnostic checkpoint (notice only, no switch) | #52 | none | re-running after a test-timing fix |
-| #55 | N-04: encrypted ops backups, scratch-DB restore drill, runbook; nothing scheduled | main | none | running |
+| #54 | Task Desk run from a generated task (no duplicate task); D-29 five-diagnostic checkpoint (notice only, no switch) | #52 | none | green (after a test-timing fix) |
+| #55 | N-04: encrypted ops backups, scratch-DB restore drill, runbook; nothing scheduled | main | none | green |
+| #56 | DEV-040 Billing tab v1: balances, installments, reconciliation queue; owner-only CSV and link actions; manager read-only (D-11) | #51 | none | green |
 
 **Fixes made during review:**
 - a flaky sealed-secret tamper test (fixed on #50; the same test on main and the other branches can still flake until #50 merges);
@@ -22,7 +23,8 @@ Evidence labels: **confirmed** (a test or command in this repository showed it),
 **Owner review points:**
 - the #52 default roles and health thresholds;
 - #53 removal suspends rather than deletes, and ends sessions in every organization;
-- the #55 RPO/RTO and destination (OT-BACKUP-01).
+- the #55 RPO/RTO and destination (OT-BACKUP-01);
+- **D-42**: should pay-link issue and revoke on the client record become owner-only?
 
 ## 2026-12-10 (day): owner review of #38/#39; readiness policy; next roadmap batch
 
