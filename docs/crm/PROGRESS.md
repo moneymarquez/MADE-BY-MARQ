@@ -4,6 +4,54 @@ Newest first. Each entry records what changed, what was verified and how, what i
 
 Evidence labels: **confirmed** (a test or command in this repository showed it), **inferred** (follows from code that was read, not executed end to end), **unverified** (needs a live service or the owner).
 
+## 2026-12-10: DEV-040 Billing tab v1
+
+**Branch:** `claude/dev-040-billing-tab` (from `claude/dev-013-reconciliation`, draft PR #51). Synthetic and fixture data only: no live Stripe call, no payment and no refund was made. Payment flags stay off by default. No migration.
+
+### Done
+
+- **Server** (`server/ops/billing.ts`, routes in `server/ops/app.ts`):
+  - `GET /api/billing`: balances by engagement (per currency and mode), where paid, refunded, disputes and net are ledger sums; scheduled and outstanding come from the stored installment amounts.
+  - Each installment shows its state, `refunded_minor`, its refunds (`billing_refunds`) and disputes (`billing_disputes`), the latest pay link's status (none, issued, opened, expired or revoked) and the checkout status. The checkout reference itself is not sent to the browser.
+  - The payments mode (`live`, `test`, `fixture` or `off`, plus paused) drives the test/live badge.
+  - History (owner only): the signed provider events applied to installments.
+  - The reconciliation queue is #51's `GET /api/billing/reconciliation`, and resolving an item uses #51's resolve route.
+- **Owner-only actions** (fresh step-up; denials audited):
+  - `POST /api/billing/installments/:id/pay-link/rotate` and `…/revoke` call the existing `issuePayLink` and `revokePayLink`, which audit `pay_link.issued` and `pay_link.revoked`.
+  - `POST /api/billing/export` with `{ view: "ledger" | "installments" }` returns `text/csv` (JSON `{ filename, csv }` when the caller accepts JSON, as the UI does, so a stale step-up goes through its dialog). Amounts are integers of minor units plus a `currency` column. Text cells starting with `=`, `+`, `-`, `@`, tab or CR get a leading apostrophe, then RFC 4180 quoting. Every export is audited (`billing.export`, with view and row count).
+  - All bodies are strict and carry no amount. There is no "mark paid" and no refund route.
+- **Permissions (D-11):** owner everything; manager read-only balances and payment states (no history, no export, no actions: 403); staff and clients 403.
+- **UI** (`ops-app/src/billing.tsx`): a Billing section in the Business group, for owner and manager only (D-35 A), hidden from staff. It has the mode badge, balances, payments with Rotate and Revoke (owner), the queue with Resolve (owner, with a note), history (owner) and the two CSV exports (owner). There is no mark-paid or refund button; the page says refunds are made in the Stripe Dashboard.
+
+### Evidence
+
+- **confirmed:**
+  - `tests/ops/billing-tab.test.ts` (12 tests):
+    - balances equal the ledger sums;
+    - installments show refunds and disputes;
+    - the queue lists open items;
+    - the owner resolves an item, and it is audited;
+    - rotate and revoke are audited;
+    - the manager is read-only: actions and export are 403, and the denials are audited;
+    - staff and client 403;
+    - CSV escaping, as a unit test and through the export;
+    - the export is audited;
+    - no amount is accepted (400);
+    - no mark-paid or refund route (404 on 14 plausible routes and a PATCH);
+    - per-organization isolation.
+  - `tests/ops/browser.test.ts`:
+    - a new owner at desktop and phone, axe-clean;
+    - resolve, revoke and rotate through the UI, all audited;
+    - no money buttons;
+    - the owner nav now has seven sections, and staff nav omits Billing (a direct link is denied).
+  - `tsc -b`, the server `tsc`, lint, `build` and `build:ops` pass. The full suite passes: 391 tests, including the browser test.
+- **unverified:** real Stripe data in the tab (staging, OT-STRIPE-01).
+
+### Outstanding
+
+- The engagement record's existing pay-link route (`POST /api/installments/:id/pay-link`, and revoke) still allows managers, as before. Under D-11 the owner may want that narrowed to owner-only; not changed here so the existing record flow and tests are unchanged.
+- Dispute and Stripe fees are still not modelled (see DEV-013). Installment lists are capped at 500 rows and history at 200, with no paging yet.
+
 ## 2026-12-10: DEV-013 reconciliation, disputes and partial refunds (FG-079)
 
 **Branch:** `claude/dev-013-reconciliation` (from `main`). Fixture providers only: no live Stripe call, no payment and no refund was made. Every payment flag stays off by default.
