@@ -41,7 +41,7 @@ export interface SopInput {
   scenarios: Array<{ key: string; description: string; fixture: Record<string, unknown>; expected: Record<string, unknown> }>;
 }
 
-const SECRETISH = /(sk_(live|test)_|whsec_|-----BEGIN|api[_-]?key\s*[:=]|password\s*[:=]|eyJhbGci)/i;
+export const SECRETISH = /(sk_(live|test)_|whsec_|-----BEGIN|api[_-]?key\s*[:=]|password\s*[:=]|eyJhbGci)/i;
 
 export async function createSopVersion(ctx: Ctx, i: SopInput) {
   const m = requireRole(ctx, 'owner', 'manager');
@@ -232,15 +232,29 @@ export async function agentGate(q: Queryable, ctx: Pick<Ctx, 'cfg'>, agentId: st
   if (a.status !== 'active') reasons.push(`Agent is ${a.status}.`);
   if (Number(a.spent_minor) + estimateMinor > Number(a.budget_minor)) reasons.push('Budget exhausted.');
   if (!(await one(q, `select 1 from ops.agent_assignments where agent_id=$1 and project_id=$2 and revoked_at is null`, [agentId, projectId]))) reasons.push('Agent is not assigned to this project.');
-  const cap = await one<{ status: string; sop_version_id: string; evaluation_id: string }>(q, `select status, sop_version_id, evaluation_id from ops.agent_capabilities where agent_id=$1 and capability=$2`, [agentId, capability]);
-  if (!cap || cap.status !== 'active') reasons.push(`Capability "${capability}" is not active.`);
-  const current = await one<{ id: string; body: string; allowed_objects: string[]; prohibited_actions: string[] }>(q, `select id, body, allowed_objects, prohibited_actions from ops.sop_versions where role_folder_id=$1 and status='approved'`, [a.role_folder_id]);
+  const cert = await certification(q, agentId, a.role_folder_id, { capability });
+  reasons.push(...cert.reasons);
+  return { reasons, sopVersionId: cert.sop?.id ?? null, sop: cert.sop };
+}
+
+/** Is an agent's capability a CURRENT certification? Empty reasons = yes:
+ *  the capability is active, its SOP version is still the role's approved
+ *  SOP, and the latest evaluation of that SOP passed. Used by agentGate
+ *  (by capability name) and by execution grants (by capability id). */
+export async function certification(q: Queryable, agentId: string, roleFolderId: string, by: { capability: string } | { capabilityId: string }): Promise<{ reasons: string[]; sop: { id: string; body: string; allowed_objects: string[]; prohibited_actions: string[] } | null }> {
+  const reasons: string[] = [];
+  const cap = 'capability' in by
+    ? await one<{ capability: string; status: string; sop_version_id: string }>(q, `select capability, status, sop_version_id from ops.agent_capabilities where agent_id=$1 and capability=$2`, [agentId, by.capability])
+    : await one<{ capability: string; status: string; sop_version_id: string }>(q, `select capability, status, sop_version_id from ops.agent_capabilities where agent_id=$1 and id=$2`, [agentId, by.capabilityId]);
+  const name = 'capability' in by ? by.capability : (cap?.capability ?? 'required certification');
+  if (!cap || cap.status !== 'active') reasons.push(`Capability "${name}" is not active.`);
+  const current = await one<{ id: string; body: string; allowed_objects: string[]; prohibited_actions: string[] }>(q, `select id, body, allowed_objects, prohibited_actions from ops.sop_versions where role_folder_id=$1 and status='approved'`, [roleFolderId]);
   if (cap && (!current || current.id !== cap.sop_version_id)) reasons.push('Certification is stale: the approved SOP changed since promotion.');
   if (cap) {
     const ev = await one<{ status: string }>(q, `select status from ops.evaluations where sop_version_id=$1 order by created_at desc limit 1`, [cap.sop_version_id]);
     if (ev?.status !== 'passed') reasons.push('Latest evaluation of this SOP did not pass.');
   }
-  return { reasons, sopVersionId: current?.id ?? null, sop: current ?? null };
+  return { reasons, sop: current ?? null };
 }
 
 /** Supervised execution: produces a DRAFT artifact for review, never a

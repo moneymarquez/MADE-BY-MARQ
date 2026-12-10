@@ -34,6 +34,10 @@ import * as intake from './intake';
 import * as wa from './messaging';
 import * as dx from './diagnostics';
 import * as aq from './adaptive';
+import * as cat from './catalog';
+import * as mods from './modules';
+import * as ex from './execution';
+
 
 
 import * as recon from './reconciliation';
@@ -696,6 +700,74 @@ export async function buildOpsApp(deps: OpsAppDeps): Promise<FastifyInstance> {
   route('PUT', '/api/adaptive-questionnaires/:id/answers', { params: idParams, body: z.object({ answers: aq.answersSchema }).strict() }, (ctx, { params, body }) => aq.saveAnswers(ctx, params.id, body.answers));
   route('POST', '/api/adaptive-questionnaires/:id/submit', { params: idParams, body: z.object({ answers: aq.answersSchema.optional() }).strict() }, (ctx, { params, body }) => aq.submitAdaptive(ctx, params.id, body.answers));
   route('POST', '/api/adaptive-questionnaires/:id/prefill-diagnostic', { params: idParams, body: empty.optional() }, (ctx, { params }) => aq.prefillDiagnostic(ctx, params.id));
+  // ── Service catalog, module registry, connectors, installations (DEV-130/160/161) ──
+  // Read: internal roles. Drafts: owner and manager. Approvals go through the
+  // queue (owner + step-up). Clients never (requireRole/internal refuse them).
+  const code = z.string().regex(cat.CODE_RE, 'must be a code like WEB-01');
+  const familyKey = z.string().regex(cat.FAMILY_KEY_RE, 'lowercase letters, digits and _');
+  const flagName = z.string().regex(cat.FLAG_NAME_RE, 'must look like OPS_FLAG_SOMETHING');
+  const sourceRef = z.string().trim().min(1).max(300);
+  const importBody = z.object({ format: z.enum(['json', 'csv']), source: z.enum(['owner_catalog', 'import']).default('import'), rows: z.array(z.unknown()).max(2000).optional(), csv: z.string().max(4_000_000).optional() }).strict()
+    .refine((b) => (b.format === 'json' ? b.rows !== undefined && b.csv === undefined : b.csv !== undefined && b.rows === undefined), 'Send rows for json or csv for csv.');
+  route('GET', '/api/catalog/families', {}, (ctx) => cat.listFamilies(ctx));
+  route('POST', '/api/catalog/families', { body: z.object({ key: familyKey, title: shortText(120), description: z.string().trim().max(2000).nullish(), sort: z.number().int().min(0).max(10000).optional() }).strict() }, (ctx, { body }) => cat.createFamily(ctx, body));
+  route('GET', '/api/catalog/items', { query: z.object({ family: familyKey.optional(), active: z.enum(['true', 'false']).optional() }).strict() }, (ctx, { query }) => cat.listItems(ctx, { familyKey: query.family, active: query.active === undefined ? undefined : query.active === 'true' }));
+  const itemFields = { name: shortText(200), familyKey, phase: z.string().trim().min(1).max(80).nullish(), complexity: z.enum(cat.COMPLEXITIES).nullish(), unit: z.enum(cat.UNITS).nullish() };
+  route('POST', '/api/catalog/items', { body: z.object({ code, ...itemFields, content: cat.catalogContentSchema.optional(), sourceRef: sourceRef.nullish() }).strict() }, (ctx, { body }) => cat.createItem(ctx, body));
+  route('GET', '/api/catalog/items/:id', { params: idParams }, (ctx, { params }) => cat.getItem(ctx, params.id));
+  route('PATCH', '/api/catalog/items/:id', { params: idParams, body: z.object(itemFields).partial().strict() }, (ctx, { params, body }) => cat.updateItem(ctx, params.id, body));
+  route('POST', '/api/catalog/items/:id/retire', { params: idParams, body: empty.optional() }, (ctx, { params }) => cat.retireItem(ctx, params.id));
+  route('POST', '/api/catalog/items/:id/versions', { params: idParams, body: cat.catalogContentSchema }, (ctx, { params, body }) => cat.newVersion(ctx, cat.CATALOG, params.id, body));
+  route('PATCH', '/api/catalog/versions/:id', { params: idParams, body: cat.catalogContentSchema }, (ctx, { params, body }) => cat.updateDraftVersion(ctx, cat.CATALOG, params.id, body));
+  route('POST', '/api/catalog/versions/:id/submit', { params: idParams, body: empty.optional() }, (ctx, { params }) => cat.submitVersion(ctx, cat.CATALOG, params.id));
+  route('GET', '/api/catalog/versions/:id/usable', { params: idParams }, (ctx, { params }) => cat.usableInProposal(ctx, params.id));
+  route('POST', '/api/catalog/import/dry-run', { body: importBody }, (ctx, { body }) => cat.catalogImportDryRun(ctx, body));
+  route('POST', '/api/catalog/import/:id/apply', { params: idParams, body: empty.optional() }, (ctx, { params }) => cat.catalogImportApply(ctx, params.id));
+
+  route('GET', '/api/modules', {}, (ctx) => mods.listModules(ctx));
+  const moduleFields = { name: shortText(200), familyKey: familyKey.nullish(), featureFlag: flagName.nullish() };
+  route('POST', '/api/modules', { body: z.object({ code, ...moduleFields, content: cat.moduleContentSchema.optional(), sourceRef: sourceRef.nullish() }).strict() }, (ctx, { body }) => mods.createModule(ctx, body));
+  route('GET', '/api/modules/:id', { params: idParams }, (ctx, { params }) => mods.getModule(ctx, params.id));
+  route('PATCH', '/api/modules/:id', { params: idParams, body: z.object({ ...moduleFields, implementationStatus: z.enum(['planned', 'available']), codeRef: z.string().trim().min(1).max(300).nullable() }).partial().strict() }, (ctx, { params, body }) => mods.updateModule(ctx, params.id, body));
+  route('POST', '/api/modules/:id/retire', { params: idParams, body: empty.optional() }, (ctx, { params }) => mods.retireModule(ctx, params.id));
+  route('POST', '/api/modules/:id/versions', { params: idParams, body: cat.moduleContentSchema }, (ctx, { params, body }) => cat.newVersion(ctx, mods.MODULES, params.id, body));
+  route('PATCH', '/api/module-versions/:id', { params: idParams, body: cat.moduleContentSchema }, (ctx, { params, body }) => cat.updateDraftVersion(ctx, mods.MODULES, params.id, body));
+  route('POST', '/api/module-versions/:id/submit', { params: idParams, body: empty.optional() }, (ctx, { params }) => cat.submitVersion(ctx, mods.MODULES, params.id));
+  route('POST', '/api/modules/import/dry-run', { body: importBody }, (ctx, { body }) => mods.moduleImportDryRun(ctx, body));
+  route('POST', '/api/modules/import/:id/apply', { params: idParams, body: empty.optional() }, (ctx, { params }) => mods.moduleImportApply(ctx, params.id));
+
+  const connectorFields = {
+    name: shortText(120), providerKind: z.string().regex(/^[a-z][a-z0-9_]{1,40}$/), capabilities: z.array(z.string().regex(/^[a-z][a-z0-9_-]{0,60}$/)).max(50),
+    credentialRefNames: z.array(z.string().max(80)).max(20), flagName: flagName.nullish(), notes: z.string().trim().max(2000).nullish(),
+  };
+  route('GET', '/api/connectors', {}, (ctx) => mods.listConnectors(ctx));
+  route('POST', '/api/connectors', { body: z.object({ key: z.string().regex(cat.CONNECTOR_KEY_RE), ...connectorFields, capabilities: connectorFields.capabilities.optional(), credentialRefNames: connectorFields.credentialRefNames.optional() }).strict() }, (ctx, { body }) => mods.createConnector(ctx, body));
+  route('PATCH', '/api/connectors/:id', { params: idParams, body: z.object({ ...connectorFields, status: z.enum(['planned', 'fixture', 'live_ready']) }).partial().strict() }, (ctx, { params, body }) => mods.updateConnector(ctx, params.id, body));
+
+  route('GET', '/api/clients/:id/modules', { params: idParams }, (ctx, { params }) => mods.listInstallations(ctx, params.id));
+  route('POST', '/api/clients/:id/modules', { params: idParams, body: z.object({ projectId: uuid.nullish(), moduleVersionId: uuid, config: z.record(z.string().max(80), z.unknown()).optional(), connectorIds: z.array(uuid).max(30).optional() }).strict() },
+    (ctx, { params, body }) => mods.createInstallation(ctx, { ...body, clientId: params.id }));
+  route('GET', '/api/module-installations/:id', { params: idParams }, (ctx, { params }) => mods.getInstallation(ctx, params.id));
+  route('POST', '/api/module-installations/:id/checklist', { params: idParams, body: z.object({ key: z.string().regex(/^(consent:)?[a-z][a-z0-9_-]{0,60}$/), done: z.boolean(), evidence: z.string().trim().max(1000).nullish() }).strict() },
+    (ctx, { params, body }) => mods.setChecklistStep(ctx, params.id, body));
+  route('POST', '/api/module-installations/:id/test', { params: idParams, body: z.object({ results: z.array(z.object({ key: z.string().max(61), passed: z.boolean() }).strict()).min(1).max(50) }).strict() },
+    (ctx, { params, body }) => mods.recordTest(ctx, params.id, body.results));
+  route('POST', '/api/module-installations/:id/transition', { params: idParams, body: z.object({ to: z.enum(mods.INSTALL_STATES), reason: z.string().trim().max(500).nullish(), expectedVersion: z.number().int().min(1) }).strict() },
+    (ctx, { params, body }) => mods.transitionInstallation(ctx, params.id, body.to, body));
+
+  // ── Execution authorization (grants and the gate) ─────────────────────
+  const subject = z.discriminatedUnion('kind', [z.object({ kind: z.literal('agent'), agentId: uuid }).strict(), z.object({ kind: z.literal('membership'), membershipId: uuid }).strict()]);
+  route('GET', '/api/execution/grants', {}, (ctx) => ex.listGrants(ctx));
+  route('POST', '/api/execution/grants', { body: z.object({
+    subject, scopeKind: z.enum(['catalog_item', 'automation_module']), scopeCodes: z.array(code).min(1).max(200), actionClasses: z.array(z.enum(ex.ACTION_CLASSES)).min(1).max(7),
+    budgetCapMinor: z.number().int().min(0).max(1e12), currency: z.string().regex(/^[a-z]{3}$/).optional(), budgetPeriod: z.enum(ex.BUDGET_PERIODS),
+    approvalPolicy: z.enum(ex.APPROVAL_POLICIES), approvalThresholdMinor: z.number().int().min(0).max(1e12).nullish(), requiredCapabilityId: uuid.nullish(),
+    expiresAt: iso, reason: z.string().trim().max(1000).nullish(),
+  }).strict() }, (ctx, { body }) => ex.requestGrant(ctx, body));
+  route('POST', '/api/execution/grants/:id/revoke', { params: idParams, body: z.object({ reason: shortText(500) }).strict() }, (ctx, { params, body }) => ex.revokeGrant(ctx, params.id, body.reason));
+  route('POST', '/api/execution/authorize', { body: z.object({
+    subject, itemOrModuleCode: code, actionClass: z.string().max(40), estimatedCostMinor: z.number().int().min(0).max(1e12), scope: z.enum(['catalog_item', 'automation_module']).optional(),
+  }).strict() }, (ctx, { body }) => ex.checkExecution(ctx, body));
 
   // ── Approvals ─────────────────────────────────────────────────────────
   route('GET', '/api/approvals', {}, (ctx) => appr.pendingApprovals(ctx));

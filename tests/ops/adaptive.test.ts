@@ -333,13 +333,14 @@ describeDb('adaptive questionnaires (API)', () => {
   it('migration 0016: approvals kind check, down then up with live data', async () => {
     const def = async () => (await h.db.query(`select pg_get_constraintdef(oid) d from pg_constraint where conname='approvals_kind_check'`)).rows[0].d as string;
     expect(await def()).toMatch(/question_module/);
-    expect(await rollbackTo(h.db, '0015_diagnostics')).toEqual(expect.arrayContaining(['0016_question_modules']));
+    // Later migrations (0017+) roll back first; 0016 must be among them.
+    expect(await rollbackTo(h.db, '0015_diagnostics')).toContain('0016_question_modules');
     expect(await def()).not.toMatch(/question_module/);
     expect(await def()).toMatch(/'diagnostic'/);
     expect((await h.db.query(`select to_regclass('ops.question_modules') t`)).rows[0].t).toBeNull();
     // Prefilled findings stay with the diagnostic.
     expect((await h.db.query(`select count(*)::int n from ops.diagnostic_findings where evidence->>'source'='adaptive_questionnaire'`)).rows[0].n).toBeGreaterThan(0);
-    expect(await migrate(h.db)).toEqual(expect.arrayContaining(['0016_question_modules']));
+    expect(await migrate(h.db)).toContain('0016_question_modules');
     expect((await h.db.query(`select to_regclass('ops.adaptive_questionnaires') t`)).rows[0].t).not.toBeNull();
     expect(await def()).toMatch(/question_module/);
   });
