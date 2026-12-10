@@ -240,30 +240,38 @@ function authWords(a: any): string {
   return `Not allowed. ${(a.reasons ?? []).join(' ')}`;
 }
 
-function StartRun({ d, who, kind, presetClient, onClose, onDone }: { d: any; who: Who; kind: 'self' | 'delegate' | 'agent'; presetClient: string | null; onClose: () => void; onDone: () => void }) {
+type Kind = 'self' | 'delegate' | 'agent';
+const KINDS: Array<[Kind, string]> = [['self', 'Do it myself'], ['delegate', 'Delegate'], ['agent', 'Assign to agent']];
+const modeOf = (kind: Kind, who: Who) => (kind === 'agent' ? 'ai_agent' : kind === 'delegate' ? 'human_delegate' : who.role === 'owner' ? 'owner_manual' : 'human_delegate');
+
+/** A task from an approved generated plan, run with the Task Desk. */
+export interface LinkedTask { id: string; title: string; projectId: string; clientId: string; projectName?: string }
+
+function StartRun({ d, who, kind: initial, presetClient, linked, onClose, onDone }: { d: any; who: Who; kind: Kind; presetClient: string | null; linked?: LinkedTask; onClose: () => void; onDone: () => void }) {
   const internal = d.item.audience === 'internal_build';
+  const [kind, setKind] = useState<Kind>(initial);
   const [clients] = useResource<any[]>(internal ? null : '/api/clients');
   const [projects] = useResource<any[]>('/api/projects');
   const [people] = useResource<any[]>(kind === 'delegate' ? '/api/team/assignable' : null);
   const [acad] = useResource<any>(kind === 'agent' ? '/api/academy' : null);
-  const [f, setF] = useState({ clientId: presetClient ?? '', projectId: '', assignee: '' });
+  const [f, setF] = useState({ clientId: linked?.clientId ?? presetClient ?? '', projectId: linked?.projectId ?? '', assignee: '' });
   const [result, setResult] = useState<any>(null);
   const a = useAction();
-  const mode = kind === 'agent' ? 'ai_agent' : kind === 'delegate' ? 'human_delegate' : who.role === 'owner' ? 'owner_manual' : 'human_delegate';
+  const mode = modeOf(kind, who);
   const projectRows = projects.state === 'ready' ? projects.data.filter((p) => internal || !f.clientId || p.client_id === f.clientId) : [];
   const agents: any[] = acad.state === 'ready' ? acad.data.folders.flatMap((x: any) => x.agents) : [];
   const onProject = acad.state === 'ready' ? acad.data.assignments.filter((x: any) => x.project_id === f.projectId) : [];
   const projectAgents = agents.filter((ag) => onProject.some((x: any) => x.agent_id === ag.id));
-  const title = kind === 'self' ? 'Do it myself' : kind === 'delegate' ? 'Delegate' : 'Assign to agent';
+  const title = linked ? 'Do this with Task Desk' : KINDS.find(([k]) => k === kind)![1];
   const submit = (e: FormEvent) => {
     e.preventDefault();
     const assignee = kind === 'delegate' ? { kind: 'membership', id: f.assignee } : kind === 'agent' ? { kind: 'agent', id: f.assignee } : mode === 'human_delegate' ? { kind: 'membership', id: who.membershipId } : null;
     void a.run(async () => {
-      const r = await post<any>(`/api/task-desk/${d.item.code}/runs`, { mode, clientId: internal ? null : f.clientId, projectId: f.projectId, assignee, idempotencyKey: `ui-${crypto.randomUUID()}` });
+      const r = await post<any>(`/api/task-desk/${d.item.code}/runs`, { mode, clientId: internal ? null : f.clientId, projectId: f.projectId, ...(linked ? { taskId: linked.id } : {}), assignee, idempotencyKey: `ui-${crypto.randomUUID()}` });
       setResult(r.run);
       onDone();
       return r;
-    }, (r) => (r?.run.status === 'awaiting_approval' ? { ok: true, text: 'Started. It waits for the owner’s approval in the approval queue.' } : { ok: true, text: 'Started. A task was added to the project.' }));
+    }, (r) => (r?.run.status === 'awaiting_approval' ? { ok: true, text: 'Started. It waits for the owner’s approval in the approval queue.' } : { ok: true, text: linked ? 'Started on the existing task.' : 'Started. A task was added to the project.' }));
   };
   return (
     <Dialog open title={`${title}: ${d.item.code}`} onClose={onClose}>
@@ -277,16 +285,33 @@ function StartRun({ d, who, kind, presetClient, onClose, onDone }: { d: any; who
       ) : (
         <form className="stack" onSubmit={submit}>
           {d.state !== 'approved' ? <p className="note warn">This workflow is a draft, not reviewed by the owner.</p> : null}
+          {linked ? (
+            <>
+              <p className="small">Workflow <span className="mono">{d.item.code}</span> {d.item.name}. The run is linked to the task “{linked.title}”; no new task is created.</p>
+              <fieldset className="stack">
+                <legend>How</legend>
+                {KINDS.map(([k, text]) => {
+                  const m = d.modes[modeOf(k, who)];
+                  return (
+                    <label key={k}>
+                      <input type="radio" name="td-kind" value={k} checked={kind === k} disabled={!m.available} onChange={() => { setKind(k); setF({ ...f, assignee: '' }); }} /> {text}
+                      {m.available ? null : <span className="muted small"> ({m.reason})</span>}
+                    </label>
+                  );
+                })}
+              </fieldset>
+            </>
+          ) : null}
           {internal ? <p className="small">A Made by Marq build: it runs on an internal project, never for a client.</p> : (
             <Field label="Company">
-              <select required value={f.clientId} onChange={(e) => setF({ ...f, clientId: e.target.value, projectId: '' })}>
+              <select required disabled={Boolean(linked)} value={f.clientId} onChange={(e) => setF({ ...f, clientId: e.target.value, projectId: '' })}>
                 <option value="">Choose a company</option>
                 {clients.state === 'ready' ? clients.data.map((x) => <option key={x.id} value={x.id}>{x.name}</option>) : null}
               </select>
             </Field>
           )}
           <Field label="Project" hint="The work becomes a task on this project.">
-            <select required value={f.projectId} onChange={(e) => setF({ ...f, projectId: e.target.value })}>
+            <select required disabled={Boolean(linked)} value={f.projectId} onChange={(e) => setF({ ...f, projectId: e.target.value })}>
               <option value="">Choose a project</option>
               {projectRows.map((p) => <option key={p.id} value={p.id}>{p.name} ({p.client_name})</option>)}
             </select>
@@ -311,8 +336,9 @@ function StartRun({ d, who, kind, presetClient, onClose, onDone }: { d: any; who
             </>
           ) : null}
           {kind === 'self' && who.role !== 'owner' ? <p className="small">You are assigned the task yourself.</p> : null}
+          {linked ? <Field label="Task"><input readOnly value={linked.title} /></Field> : null}
           <div className="row wrap">
-            <button type="submit" disabled={a.busy}>Start</button>
+            <button type="submit" disabled={a.busy || (linked && !d.modes[mode].available)}>Start</button>
             <button type="button" className="secondary" onClick={onClose}>Cancel</button>
           </div>
         </form>
@@ -320,6 +346,19 @@ function StartRun({ d, who, kind, presetClient, onClose, onDone }: { d: any; who
       {a.node}
     </Dialog>
   );
+}
+
+/** "Do this with Task Desk" on a task from an approved generated plan: the
+ *  run dialog with the item, company, project and task chosen for you, and
+ *  all three modes (each subject to the same gates as on the Task Desk). */
+export function TaskDeskRunDialog({ code, task, who, onClose, onDone }: { code: string; task: LinkedTask; who: Who; onClose: () => void; onDone: () => void }) {
+  const [r, reload] = useResource<any>(`/api/task-desk/${encodeURIComponent(code)}`);
+  if (r.state !== 'ready') {
+    return <Dialog open title={`Do this with Task Desk: ${code}`} onClose={onClose}><View r={r} retry={reload}>{() => null}</View><button type="button" className="secondary" onClick={onClose}>Close</button></Dialog>;
+  }
+  const d = r.data;
+  const first = KINDS.map(([k]) => k).find((k) => d.modes[modeOf(k, who)].available) ?? 'self';
+  return <StartRun d={d} who={who} kind={first} presetClient={task.clientId} linked={task} onClose={onClose} onDone={onDone} />;
 }
 
 // ── Runs (also on the project page) ─────────────────────────────────────

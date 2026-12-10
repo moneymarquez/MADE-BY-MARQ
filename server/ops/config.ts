@@ -239,7 +239,6 @@ export const FLAG_ENV = {
   agentActions: 'OPS_FLAG_AGENT_ACTIONS',
   whatsapp: 'OPS_FLAG_WHATSAPP',
   reconciliation: 'OPS_FLAG_RECONCILIATION',
-
   reminders: 'OPS_FLAG_REMINDERS',
   remindersAuto: 'OPS_FLAG_REMINDERS_AUTO',
 } as const satisfies Record<keyof OpsFlags, string>;
@@ -329,7 +328,6 @@ export function loadOpsConfig(raw: RawEnv = process.env): OpsConfig {
     agentActions: flag(raw, FLAG_ENV.agentActions),
     whatsapp: flag(raw, FLAG_ENV.whatsapp),
     reconciliation: flag(raw, FLAG_ENV.reconciliation),
-
     reminders: flag(raw, FLAG_ENV.reminders),
     remindersAuto: flag(raw, FLAG_ENV.remindersAuto),
   };
