@@ -84,8 +84,8 @@ dialog { background: var(--surface-raised); border: 1px solid var(--line); color
 dialog::backdrop { background: rgb(27 27 27 / .35); }
 
 /* ── Shell ──────────────────────────────────────────────────────────── */
-.app-shell { --sw: 248px; display: grid; grid-template-columns: var(--sw) minmax(0, 1fr); min-height: 100vh; background: linear-gradient(90deg, var(--surface-raised) calc(var(--sw) - 1px), var(--line) 0 var(--sw), transparent 0); }
-.side { background: var(--surface-raised); border-right: 1px solid var(--line); padding: var(--s5) var(--s4); display: flex; flex-direction: column; gap: var(--s5); position: sticky; top: 0; height: 100vh; overflow-y: auto; }
+.app-shell { --sw: 248px; display: grid; grid-template-columns: var(--sw) minmax(0, 1fr); min-height: 100vh; min-height: 100dvh; background: linear-gradient(90deg, var(--surface-raised) calc(var(--sw) - 1px), var(--line) 0 var(--sw), transparent 0); }
+.side { background: var(--surface-raised); border-right: 1px solid var(--line); padding: var(--s5) var(--s4); display: flex; flex-direction: column; gap: var(--s5); position: sticky; top: 0; height: 100vh; height: 100dvh; overflow-y: auto; }
 .side-brand { display: block; border-radius: 6px; }
 .side-brand .word { width: 150px; height: auto; display: block; }
 .side-brand .mark { display: none; }
@@ -129,11 +129,13 @@ dialog::backdrop { background: rgb(27 27 27 / .35); }
 
 /* Phone: bottom bar; "More" opens every section in a sheet (<700px) */
 @media (max-width: 699px) {
-  .app-shell { display: block; min-height: 100vh; background: none; }
+  .app-shell { display: block; min-height: 100vh; min-height: 100dvh; background: none; }
+  body.sheet-open { overflow: hidden; }
   .side { display: none; }
   .more-open .side {
     display: flex; position: fixed; inset: 0; z-index: 25; height: auto; width: auto;
-    align-items: stretch; padding: var(--s5) var(--s4) calc(80px + env(safe-area-inset-bottom)); border-right: 0; box-shadow: 0 8px 24px rgba(27, 27, 27, .14);
+    align-items: stretch; overscroll-behavior: contain;
+    padding: calc(var(--s5) + env(safe-area-inset-top)) calc(var(--s4) + env(safe-area-inset-right)) calc(80px + env(safe-area-inset-bottom)) calc(var(--s4) + env(safe-area-inset-left)); border-right: 0; box-shadow: 0 8px 24px rgba(27, 27, 27, .14);
   }
   .more-open .side .side-brand .word { display: block; }
   .more-open .side .side-brand .mark { display: none; }
@@ -142,15 +144,20 @@ dialog::backdrop { background: rgb(27 27 27 / .35); }
   .more-open .side .me { flex-direction: row; }
   .more-open .side .me .who { display: block; }
   .more-open .side .me .mode { display: inline-flex; }
-  .more-open .side .me .signout { display: none; }
-  .main { padding: var(--s4) var(--s4) var(--s6); }
+  .more-open .side .me .signout { flex-basis: auto; width: auto; padding: 0 var(--s4); gap: var(--s2); }
+  .more-open .side .me .signout .t { position: static; width: auto; height: auto; overflow: visible; clip: auto; }
+  /* The bar is fixed, so the page keeps room for it (bar height + home indicator). */
+  .main {
+    padding: calc(var(--s4) + env(safe-area-inset-top)) calc(var(--s4) + env(safe-area-inset-right)) calc(var(--s6) + 64px + env(safe-area-inset-bottom)) calc(var(--s4) + env(safe-area-inset-left));
+  }
   .mtop { display: flex; }
   h1 { font-size: 26px; }
   .grid { grid-template-columns: 1fr; gap: var(--s3); }
   .card { padding: var(--s4); }
   .bottombar {
-    display: grid; grid-template-columns: repeat(4, 1fr); position: sticky; bottom: 0; z-index: 30;
-    background: var(--surface-raised); border-top: 1px solid var(--line); padding: 4px 4px calc(4px + env(safe-area-inset-bottom));
+    display: grid; grid-template-columns: repeat(4, 1fr); position: fixed; left: 0; right: 0; bottom: 0; z-index: 30;
+    background: var(--surface-raised); border-top: 1px solid var(--line);
+    padding: 4px calc(4px + env(safe-area-inset-right)) calc(4px + env(safe-area-inset-bottom)) calc(4px + env(safe-area-inset-left));
   }
   .bottombar nav { display: contents; }
   .bottombar a, .bottombar .more {

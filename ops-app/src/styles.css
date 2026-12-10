@@ -42,7 +42,7 @@ input, select, textarea { font: inherit; color: var(--ink); background: var(--pa
 .check input, .checklist input { width: 1.25rem; min-height: 1.25rem; }
 .stack { display: flex; flex-direction: column; gap: .75rem; margin: .75rem 0; }
 .row { display: flex; gap: .5rem; align-items: center; flex-wrap: wrap; }
-.row.wrap { align-items: flex-end; } .filters { margin-bottom: 1rem; } .filters .field { min-width: 12rem; }
+.row.wrap { align-items: flex-end; } .row.between { justify-content: space-between; } .filters { margin-bottom: 1rem; } .filters .field { min-width: 12rem; }
 .center { max-width: 960px; margin: 3rem auto; padding: 0 1rem; } .center.narrow { max-width: 440px; }
 .note { padding: .6rem .8rem; border-radius: 8px; border: 1px solid var(--line); background: var(--panel); }
 .note.ok { border-color: var(--ok); color: var(--ok); } .note.err { border-color: var(--err); color: var(--err); } .note.warn { border-color: var(--warn); }
@@ -65,7 +65,7 @@ nav ul { list-style: none; margin: 0; padding: 0; }
 nav a { display: flex; align-items: center; min-height: 44px; padding: 0 1rem; text-decoration: none; color: var(--ink); border-radius: 8px; }
 nav a:hover { background: var(--panel-2); }
 nav a[aria-current='page'] { background: var(--accent); color: var(--accent-ink); font-weight: 700; }
-.shell { display: grid; grid-template-columns: 220px 1fr; grid-template-rows: auto 1fr; min-height: 100vh; }
+.shell { display: grid; grid-template-columns: 220px 1fr; grid-template-rows: auto 1fr; min-height: 100vh; min-height: 100dvh; }
 .shell .topbar { grid-column: 1 / -1; }
 .shell nav { padding: 1rem .5rem; border-right: 1px solid var(--line); background: var(--panel); }
 .shell main, .portal main { padding: 1.25rem; min-width: 0; }
@@ -121,8 +121,13 @@ details.panel > summary { cursor: pointer; min-height: 44px; display: flex; alig
 details.panel h4 { margin: 1rem 0 .25rem; }
 
 /* Sign-in, account setup and reset pages */
-.auth { min-height: 100vh; display: grid; place-items: center; padding: 1.5rem 1rem; background: radial-gradient(ellipse at top, color-mix(in oklab, var(--accent) 14%, transparent), transparent 60%), var(--bg); }
+.auth { min-height: 100vh; min-height: 100dvh; display: grid; place-items: center; padding: 1.5rem 1rem; background: radial-gradient(ellipse at top, color-mix(in oklab, var(--accent) 14%, transparent), transparent 60%), var(--bg); }
 .auth-card { width: 100%; max-width: 440px; background: var(--panel); border: 1px solid var(--line); border-top: 3px solid var(--accent); border-radius: var(--radius); padding: 1.75rem 1.5rem; }
 .auth-card h1 { margin-top: .75rem; }
 .auth-foot { margin-top: 1rem; font-size: .875rem; color: var(--muted); }
 .qr { background: #fff; padding: .5rem; border-radius: 8px; width: 180px; height: 180px; }
+
+/* iOS zooms into any field under 16px: keep form text at 16px or more on touch screens and narrow viewports. */
+@media (max-width: 699px), (pointer: coarse) {
+  input, select, textarea { font-size: max(16px, 1em); }
+}

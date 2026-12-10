@@ -129,6 +129,49 @@ const VIEWPORTS = [
     }, 60_000);
   }
 
+  it('phone shell: safe-area viewport, 16px fields, pinned bar, modal More sheet (phone)', async () => {
+    const ctx = await browser.newContext({ bypassCSP: true, viewport: { width: 390, height: 844 } });
+    const page = await ctx.newPage();
+    await signIn(page, 'staff@ui.test'); // the owner's sign-ins are near the per-minute limit in this file
+    expect(await page.locator('meta[name=viewport]').getAttribute('content')).toContain('viewport-fit=cover');
+    // Every form field is at least 16px so iOS does not zoom in on focus.
+    await page.goto(`${ORIGIN}/app/outreach/leads`);
+    await shown(page.getByRole('heading', { name: 'Outreach', level: 1 }));
+    const sizes = await page.locator('main input, main select, main textarea').evaluateAll((els: any[]) => els.map((e: any) => parseFloat((globalThis as any).getComputedStyle(e).fontSize)));
+    expect(sizes.length).toBeGreaterThan(0);
+    expect(Math.min(...sizes)).toBeGreaterThanOrEqual(16);
+    // The bottom bar stays on the bottom edge of the screen at the top and at the end of a long page.
+    const bar = page.locator('.bottombar');
+    const barBottom = async () => (await bar.boundingBox())!;
+    let box = await barBottom();
+    expect(Math.round(box.y + box.height)).toBe(844);
+    await page.evaluate(() => (globalThis as any).scrollTo(0, (globalThis as any).document.documentElement.scrollHeight));
+    box = await barBottom();
+    expect(Math.round(box.y + box.height)).toBe(844);
+    // The last thing on the page is not hidden under the bar.
+    const mainPad = await page.locator('#main').evaluate((m: any) => parseFloat((globalThis as any).getComputedStyle(m).paddingBottom));
+    expect(mainPad).toBeGreaterThanOrEqual(box.height);
+    // More opens a modal sheet: the page behind is inert and locked, focus moves in, Sign out is inside.
+    const more = page.getByRole('button', { name: 'More' });
+    await more.click();
+    expect(await page.locator('#main').getAttribute('inert')).not.toBeNull();
+    expect(await page.evaluate(() => (globalThis as any).document.body.classList.contains('sheet-open'))).toBe(true);
+    expect(await page.evaluate(() => (globalThis as any).document.activeElement?.closest('#side') !== null)).toBe(true);
+    await shown(page.locator('#side').getByRole('button', { name: 'Sign out' }));
+    await axe(page, 'More sheet (phone)');
+    // Escape closes it and returns focus to More.
+    await page.keyboard.press('Escape');
+    expect(await page.locator('#main').getAttribute('inert')).toBeNull();
+    expect(await more.evaluate((b: any) => b === (globalThis as any).document.activeElement)).toBe(true);
+    expect(await page.evaluate(() => (globalThis as any).document.body.classList.contains('sheet-open'))).toBe(false);
+    // Widening past phone size closes an open sheet.
+    await more.click();
+    await page.setViewportSize({ width: 820, height: 1180 });
+    await expect.poll(() => page.locator('#main').getAttribute('inert')).toBeNull();
+    expect(await page.locator('.app-shell').getAttribute('class')).toBe('app-shell');
+    await ctx.close();
+  }, 60_000);
+
   it('owner adds and converts a lead through the UI', async () => {
     const ctx = await browser.newContext({ bypassCSP: true, viewport: { width: 1366, height: 900 } });
     const page = await ctx.newPage();

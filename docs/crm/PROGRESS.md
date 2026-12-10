@@ -4,6 +4,33 @@ Newest first. Each entry records what changed, what was verified and how, what i
 
 Evidence labels: **confirmed** (a test or command in this repository showed it), **inferred** (follows from code that was read, not executed end to end), **unverified** (needs a live service or the owner).
 
+## 2026-12-10: DEV-100 phone shell repairs
+
+**Branch:** `claude/dev-100-mobile-shell` (draft PR, not merged, not deployed). Fixes the current phone shell only. The approved left drawer (D-24) replaces the bottom bar later, once the owner approves the DEV-110 previews.
+
+### Work completed
+- Viewport: both pages use `viewport-fit=cover`, and the shell, the More sheet and the bottom bar pad for the notch and home indicator (`env(safe-area-inset-*)`). The portal now declares `color-scheme: dark`, which matches its stylesheet.
+- Form fields are at least 16px on phones and touch screens, so iOS no longer zooms in when a field gets focus.
+- Full-height layouts use `100dvh` (falling back to `100vh`), so the mobile browser's toolbars don't cut off content.
+- The bottom bar is fixed to the bottom edge. The page reserves room for it, so the last item on a page is never hidden under the bar.
+- The More sheet behaves like a modal:
+  - the page behind it is `inert` and doesn't scroll;
+  - focus moves into the sheet;
+  - Escape or More closes it and returns focus to More;
+  - it closes if the window widens past phone size;
+  - Sign out is inside the sheet.
+- Added the missing `.row.between` layout class, which the WhatsApp screens use.
+
+### Evidence
+- **confirmed:** a new browser test at 390×844 checks the viewport meta, that every field is at least 16px, that the bar sits on the bottom edge at the top and at the end of the page, the page's bottom padding, the modal sheet (inert page, scroll lock, focus in, Sign out present, axe clean), Escape returning focus, and the sheet closing on widen.
+- **confirmed:** the full suite passes (358 tests), as do `tsc -b`, the server type check, lint, `build` and `build:ops`.
+
+### Not verified
+- **unverified:** behaviour on real iPhone and Android hardware (notch, home indicator, keyboard). Chromium emulation reports zero safe-area insets.
+
+### Next
+- DEV-101 (empty states + New Project from a client), then the DEV-110 previews for the owner's approval.
+
 ## 2026-12-09: Master CRM research, architecture and implementation plan
 
 **Branch:** `claude/crm-master-plan` (documentation only; no application code changed). **Audited at:** `MADE-BY-MARQ@bbb60aa`.

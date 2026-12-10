@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import type { ReactNode, Ref } from 'react';
 import { Icon } from './icons';
 import { NAV_GROUPS, QUICK } from './nav';
 import wordmarkUrl from './assets/wordmark-charcoal.png';
@@ -58,7 +58,9 @@ export function SideNav({ allowed, current, open, who, role, mode, signOut }: {
   );
 }
 
-export function BottomBar({ allowed, current, moreOpen, onMore }: { allowed: (key: string) => boolean; current: string; moreOpen: boolean; onMore: () => void }) {
+export function BottomBar({ allowed, current, moreOpen, onMore, moreRef }: {
+  allowed: (key: string) => boolean; current: string; moreOpen: boolean; onMore: () => void; moreRef?: Ref<HTMLButtonElement>;
+}) {
   const items = NAV_GROUPS.flatMap((g) => g.items).filter((i) => QUICK.includes(i.key) && allowed(i.key));
   return (
     <div className="bottombar">
@@ -67,7 +69,7 @@ export function BottomBar({ allowed, current, moreOpen, onMore }: { allowed: (ke
           <a key={i.key} href={`/app/${i.key}`} aria-current={i.key === current && !moreOpen ? 'page' : undefined}><Icon name={i.icon} /><span>{i.label}</span></a>
         ))}
       </nav>
-      <button type="button" className="more" aria-expanded={moreOpen} aria-controls="side" onClick={onMore}><Icon name="more" /><span>More</span></button>
+      <button type="button" ref={moreRef} className="more" aria-expanded={moreOpen} aria-controls="side" onClick={onMore}><Icon name="more" /><span>More</span></button>
     </div>
   );
 }
