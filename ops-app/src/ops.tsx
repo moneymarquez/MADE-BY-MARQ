@@ -16,6 +16,7 @@ import {
 import { AgentsPanel, CommercialPanel, MeetingsPanel, PlanRevision, ProjectWork, ServicePanel, StartProject } from './panels';
 import { ConsentCard, ContactsCard, EditCompany, EngagementDetails, FollowUpsCard, NewCompany, OutboundPanel } from './record';
 import { WhatsAppPanel, WhatsAppTemplates } from './whatsapp';
+import { ScalingMap } from './scalingmap';
 
 // Internal operations app. Six sections; the nav and every screen are
 // filtered by role here for clarity, and enforced again by the server on
@@ -34,6 +35,7 @@ interface Me {
 
 const SECTIONS: Array<{ key: string; label: string; roles: Role[] }> = [
   { key: 'overview', label: 'Overview', roles: ['owner', 'manager', 'staff'] },
+  { key: 'scaling-map', label: 'Scaling Map', roles: ['owner', 'manager', 'staff'] },
   { key: 'outreach', label: 'Outreach', roles: ['owner', 'manager', 'staff'] },
   { key: 'onboarding', label: 'Onboarding', roles: ['owner', 'manager', 'staff'] },
   { key: 'projects', label: 'Projects', roles: ['owner', 'manager', 'staff'] },
@@ -231,6 +233,7 @@ function StepUp({ email }: { email: string }) {
 function Section({ name, rest, me, go, refresh }: { name: string; rest: string[]; me: Me; go: (r: string) => void; refresh: () => void }) {
   switch (name) {
     case 'overview': return <Overview me={me} />;
+    case 'scaling-map': return <ScalingMap rest={rest} />;
     case 'outreach': return rest[0] === 'client' && rest[1] ? <ClientDetail id={rest[1]} me={me} go={go} /> : <Crm tab={rest[0] ?? 'pipeline'} me={me} go={go} />;
     case 'onboarding': return <Onboarding />;
     case 'projects': return rest[0] ? <ProjectDetail id={rest[0]} me={me} /> : <Projects go={go} role={me.membership!.role} />;
@@ -500,7 +503,7 @@ function ClientDetail({ id, me, go }: { id: string; me: Me; go: (r: string) => v
         <div className="grid">
           <section className="card wide" aria-labelledby="cd-h">
             <h2 id="cd-h">{d.client.name}</h2>
-            <p className="muted">{d.client.domain ?? 'No website on file'} · <Badge v={d.client.status} /> · owner {d.client.owner_name ?? 'unassigned'}</p>
+            <p className="muted">{d.client.domain ?? 'No website on file'} · <Badge v={d.client.status} /> · owner {d.client.owner_name ?? 'unassigned'} · <a href={`/app/scaling-map/client/${id}`}>Scaling Map</a></p>
             <EditCompany client={d.client} role={role} onSaved={both} />
             {d.engagements.map((e: any) => <Engagement key={e.id} e={e} contacts={d.contacts} me={me} onChange={both} go={go} />)}
           </section>

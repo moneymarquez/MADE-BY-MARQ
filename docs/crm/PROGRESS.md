@@ -4,6 +4,31 @@ Newest first. Each entry records what changed, what was verified and how, what i
 
 Evidence labels: **confirmed** (a test or command in this repository showed it), **inferred** (follows from code that was read, not executed end to end), **unverified** (needs a live service or the owner).
 
+## 2026-12-10: DEV-120 Scaling Map v1
+
+**Branch:** `claude/dev-120-scaling-map` (from `main@361f10a`). No migration, no flag, no provider call. Not merged or deployed.
+
+### Work completed
+- `server/ops/scalingmap.ts`, read-only, from existing tables only:
+  - `GET /api/scaling-map` (company map): open engagements per phase and stage (practice data excluded unless `?demo=true`); bottlenecks with the lifecycle engine's own blocker text (`lifecycle.blockers`), oldest first, with age in days; pending approvals by kind (`approvals.pendingApprovals` for owners and managers); integrations that are not live (name, state, the controlling flag name; never a value); planned capabilities listed separately.
+  - `GET /api/clients/:id/scaling-map` (client map, `assertClientAccess`): current stage and phase; each engagement's journey across the six phases (done, current, upcoming); blockers; six gates from real records; plan milestones with their `depends_on` and tasks with `task_dependencies`; pending approvals for the company.
+  - Every item is marked `data: 'live'` with a `source`, or `data: 'planned'` (diagnostic DEV-125, Service Catalog DEV-130, modules DEV-160/161, agents DEV-150, KPIs DEV-060, Explain DEV-121).
+- UI: **Scaling Map** under Today (`ops-app/src/scalingmap.tsx`): six phase cards with a stage breakdown, a **List view** table toggle, bottlenecks, approvals, integrations not live, an outlined "Planned" badge (`.b-planned`); the client map with a phase stepper whose states are written in words, gates met or not met, blockers and milestones with "depends on". A "Scaling Map" link on the client record. Built on the current tokens and components, so DEV-111 can restyle it.
+
+### Verified (confirmed)
+- `tests/ops/scalingmap.test.ts` (7 tests): counts per phase, blocker text equal to `/api/engagements/:id/blockers`, staff scoping and 404, client role 403, gates, empty organization, no secret values.
+- `tests/ops/browser.test.ts`: a new manager at 390×844 and 1366×900: map, list-view toggle, client map, axe clean. Nav expectations include Scaling Map.
+- `tsc -b`, server `tsc`, lint, `build`, `build:ops`; the full non-browser suite and the browser suite pass.
+
+### Deviations from the brief
+- Staff may open the company map, scoped to their own companies (the brief said 403; this session's instructions asked for scoped access).
+- The client map route is `/api/clients/:id/scaling-map` (the spec names `/api/engagements/:id/scaling-map`); it covers every engagement of the company.
+- Not "one query per map", and no 60-second cache: blockers are computed per open engagement by the lifecycle engine (at most 500 listed).
+
+### Next steps
+- The owner reviews the DEV-110 visuals; DEV-111 restyles this screen.
+- DEV-121 adds Explain on map nodes; DEV-170 extends the map when the catalog, modules and KPIs exist.
+
 ## 2026-12-10 (evening): proposals → plans → Task Desk; billing, team, backups
 
 | PR | What | Base | Migration | CI |

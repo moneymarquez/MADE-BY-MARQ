@@ -31,6 +31,7 @@ import * as portal from './portal';
 import * as pay from './pay';
 import * as intake from './intake';
 import * as wa from './messaging';
+import * as sm from './scalingmap';
 import { safeEqual } from './crypto';
 import { transition, blockers, nextStage, STAGES, type EngagementRow } from './lifecycle';
 import { replay } from './outbox';
@@ -470,6 +471,9 @@ export async function buildOpsApp(deps: OpsAppDeps): Promise<FastifyInstance> {
   });
   route('POST', '/api/engagements/:id/transition', { params: idParams, body: versioned.extend({ to: z.enum([...STAGES, 'closed']), idempotencyKey: z.string().min(8).max(120), reason: z.string().max(500).optional(), override: z.boolean().optional() }) },
     (ctx, { params, body }) => transition(ctx, { engagementId: params.id, ...body }));
+  // Scaling Map (DEV-120): read-only, scoped like the client record.
+  route('GET', '/api/scaling-map', { query: z.object({ demo: z.enum(['true', 'false']).optional() }).strict() }, (ctx, { query }) => sm.companyMap(ctx, { includeDemo: query.demo === 'true' }));
+  route('GET', '/api/clients/:id/scaling-map', { params: idParams }, (ctx, { params }) => sm.clientMap(ctx, params.id));
   route('GET', '/api/engagements/:id/commercial', { params: idParams }, (ctx, { params }) => com.commercialFor(ctx, params.id));
   route('GET', '/api/engagements/:id/questionnaires', { params: idParams }, (ctx, { params }) => qn.submissionsFor(ctx, params.id));
 
