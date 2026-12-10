@@ -92,3 +92,85 @@ Prerequisites: OT-STAGING-01, OT-AUTH-01, OT-STRIPE-01, OT-DOCUSEAL-01, OT-STORA
 - The rollback runbook has been read.
 
 **First live use:** one real, consenting client chosen by the owner. Monitor for 7 days, then the owner decides on wider use.
+
+## 5. Dec 10 end-to-end synthetic scenario
+
+This is DEV-171. It runs in fixture mode only: **zero outbound calls**, which the harness asserts. It uses one synthetic business, "Riverbend Provisions", a hypothetical beef-products start-up with **no real name or data**.
+
+| # | Step | What the test asserts |
+|---|---|---|
+| 1 | Lead submits the website quiz | `website_quiz` lead created through the intake broker |
+| 2 | Questionnaire completed | Adaptive version pinned; hidden answers dropped |
+| 3 | Lead in the CRM | Inbox row; duplicates flagged, not merged |
+| 4 | Consent recorded | WhatsApp and email consent with text version and evidence |
+| 5 | Meeting offered and booked | Two freshly checked fixture slots; booking idempotent |
+| 6 | Diagnostic created | Profile with `industry_text`; findings carry evidence labels; unknowns listed |
+| 7 | Services recommended | Each cites a finding; exclusions have reasons |
+| 8 | Modules recommended | Only modules addressing a finding; `planned` modules labelled |
+| 9 | Proposal drafted | Three options; server totals |
+| 10 | Owner approves | Hash-bound approval; unapproved prices confirmed |
+| 11 | Agreement signed (fixture) | DocuSeal fixture; the redirect goes to the pay link |
+| 12 | Payment verified (fixture) | Only a signed webhook marks it paid; a return URL never does |
+| 13 | Owner countersigns | Allowed only after payment 1 |
+| 14 | Onboarding completes | Checklist accepted |
+| 15 | Project created | Through the gates |
+| 16 | Plan generated | From the picked option's services; no cycles |
+| 17 | Tasks and dependencies | Exactly once on plan approval |
+| 18 | Agent receives an approved task | Certified fixture agent; dispatch idempotent |
+| 19 | Agent drafts | Draft artifact only |
+| 20 | Owner reviews | Accept, or request changes and see a linked revision run |
+| 21 | Deliverable released (test mode) | Release approval with step-up |
+| 22 | Scaling Map reflects reality | Counts and nodes equal the rows; every node has a source |
+| 23 | Analytics reflects test records | Demo-excluded by default; included with the toggle |
+| 24 | Guides explain each step | Every screen touched has an Explain entry (draft or approved) |
+
+**Negative tests, each asserting its refusal code:**
+- **Blocked payment:**
+  - Paused → `payments_paused`.
+  - Mode mismatch → `unavailable`.
+- **Missing consent:** a WhatsApp send is refused.
+- **Unapproved actions:**
+  - An agent's proposed external action becomes an approval, not an execution.
+  - An unapproved catalog price is refused at approval.
+- **Insufficient permissions:**
+  - Staff on the company map → 403.
+  - Out-of-scope client → 404.
+  - Staff approving → 403.
+- **Unavailable provider:** a fixture outage → 503 and a retry; no duplicate effect.
+- **Duplicate requests:**
+  - A double-click booking yields one booking.
+  - A task dispatched twice yields one run.
+  - A webhook replay is `ignored_duplicate`.
+- **Invalid task dependencies:**
+  - A cycle is rejected with its path.
+  - Starting with an unmet prerequisite is refused.
+- **Practice isolation:** with every flag on, a practice client cannot send, charge, sign or call a model.
+
+## 6. Scaling Engine acceptance (Dec 10 brief)
+
+**Unknown-industry test (the amendment's acceptance test):**
+1. Create a synthetic client whose industry is **"mobile sauna rental"**. No playbook exists for it, and none is added for the test.
+2. The profile saves with free-text industry and no developer change.
+3. The questionnaire composes from the core and situation modules. A staff-drafted extra module ("permits for public events", "trailer towing licence") is owner-approved and then sent.
+4. The diagnostic records:
+   - research findings with citations, labelled `research`;
+   - at least one `unknown`, e.g. local permit rules;
+   - at least one `specialist_needed`, e.g. insurance and liability.
+5. Recommendations come only from catalog rows that address findings. A missing capability is proposed as a **draft "new capability"** row, `planned`, not sold.
+6. A proposal and a draft plan are generated. The plan's tasks carry roles and dependencies.
+7. Assert that nothing in the flow read an industry enum or a required playbook.
+
+**Staging acceptance checklist (owner-run, after DEV-171):**
+
+| Area | Evidence |
+|---|---|
+| `/readyz` | Migrations applied, 0 pending, no drift, all flags as expected (off unless a step needs one) |
+| Payment journey | #16's 14 steps, test mode |
+| Intake journey | #23 steps with the owner's own phone |
+| Scaling Map | Matches a manual count of three engagements |
+| Practice project | Created, and shown to send nothing (outbox empty) |
+| Explain | Five screens checked; drafts labelled |
+| Catalog | One service approved end to end; a proposal uses it |
+| Agents | One fixture dispatch → review → accept |
+| Rollback | Migration down and up on a staging copy |
+| Backups | Restore test dated |

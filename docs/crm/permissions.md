@@ -94,6 +94,30 @@ An agent run produces an effect (a draft attached to the task, moved to review) 
 
 Otherwise the run is recorded as `refused` with the reason. Output that proposes a side effect, or follows instructions found in client-supplied text, fails evaluation. Every run logs model, prompt version, SOP version, cost and outcome.
 
+## Proposed actions (December 10 brief; not built)
+
+These rows are **proposals** from [plan 12](plan/12-scaling-engine-spec.md). They become part of the action matrix only when their brief ships. Server enforcement follows the same rules as above: hiding a control in the UI is never the protection.
+
+| Action | Owner | Manager | Staff | Client | Notes |
+|---|---|---|---|---|---|
+| View company Scaling Map | ✓ | ✓ | – | – | DEV-120 |
+| View a client's Scaling Map | ✓ | ✓ | scoped | – | Same scope as the client record |
+| Draft business profile / diagnostic | ✓ | ✓ | scoped | – | DEV-125 |
+| Approve diagnostic | ✓ + step-up | – | – | – | Hash-bound |
+| Edit draft catalog row (service or module) | ✓ | ✓ | – | – | DEV-130, DEV-160 |
+| Approve catalog version (prices, hours, costs) | ✓ + step-up | – | – | – | D-28 |
+| Use an unapproved price on a proposal | ✓ (confirmed at approval) | – | – | – | Recorded in the approval |
+| Approve question module / playbook | ✓ | – | – | – | DEV-126, DEV-135 |
+| Create practice project | ✓ | ✓ | – | – | DEV-142; never sends, charges, signs or calls a model |
+| Apply project template | ✓ | ✓ | – | – | Only to an engagement that passes the gates |
+| Edit / approve guide | ✓ | – | – | – | DEV-121 |
+| Toggle own Guided Mode | ✓ | ✓ | ✓ | – | Own preference only |
+| Dispatch agent task | ✓ | ✓ | – | – | DEV-151; all agent gates apply |
+| Review agent draft | ✓ | ✓ | – | – | Accept / request changes / reject |
+| Module installation: configure, test | ✓ | ✓ | – | – | DEV-161 |
+| Module installation: approve, go live | ✓ + step-up | – | – | – | Plus flag, non-fixture provider and consent |
+| Pause module / agent | ✓ | ✓ | – | – | Takes effect before the next action |
+
 ## Audit
 
 Every elevated action, and every denial of one, writes an `audit_events` row: actor, organization, correlation id, subject, outcome and redacted metadata. Denials are written outside the failing transaction so a rollback cannot erase them. The table is append-only: migration `0006_audit_append_only` rejects update, delete and truncate (`migrations` test).

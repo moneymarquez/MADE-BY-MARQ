@@ -12,6 +12,18 @@ Each decision has a recommendation, what it blocks, and its status. **Already de
 | D-00b | Made by Marq is the system of record; EcoDeMarq is not a runtime dependency; the CRM is the operational center | Directive, Dec 9 |
 | D-00c | Staging and test mode first. No live payments, messages, invites or billing without explicit approval. Agents draft and humans approve. | Directive and brief guardrails |
 | D-00d | Light white-and-gold design with the real logo. Previews before any sweeping rebuild. | Directive §9 |
+| D-01 | **White page, cream for raised surfaces only**; Fraunces for the Overview title; no dark mode | OT-DESIGN-01, owner, Dec 10 (PR #30) |
+| D-03 | **Option C**: sign → redirect to our pay link; DocuSeal sandbox for now | Owner, Dec 9 11:20 PM MT (issue #15) |
+| D-09 | **Google Calendar + Meet on Google Workspace**, Internal consent screen | Owner, Dec 9 (#18) and Dec 10 2:29 AM MT (#35) |
+| D-10 | **Meta Cloud API direct**, new dedicated number | Owner, Dec 9 11:32 PM MT (#18) |
+| D-15 | **Approve each message** in staging and for the first 20 real leads; then automatic for the fixed script only | Owner, Dec 9 (#18) |
+| D-16 | **Quiz Candidate A** as the front door; keep the audit as the optional deeper step | Owner, Dec 9 (#18) |
+| D-17 | **Site backend on narrowly**: only `/api/intake` and the pay routes | Owner, Dec 9 (#18) |
+| D-00e | Calls default to **1 hour**, up to **2 hours**; busy-day heads-up at 3+ calls; weekday hours | Owner, Dec 10 (#35) |
+| D-00f | Duplicate leads (same email or phone) are **flagged for review, never auto-merged** | Owner, Dec 10 (#34) |
+| D-00g | Made by Marq is **industry-agnostic**: playbooks are optional packages, never limits | Dec 10 brief amendment |
+
+Rows D-01, D-03, D-09, D-10, D-15, D-16 and D-17 below are kept for history; their status is **decided** as above.
 
 ## Open decisions
 
@@ -52,3 +64,35 @@ Each decision has a recommendation, what it blocks, and its status. **Already de
 | **D-20** | Rollout (OT-STAGING-02) | Staging journeys → one consenting pilot client → 7-day watch → wider use ([09 §4](09-test-plan.md#4-production-gono-go-d-20)). | Live use |
 | **D-22** | Allow vendor documentation hosts in this environment's network settings for research? | **Yes, read-only docs hosts only.** It lets DEV-002 verify the facts marked unverified. Optional. | DEV-002 |
 | **D-23** | Which six agent roles go forward | **Orchestrator, Marketing (Made by Marq only), SEO (rules), Design** to review. **Assistant deferred. Backend rejected as an agent.** | DEV-072 |
+
+## December 10 brief: new decisions (D-24…D-37)
+
+Recommended defaults are given; **none is decided until the owner answers.** None of them reverses an earlier approval silently. Where a recommendation changes something already approved, the row says so.
+
+### The twelve questions from the redesign brief
+
+| ID | Question | Recommendation | Blocks |
+|---|---|---|---|
+| **D-24** | Left hamburger drawer, or a dropdown menu? | **Left drawer at every width.** It holds six groups without crowding and works one-handed on a phone. **Note: this changes the bottom bar and icon rail you approved on Dec 10 (OT-DESIGN-01).** Decide from the DEV-110 previews. Until then, DEV-100 fixes the current bar. | DEV-112 |
+| **D-25** | Pin the navigation on desktop? | **Yes, pinned on screens ≥1100px**, collapsible; drawer below that. | DEV-112 |
+| **D-26** | Backend builder and future AI roles | **Confirm D-23:** Backend is a builder (Claude Code), not an in-app agent. Add **Sales, Customer Support, Operations, Analytics** as *planned* roles; none enters review until Orchestrator and Design are certified. | DEV-150 |
+| **D-27** | Service phases vs. complexity tiers | **Keep both as separate fields** (the source catalog's six phases, and Basic/Intermediate/Advanced). Proposal options (Essential/Growth/Scale) are a third, separate thing. | DEV-130 |
+| **D-28** | Who owns each service category, and who approves hours, costs and prices? | **Owner approves every price and cost version.** Manager may edit drafts. Every imported row starts unapproved; nothing goes into a proposal unconfirmed. | DEV-130, DEV-132, DEV-160 |
+| **D-29** | Diagnostic before proposal: required or advisory? | **Advisory at first:** a soft "No approved diagnostic" note the owner can override with a reason. Make it required after 5 real diagnostics. | DEV-125 |
+| **D-30** | Practice projects | **Yes**, in a practice client flagged `is_demo`, blocked at the provider layer from any message, payment, signature, spend or model call. Excluded from analytics. | DEV-142 |
+| **D-31** | Where does the Academy live? | **Automation → Agents**; certification inside each agent's page; Team keeps people only. | DEV-150 |
+| **D-32** | Guide depth and content approval | **Eight-answer Explain for every screen; ten Guided workflows.** Drafts show a "not reviewed" badge; the owner approves each guide version. | DEV-121, DEV-122 |
+| **D-33** | Real client names in demo data? | **No.** Synthetic names only, in tests, previews and practice projects. | DEV-110, DEV-142 |
+| **D-34** | Mobile onboarding navigation | **Onboarding inside the drawer** (Delivery group) plus an Overview card when items wait for review; no separate bottom tab. | DEV-112 |
+| **D-35** | Billing navigation and timing | **Show Billing only when DEV-040 ships**, owner-only until D-11 is answered. Build DEV-040 after DEV-113. | DEV-040, DEV-112 |
+
+### Universal scaling engine
+
+| ID | Question | Recommendation | Blocks |
+|---|---|---|---|
+| **D-36** | Industry model | **Free-text industry plus optional NAICS code.** Six starter playbooks as drafts; none required; agents may draft extra question modules for unknown industries, approved by you before use. | DEV-126, DEV-135 |
+| **D-37** | AI receptionist provider | **Undecided until research** (DEV-162). Fixture interface first; no account, number or spend. Counsel review of call recording (OT-LEGAL-02) before any pilot. | DEV-162 |
+
+### Still open from December 9 (unchanged recommendations)
+
+D-02, D-04, D-05, D-06, D-07, D-08, D-11, D-12, D-13, D-14, D-18, D-19, D-20, D-21, D-22, D-23. The ones that gate the new work most: **D-04** (already enforced in code), **D-11** (Billing visibility), **D-13** (agent model and budget, gates real agent runs), **D-23** (agent roles).

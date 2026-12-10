@@ -18,7 +18,8 @@ These choices block specific workflows. Everything independent of them is built 
 | ID | Decision | Default until decided | Blocks |
 |---|---|---|---|
 | OT-STRIPE-02 | Payment and countersign sequence | Code enforces the **proposed** sequence: client signs → first installment verified paid (signed Stripe event) → owner countersign → onboarding | Live use of C03 |
-| OT-CAL-01 | Google Calendar + Meet decided (D-09); Workspace or personal Gmail still to confirm | Google adapter built (issue #20); fixture calendar until the Google variables are set and `OPS_FLAG_CALENDAR` is on | Real invites and Meet links |
+| OT-CAL-01 | Decided (D-09): Google Calendar + Meet on **Google Workspace**, Internal consent screen (owner, Dec 10). Setup steps remain. | Google adapter built (issue #20); fixture calendar until the Google variables are set and `OPS_FLAG_CALENDAR` is on | Real invites and Meet links |
+| OT-REVIEW-02 | December 10 brief: D-24…D-37 in `docs/crm/plan/10-owner-decisions.md` (navigation drawer, catalog approvals, diagnostic, practice projects, Academy location, guides, receptionist provider) | Nothing in the DEV-1xx set is built; the approved Dec 10 design stays live | DEV-100 onward |
 | OT-DOCUSEAL-01 (part) | Agreement template and signer roles | Fixture e-signature | C02 beyond fixtures |
 | OT-AGENT-01 (part) | Which imported agent roles to activate, model account and spend limits | All SOPs are drafts; all agent capabilities pending | D05 beyond fixtures |
 | OT-STAGING-02 | Rollout: pilot scope and go-live | Nothing deployed | E04, any live use |
@@ -468,3 +469,66 @@ Never set `OPS_FIXTURE_AUTH_SECRET` on staging or production; fixture auth is re
 **Live activation** additionally requires `OPS_ENVIRONMENT=production`, `OPS_PROVIDER_MODE=live` and `OPS_LIVE_APPROVAL_REF` set to a reference for your written approval (for example the PR comment or RUN id). The service refuses live mode without it. Flags (`OPS_FLAG_*`) are switched on one at a time. For payments, follow OT-STRIPE-03.
 
 **Blocks:** the PR leaving draft (E04), any production use. **Evidence / date:** _none yet._
+
+---
+
+## OT-REVIEW-02 — Review the December 10 reconciliation and authorize the first work
+
+- [ ] **Status:** open
+- **Owner:** owner · **Environment:** none (review) · **Checkpoint:** `docs/crm/plan/11-reconciliation-2026-12-10.md`
+
+**Action and reason.** The December 10 master brief adds a Business Scaling Engine (diagnostic, service catalog, automation modules, Scaling Map, Explain and Guided Mode, practice projects, agents and playbooks). The plan reconciles it with what is already built, so nothing is rebuilt and nothing you approved earlier is reversed silently.
+
+1. Read `docs/crm/plan/11-reconciliation-2026-12-10.md` (what exists, what conflicts) and `12-scaling-engine-spec.md` (what is proposed).
+2. Answer D-24…D-37 in `10-owner-decisions.md`, for example "D-24: drawer".
+3. Authorize work the usual way: a `claude-ready` issue per brief, or a written go. The recommended first batch is **DEV-100** (mobile shell hotfix) and **DEV-101** (Projects empty state and New Project from a client), then **DEV-110** (previews) and **DEV-125** (diagnostic).
+
+**Evidence / date:** _none yet._
+
+---
+
+## OT-BRIEF-01 — Provide the three source documents the brief refers to
+
+- [ ] **Status:** open
+- **Owner:** owner · **Environment:** none · **Checkpoint:** DEV-130, DEV-160
+
+**Action and reason.** The December 10 brief cites the **December 10 redesign brief**, the **Complete Business Scaling Task Catalog** and the **Made by Marq AI Automation Catalog**. None of them is in any repository. Without them the catalog tables can be built, but they stay empty: the plan will not invent hundreds of services or prices.
+
+1. Add the three files to `madebymarq-workspace` (for example under `briefs/` and `catalogs/`) in a PR, or paste them into a session.
+2. If a file contains client names or prices you do not want in a repository, say so; the importer can read a local file instead.
+
+**Evidence / date:** _none yet._
+
+---
+
+## OT-DESIGN-02 — Choose the navigation and new screen designs
+
+- [ ] **Status:** open (blocked until the DEV-110 previews exist)
+- **Owner:** owner · **Environment:** none · **Checkpoint:** DEV-112
+
+**Action and reason.** The brief replaces the phone bottom bar and tablet icon rail that you approved on Dec 10 with a left hamburger drawer. That is a change to an approved design, so it waits for previews and your written choice (D-24, D-25, D-31, D-34). Open the DEV-110 previews, compare the drawer with the repaired current shell, and reply with your choice.
+
+**Evidence / date:** _none yet._
+
+---
+
+## OT-LEGAL-02 — Counsel review: AI receptionist call recording
+
+- [ ] **Status:** open
+- **Owner:** owner · **Environment:** none · **Checkpoint:** DEV-162 (before any voice pilot)
+
+**Action and reason.** An AI receptionist that records or transcribes calls needs a disclosure, and some states require every party's consent. Ask counsel for the disclosure wording and the states where recording must stay off. Nothing is built against a real voice provider before this.
+
+**Evidence / date:** _none yet._
+
+---
+
+## OT-WORKSPACE-02 — Made by Marq notes stored in EcoDeMarq's workspace
+
+- [ ] **Status:** open
+- **Owner:** owner · **Environment:** none · **Checkpoint:** after OT-WORKSPACE-01
+
+**Action and reason.** `ecodemarq-workspace` has a `knowledge/madebymarq/` folder (current state, decisions, roadmap). Made by Marq's records belong in its own workspace. Decide whether to re-verify and move them; nothing is copied without your approval.
+
+**Evidence / date:** _none yet._
+

@@ -4,6 +4,55 @@ Newest first. Each entry records what changed, what was verified and how, what i
 
 Evidence labels: **confirmed** (a test or command in this repository showed it), **inferred** (follows from code that was read, not executed end to end), **unverified** (needs a live service or the owner).
 
+## 2026-12-10: December 10 master brief reconciled (Business Scaling Engine)
+
+### Done
+- **Audit:** a fresh read-only audit of main at `361f10a`, after PRs #32–#36 merged, plus the four reference repositories. It is in `docs/crm/plan/11-reconciliation-2026-12-10.md` with the brief's four labels:
+  - **Implemented:** lifecycle, commercial path, delivery, Academy, scheduling, WhatsApp, security.
+  - **Partially implemented:** mobile shell, empty states, project creation, Billing screen, Agents screen.
+  - **Planned:** diagnostic, catalogs, module registry, Scaling Map, Explain, practice projects, playbooks.
+  - **Verified:** none.
+- **Spec:** `12-scaling-engine-spec.md`:
+  - The diagnostic.
+  - Adaptive questionnaires.
+  - The service catalog and automation module schemas, with prices unapproved by default.
+  - The AI receptionist design.
+  - The Scaling Map (phases as display groups over the twelve stages).
+  - Explain and Guided Mode, the proposal options, New Project, templates and practice projects.
+  - The agent workforce and dispatch.
+  - Industry playbooks as optional packages.
+  - The universal-industry amendment, step by step.
+  - The reuse and conflict matrix.
+- **Plan files updated:**
+  - ADR-12…18
+  - migration proposals M-115…121, with 0011 noted as never used
+  - DEV-100…171 briefs, plus four added briefs (DEV-125, 126, 135, 162) and a dependency graph
+  - the tracker refreshed (15 Dec 9 tasks merged, none verified)
+  - risks R-25…36
+  - the 24-step synthetic scenario and its negative tests
+  - the unknown-industry acceptance test and the staging acceptance checklist
+  - decisions D-24…37, with D-01, D-03, D-09, D-10 and D-15…17 recorded as decided
+  - proposed permission rows
+  - the DEV-110 preview requirements
+- **Owner tasks added:** OT-REVIEW-02, OT-BRIEF-01, OT-DESIGN-02, OT-LEGAL-02, OT-WORKSPACE-02.
+
+### Found
+- **Source documents missing:** the December 10 redesign brief, the Business Scaling Task Catalog and the AI Automation Catalog are not in any repository (OT-BRIEF-01). The catalogs stay unseeded rather than invented.
+- **Navigation conflict:** the brief's drawer navigation changes the design approved on Dec 10. It is held behind D-24 and previews; DEV-100 fixes the current shell first.
+- **Mobile defects (confirmed by reading code):**
+  - no `viewport-fit=cover`
+  - a sticky, not fixed, bottom bar
+  - `100vh`
+  - 15px inputs (iOS zoom)
+  - the More sheet without a focus trap
+  - no New Project action
+
+### Not verified
+Everything. No staging or production evidence exists for any part of the CRM.
+
+### Next
+The owner reviews OT-REVIEW-02 and answers D-24…37. DEV-100 and DEV-101 are prepared as separate draft PRs for review.
+
 ## 2026-12-09: Master CRM research, architecture and implementation plan
 
 **Branch:** `claude/crm-master-plan` (documentation only; no application code changed). **Audited at:** `MADE-BY-MARQ@bbb60aa`.

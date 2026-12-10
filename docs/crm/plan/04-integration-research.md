@@ -116,3 +116,20 @@ The full detail is in `docs/PAYMENTS.md` and in the research notes. Summary:
 7. Stripe fee amounts.
 8. Utah sales-tax treatment (CPA, OT-TAX-01).
 9. TCPA and state-law applicability (counsel, OT-LEGAL-01).
+
+## Dec 10 addition: AI receptionist (voice) providers — research placeholder
+
+**Status:** not researched. Every entry is **unverified**: vendor pages are blocked in this environment (OT-NET-01), and no account, number or spend is authorized (D-37). DEV-162 fills this table.
+
+| Column to fill | Why it matters |
+|---|---|
+| Provider family (an all-in-one voice-agent platform; a telephony carrier plus a speech pipeline we orchestrate; a contact-centre suite) | Who owns the call flow and the data |
+| Per-minute cost (telephony + speech + model), with the date checked | Monthly cost cap per installation |
+| Recording and transcript controls; data retention; deletion API | Consent (OT-LEGAL-02) and client retention policy |
+| Tool calling to our API (availability, booking, lead creation) | Bookings must use the DEV-052 slot rules |
+| Human transfer and voicemail fallback | Required by the brief §6.3 |
+| Languages and voices | Per-install language setting |
+| Latency and outage behaviour | Fallback to voicemail on error |
+| Webhook signing | Same verification standard as Stripe/Meta |
+| Number porting and A2P/CNAM registration needs | Owner setup steps |
+
