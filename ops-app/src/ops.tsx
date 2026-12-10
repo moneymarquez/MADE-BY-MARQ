@@ -16,6 +16,8 @@ import {
 import { AgentsPanel, CommercialPanel, MeetingsPanel, PlanRevision, ProjectWork, ServicePanel, StartProject } from './panels';
 import { ConsentCard, ContactsCard, EditCompany, EngagementDetails, FollowUpsCard, NewCompany, OutboundPanel } from './record';
 import { WhatsAppPanel, WhatsAppTemplates } from './whatsapp';
+import { DiagnosticNote, DiagnosticPanel } from './diagnostic';
+
 import { PersonPage } from './person';
 
 import { Billing } from './billing';
@@ -514,6 +516,7 @@ function ClientDetail({ id, me, go }: { id: string; me: Me; go: (r: string) => v
             <EditCompany client={d.client} role={role} onSaved={both} />
             {d.engagements.map((e: any) => <Engagement key={e.id} e={e} contacts={d.contacts} me={me} onChange={both} go={go} />)}
           </section>
+          <DiagnosticPanel clientId={id} engagements={d.engagements} />
           <ContactsCard clientId={id} contacts={d.contacts} engagements={d.engagements} onChange={both} />
           <FollowUpsCard clientId={id} rows={d.followUps} onChange={both} />
           <OutboundPanel clientId={id} contacts={d.contacts} role={role} flags={me.flags} />
@@ -570,6 +573,7 @@ function Engagement({ e, contacts, me, onChange, go }: { e: any; contacts: any[]
       {e.status === 'open' || e.status === 'paused' || e.status === 'won' ? (
         <>
           <MeetingsPanel e={e} clientId={e.client_id} contacts={contacts} onChange={onChange} />
+          {STAGES.indexOf(e.stage) <= STAGES.indexOf('proposal') ? <DiagnosticNote engagementId={e.id} /> : null}
           <CommercialPanel e={e} contacts={contacts} role={me.membership!.role as 'owner' | 'manager' | 'staff'} onChange={onChange} />
           {STAGES.indexOf(e.stage) >= STAGES.indexOf('onboarding') ? <StartProject e={e} go={go} /> : null}
         </>
