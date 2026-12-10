@@ -77,7 +77,9 @@ function Home() {
                       {d.installments.map((i: any) => (
                         <li key={i.id}>
                           <span>Payment {i.sequence} · {money(i.amount_minor, i.currency)} · due {day(i.due_at)}</span>
-                          {i.checkoutUrl ? <a className="button" href={i.checkoutUrl} rel="noopener">Pay securely</a> : <span className={`badge b-${i.status}`}>{label(i.status)}</span>}
+                          {i.payable ? (
+                            <button type="button" disabled={a.busy} onClick={() => void a.run(async () => { const r = await post<{ url: string }>(`/api/portal/installments/${i.id}/pay-link`, {}); window.location.assign(r.url); })}>Pay securely</button>
+                          ) : <span className={`badge b-${i.status}`}>{label(i.status)}</span>}
                         </li>
                       ))}
                     </ul>

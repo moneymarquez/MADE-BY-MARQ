@@ -186,7 +186,7 @@ After the decision, Claude builds the adapter and adds the exact variables, scop
 - [ ] **Status:** open
 - **Owner:** owner · **Environment:** staging (test mode), production (live, only after OT-STAGING-02) · **Checkpoint:** C03
 
-**Action and reason.** Installments are charged through Stripe Checkout created server-side from the stored billing schedule. Amounts and terms never come from the browser, and a return URL never marks anything paid: only a signed webhook does. Use **Made by Marq's own** Stripe account. Today the website brokers payments to EcoDeMarq billing (`worker/lib/pay.ts`); the CRM does not use that path.
+**Action and reason.** Installments are charged through Stripe Embedded Checkout. The session is created server-side, on demand, when the client opens their pay link and presses Pay, and the amount comes from the stored billing schedule. Amounts and terms never come from the browser, and a return URL never marks anything paid: only a signed webhook does. Use **Made by Marq's own** Stripe account. The website brokers its pay page to EcoDeMarq billing by default (`worker/lib/pay.ts`). Setting `PAY_UPSTREAM=ops` on the website points it at this app's `/api/pay/*` instead (issue #14, [docs/PAYMENTS.md](../../docs/PAYMENTS.md#ops-upstream-pay_upstreamops)).
 
 1. Stripe dashboard → confirm the account is Made by Marq's (Settings → Business details). Note the account id (`acct_…`).
 2. **Test mode** → Developers → API keys: create a **restricted key** with write access to Checkout Sessions only (read is enough for everything else). Test keys start with `rk_test_` or `sk_test_`; the app refuses a live key in test mode and vice versa.
@@ -200,13 +200,18 @@ After the decision, Claude builds the adapter and adds the exact variables, scop
 | `OPS_STRIPE_WEBHOOK_SECRET` | `whsec_…` for this endpoint | **yes** |
 | `OPS_STRIPE_ACCOUNT_ID` | `acct_…`; events that name a different account, or the other mode, are rejected | no |
 | `OPS_FLAG_PAYMENTS` | `true` only when checkout should be created | no |
-| `OPS_SITE_ORIGIN` | `https://madebymarquez.com` (Checkout return pages live on the website) | no |
+| `OPS_STRIPE_PUBLISHABLE_KEY` | `pk_test_…` (or `pk_live_…` in live mode); payments stay off without it | no |
+| `OPS_SITE_ORIGIN` | `https://madebymarquez.com`. Pay links (`/#/pay/<token>`) and the Checkout return page live on the website. | no |
+| `OPS_PAY_BROKER_SECRET` | 32+ random characters; the website's `OPS_BROKER_SECRET` holds the same value | **yes** |
+| `OPS_PAY_LINK_TTL_DAYS` | optional, default `30` | no |
+
+On the **website** for the same environment: `PAY_UPSTREAM=ops`, `OPS_BILLING_URL` (this app's origin), `OPS_BROKER_SECRET` (same as `OPS_PAY_BROKER_SECRET`, **secret**), `PAY_PUBLIC_ORIGIN` (equal to `OPS_SITE_ORIGIN`) and `PAY_STRIPE_MODE=test`.
 
 **Callback route:** `POST /api/webhooks/stripe/made-by-marq` (header `stripe-signature`).
 
 **Prerequisites:** OT-STAGING-01, OT-STRIPE-02. **Blocks:** real payments.
 
-**Safe verification (test mode only).** On staging, take a synthetic engagement to a signed agreement; the worker creates the first installment's Checkout. Pay with Stripe test card `4242 4242 4242 4242`. Then resend the same event from the Stripe dashboard.
+**Safe verification (test mode only).** On staging, take a synthetic engagement to a signed agreement. On the client record's Payments table, press **Copy pay link**, open it, and press Pay. Pay with Stripe test card `4242 4242 4242 4242`. Then resend the same event from the Stripe dashboard. Repeat for payment 2 once payment 1 shows paid.
 
 **Expected result:** the payment appears in the **Made by Marq test account**; the installment is `paid`; the resent event is `ignored_duplicate`. A refund of that paid installment from the Stripe Dashboard marks it `refunded`, adds a negative ledger entry and records the receipt as `applied` (`server/ops/commercial.ts`). Only a refund event for an installment that was never paid shows "needs reconciliation". **Evidence / date:** _none yet._
 

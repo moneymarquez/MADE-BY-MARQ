@@ -250,28 +250,13 @@ async function createBillingSchedule(c: Tx, ctx: Ctx, agreementId: string) {
                    values ($1,$2,$3,$4,$5, now() + make_interval(days => $6), $7, $8)`,
       [a.organization_id, s.id, inst.sequence, inst.amountMinor, p.currency, inst.dueDays, ctx.providers.payments.livemode, inst.sequence === 1 ? 'open' : 'pending']);
   }
-  if (ctx.cfg.flags.payments) {
-    const first = (await one<{ id: string }>(c, `select id from ops.billing_installments where schedule_id=$1 and sequence=1`, [s.id]))!;
-    await enqueue(c, { organizationId: a.organization_id, kind: 'billing.checkout', dedupeKey: `checkout:${first.id}`, payload: { installmentId: first.id }, correlationId: ctx.correlationId });
-  }
+  // No checkout is created here. The session is minted on demand when the
+  // client opens a pay link (server/ops/pay.ts), for any open installment.
 }
 
-/** Outbox handler: create (or re-fetch, idempotently) the checkout for an
- *  open installment. Amount and currency come from the stored schedule. */
-export async function executeCheckout(ctx: Ctx, installmentId: string): Promise<void> {
-  if (!ctx.cfg.flags.payments) throw new PermanentJobError('payments are off (OPS_FLAG_PAYMENTS)');
-  const i = await one<{ id: string; status: string; amount_minor: string; currency: string; livemode: boolean; checkout_ref: string | null; sequence: number }>(ctx.db, `select * from ops.billing_installments where id=$1`, [installmentId]);
-  if (!i || i.status !== 'open' || i.checkout_ref) return;
-  if (i.livemode !== ctx.providers.payments.livemode) throw new PermanentJobError('mode_mismatch: installment and payment provider modes differ');
-  const res = await ctx.providers.payments.createCheckout({ installmentId: i.id, amountMinor: Number(i.amount_minor), currency: i.currency, description: `Made by Marq — installment ${i.sequence}`, idempotencyKey: `checkout:${i.id}` });
-  await ctx.db.query(`update ops.billing_installments set checkout_ref=$2 where id=$1 and checkout_ref is null`, [i.id, res.checkoutRef]);
-}
-
-export async function checkoutUrlFor(ctx: Ctx, installmentId: string): Promise<string | null> {
-  const i = await one<{ checkout_ref: string | null; amount_minor: string; currency: string; status: string }>(ctx.db, `select checkout_ref, amount_minor, currency, status from ops.billing_installments where id=$1`, [installmentId]);
-  if (!i?.checkout_ref || i.status !== 'open') return null;
-  return ctx.providers.mode === 'fixture' ? `https://checkout.fixture.invalid/${i.checkout_ref}` : null;
-}
+/** Outbox handler kept only so jobs queued before migration 0009 finish
+ *  cleanly. Checkout sessions are now created on demand by the pay link. */
+export async function executeCheckout(_ctx: Ctx, _installmentId: string): Promise<void> {}
 
 /** Stripe webhook (signature verified by the route on the raw body). */
 export async function handlePaymentEvent(ctx: Ctx, orgId: string, ev: StripeLikeEvent): Promise<ReceiptOutcome> {
@@ -313,14 +298,15 @@ export async function handlePaymentEvent(ctx: Ctx, orgId: string, ev: StripeLike
           [orgId, amount, inst.currency, ev.livemode, inst.id, `pay:${inst.id}`]);
         await emitEvent(c, { organizationId: orgId, name: 'payment.received', dedupeKey: `payment.received:${inst.id}`, engagementId: sched.engagement_id, clientId: sched.client_id, props: { sequence: inst.sequence, amount_minor: amount, currency: inst.currency } });
         await finishReceipt(c, rid, 'applied', null, subject);
-        // Open the next installment's checkout later; onboarding waits for countersign.
+        // The next installment opens; the client pays it from a pay link.
+        // Onboarding waits for countersign.
         await c.query(`update ops.billing_installments set status='open' where schedule_id=$1 and sequence=$2 and status='pending'`, [inst.schedule_id, inst.sequence + 1]);
         await advanceIfAt(c, sys, sched.engagement_id, 'payment', 'onboarding', `auto:onboarding:${sched.engagement_id}`);
         return 'applied';
       }
       case 'checkout.session.expired':
         if (inst.status !== 'open' || obj.id !== inst.checkout_ref) { await finishReceipt(c, rid, 'ignored_stale', `installment is ${inst.status}`, subject); return 'ignored_stale'; }
-        await c.query(`update ops.billing_installments set status='expired', checkout_ref=null, last_reason='checkout expired' where id=$1`, [inst.id]);
+        await c.query(`update ops.billing_installments set status='expired', checkout_ref=null, checkout_expires_at=null, last_reason='checkout expired' where id=$1`, [inst.id]);
         await finishReceipt(c, rid, 'applied', null, subject);
         return 'applied';
       case 'payment_intent.payment_failed':

@@ -20,6 +20,9 @@ import { seedAcademy } from '../../server/ops/seed';
 export const TEST_DB = process.env.TEST_DATABASE_URL;
 export const describeDb = TEST_DB ? describe : describe.skip;
 export const ORIGIN = 'http://ops.test';
+/** The website origin and broker secret the ops pay API expects (tests only). */
+export const SITE_ORIGIN = 'https://site.test';
+export const PAY_BROKER_SECRET = 'pay-broker-secret-for-tests-only-0123456789';
 
 export function testConfig(over: Record<string, string> = {}): OpsConfig {
   return loadOpsConfig({
@@ -34,6 +37,8 @@ export function testConfig(over: Record<string, string> = {}): OpsConfig {
     OPS_FLAG_CALENDAR: '1',
     OPS_FLAG_AGENT_ACTIONS: '1',
     OPS_STATIC_DIR: '/nonexistent',
+    OPS_SITE_ORIGIN: SITE_ORIGIN,
+    OPS_PAY_BROKER_SECRET: PAY_BROKER_SECRET,
     ...over,
   });
 }
@@ -144,3 +149,20 @@ export async function harness(over: Record<string, string> = {}): Promise<Harnes
 }
 
 export const key = () => `k-${randomUUID()}`;
+
+/** Calls the pay broker API the way the website's server does: no cookie,
+ *  no browser Origin, bearer secret + X-Embed-Origin. */
+export async function broker(h: Harness, action: 'summary' | 'session', body: unknown, headers: Record<string, string> = {}) {
+  const r = await h.app.inject({
+    method: 'POST',
+    url: `/api/pay/${action}`,
+    headers: { 'content-type': 'application/json', authorization: `Bearer ${PAY_BROKER_SECRET}`, 'x-embed-origin': SITE_ORIGIN, ...headers },
+    payload: JSON.stringify(body),
+  });
+  let parsed: any;
+  try { parsed = r.json(); } catch { parsed = r.body; }
+  return { status: r.statusCode, body: parsed };
+}
+
+/** The token from a pay link URL (<site>/#/pay/<token>). */
+export const tokenOf = (url: string) => url.split('#/pay/')[1];

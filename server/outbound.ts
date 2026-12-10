@@ -11,10 +11,10 @@ export class OutboundBlockedError extends Error {}
 
 //
 // One narrow exception: `allowOrigins`. The private payment page brokers to
-// EcoDeMarq (see worker/lib/pay.ts), which is a separate service with its
-// own credentials, not one of the audit backends. When payments are
-// configured, exactly that origin is allowed through; everything else is
-// still refused.
+// its billing upstream (EcoDeMarq or the ops app, chosen by PAY_UPSTREAM; see
+// worker/lib/pay.ts), which is a separate service with its own credentials,
+// not one of the audit backends. When payments are configured, exactly that
+// origin is allowed through; everything else is still refused.
 export function blockOutboundFetch(onBlocked?: (url: string) => void, allowOrigins: string[] = []): () => void {
   const original = globalThis.fetch;
   const allowed = new Set(allowOrigins);

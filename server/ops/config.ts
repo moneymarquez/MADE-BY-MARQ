@@ -61,7 +61,11 @@ export interface OpsConfig {
   liveApprovalRef?: string;
   flags: OpsFlags;
   email: { from?: string; replyTo?: string; allowedRecipients: string[]; resendApiKey?: string };
-  stripe: { secretKey?: string; webhookSecret?: string; accountId?: string; mode: 'test' | 'live' };
+  stripe: { secretKey?: string; webhookSecret?: string; accountId?: string; publishableKey?: string; mode: 'test' | 'live' };
+  /** Pay links (issue #14): the website's server brokers /api/pay/* here
+   *  with this bearer secret and its own origin (siteOrigin) as
+   *  X-Embed-Origin. Unset = the pay API answers 404. */
+  pay: { brokerSecret?: string; linkTtlDays: number };
   docuseal: { apiUrl?: string; apiKey?: string; webhookSecret?: string; account?: string };
   storage: { mode: 'fixture' | 'supabase'; bucket?: string; serviceRoleKey?: string; supabaseUrl?: string };
   /** Run the outbox worker inside the API process (small deployments). */
@@ -168,6 +172,13 @@ export function loadOpsConfig(raw: RawEnv = process.env): OpsConfig {
     problems.push('OPS_STRIPE_SECRET_KEY is not a live-mode key but OPS_STRIPE_MODE=live');
   }
 
+  const publishableKey = opt(raw, 'OPS_STRIPE_PUBLISHABLE_KEY');
+  if (publishableKey && !publishableKey.startsWith(stripeMode === 'live' ? 'pk_live_' : 'pk_test_')) {
+    problems.push(`OPS_STRIPE_PUBLISHABLE_KEY must be a ${stripeMode}-mode publishable key (${stripeMode === 'live' ? 'pk_live_' : 'pk_test_'}…)`);
+  }
+  const brokerSecret = opt(raw, 'OPS_PAY_BROKER_SECRET');
+  if (brokerSecret && brokerSecret.length < 32) problems.push('OPS_PAY_BROKER_SECRET must be at least 32 characters');
+
   const storageMode = (opt(raw, 'OPS_STORAGE_MODE') ?? 'fixture') as 'fixture' | 'supabase';
   if (storageMode !== 'fixture' && storageMode !== 'supabase') problems.push('OPS_STORAGE_MODE must be fixture or supabase');
   if (storageMode === 'fixture' && environment === 'production') problems.push('OPS_STORAGE_MODE=fixture is refused on production');
@@ -217,8 +228,10 @@ export function loadOpsConfig(raw: RawEnv = process.env): OpsConfig {
       secretKey: stripeKey,
       webhookSecret: opt(raw, 'OPS_STRIPE_WEBHOOK_SECRET'),
       accountId: opt(raw, 'OPS_STRIPE_ACCOUNT_ID'),
+      publishableKey,
       mode: stripeMode,
     },
+    pay: { brokerSecret, linkTtlDays: int(raw, 'OPS_PAY_LINK_TTL_DAYS', 30, problems, 1, 120) },
     docuseal: {
       apiUrl: opt(raw, 'OPS_DOCUSEAL_API_URL'),
       apiKey: opt(raw, 'OPS_DOCUSEAL_API_KEY'),
@@ -237,8 +250,8 @@ export function loadOpsConfig(raw: RawEnv = process.env): OpsConfig {
 
   // Sandbox/live providers need their credentials; fixture mode needs none.
   if (providerMode !== 'fixture') {
-    if (flags.payments && (!cfg.stripe.secretKey || !cfg.stripe.webhookSecret || !cfg.stripe.accountId)) {
-      problems.push('OPS_FLAG_PAYMENTS with a non-fixture provider needs OPS_STRIPE_SECRET_KEY, OPS_STRIPE_WEBHOOK_SECRET and OPS_STRIPE_ACCOUNT_ID');
+    if (flags.payments && (!cfg.stripe.secretKey || !cfg.stripe.webhookSecret || !cfg.stripe.accountId || !cfg.stripe.publishableKey)) {
+      problems.push('OPS_FLAG_PAYMENTS with a non-fixture provider needs OPS_STRIPE_SECRET_KEY, OPS_STRIPE_WEBHOOK_SECRET, OPS_STRIPE_ACCOUNT_ID and OPS_STRIPE_PUBLISHABLE_KEY');
     }
     if (flags.email && (!cfg.email.resendApiKey || !cfg.email.from)) {
       problems.push('OPS_FLAG_EMAIL with a non-fixture provider needs OPS_RESEND_API_KEY and OPS_EMAIL_FROM');
@@ -276,6 +289,7 @@ export function runManifest(cfg: OpsConfig): Record<string, unknown> {
     provider_mode: cfg.providerMode,
     storage_mode: cfg.storage.mode,
     stripe_mode: cfg.stripe.mode,
+    pay_broker: cfg.pay.brokerSecret ? 'configured' : 'off',
     flags: cfg.flags,
     embedded_worker: cfg.embeddedWorker,
     allowable_tools: {
