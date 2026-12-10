@@ -9,6 +9,7 @@ import { requestApproval } from './commercial';
 import { certification } from './academy';
 import { CATALOG, isUsable, type ExecutionMode, type RegistryDef } from './catalog';
 import { MODULES } from './modules';
+import { PRACTICE_REASON } from './practice';
 
 // Execution authorization: the gate every future execution will call.
 // Nothing here executes anything.
@@ -42,6 +43,9 @@ export interface ExecutionRequest {
   estimatedCostMinor: number;
   /** Only needed if the same code exists as both an item and a module. */
   scope?: 'catalog_item' | 'automation_module';
+  /** The client the work is for, when there is one. External action classes
+   *  are always denied for a practice (is_demo) client (D-30). */
+  clientId?: string;
 }
 export interface ExecutionDecision {
   decision: 'allowed' | 'needs_approval' | 'denied';
@@ -114,6 +118,13 @@ async function decideInner(q: Queryable, ctx: Pick<Ctx, 'cfg' | 'now'>, orgId: s
   const now = ctx.now();
   if (!(ACTION_CLASSES as readonly string[]).includes(req.actionClass)) return deny([`Unknown action class "${req.actionClass}".`]);
   if (!Number.isInteger(req.estimatedCostMinor) || req.estimatedCostMinor < 0) return deny(['The estimated cost must be a whole, non-negative amount.']);
+  // 0. Practice environment: nothing external ever happens for a practice
+  //    client, whoever asks (owner included). Unknown client = denied.
+  if (req.clientId !== undefined) {
+    const cl = await one<{ is_demo: boolean }>(q, `select is_demo from ops.clients where id=$1 and organization_id=$2`, [req.clientId, orgId]);
+    if (!cl) return deny(['Unknown client.']);
+    if (cl.is_demo && EXTERNAL_ACTION_CLASSES.has(req.actionClass)) return deny([PRACTICE_REASON]);
+  }
 
   // 1. What is being performed, and is an approved version of it usable?
   const found = await many<{ kind: 'catalog_item' | 'automation_module'; id: string; active: boolean; version_id: string | null; execution_modes: string[] | null }>(q,
@@ -161,15 +172,34 @@ async function decideInner(q: Queryable, ctx: Pick<Ctx, 'cfg' | 'now'>, orgId: s
   if (!live.length) return deny([...new Set(all.map((g) => liveStatus(g, now)!))], { mode, grantId: all[all.length - 1].id });
   const inScope = live.filter((g) => g.action_classes.includes(req.actionClass));
   if (!inScope.length) return deny([`Action class "${req.actionClass}" is outside the grant's scope.`], { mode, grantId: live[0].id });
+  // A catalog item can have its own approved practical: the agent must also
+  // have passed it (human-verified, in a practice client, not expired).
+  const practicalGap = t.kind === 'catalog_item' ? await catalogPracticalGap(q, orgId, agent.id, req.itemOrModuleCode, now) : null;
   const results: ExecutionDecision[] = [];
   for (const g of inScope) {
     if (!g.required_capability_id) { results.push(deny(['The grant names no required certification.'], { mode, grantId: g.id })); continue; }
-    const cert = await certification(q, agent.id, agent.role_folder_id, { capabilityId: g.required_capability_id });
+    const cert = await certification(q, agent.id, agent.role_folder_id, { capabilityId: g.required_capability_id }, now);
     if (cert.reasons.length) { results.push(deny([`Certification is not current: ${cert.reasons.join(' ')}`], { mode, grantId: g.id })); continue; }
+    if (practicalGap) { results.push(deny([practicalGap], { mode, grantId: g.id })); continue; }
     if (EXTERNAL_ACTION_CLASSES.has(req.actionClass) && !ctx.cfg.flags.agentActions) { results.push(deny(['External agent actions are switched off (OPS_FLAG_AGENT_ACTIONS).'], { mode, grantId: g.id })); continue; }
     results.push(await evaluateGrant(q, g, req, now, mode));
   }
   return best(results);
+}
+
+/** Null when every approved practical for this catalog code has a current
+ *  passed, human-verified attempt by the agent; otherwise the reason. */
+export async function catalogPracticalGap(q: Queryable, orgId: string, agentId: string, code: string, now: Date): Promise<string | null> {
+  const ps = await many<{ key: string; title: string; certification_months: number }>(q,
+    `select key, title, certification_months from ops.academy_practicals where organization_id=$1 and catalog_code=$2 and status='approved'`, [orgId, code]);
+  for (const p of ps) {
+    const ok = await one(q,
+      `select 1 from ops.academy_practical_attempts a join ops.academy_practicals x on x.id=a.practical_id join ops.clients c on c.id=a.client_id
+        where a.organization_id=$1 and a.agent_id=$2 and x.key=$3 and a.status='passed' and a.result='pass' and a.verified_by is not null and c.is_demo
+          and a.verified_at + make_interval(months => $4) > $5::timestamptz`, [orgId, agentId, p.key, p.certification_months, now.toISOString()]);
+    if (!ok) return `No current, human-verified pass of the practical "${p.title}" for ${code}.`;
+  }
+  return null;
 }
 
 function best(rs: ExecutionDecision[]): ExecutionDecision {
@@ -193,7 +223,7 @@ export async function authorizeExecution(ctx: Pick<Ctx, 'db' | 'cfg' | 'now' | '
     metadata: {
       decision: d.decision, reasons: d.reasons, mode: d.mode, grant_id: d.grantId, post_review: d.postReview,
       subject_kind: req.subject.kind, subject_id: req.subject.kind === 'agent' ? req.subject.agentId : req.subject.membershipId,
-      code: req.itemOrModuleCode, action_class: req.actionClass, estimated_cost_minor: req.estimatedCostMinor,
+      code: req.itemOrModuleCode, action_class: req.actionClass, estimated_cost_minor: req.estimatedCostMinor, client_id: req.clientId ?? null,
     },
   });
   return d;

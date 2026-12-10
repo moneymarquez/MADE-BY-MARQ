@@ -61,12 +61,16 @@ export async function billingOutcomes(ctx: Ctx, r: Range & { currency?: string }
       group by kind, currency, livemode order by kind`, [m.organizationId, r.from, r.to, r.includeDemo ?? false, r.currency ?? null]);
 }
 
+/** Agent runs per agent. Practice runs (a practice client's project) are
+ *  excluded unless includeDemo, like every other practice record (D-30). */
 export async function agentQuality(ctx: Ctx, r: Range) {
   const m = requireRole(ctx, 'owner', 'manager');
   return many(ctx.db,
     `select a.name, count(*)::int runs, count(*) filter (where r.status='proposed')::int proposed, count(*) filter (where r.status='refused')::int refused,
             count(*) filter (where r.status='failed')::int failed, coalesce(sum(r.cost_minor),0)::bigint cost_minor
-       from ops.agent_runs r join ops.agent_identities a on a.id=r.agent_id where r.organization_id=$1 and r.created_at >= $2 and r.created_at < $3 group by a.name`, [m.organizationId, r.from, r.to]);
+       from ops.agent_runs r join ops.agent_identities a on a.id=r.agent_id
+       left join ops.projects p on p.id=r.project_id left join ops.clients c on c.id=p.client_id
+      where r.organization_id=$1 and r.created_at >= $2 and r.created_at < $3 and ($4 or not coalesce(c.is_demo, false)) group by a.name`, [m.organizationId, r.from, r.to, r.includeDemo ?? false]);
 }
 
 export async function operations(ctx: Ctx) {
@@ -97,7 +101,7 @@ export async function overview(ctx: Ctx) {
                    where a.organization_id=$1 and a.status in ('confirmed','reserved','failed') and a.starts_at > now() - interval '1 hour' and ($2 or a.organizer_membership_id=$3)
                    order by a.starts_at limit 10`, [m.organizationId, manager, m.id]),
     manager ? many(ctx.db, `select e.id, e.client_id, c.name as client_name, e.stage, e.next_action, e.next_action_due from ops.engagements e join ops.clients c on c.id=e.client_id
-                   where e.organization_id=$1 and e.status='open' and (e.next_action_due < now() or e.updated_at < now() - interval '14 days') order by e.next_action_due nulls first limit 15`, [m.organizationId]) : Promise.resolve([]),
+                   where e.organization_id=$1 and e.status='open' and not e.is_demo and (e.next_action_due < now() or e.updated_at < now() - interval '14 days') order by e.next_action_due nulls first limit 15`, [m.organizationId]) : Promise.resolve([]),
     manager ? many(ctx.db, `select action, subject_type, subject_id, outcome, occurred_at, actor_kind from ops.audit_events where organization_id=$1 and outcome in ('succeeded','denied') order by occurred_at desc limit 15`, [m.organizationId]) : Promise.resolve([]),
     many(ctx.db, `select f.id, f.title, f.due_at, f.client_id, c.name as client_name from ops.follow_ups f join ops.clients c on c.id=f.client_id where f.assignee_membership_id=$1 and f.done_at is null order by f.due_at limit 15`, [m.id]),
   ]);

@@ -247,6 +247,8 @@ export async function startRun(ctx: Ctx, code: string, i: RunInput) {
     const d = await authorizeExecution(ctx, m.organizationId, {
       subject: assignee.kind === 'agent' ? { kind: 'agent', agentId: assignee.id } : { kind: 'membership', membershipId: assignee.id },
       itemOrModuleCode: item.code, actionClass, estimatedCostMinor: est, scope: 'catalog_item',
+      // Practice (is_demo) clients are refused external action classes (0019).
+      ...(item.audience !== 'internal_build' && i.clientId ? { clientId: i.clientId } : {}),
     });
     decision = { ...d, actionClass, estimatedCostMinor: est };
     if (d.decision === 'denied') {
@@ -409,6 +411,7 @@ export async function applyRunDecision(c: Tx, ctx: Ctx, a: { subject_id: string;
     const again = await authorizeExecution(ctx, a.organization_id, {
       subject: r.assignee_kind === 'agent' ? { kind: 'agent', agentId: r.assignee_id! } : { kind: 'membership', membershipId: r.assignee_id! },
       itemOrModuleCode: code, actionClass: String(auth.actionClass ?? 'draft'), estimatedCostMinor: Number(auth.estimatedCostMinor ?? 0), scope: 'catalog_item',
+      ...(r.client_id ? { clientId: r.client_id } : {}),
     });
     if (again.decision === 'denied') return `the execution gate now refuses it: ${again.reasons.join(' ')}`;
     if (t.status === 'todo') await moveTaskIn(c, ctx, t.id, 'in_progress', t.version);
