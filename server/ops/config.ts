@@ -73,7 +73,9 @@ export interface OpsConfig {
      *  applied, so payments already made are never lost or backed up. */
     paused: boolean;
   };
-  docuseal: { apiUrl?: string; apiKey?: string; webhookSecret?: string; account?: string };
+  /** pauseSends (OPS_DOCUSEAL_PAUSE_SENDS): approved agreements are not
+   *  sent; the send job stops and can be replayed after resuming. */
+  docuseal: { apiUrl?: string; apiKey?: string; webhookSecret?: string; account?: string; pauseSends: boolean };
   storage: { mode: 'fixture' | 'supabase'; bucket?: string; serviceRoleKey?: string; supabaseUrl?: string };
   /** Run the outbox worker inside the API process (small deployments). */
   embeddedWorker: boolean;
@@ -244,6 +246,7 @@ export function loadOpsConfig(raw: RawEnv = process.env): OpsConfig {
       apiKey: opt(raw, 'OPS_DOCUSEAL_API_KEY'),
       webhookSecret: opt(raw, 'OPS_DOCUSEAL_WEBHOOK_SECRET'),
       account: opt(raw, 'OPS_DOCUSEAL_ACCOUNT'),
+      pauseSends: flag(raw, 'OPS_DOCUSEAL_PAUSE_SENDS'),
     },
     storage: {
       mode: storageMode,
