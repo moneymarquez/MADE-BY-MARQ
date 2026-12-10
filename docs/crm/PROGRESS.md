@@ -4,6 +4,35 @@ Newest first. Each entry records what changed, what was verified and how, what i
 
 Evidence labels: **confirmed** (a test or command in this repository showed it), **inferred** (follows from code that was read, not executed end to end), **unverified** (needs a live service or the owner).
 
+## 2026-12-10: DEV-062 + FG-133 — team person page, onboarding checklist and access removal
+
+**Branch:** `claude/dev-062-team-person` (from `main`). Not merged, not deployed. No migration. Synthetic data only; no invitation or email is sent and every sending flag stays off.
+
+### Work completed
+- **Person page** (Team → person, `/app/team/person/<id>`, `GET /api/team/people/:id`): role, status, company grants, open assigned tasks, tasks flagged at access removal, the last 25 audit events by or about the person, and the onboarding checklist. Owner and manager see every internal person; only the owner sees audit details. Staff see only their own page (others answer 404, the denial is audited). Clients are refused. Team member names now link to the page, and staff get a "Your person page" card.
+- **Onboarding checklist** from FG-133's steps: access granted (active, and a company grant for staff), authenticator enrolled (an `aal2` sign-in or the MFA-gated invitation claim), role SOPs read (manual tick, with a link to the Academy), first task assigned. Only the manual tick is stored (`memberships.onboarding.sops_read`). Each tick or untick is audited as `team.checklist.tick`.
+- **Access removal** (`POST /api/team/people/:id/remove-access`, owner with step-up), in one transaction: suspend the membership; revoke every company grant; end every session; revoke the person's open invitations; reassign open tasks to a chosen active person, or leave them unassigned and flagged. The flag is a `task.unassigned_on_removal` audit row and clears when someone is assigned. The evidence is a `membership.access_removed` audit row with counts. Retrying changes nothing (`changed: false`). Self-removal is refused. Owner rows are locked, so the last active owner can never be removed, even in a race.
+- The Team overview lists flagged tasks. Docs: `permissions.md` rows.
+
+### Verified (confirmed)
+- `tests/ops/team-person.test.ts` (6 tests) covers:
+  - visibility for each role, and per-org isolation;
+  - computing the checklist, and auditing the ticks;
+  - refusal for a manager, for staff, for a client, for the owner without step-up, and for self-removal;
+  - the two-owner race, which leaves one owner;
+  - rollback when the removal fails part-way (an injected trigger);
+  - grants, sessions and tasks revoked or moved;
+  - immediate 401 on old sessions and 403 `suspended` after a fresh sign-in;
+  - removal from the assignee picker, idempotent retries, the audit evidence, and flagged tasks.
+- One browser test, at phone and desktop sizes, with axe: the person page, the manual tick, and the confirm dialog (disabled until acknowledged; Cancel changes nothing). The test then removes access and checks the flagged-task views.
+- `tsc -b`, the server `tsc`, lint, `build`, `build:ops` and the full suite all pass: 28 files, 364 tests, browser included.
+
+### Not done / open
+- The existing Team "Offboard" button (terminal `offboarded` status) is unchanged. It is separate from the new reversible removal.
+- MFA comes from ops' own sign-in records. The IdP has no admin factor query here.
+- No roster filters and no role-change UI on the person page. That part of DEV-062 remains.
+- Revoking sessions ends the user's sessions in every organization, because sessions are per user (as before).
+
 ## 2026-12-10: DEV-040 Billing tab v1
 
 **Branch:** `claude/dev-040-billing-tab` (from `claude/dev-013-reconciliation`, draft PR #51). Synthetic and fixture data only: no live Stripe call, no payment and no refund was made. Payment flags stay off by default. No migration.
