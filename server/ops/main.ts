@@ -1,6 +1,7 @@
 import { loadOpsConfig, OpsConfigError, runManifest } from './config';
 import { createDb, migrate, migrationStatus, rollbackTo } from './db';
 import { buildProviders } from './providers';
+import { calendarCredentials } from './scheduling';
 import { buildOpsApp } from './app';
 import { fixtureIdp, supabaseIdp } from './auth/idp';
 import { startWorker } from './worker';
@@ -96,7 +97,7 @@ async function main() {
     }
     const status = await migrationStatus(db);
     if (status.pending.length || status.drift.length) log({ level: 'error', msg: 'migrations not current — run `migrate` (readyz will report 503)', ...status });
-    const providers = buildProviders(cfg);
+    const providers = buildProviders(cfg, globalThis.fetch, calendarCredentials(db, cfg));
     const stopWorker = cmd === 'worker' || cfg.embeddedWorker ? startWorker(db, cfg, providers, log) : () => {};
     keepOpen = true;
     if (cmd === 'worker') {

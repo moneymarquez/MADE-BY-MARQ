@@ -8,6 +8,7 @@ import { PermanentJobError, type JobHandler, type OutboxJob } from './outbox';
 import { executeDelivery, markDeliveryFailed } from './deliveries';
 import { executeReserve, markReserveFailed } from './appointments';
 import { executeAgreementSend, executeCheckout } from './commercial';
+import { ensureWatch, maintain, pollConference, reconcileUpcoming, syncConnection } from './scheduling';
 
 // Outbox job handlers. Each handler is idempotent: it re-reads state, does
 // nothing if the effect already happened, and passes a stable idempotency
@@ -47,7 +48,23 @@ export function handlers(cfg: OpsConfig, providers: Providers): Record<string, J
       await wrapProvider(job, () => executeReserve(ctx, id), (err) => markReserveFailed(ctx, id, err));
     },
     'calendar.cancel': async (job) => {
-      await wrapProvider(job, () => providers.calendar.cancel(String(job.payload.externalId)));
+      const organizer = typeof job.payload.organizer === 'string' ? job.payload.organizer : undefined;
+      await wrapProvider(job, () => providers.calendar.cancel(String(job.payload.externalId), organizer));
+    },
+    'calendar.meet_poll': async (job, { db }) => {
+      await wrapProvider(job, () => pollConference(systemCtx(db, cfg, providers, job), String(job.payload.appointmentId), lastAttempt(job)));
+    },
+    'calendar.watch': async (job, { db }) => {
+      await wrapProvider(job, async () => { await ensureWatch(systemCtx(db, cfg, providers, job), String(job.payload.connectionId)); });
+    },
+    'calendar.sync': async (job, { db }) => {
+      await wrapProvider(job, async () => { await syncConnection(systemCtx(db, cfg, providers, job), String(job.payload.connectionId)); });
+    },
+    'calendar.maintain': async (job, { db }) => {
+      await maintain(systemCtx(db, cfg, providers, job), job.organization_id);
+    },
+    'calendar.reconcile': async (job, { db }) => {
+      await wrapProvider(job, async () => { await reconcileUpcoming(systemCtx(db, cfg, providers, job), job.organization_id); });
     },
     'agreement.send': async (job, { db }) => {
       await wrapProvider(job, () => executeAgreementSend(systemCtx(db, cfg, providers, job), String(job.payload.agreementId)));

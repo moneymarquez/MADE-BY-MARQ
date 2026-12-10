@@ -159,7 +159,8 @@ export function MeetingsPanel({ e, clientId, contacts, onChange }: { e: any; cli
         {(rows) => <Table empty="No meetings yet." rows={rows.filter((x) => x.engagement_id === e.id)} cols={[
           ['When', (x) => when(x.starts_at, x.timezone)],
           ['Timezone', (x) => x.timezone],
-          ['Status', (x) => <Badge v={x.status} />],
+          ['Status', (x) => <><Badge v={x.status} />{x.status === 'failed' && x.last_error ? <><br /><span className="muted">{x.last_error}</span></> : null}</>],
+          ['Meet', (x) => x.conference_url ? <a href={x.conference_url} target="_blank" rel="noreferrer noopener">Join link</a> : x.conference_status === 'pending' ? 'Creating…' : x.conference_status === 'failed' ? 'Add one by hand' : '—'],
           ['Outcome', (x) => x.outcome ?? '—'],
           ['Action', (x) => ['requested', 'reserved', 'confirmed'].includes(x.status) ? (
             <div className="row wrap">
@@ -171,6 +172,7 @@ export function MeetingsPanel({ e, clientId, contacts, onChange }: { e: any; cli
           ) : '—'],
         ]} />}
       </View>
+      <OfferTimes e={e} contactId={e.primary_contact_id ?? contacts[0]?.id ?? null} onBooked={done} />
       <form className="row wrap" onSubmit={book}>
         <Field label={`Start (${tz})`}><input required type="datetime-local" value={f.startsAt} onChange={(x) => setF({ ...f, startsAt: x.target.value })} /></Field>
         <Field label="Minutes"><input type="number" min={10} max={240} value={f.durationMinutes} onChange={(x) => setF({ ...f, durationMinutes: Number(x.target.value) })} /></Field>
@@ -179,6 +181,35 @@ export function MeetingsPanel({ e, clientId, contacts, onChange }: { e: any; cli
       {a.node}
       {q.node}
     </details>
+  );
+}
+
+/** Two times checked against the organizer's calendar just now and held
+ *  for the client (issue #20). Booking one releases the other. */
+function OfferTimes({ e, contactId, onBooked }: { e: any; contactId: string | null; onBooked: () => void }) {
+  const [r, reload] = useResource<any[]>(`/api/engagements/${e.id}/holds`);
+  const a = useAction();
+  return (
+    <div className="stack" aria-label="Offered times">
+      <h4>Offered times</h4>
+      <View r={r} retry={reload}>
+        {(holds) => holds.length === 0 ? <p className="muted">No times held. Offer two to send the client.</p> : (
+          <ul className="stack">
+            {holds.map((x) => (
+              <li key={x.id} className="row wrap">
+                <span>{x.label}</span>
+                <button type="button" disabled={a.busy} onClick={() => void a.run(async () => { const res = await post(`/api/holds/${x.id}/book`, { contactId, idempotencyKey: key() }); reload(); onBooked(); return res; }, (res: any) => res?.status === 'reserved' ? 'Booked. It is confirmed when the calendar accepts it.' : 'Booked in the CRM. Calendar booking is off, so no invite was sent.')}>Book this time</button>
+                <button type="button" className="secondary" disabled={a.busy} onClick={() => void a.run(async () => { await post(`/api/offers/${x.offer_id}/release`, {}); reload(); }, 'Released.')}>Release</button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </View>
+      <div>
+        <button type="button" className="secondary" disabled={a.busy} onClick={() => void a.run(async () => { await post(`/api/engagements/${e.id}/offer`, {}); reload(); }, 'Two times held. Share them with the client; nothing was sent.')}>Offer two times</button>
+      </div>
+      {a.node}
+    </div>
   );
 }
 

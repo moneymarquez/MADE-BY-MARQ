@@ -20,6 +20,7 @@ import * as crm from './crm';
 import * as team from './team';
 import * as qn from './questionnaires';
 import * as appt from './appointments';
+import * as sched from './scheduling';
 import * as dl from './deliveries';
 import * as com from './commercial';
 import * as del from './delivery';
@@ -172,7 +173,7 @@ export async function buildOpsApp(deps: OpsAppDeps): Promise<FastifyInstance> {
     if (api) return reply.status(api.status).send({ error: api.message, code: api.code, ...(api.details ? { details: api.details } : {}), correlation_id: req.id });
     const fe = err as { statusCode?: number; code?: string };
     if (fe.statusCode && fe.statusCode < 500) return reply.status(fe.statusCode).send({ error: 'Request not accepted.', code: fe.code ?? 'bad_request', correlation_id: req.id });
-    log({ level: 'error', msg: 'unhandled', path: req.url.replace(/[0-9a-f-]{36}/gi, ':id').replace(/\/(q|claim)\/[^/]+/, '/$1/:token'), correlation_id: req.id, error: (err as Error).message });
+    log({ level: 'error', msg: 'unhandled', path: req.url.split('?')[0].replace(/[0-9a-f-]{36}/gi, ':id').replace(/\/(q|claim)\/[^/]+/, '/$1/:token'), correlation_id: req.id, error: (err as Error).message });
     return reply.status(500).send({ error: 'Something went wrong. Try again; if it keeps happening, share this reference with the owner.', code: 'internal', correlation_id: req.id });
   });
 
@@ -493,6 +494,23 @@ export async function buildOpsApp(deps: OpsAppDeps): Promise<FastifyInstance> {
   route('POST', '/api/appointments/:id/cancel', { params: idParams, body: z.object({ reason: shortText(300) }) }, (ctx, { params, body }) => appt.cancelAppointment(ctx, params.id, body.reason));
   route('POST', '/api/appointments/:id/reschedule', { params: idParams, body: apptBody }, (ctx, { params, body }) => appt.rescheduleAppointment(ctx, params.id, body));
   route('POST', '/api/appointments/:id/outcome', { params: idParams, body: z.object({ attended: z.boolean(), outcome: shortText(2000), nextAction: z.string().max(300).optional() }) }, (ctx, { params, body }) => appt.recordOutcome(ctx, params.id, body));
+  // ── Scheduling: Google Calendar + Meet (issue #20) ────────────────────
+  route('GET', '/api/calendar/connection', {}, (ctx) => sched.connectionStatus(ctx));
+  route('POST', '/api/calendar/connect', { body: empty.optional() }, (ctx) => sched.startConnect(ctx));
+  route('POST', '/api/calendar/disconnect', { body: empty.optional() }, (ctx) => sched.disconnect(ctx));
+  // Google sends the browser back here (a top-level GET). Every outcome is
+  // a redirect to the Team page with a short status word; nothing else
+  // about the attempt is shown.
+  app.get('/api/calendar/google/callback', async (req, reply) => {
+    const q = req.query as { code?: string; state?: string; error?: string };
+    const pick = (v: unknown) => (typeof v === 'string' && v.length <= 2048 ? v : undefined);
+    const outcome = await sched.finishConnect(req.ctx, { code: pick(q.code), state: pick(q.state), error: pick(q.error) });
+    return reply.redirect(`/app/team?calendar=${outcome}`, 303);
+  });
+  route('POST', '/api/engagements/:id/offer', { params: idParams, body: z.object({ organizerMembershipId: uuid.optional() }) }, (ctx, { params, body }) => sched.offerTimes(ctx, params.id, body));
+  route('GET', '/api/engagements/:id/holds', { params: idParams }, (ctx, { params }) => sched.holdsFor(ctx, params.id));
+  route('POST', '/api/holds/:id/book', { params: idParams, body: z.object({ contactId: uuid.nullish(), idempotencyKey: z.string().min(8).max(120) }) }, (ctx, { params, body }) => sched.bookHold(ctx, params.id, body));
+  route('POST', '/api/offers/:id/release', { params: idParams, body: empty.optional() }, (ctx, { params }) => sched.releaseOffer(ctx, params.id));
   route('POST', '/api/appointments/:id/calendar-link', { params: idParams, body: empty.optional() }, (ctx, { params }) => appt.draftCalendarLink(ctx, params.id));
   route('POST', '/api/deliveries/:id/approve', { params: idParams, body: z.object({ payloadHash: z.string().length(64) }) }, (ctx, { params, body }) => dl.approveDelivery(ctx, params.id, body.payloadHash));
   route('POST', '/api/deliveries/:id/cancel', { params: idParams, body: empty.optional() }, (ctx, { params }) => dl.cancelDelivery(ctx, params.id));
@@ -649,6 +667,12 @@ export async function buildOpsApp(deps: OpsAppDeps): Promise<FastifyInstance> {
     if (!ev) return reply.status(400).send({ error: 'invalid signature' });
     if (!cfg.flags.payments) return reply.status(503).send({ error: 'payments disabled' }); // provider retries later
     return { outcome: await com.handlePaymentEvent(ctx, orgId, ev) };
+  });
+  // Google Calendar push notifications: empty body, authenticated by the
+  // per-channel token. An unknown channel or wrong token gets a 404.
+  app.post('/api/webhooks/google-calendar', async (req, reply) => {
+    const ok = await sched.calendarPush(db, String(req.id), req.headers);
+    return ok ? reply.status(200).send({ ok: true }) : reply.status(404).send({ error: 'Not found.', code: 'not_found' });
   });
   route('POST', '/api/webhooks/docuseal/:org', { params: z.object({ org: z.string().max(63) }) }, async (ctx, { params, req, reply }) => {
     const orgId = await orgBySlug(params.org);
