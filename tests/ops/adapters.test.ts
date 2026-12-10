@@ -14,7 +14,7 @@ const env = {
   OPS_FLAG_EMAIL: 'true', OPS_EMAIL_FROM: 'MBM Staging <team@mail.example>', OPS_EMAIL_REPLY_TO: 'reply@mail.example',
   OPS_RESEND_API_KEY: 're_fixture', OPS_EMAIL_ALLOWED_RECIPIENTS: 'synthetic@inbox.example',
   OPS_DOCUSEAL_API_URL: 'https://docuseal.example/api/', OPS_DOCUSEAL_API_KEY: 'ds_fixture', OPS_DOCUSEAL_WEBHOOK_SECRET: 'ds-hook-secret', OPS_DOCUSEAL_ACCOUNT: 'mbm-sandbox',
-  OPS_FLAG_PAYMENTS: 'true', OPS_STRIPE_MODE: 'test', OPS_STRIPE_SECRET_KEY: 'rk_test_fixture', OPS_STRIPE_WEBHOOK_SECRET: 'whsec_fixture', OPS_STRIPE_ACCOUNT_ID: 'acct_fixture',
+  OPS_FLAG_PAYMENTS: 'true', OPS_STRIPE_MODE: 'test', OPS_STRIPE_SECRET_KEY: 'rk_test_fixture', OPS_STRIPE_WEBHOOK_SECRET: 'whsec_fixture', OPS_STRIPE_ACCOUNT_ID: 'acct_fixture', OPS_STRIPE_PUBLISHABLE_KEY: 'pk_test_fixture',
   OPS_SITE_ORIGIN: 'https://site.example',
 };
 const cfg = loadOpsConfig(env);
@@ -93,21 +93,38 @@ describe('real provider adapters (stubbed HTTP)', () => {
     expect(ev?.submissionId).toBe('42');
   });
 
-  it('Stripe: server-side Checkout with idempotency; return URLs go to the website and carry no status authority', async () => {
-    const { f, calls } = stub([() => json({ id: 'cs_test_1', url: 'https://checkout.example/cs_test_1' }), () => json({}, 429), () => json({}, 400), () => Promise.reject(new Error('reset'))]);
+  it('Stripe: embedded Checkout with idempotency; the return URL goes to the website pay page and carries no status authority', async () => {
+    const session = { id: 'cs_test_1', status: 'open', client_secret: 'cs_test_1_secret_abc', expires_at: 1_900_000_000 };
+    const { f, calls } = stub([
+      () => json(session), () => json({}, 429), () => json({}, 400), () => Promise.reject(new Error('reset')),
+      () => json({ ...session, status: 'complete', client_secret: 'cs_test_1_secret_abc' }),
+      () => json({}, 200), () => json({ error: 'not open' }, 400), () => json({}, 500),
+    ]);
     const pay = buildProviders(cfg, f).payments;
-    const i = { installmentId: 'inst-1', amountMinor: 150_000, currency: 'usd', description: 'Made by Marq — installment 1', idempotencyKey: 'checkout:inst-1' };
-    expect(await pay.createCheckout(i)).toEqual({ checkoutRef: 'cs_test_1', url: 'https://checkout.example/cs_test_1' });
+    expect(pay.publishableKey).toBe('pk_test_fixture');
+    const returnUrl = 'https://site.example/#/pay/return?session_id={CHECKOUT_SESSION_ID}';
+    const i = { installmentId: 'inst-1', amountMinor: 150_000, currency: 'usd', description: 'Project — payment 1', idempotencyKey: 'checkout:inst-1:1', returnUrl };
+    expect(await pay.createCheckout(i)).toEqual({ checkoutRef: 'cs_test_1', status: 'open', clientSecret: 'cs_test_1_secret_abc', expiresAt: new Date(1_900_000_000_000) });
     expect(calls[0].url).toBe('https://api.stripe.com/v1/checkout/sessions');
     expect(headers(calls[0]).Authorization).toBe('Bearer rk_test_fixture');
-    expect(headers(calls[0])['Idempotency-Key']).toBe('checkout:inst-1');
+    expect(headers(calls[0])['Idempotency-Key']).toBe('checkout:inst-1:1');
     const form = new URLSearchParams(String(calls[0].init.body));
+    expect(form.get('ui_mode')).toBe('embedded_page');
+    expect(form.get('return_url')).toBe(returnUrl);
+    expect(form.get('success_url')).toBeNull();
     expect(form.get('line_items[0][price_data][unit_amount]')).toBe('150000');
     expect(form.get('metadata[installment_id]')).toBe('inst-1');
-    expect(form.get('success_url')).toMatch(/^https:\/\/site\.example\//);
+    expect(form.get('payment_intent_data[metadata][installment_id]')).toBe('inst-1');
     expect((await err(pay.createCheckout(i))).retryable).toBe(true); // 429
     expect((await err(pay.createCheckout(i))).retryable).toBe(false); // 400
     expect((await err(pay.createCheckout(i))).retryable).toBe(true); // network: idempotent retry is safe
+    // A completed session never hands out its client secret again.
+    expect(await pay.getCheckout('cs_test_1')).toMatchObject({ status: 'complete', clientSecret: null });
+    expect(calls[4].url).toBe('https://api.stripe.com/v1/checkout/sessions/cs_test_1');
+    await pay.expireCheckout('cs_test_1');
+    expect(calls[5].url).toBe('https://api.stripe.com/v1/checkout/sessions/cs_test_1/expire');
+    await pay.expireCheckout('cs_test_1'); // 400: already closed, nothing to do
+    expect((await err(pay.expireCheckout('cs_test_1'))).retryable).toBe(true);
   });
 
   it('Stripe webhook: verifies the signed raw body with the configured secret', () => {

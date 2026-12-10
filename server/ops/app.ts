@@ -27,6 +27,7 @@ import * as acad from './academy';
 import * as appr from './approvals';
 import * as an from './analytics';
 import * as portal from './portal';
+import * as pay from './pay';
 import { transition, blockers, nextStage, STAGES, type EngagementRow } from './lifecycle';
 import { replay } from './outbox';
 import { assertClientAccess, member, requireRole } from './authz';
@@ -123,6 +124,10 @@ export async function buildOpsApp(deps: OpsAppDeps): Promise<FastifyInstance> {
   // Per-factor limit stops code guessing; the per-IP ceiling stops spraying.
   const ipLimiter = new RateLimiter(cfg.environment === 'test' ? 100_000 : 120, 60_000);
   const guestLimiter = new RateLimiter(60, 60_000);
+  // The website already limits each visitor; these cap the broker as a whole
+  // and any single link.
+  const payBrokerLimiter = new RateLimiter(cfg.environment === 'test' ? 100_000 : 600, 60_000);
+  const payTokenLimiter = new RateLimiter(30, 60_000);
   const statics = await createStaticHandler(cfg.staticDir);
 
   const app = Fastify({ logger: false, bodyLimit: 8 * 1024 * 1024, trustProxy: true, genReqId: (req) => String(req.headers['x-request-id'] ?? randomUUID()).slice(0, 64) });
@@ -141,9 +146,12 @@ export async function buildOpsApp(deps: OpsAppDeps): Promise<FastifyInstance> {
     for (const [k, v] of Object.entries(SECURITY_HEADERS)) reply.header(k, v);
     if (req.url.startsWith('/api/')) reply.header('Cache-Control', 'no-store');
     const isWebhook = req.url.startsWith('/api/webhooks/');
+    // The pay broker is server to server (the website's own server), so it
+    // carries no browser Origin; it is authenticated by bearer secret instead.
+    const isPayBroker = req.url.startsWith('/api/pay/');
     if (req.method !== 'GET' && req.method !== 'HEAD' && req.url.startsWith('/api/') && !isWebhook) {
       const origin = req.headers.origin;
-      if (origin !== cfg.publicOrigin) throw new ApiError(403, 'bad_origin', 'Cross-site request refused.');
+      if (!isPayBroker && origin !== cfg.publicOrigin) throw new ApiError(403, 'bad_origin', 'Cross-site request refused.');
       const ct = String(req.headers['content-type'] ?? '');
       if (!ct.startsWith('application/json')) throw new ApiError(415, 'json_only', 'Send JSON.');
     }
@@ -152,7 +160,7 @@ export async function buildOpsApp(deps: OpsAppDeps): Promise<FastifyInstance> {
   app.decorateRequest('ctx', null as unknown as Ctx);
   app.addHook('preHandler', async (req) => {
     let principal: Principal = { kind: 'guest', organizationId: '', scope: 'anonymous' };
-    if (req.url.startsWith('/api/') && !req.url.startsWith('/api/webhooks/')) {
+    if (req.url.startsWith('/api/') && !req.url.startsWith('/api/webhooks/') && !req.url.startsWith('/api/pay/')) {
       const p = await resolveSession(db, cfg, readCookie(req, cookieName(cfg)), req.headers['x-ops-org'] as string | undefined);
       if (p) principal = p;
     }
@@ -609,6 +617,25 @@ export async function buildOpsApp(deps: OpsAppDeps): Promise<FastifyInstance> {
     reply.header('Content-Type', f.mime).header('Content-Disposition', 'attachment');
     return reply.send(f.body);
   });
+
+  route('POST', '/api/portal/installments/:id/pay-link', { params: idParams, body: empty }, (ctx, { params }) => pay.portalPayLink(ctx, params.id));
+
+  // ── Pay links (issue #14) ─────────────────────────────────────────────
+  route('POST', '/api/installments/:id/pay-link', { params: idParams, body: empty }, (ctx, { params }) => pay.issuePayLink(ctx, params.id));
+  route('POST', '/api/installments/:id/pay-link/revoke', { params: idParams, body: z.object({ reason: shortText(200) }) }, (ctx, { params, body }) => pay.revokePayLink(ctx, params.id, body.reason));
+  // Broker endpoints for the website's /#/pay/<token> page. Any failed check
+  // gets the same bare 404 as an unknown route, so nothing about the
+  // configuration leaks. The body is the token only; amounts are never read.
+  for (const action of ['summary', 'session'] as const) {
+    app.post(`/api/pay/${action}`, async (req, reply) => {
+      const notFoundReply = () => reply.status(404).send({ error: 'Not found.', code: 'not_found' });
+      if (!pay.brokerAuthorized(req.ctx, req.headers)) return notFoundReply();
+      if (!payBrokerLimiter.allow(req.ip)) return reply.status(429).send({ state: 'unavailable' });
+      const token = (req.body as { token?: unknown } | undefined)?.token;
+      if (typeof token === 'string' && !payTokenLimiter.allow(token)) return reply.status(429).send({ state: 'unavailable' });
+      return reply.send(action === 'summary' ? await pay.paySummary(req.ctx, token) : await pay.paySession(req.ctx, token));
+    });
+  }
 
   // ── Provider webhooks (signature-authenticated, raw body) ─────────────
   const orgBySlug = async (slug: string) => {

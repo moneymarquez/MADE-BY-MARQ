@@ -2,7 +2,7 @@ import { one, many, tx } from './db';
 import type { Ctx, MembershipRef } from './context';
 import { audit } from './audit';
 import { ApiError, conflict, denied, invalid, notFound } from './errors';
-import { acceptProposal, checkoutUrlFor } from './commercial';
+import { acceptProposal } from './commercial';
 
 // Client portal projection (separate entry: portal.html). A client sees
 // ONLY their own company's published engagement projection: approved
@@ -28,8 +28,8 @@ export async function portalHome(ctx: Ctx) {
     many(ctx.db, `select id, engagement_id, version, status, currency, line_items, total_minor, scope, expires_at, content_hash
                     from ops.proposal_versions where engagement_id = any($1) and status in ('approved','sent','accepted') and approved_hash = content_hash order by version desc`, [ids]),
     many(ctx.db, `select id, engagement_id, version, status, sent_at, client_signed_at, countersigned_at from ops.agreement_versions where engagement_id = any($1) and status <> 'draft' and status <> 'approved'`, [ids]),
-    many<{ id: string; sequence: number; amount_minor: string; currency: string; due_at: Date; status: string }>(ctx.db,
-      `select i.id, i.sequence, i.amount_minor, i.currency, i.due_at, i.status from ops.billing_installments i join ops.billing_schedules s on s.id=i.schedule_id where s.engagement_id = any($1) order by i.sequence`, [ids]),
+    many<{ id: string; sequence: number; amount_minor: string; currency: string; due_at: Date; status: string; engagement_id: string }>(ctx.db,
+      `select i.id, i.sequence, i.amount_minor, i.currency, i.due_at, i.status, s.engagement_id from ops.billing_installments i join ops.billing_schedules s on s.id=i.schedule_id where s.engagement_id = any($1) order by i.sequence`, [ids]),
     many(ctx.db, `select i.id, i.key, i.title, i.status, i.note, ch.completed_at from ops.onboarding_items i join ops.onboarding_checklists ch on ch.id=i.checklist_id
                     where ch.engagement_id = any($1) and i.audience='client' order by i.key`, [ids]),
     many(ctx.db, `select r.id, r.released_at, a.title, v.version, v.mime_type, v.byte_size, r.artifact_version_id from ops.releases r join ops.artifact_versions v on v.id=r.artifact_version_id
@@ -44,7 +44,10 @@ export async function portalHome(ctx: Ctx) {
     const { line_items: _raw, ...rest } = p;
     return { ...rest, lineItems: lineItems.map((li) => ({ description: li.description, quantity: li.quantity, unitMinor: li.unitMinor })), paymentPlan: paymentPlan.map((s) => ({ label: s.label, percent: s.percent, dueDays: s.dueDays })) };
   });
-  const withLinks = await Promise.all(installments.map(async (i) => ({ ...i, checkoutUrl: i.status === 'open' ? await checkoutUrlFor(ctx, i.id) : null })));
+  // A payment can be started from the portal when it is open and the
+  // agreement is signed; the button asks for a fresh pay link.
+  const signed = new Set((agreements as Array<{ engagement_id: string; status: string }>).filter((a) => ['client_signed', 'countersigned'].includes(a.status)).map((a) => a.engagement_id));
+  const withLinks = installments.map((i) => ({ ...i, payable: ['open', 'expired', 'failed'].includes(i.status) && signed.has(i.engagement_id) }));
   return { client: client?.name ?? '', engagements: engagements.map((e) => ({ id: e.id, title: e.title, stage: e.stage, status: e.status })), proposals: portalProposals, agreements, installments: withLinks, onboarding, releases };
 }
 

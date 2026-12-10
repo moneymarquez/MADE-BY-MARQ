@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, expect, it } from 'vitest';
-import { describeDb, harness, key, type Harness, type Session } from './harness';
+import { broker, describeDb, harness, key, tokenOf, type Harness, type Session } from './harness';
 import { FIXTURE_STRIPE_SECRET, signStripeLike } from '../../server/ops/providers';
 
 // A03, B02, B03, C01–C04, D02, D03, E01: the whole lifecycle on fixture
@@ -152,9 +152,15 @@ describeDb('client lifecycle: lead → ongoing service', () => {
     expect(h.providers.state.submissions.size).toBe(1);
     ok(await manager.post('/api/dev/simulate/signature', { agreementId: a.id }));
     expect((await eng()).stage).toBe('payment');
-    await h.work(); // billing.checkout
-    const com = ok(await manager.get(`/api/engagements/${engagementId}/commercial`));
+    let com = ok(await manager.get(`/api/engagements/${engagementId}/commercial`));
     expect(com.installments.map((i: { amount_minor: string }) => Number(i.amount_minor))).toEqual([150_000, 150_000]);
+    expect(com.installments[0].checkout_ref).toBeNull(); // no session until the client asks to pay
+    // Staff cannot issue a pay link; the manager can. The client opens it and
+    // the checkout session is minted on demand.
+    expect((await staff.post(`/api/installments/${com.installments[0].id}/pay-link`, {})).status).toBe(403);
+    const link = ok(await manager.post(`/api/installments/${com.installments[0].id}/pay-link`, {}));
+    expect((await broker(h, 'session', { token: tokenOf(link.url) })).body.state).toBe('payable');
+    com = ok(await manager.get(`/api/engagements/${engagementId}/commercial`));
     const inst1 = com.installments[0];
     st.inst1 = inst1;
     expect(inst1.checkout_ref).toBeTruthy();

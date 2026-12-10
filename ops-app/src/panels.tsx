@@ -29,6 +29,7 @@ function parseItems(text: string) {
 // ── Proposals, agreements, payments ─────────────────────────────────────
 export function CommercialPanel({ e, contacts, role, onChange }: { e: any; contacts: any[]; role: Role; onChange: () => void }) {
   const [r, reload] = useResource<any>(`/api/engagements/${e.id}/commercial`);
+  const [payLink, setPayLink] = useState<{ id: string; url: string; expiresAt: string } | null>(null);
   const a = useAction();
   const q = useAsk();
   const [draft, setDraft] = useState({ currency: 'usd', scope: '', items: '', plan: 'half', notes: '' });
@@ -94,7 +95,21 @@ export function CommercialPanel({ e, contacts, role, onChange }: { e: any; conta
               ['Due', (i) => day(i.due_at)],
               ['Status', (i) => <><Badge v={i.status} />{i.livemode ? null : <> <span className="muted small">test</span></>}</>],
               ['Note', (i) => i.last_reason ?? '—'],
+              ['Pay link', (i) => role !== 'staff' && ['open', 'expired', 'failed'].includes(i.status) ? (
+                <button type="button" className="secondary" disabled={a.busy} onClick={() => void a.run(async () => {
+                  const r = await post<{ url: string; expiresAt: string; rotated: boolean }>(`/api/installments/${i.id}/pay-link`, {});
+                  let copied = false;
+                  try { await navigator.clipboard.writeText(r.url); copied = true; } catch { copied = false; }
+                  setPayLink({ id: i.id, url: r.url, expiresAt: r.expiresAt });
+                  a.setMsg({ ok: true, text: `${copied ? 'Pay link copied.' : 'Pay link ready: copy it from the box below.'}${r.rotated ? ' Earlier links for this payment no longer work.' : ''} Send it only to the client.` });
+                })}>Copy pay link</button>
+              ) : '—'],
             ]} />
+            {payLink ? (
+              <Field label="Pay link (shown once)" hint={`Expires ${day(payLink.expiresAt)}. Issuing a new link turns this one off.`}>
+                <input readOnly value={payLink.url} onFocus={(x) => x.currentTarget.select()} />
+              </Field>
+            ) : null}
             <p className="muted small">Payments are marked paid only by a signed provider event. A client returning from checkout changes nothing.</p>
             {role === 'owner' && !d.onboarding.length ? (
               <button type="button" className="secondary" disabled={a.busy} onClick={() => void (async () => { const v = await q.ask({ title: 'Onboard without the payment gate', body: 'Onboarding will start without a verified payment. Your reason is recorded in the audit log.', fields: [{ name: 'reason', label: 'Reason', type: 'textarea', required: true }], confirmLabel: 'Authorize' }); if (v) await a.run(async () => { await post(`/api/engagements/${e.id}/manual-onboarding`, { reason: v.reason }); done(); }, 'Manual onboarding authorized.'); })()}>Authorize manual onboarding</button>

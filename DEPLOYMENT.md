@@ -81,6 +81,9 @@ Set these on **each** Dokploy application (Application → **Environment**). The
 | `ECODEMARQ_BROKER_SECRET` | payments only | Secret, 32+ characters. Same value as EcoDeMarq's `BILLING_EMBED_BROKER_SECRET` for the same environment. |
 | `PAY_PUBLIC_ORIGIN` | payments only | This site's origin, e.g. `https://staging.madebymarq.com`. |
 | `PAY_STRIPE_MODE` | payments only | `test` on staging. `live` only with explicit owner approval. |
+| `PAY_UPSTREAM` | no | `ecodemarq` (default) or `ops`. With `ops`, set the two variables below instead of the two `ECODEMARQ_` ones. |
+| `OPS_BILLING_URL` | `PAY_UPSTREAM=ops` only | The ops app's origin for this environment. |
+| `OPS_BROKER_SECRET` | `PAY_UPSTREAM=ops` only | Secret, 32+ characters. Same value as the ops app's `OPS_PAY_BROKER_SECRET`. |
 
 `PORT` (3000), `HOST`, `STATIC_DIR` and `APP_VERSION` are set by the image. Leave them unset.
 
