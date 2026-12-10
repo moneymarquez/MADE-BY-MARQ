@@ -399,8 +399,8 @@ const VIEWPORTS = [
       await axe(page, `task desk workflow (${vp.name})`);
       await page.getByRole('button', { name: 'Do it myself' }).click();
       const dialog = page.getByRole('dialog');
-      await dialog.getByLabel('Company').selectOption({ label: 'Desk Diner' });
-      await dialog.getByLabel('Project').selectOption({ label: 'Desk Diner launch (Desk Diner)' });
+      await dialog.getByRole('combobox', { name: /^Company/ }).selectOption({ label: 'Desk Diner' });
+      await dialog.getByRole('combobox', { name: /^Project/ }).selectOption({ label: 'Desk Diner launch (Desk Diner)' });
       await axe(page, `task desk start run (${vp.name})`);
       await dialog.getByRole('button', { name: 'Start' }).click();
       await shown(dialog.getByText('Started. A task was added to the project.'));
