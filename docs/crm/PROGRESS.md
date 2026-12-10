@@ -9,7 +9,7 @@ Evidence labels: **confirmed** (a test or command in this repository showed it),
 **Branch:** `claude/dev-100-mobile-shell` (draft PR, not merged, not deployed). Fixes the current phone shell only. The approved left drawer (D-24) replaces the bottom bar later, once the owner approves the DEV-110 previews.
 
 ### Work completed
-- Viewport: both pages use `viewport-fit=cover`, and the shell, the More sheet and the bottom bar pad for the notch and home indicator (`env(safe-area-inset-*)`). The portal now declares `color-scheme: dark`, which matches its stylesheet.
+- Viewport: both pages use `viewport-fit=cover`, and the shell, the More sheet and the bottom bar pad for the notch and home indicator (`env(safe-area-inset-*)`). (The portal's `color-scheme` meta change was dropped in review; see below.)
 - Form fields are at least 16px on phones and touch screens, so iOS no longer zooms in when a field gets focus.
 - Full-height layouts use `100dvh` (falling back to `100vh`), so the mobile browser's toolbars don't cut off content.
 - The bottom bar is fixed to the bottom edge. The page reserves room for it, so the last item on a page is never hidden under the bar.
@@ -27,6 +27,14 @@ Evidence labels: **confirmed** (a test or command in this repository showed it),
 
 ### Not verified
 - **unverified:** behaviour on real iPhone and Android hardware (notch, home indicator, keyboard). Chromium emulation reports zero safe-area insets.
+
+### Review follow-up
+- **confirmed:** at 390×844 the fixed bar's bottom edge is at y=844 (top 783, height 61; headless safe area is 0) on a short, empty Projects page, and stays there with the More sheet open.
+- **confirmed:** with the More sheet open every link and button in it is fully on screen above the bar without scrolling (lowest is Sign out, bottom at 764 against the bar's top at 783), the sheet does not overflow, and Sign out is the hit target at its own centre. The sheet's existing bottom padding (80px + safe-area inset) already exceeds the 61px bar, so no CSS change was needed. Checked for an owner and a staff account.
+- **confirmed (B-R10, recorded, not changed):** Onboarding shows in the phone More sheet for both roles. Owner: Overview, Outreach, Onboarding, Projects, Analytics, Team. Staff: the same without Analytics.
+- **confirmed:** at 820 and 1440 the bottom bar is `display: none`, More is hidden, the Sections nav is visible, and the main padding-bottom is the pre-DEV-100 value (`--s5` tablet, `--s7` desktop) on Overview and Projects.
+- **confirmed:** screenshots of Overview and Projects at 820×1180 and 1440×900, built from `origin/main` and from this branch and served by the same server code and test data, differ in 0 pixels (0.00%) in all four pairs.
+- The portal's `color-scheme` meta is back to `light dark`. Its stylesheet is a render-blocking `<link>` in the head and sets `color-scheme: dark` on `:root`, so the meta does not cause a visible defect on a phone and is outside DEV-100's scope. Portal tests pass.
 
 ### Next
 - DEV-101 (empty states + New Project from a client), then the DEV-110 previews for the owner's approval.

@@ -172,6 +172,88 @@ const VIEWPORTS = [
     await ctx.close();
   }, 60_000);
 
+  // Review follow-up (DEV-100): the bar on a short page, the open More sheet, and nav membership per role.
+  for (const role of ['owner', 'staff'] as const) {
+    it(`phone shell: bar flush on a short empty Projects page; More sheet fits above the bar (${role}, phone)`, async () => {
+      // A fresh account per role: sign-ins are rate limited per account across this file.
+      const u = await h.user(`shell-${role}-${randomUUID().slice(0, 8)}@ui.test`, role);
+      const ctx = await browser.newContext({ bypassCSP: true, viewport: { width: 390, height: 844 } });
+      const page = await ctx.newPage();
+      await signIn(page, u.email);
+      const bar = page.locator('.bottombar');
+      const flush = async () => {
+        expect(await bar.isVisible()).toBe(true);
+        const b = (await bar.boundingBox())!;
+        // Headless has no safe area (env() is 0), so the bar's bottom is the viewport's bottom.
+        expect(Math.abs(b.y + b.height - 844)).toBeLessThanOrEqual(1);
+        return b;
+      };
+      // Projects with nothing in it is a short page: the fixed bar still sits on the bottom edge.
+      await page.goto(`${ORIGIN}/app/projects`);
+      await shown(page.getByText('No projects you can see yet.'));
+      expect(await page.evaluate(() => (globalThis as any).document.documentElement.scrollHeight)).toBeLessThanOrEqual(844);
+      await flush();
+      // The open More sheet: the bar stays flush, and every link and button in the sheet is fully on
+      // screen above the bar without scrolling.
+      await page.getByRole('button', { name: 'More' }).click();
+      await shown(page.locator('#side').getByRole('button', { name: 'Sign out' }));
+      const b = await flush();
+      const boxes = await page.locator('#side a, #side button').evaluateAll((els: any[]) => els.map((e: any) => {
+        const r = e.getBoundingClientRect();
+        return { name: (e.textContent || e.getAttribute('aria-label') || '').trim(), top: r.top, bottom: r.bottom, left: r.left, right: r.right };
+      }));
+      expect(boxes.length).toBeGreaterThan(5);
+      for (const x of boxes) {
+        expect(x.top, `${x.name} top`).toBeGreaterThanOrEqual(0);
+        expect(x.left, `${x.name} left`).toBeGreaterThanOrEqual(0);
+        expect(x.right, `${x.name} right`).toBeLessThanOrEqual(390);
+        expect(x.bottom, `${x.name} ends above the bar`).toBeLessThanOrEqual(b.y);
+      }
+      expect(await page.locator('#side').evaluate((s: any) => s.scrollHeight <= s.clientHeight)).toBe(true);
+      // Sign out is reachable: nothing covers its centre point.
+      expect(await page.locator('#side').getByRole('button', { name: 'Sign out' }).evaluate((el: any) => {
+        const r = el.getBoundingClientRect();
+        return el.contains((globalThis as any).document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2));
+      })).toBe(true);
+      // B-R10, recorded as it is now: the phone sheet lists every section the role may open, Onboarding included.
+      expect(await page.getByRole('navigation', { name: 'Sections' }).getByRole('link').allInnerTexts()).toEqual(role === 'owner'
+        ? ['Overview', 'Outreach', 'Onboarding', 'Projects', 'Analytics', 'Team']
+        : ['Overview', 'Outreach', 'Onboarding', 'Projects', 'Team']);
+      if (process.env.OPS_UI_SHOTS) await page.screenshot({ path: join(process.env.OPS_UI_SHOTS, `more-sheet-${role}.png`) });
+      await ctx.close();
+    }, 60_000);
+  }
+
+  it('tablet and desktop keep the sidebar: no bottom bar and no extra main padding (820, 1440)', async () => {
+    const u = await h.user(`shell-wide-${randomUUID().slice(0, 8)}@ui.test`, 'staff');
+    const ctx = await browser.newContext({ bypassCSP: true, viewport: { width: 820, height: 1180 } });
+    const page = await ctx.newPage();
+    await signIn(page, u.email);
+    // Expected main padding-bottom: var(--s5) on tablet, var(--s7) on desktop (as before DEV-100).
+    for (const [w, ht, padVar] of [[820, 1180, '--s5'], [1440, 900, '--s7']] as const) {
+      await page.setViewportSize({ width: w, height: ht });
+      for (const s of ['overview', 'projects']) {
+        await page.goto(`${ORIGIN}/app/${s}`);
+        await page.waitForLoadState('networkidle');
+        expect(await page.locator('.bottombar').evaluate((e: any) => (globalThis as any).getComputedStyle(e).display)).toBe('none');
+        expect(await page.getByRole('button', { name: 'More' }).isVisible()).toBe(false);
+        expect(await page.getByRole('navigation', { name: 'Sections' }).isVisible()).toBe(true);
+        const [got, want] = await page.locator('#main').evaluate((m: any, v: string) => {
+          const g = globalThis as any;
+          const probe = g.document.createElement('div');
+          probe.style.width = `var(${v})`;
+          g.document.body.appendChild(probe);
+          const out = [parseFloat(g.getComputedStyle(m).paddingBottom), parseFloat(g.getComputedStyle(probe).width)];
+          probe.remove();
+          return out;
+        }, padVar);
+        expect(want).toBeGreaterThan(0);
+        expect(got, `main padding-bottom at ${w}px`).toBe(want);
+      }
+    }
+    await ctx.close();
+  }, 60_000);
+
   it('owner adds and converts a lead through the UI', async () => {
     const ctx = await browser.newContext({ bypassCSP: true, viewport: { width: 1366, height: 900 } });
     const page = await ctx.newPage();
