@@ -43,6 +43,37 @@ All four were found by reading code and were not executed (labelled **confirmed*
 - The owner authorizes Phase 0 (DEV-001…009), DEV-010 and DEV-020 (OT-REVIEW-01).
 - Issue #12 (domain docs) is `claude-ready` and is not yet done.
 
+## 2026-12-09: DEV-004 Outbound panel and DEV-005 client-record editing
+
+### Done
+
+- **DEV-004 Outbound panel** on the client record: every message drafted for the company with its status in plain words, a preview, and Approve, Cancel and Retry.
+  - Outreach is approved by the owner. Others see "Outreach is approved by the owner." The server already enforced this; it is now tested again.
+  - With `OPS_FLAG_EMAIL` off, the panel says sending is off, the button reads "Approve (sending is off)", and an approval reports "Approved, not sent". Nothing is shown as sent unless the send job ran.
+  - Owners and managers can draft an outreach message from the panel.
+  - Overview has an **Outbound messages** card for owners and managers: drafts waiting for approval, and how many are outreach.
+- **DEV-005 client-record editing:**
+  - Add a company (Companies tab) and edit name, website, status and owner (owner/manager only for reassigning).
+  - Contacts: add, edit, archive (with a confirmation), and **Make primary**. Making a contact primary sends `isPrimary` and also sets it on the company's open engagements, which is what the questionnaire blocker checks.
+  - Engagement: next action, due date, primary contact, and owner (owner/manager only).
+  - Follow-ups: add and mark done.
+  - Consent and suppression: the record lists records for its contacts' addresses; record consent or a suppression; owners and managers lift a suppression after a confirmation.
+- Server: `GET /api/clients/:id` now returns `consents` for the company's contact addresses; `GET /api/overview` returns `outbound` (`null` for staff). No new write endpoints.
+- `Dialog` titles use a unique id, so several dialogs on one page do not share an id.
+
+### Evidence
+
+- `tests/ops/record-editing.test.ts` (3 tests): the primary-contact blocker clears once the engagement points at a contact with email; staff can edit the next action but not reassign; consents are scoped to the company's contacts and a suppression is lifted by a manager, not staff; Overview counts drafts and outreach; a manager's outreach approval is refused; staff get no count.
+- `tests/ops/browser.test.ts`:
+  - Tablet: the owner adds a company, edits it, sees "Choose a primary contact with an email address.", adds a primary contact with email and the blocker is replaced by "Move to questionnaire"; then edits the next action, adds and completes a follow-up, records and lifts a suppression. No axe violations.
+  - Desktop: with email off, the owner drafts and approves an outreach message; it reads "Approved, not sent" and no email is sent. With the fixture email provider switched on, the owner approves again, the send job runs once and the panel shows "Handed to the email provider". No axe violations.
+- Full suite passed locally with Postgres 16 and Chromium (counts in the PR). Lint (no new kinds of warning), `tsc -b`, the server typecheck, `npm run build` and `npm run build:ops` pass.
+
+### Outstanding
+
+- Fixture email only. A real send needs OT-EMAIL-01 and owner approval.
+- Making a contact primary updates open engagements from the browser, one request each; a stale engagement version shows the usual "changed since you loaded it" message.
+
 ## 2026-12-09: Partner Login hardening (issue #10, review of #8)
 
 **Branch:** `claude/partner-login-hardening` (PR #13). *Status updated 2026-12-09: merged into `main` (`bbb60aa`); not deployed.*
