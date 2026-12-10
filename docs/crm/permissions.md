@@ -10,7 +10,7 @@ Every rule below is enforced **on the server, on every request** (`server/ops/au
 | **Manager** | Same | All companies, pipeline and projects. Prepares commercial and delivery work. Cannot change rates once approved, contracts, payments, access, roles or agent capabilities. |
 | **Staff** | Same | Only companies they own, were explicitly granted (`client_access`), or have open assigned tasks in. Same "not found" answer for missing and forbidden records (no existence oracle). |
 | **Client** | Same account type, membership role `client` bound to one company | Portal projection of their own company only (`/api/portal*`). Never the staff API. Never sees internal notes, tasks, scores, transcripts, team paperwork or other clients' ids. |
-| **Agent** | No login. A service identity (`agent_identities`) invoked by an owner/manager on a task | Project-scoped (`agent_assignments`), capability-scoped (`agent_capabilities` tied to an approved SOP version and a passing, human-accepted evaluation), budget-capped. Drafts only; no side effects, no privilege changes. |
+| **Agent** | No login. A service identity (`agent_identities`) invoked by an owner/manager on a task | Project-scoped (`agent_assignments`), capability-scoped (`agent_capabilities` tied to an approved SOP version and a passing, human-accepted evaluation), budget-capped. Today's runner (`runAgentTask`) drafts only. Catalog and module work beyond drafting is authorized only by an owner-approved execution grant through `authorizeExecution` ([execution model](execution-model.md)); no executor calls it yet. |
 | **Guest** | Public questionnaire token (hashed, expiring, rotatable) | Read its questions, autosave, submit once. Nothing else. |
 | **Provider** | Webhook signature (`stripe-signature` HMAC with timestamp tolerance; DocuSeal shared header) | Its own receipt route. Deduplicated per provider, account, environment and event id. |
 
@@ -62,6 +62,20 @@ Human and agent identities are separate tables and separate principal kinds; aud
 | Adaptive questionnaires | List, view, create draft question modules (new version per key); submit a module for approval; preview for any profile | ✓ | ✓ | — | adaptive |
 | | Approve a question module version (approval queue, hash-bound; retires the previous version) | step-up | — | — | adaptive |
 | | Preview a client's assembled questions; start, fill in, save and submit an adaptive questionnaire; prefill the draft diagnostic | ✓ | ✓ | scoped | adaptive |
+| Catalog | View families, items, versions, usability, modules, connectors | ✓ | ✓ | ✓ | catalog |
+| | Create families; create items and modules; edit drafts; start a new version; submit for approval | ✓ | ✓ | — | catalog |
+| | Approve a catalog or module version (approval queue, hash-bound) | step-up | — | — | catalog |
+| | Retire an item or module (its code is never reused) | step-up | — | — | catalog |
+| | Import dry run (JSON or CSV; no catalog writes) | ✓ | ✓ | — | catalog |
+| | Import apply (creates unapproved drafts only) | step-up | — | — | catalog |
+| | Create or edit a connector (credential env-var NAMES only); mark it `planned` or `fixture` | ✓ | ✓ | — | catalog |
+| | Mark a connector `live_ready` (its flag must be on) | step-up | — | — | catalog |
+| Modules | Install a module for a client (approved version only), checklist, record a test, pause, fail, retire, move to configured or tested | ✓ | ✓ | — | catalog |
+| | Move an installation to `approved` or `live` | step-up | — | — | catalog |
+| Execution | View grants; check a decision with the gate | ✓ | ✓ | — | execution |
+| | Request an execution grant (agent or delegate) | ✓ | ✓ | — | execution |
+| | Approve a grant (approval queue, hash-bound) | step-up | — | — | execution |
+| | Revoke a grant (immediate) | ✓ | — | — | execution |
 | Onboarding | Start checklist (once), accept or return items | ✓ | ✓ | scoped | lifecycle |
 | | Waive a requirement | ✓ | ✓ | — | lifecycle |
 | Projects | Create the project (once) | ✓ | ✓ | scoped | lifecycle |
@@ -99,6 +113,10 @@ An agent run produces an effect (a draft attached to the task, moved to review) 
 5. The estimated cost fits its remaining budget.
 
 Otherwise the run is recorded as `refused` with the reason. Output that proposes a side effect, or follows instructions found in client-supplied text, fails evaluation. Every run logs model, prompt version, SOP version, cost and outcome.
+
+## Execution grants
+
+`authorizeExecution` (`server/ops/execution.ts`) answers `allowed`, `needs_approval` or `denied` with reasons, fails closed, and audits every decision (`execution.authorize`). The owner performs any approved item manually; managers and staff perform items whose approved version allows `human_delegate` (plus any owner-set limits); an agent needs an active, unexpired, unrevoked, untampered grant covering the code and action class, a current certification, budget room for the period, `OPS_FLAG_AGENT_ACTIONS` on for `external_send`/`spend`/`code_change`/`deploy`, and then the grant's approval policy. Clients are refused. See [execution-model.md](execution-model.md).
 
 ## Audit
 

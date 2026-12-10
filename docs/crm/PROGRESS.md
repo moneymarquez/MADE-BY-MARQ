@@ -46,6 +46,36 @@ Evidence labels: **confirmed** (a test or command in this repository showed it),
 ### Next
 - Guest adaptive links: pin the composed set on a `questionnaire_links` row and render the new question types in `portal.tsx`, with the same server evaluation.
 - Agent-drafted custom modules for unknown industries (still owner-approved); playbooks (DEV-135) as packages of modules; a form-based module editor.
+## 2026-12-10: Catalog, module registry and execution authorization foundations (DEV-130/160/161 schema parts)
+
+**Branch:** `claude/catalog-foundations`, from `claude/dev-125-diagnostic` (not merged or deployed). API and tests only (no UI; DEV-131 waits for the redesign). Fixtures and synthetic data only; **no service, module, price, cost, hour or vendor capability was invented**. Every new table ships empty.
+
+### Done
+- **Migration 0017** (`0017_catalog_registry.sql` + `.down.sql`; 0016 is reserved for `question_modules` on a sibling branch):
+  - `service_families`; `catalog_items` (stable code never reused, family, **phase and complexity as separate fields** (D-27), unit, active/retired) and `catalog_item_versions` (description, workflow, tools, inputs, SOP refs, agent roles, time range, dependencies by code, quality standards, acceptance criteria, outcomes, price range, cost estimate, `execution_modes`, status draft/approved/retired, content hash, approved by/at, source and source ref). One open draft and one approved version per item.
+  - `automation_modules` (`available` requires a code reference; feature flag name) and `automation_module_versions` (the same shape plus capabilities, required connectors, setup checklist, consent requirements, test scenarios and an unapproved run cost model).
+  - `integration_connectors`: one per provider/capability, reused by every client; `credential_ref_names` must match `^[A-Z][A-Z0-9_]*$` (names, never values); status `planned`/`fixture`/`live_ready` (default `planned`).
+  - `client_module_installations` with eight states (`planned, configured, tested, approved, live, paused, failed, retired`), `installation_connectors` (bindings by connector id) and append-only `module_transitions`.
+  - `execution_grants` (agent or membership; scope codes; action classes; budget cap and period; approval policy; required certification; expiry; owner approval; revocation) and `execution_usage` (per-grant usage ledger).
+  - `import_batches.source` gains `catalog_items` and `automation_modules`. Approval kinds gain `question_module` (sibling 0016), `catalog_version`, `module_version` and `execution_grant`. The down file restores DEV-125's list plus `question_module`.
+- **Server:**
+  - `catalog.ts`: families, items, draft edits, new versions, hash-bound submit/decide, `usableInProposal` (approved and unchanged, including the item's code, family, phase, complexity and unit), `needs_owner_input` per version, and a JSON/CSV import dry run → owner apply that creates unapproved drafts only (malformed rows reported; idempotent; retired codes refused). The versioning machinery is shared with modules.
+  - `modules.ts`: module registry, connectors (secret-looking values refused), installations with server-enforced transitions (`configured` needs every checklist and consent step; `tested` needs a passing test; `approved`/`live` need owner step-up; `live` also needs the module flag on, non-fixture providers and a non-fixture test, live-ready connectors, consent, and a non-practice client; pause resumes only to where it paused).
+  - `execution.ts`: grants (requested by owner/manager, effective on owner approval) and the fail-closed gate `authorizeExecution` (see [execution-model.md](execution-model.md)). `academy.ts` gains `certification()`, now shared by `agentGate`. `config.ts` gains `namedFlags` (every `OPS_FLAG_*`, default off).
+- **API** (zod `.strict()`; clients refused): `/api/catalog/{families,items,items/:id,items/:id/retire,items/:id/versions,versions/:id,versions/:id/submit,versions/:id/usable,import/dry-run,import/:id/apply}`; `/api/modules{,/:id,/:id/retire,/:id/versions,/import/dry-run,/import/:id/apply}`, `/api/module-versions/:id{,/submit}`; `/api/connectors{,/:id}`; `/api/clients/:id/modules`; `/api/module-installations/:id{,/checklist,/test,/transition}`; `/api/execution/{grants,grants/:id/revoke,authorize}`. Approvals go through `/api/approvals/:id/decide`.
+- **Docs:** [execution-model.md](execution-model.md); rows in [permissions.md](permissions.md).
+
+### Evidence
+- **confirmed:** `tests/ops/catalog.test.ts` (12 tests) and `tests/ops/execution.test.ts` (13 tests), synthetic fixtures only.
+- **confirmed:** `tsc -b`, server `tsc`, lint, `build`, `build:ops` and the full suite pass: 29 files, 375 tests (browser excluded); the browser test passes alone (19 tests).
+- `tests/ops/diagnostic.test.ts` now expects 0015 to be *among* the migrations rolled back to 0014 (0017 rolls back first).
+
+### Not verified / open
+- No executor, dispatch or budget reservation calls the gate yet; `needs_approval` does not create an approval request yet.
+- The eighth installation state is `retired` (spec 12 §4.2 lists seven); service phases and module families are free keys until the owner's lists arrive.
+
+### Next
+- Owner supplies the Business Scaling Task Catalog and AI Automation Catalog (OT-BRIEF-01), then dry-run → apply → approve; DEV-131 catalog UI after the redesign.
 
 ## 2026-12-10: DEV-125 business profile and universal business diagnostic v1
 
