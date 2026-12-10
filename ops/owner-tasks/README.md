@@ -45,7 +45,7 @@ OT-STAGING-02 (rollout decision), OT-STRIPE-02 (payment order), OT-STRIPE-03 (li
 | Website quiz intake | OT-INTAKE-01 | site `/api/intake` |
 | File storage | OT-STORAGE-01 | fixture storage |
 | AI agents (Anthropic) | OT-AGENT-01, then OT-AGENT-02 | `OPS_FLAG_AGENT_ACTIONS` |
-| AI receptionist (research only) | OT-LEGAL-02, OT-NET-01 | not built |
+| AI receptionist (research only) | OT-LEGAL-02, OT-NET-01 (to verify `docs/crm/research/voice-receptionist.md`; every figure is currently unverified) | not built |
 | Service and automation catalogs | OT-BRIEF-01 | tables stay empty, nothing is invented |
 
 ### Needs you now (no setup required)
