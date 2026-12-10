@@ -12,6 +12,7 @@ import { enqueue } from './outbox';
 import { ProviderError, type CalendarEventChange } from './providers';
 import { REQUIRED_SCOPES, type CalendarCredentials } from './google';
 import { createAppointment } from './appointments';
+import { cancelReminders, scheduleReminders } from './reminders';
 
 // Scheduling (issue #20, DEV-052; ADR-06).
 //
@@ -423,6 +424,7 @@ export async function applyEventChange(ctx: Ctx, orgId: string, organizer: strin
     if (ev.status === 'cancelled') {
       await c.query(`update ops.appointments set status='cancelled', outcome='Cancelled in Google Calendar', updated_at=now(), version=version+1 where id=$1`, [a.id]);
       await c.query(`update ops.slot_holds set status='released', updated_at=now() where appointment_id=$1`, [a.id]);
+      await cancelReminders(c, orgId, a.id, 'cancelled in Google Calendar');
       await audit(c, sys, { action: 'appointment.cancelled_external', subjectType: 'appointment', subjectId: a.id, outcome: 'succeeded', organizationId: orgId });
       await emitEvent(c, { organizationId: orgId, name: 'appointment.cancelled', dedupeKey: `appt.cancelled:${a.id}`, engagementId: a.engagement_id, clientId: a.client_id, props: { source: 'google' } });
       return 1;
@@ -431,6 +433,9 @@ export async function applyEventChange(ctx: Ctx, orgId: string, organizer: strin
     if (ev.startsAt && ev.endsAt && (ev.startsAt.getTime() !== a.starts_at.getTime() || ev.endsAt.getTime() !== a.ends_at.getTime())) {
       await c.query(`update ops.appointments set starts_at=$2, ends_at=$3, updated_at=now(), version=version+1 where id=$1`, [a.id, ev.startsAt, ev.endsAt]);
       await c.query(`update ops.slot_holds set status='released', updated_at=now() where appointment_id=$1`, [a.id]);
+      // Reminders for the old time are withdrawn; the new time gets its own.
+      await cancelReminders(c, orgId, a.id, 'moved in Google Calendar');
+      await scheduleReminders(c, ctx, { id: a.id, organizationId: orgId, startsAt: ev.startsAt });
       await audit(c, sys, { action: 'appointment.moved_external', subjectType: 'appointment', subjectId: a.id, outcome: 'succeeded', organizationId: orgId, metadata: { from: a.starts_at.toISOString(), to: ev.startsAt.toISOString() } });
       changed = 1;
     }

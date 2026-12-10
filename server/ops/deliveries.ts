@@ -9,6 +9,7 @@ import { contentHash } from './crypto';
 import { enqueue } from './outbox';
 import { isSuppressed } from './crm';
 import { executeWhatsapp, whatsappPermission } from './messaging';
+import { REMINDER_SUBJECT_TYPE, reminderStillValid } from './reminders';
 
 // Sends from the client record: draft → approved → queued → sent →
 // provider_confirmed | failed (plus blocked/cancelled). The payload is
@@ -127,9 +128,15 @@ export async function retryDelivery(ctx: Ctx, id: string) {
 
 /** Outbox handler body. */
 export async function executeDelivery(ctx: Ctx, deliveryId: string): Promise<'sent' | 'blocked' | 'noop'> {
-  const d = await one<{ id: string; organization_id: string; client_id: string; engagement_id: string | null; status: string; kind: DeliveryKind; channel: 'email' | 'whatsapp'; thread_id: string | null; payload: { subject: string; text: string }; contact_id: string }>(
+  const d = await one<{ id: string; organization_id: string; client_id: string; engagement_id: string | null; status: string; kind: DeliveryKind; channel: 'email' | 'whatsapp'; thread_id: string | null; payload: { subject: string; text: string }; contact_id: string; subject_type: string | null; subject_id: string | null; idempotency_key: string }>(
     ctx.db, `select * from ops.deliveries where id=$1`, [deliveryId]);
   if (!d || d.status !== 'queued') return 'noop';
+  // An appointment reminder approved late, or whose meeting moved or was
+  // cancelled after it was queued, is withdrawn rather than sent.
+  if (d.subject_type === REMINDER_SUBJECT_TYPE && !(await reminderStillValid(ctx.db, d, ctx.now()))) {
+    await ctx.db.query(`update ops.deliveries set status='cancelled', last_error='reminder withdrawn: the meeting moved, was cancelled or has started' where id=$1 and status='queued'`, [d.id]);
+    return 'blocked';
+  }
   if (d.channel === 'whatsapp') {
     const r = await executeWhatsapp(ctx, { ...d, thread_id: d.thread_id!, payload: d.payload as unknown as Parameters<typeof executeWhatsapp>[1]['payload'] });
     return r === 'deferred' ? 'noop' : r;

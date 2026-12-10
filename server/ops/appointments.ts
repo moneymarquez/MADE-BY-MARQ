@@ -9,6 +9,7 @@ import { noteBooking } from './busyday';
 import { MAX_MEETING_MINUTES } from './config';
 import { createDeliveryDraft } from './deliveries';
 import { ProviderError } from './providers';
+import { cancelReminders, remindersForAppointments, scheduleReminders } from './reminders';
 
 // Appointment authority (B03). The calendar provider is authoritative for
 // the reservation when one is selected; the CRM records requested →
@@ -64,6 +65,8 @@ export async function createAppointment(c: Tx, ctx: Ctx, m: MembershipRef, i: { 
   }
   await audit(c, ctx, { action: 'appointment.request', subjectType: 'appointment', subjectId: a.id, outcome: 'succeeded', scope: { engagement_id: i.engagementId }, metadata: { timezone: i.timezone } });
   await noteBooking(c, ctx, m.organizationId, i.organizer, i.start);
+  // FG-065: reminders are scheduled now and re-checked when they run.
+  await scheduleReminders(c, ctx, { id: a.id, organizationId: m.organizationId, startsAt: i.start });
   return { id: a.id, status: onCalendar ? 'reserved' : 'confirmed', replayed: false };
 }
 
@@ -85,6 +88,7 @@ export async function executeReserve(ctx: Ctx, appointmentId: string): Promise<v
     await tx(ctx.db, async (c) => {
       await c.query(`update ops.appointments set status='failed', last_error='The calendar already had something at that time; the invite was withdrawn. Offer new times.', updated_at=now() where id=$1 and status='reserved'`, [a.id]);
       await c.query(`update ops.slot_holds set status='invalid', updated_at=now() where appointment_id=$1`, [a.id]);
+      await cancelReminders(c, a.organization_id, a.id, 'calendar overlap');
       await audit(c, { principal: { kind: 'system', organizationId: a.organization_id, reason: 'calendar.reserve' }, correlationId: ctx.correlationId },
         { action: 'appointment.reserve', subjectType: 'appointment', subjectId: a.id, outcome: 'denied', organizationId: a.organization_id, metadata: { reason: 'calendar_overlap' } });
     });
@@ -102,7 +106,10 @@ export async function executeReserve(ctx: Ctx, appointmentId: string): Promise<v
 
 export async function markReserveFailed(ctx: Ctx, appointmentId: string, err: unknown) {
   const msg = err instanceof ProviderError ? err.message : String(err);
-  await ctx.db.query(`update ops.appointments set status='failed', last_error=$2, updated_at=now() where id=$1 and status='reserved'`, [appointmentId, msg.slice(0, 300)]);
+  await tx(ctx.db, async (c) => {
+    const r = await one<{ organization_id: string }>(c, `update ops.appointments set status='failed', last_error=$2, updated_at=now() where id=$1 and status='reserved' returning organization_id`, [appointmentId, msg.slice(0, 300)]);
+    if (r) await cancelReminders(c, r.organization_id, appointmentId, 'reservation failed');
+  });
 }
 
 export async function cancelAppointment(ctx: Ctx, id: string, reason: string) {
@@ -114,6 +121,7 @@ export async function cancelAppointment(ctx: Ctx, id: string, reason: string) {
     if (!['requested', 'reserved', 'confirmed', 'failed'].includes(a.status)) throw conflict('bad_state', `This meeting is ${a.status}.`);
     await c.query(`update ops.appointments set status='cancelled', outcome=$2, updated_at=now(), version=version+1 where id=$1`, [id, reason]);
     await c.query(`update ops.slot_holds set status='released', updated_at=now() where appointment_id=$1`, [id]);
+    await cancelReminders(c, a.organization_id, id, reason === 'rescheduled' ? 'rescheduled' : 'cancelled');
     if (a.external_id && ctx.cfg.flags.calendar) await enqueue(c, { organizationId: a.organization_id, kind: 'calendar.cancel', dedupeKey: `appt:${id}:cancel`, payload: { externalId: a.external_id, organizer: a.organizer_membership_id }, correlationId: ctx.correlationId });
     await audit(c, ctx, { action: 'appointment.cancel', subjectType: 'appointment', subjectId: id, outcome: 'succeeded' });
     return { ok: true, replayed: false };
@@ -139,6 +147,7 @@ export async function recordOutcome(ctx: Ctx, id: string, i: { attended: boolean
     if (a.status !== 'confirmed' && a.status !== 'completed' && a.status !== 'no_show') throw conflict('bad_state', `This meeting is ${a.status}.`);
     await c.query(`update ops.appointments set status=$2, attended=$3, outcome=$4, next_action=$5, updated_at=now(), version=version+1 where id=$1`,
       [id, i.attended ? 'completed' : 'no_show', i.attended, i.outcome, i.nextAction ?? null]);
+    await cancelReminders(c, a.organization_id, id, i.attended ? 'meeting held' : 'no-show');
     if (i.nextAction) await c.query(`update ops.engagements set next_action=$2, updated_at=now() where id=$1`, [a.engagement_id, i.nextAction]);
     await audit(c, ctx, { action: 'appointment.outcome', subjectType: 'appointment', subjectId: id, outcome: 'succeeded', metadata: { attended: i.attended } });
     await emitEvent(c, { organizationId: a.organization_id, name: i.attended ? 'meeting.attended' : 'meeting.no_show', dedupeKey: `appt.outcome:${id}`, engagementId: a.engagement_id, clientId: a.client_id });
@@ -164,6 +173,9 @@ export async function draftCalendarLink(ctx: Ctx, appointmentId: string) {
 }
 
 export async function appointmentsFor(ctx: Ctx, clientId: string) {
-  await assertClientAccess(ctx, ctx.db, clientId);
-  return many(ctx.db, `select a.*, m.display_name as organizer_name from ops.appointments a left join ops.memberships m on m.id=a.organizer_membership_id where a.client_id=$1 order by a.starts_at desc nulls last`, [clientId]);
+  const m = await assertClientAccess(ctx, ctx.db, clientId);
+  const rows = await many<{ id: string }>(ctx.db, `select a.*, m.display_name as organizer_name from ops.appointments a left join ops.memberships m on m.id=a.organizer_membership_id where a.client_id=$1 order by a.starts_at desc nulls last`, [clientId]);
+  // Read-only: the reminders queued for each meeting and what became of them.
+  const reminders = await remindersForAppointments(ctx.db, m.organizationId, rows.map((r) => r.id));
+  return rows.map((r) => ({ ...r, reminders: reminders.filter((x) => x.appointment_id === r.id) }));
 }

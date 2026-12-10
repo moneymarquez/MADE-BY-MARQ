@@ -12,7 +12,7 @@
 //   - uses fixture providers for e-signature, payments, calendar, email,
 //     storage and agent models (no network calls),
 //   - has every outbound-capable feature flag OFF (outreach, payments,
-//     email, calendar, agent actions), and
+//     email, calendar, agent actions, WhatsApp, appointment reminders), and
 //   - refuses `live` provider mode unless the environment is production AND
 //     an owner approval reference is configured.
 // Every exact variable name below is listed in ops/owner-tasks/README.md.
@@ -35,6 +35,14 @@ export interface OpsFlags {
   /** WhatsApp sends leave the outbox (still owner-approved and gated by
    *  consent, the 24-hour window and recipient quiet hours). */
   whatsapp: boolean;
+  /** Appointment reminders (FG-065) are drafted from the fixed script at
+   *  send time. Off: every due reminder is recorded skipped_flag_off. The
+   *  channel's own flag (OPS_FLAG_EMAIL) must also be on. */
+  reminders: boolean;
+  /** D-15: the fixed reminder script is queued without a per-message owner
+   *  approval. Off (the default): each reminder is a draft the owner
+   *  approves, as in staging and for the first 20 real leads. */
+  remindersAuto: boolean;
 }
 
 export interface OpsConfig {
@@ -216,6 +224,8 @@ export const FLAG_ENV = {
   calendar: 'OPS_FLAG_CALENDAR',
   agentActions: 'OPS_FLAG_AGENT_ACTIONS',
   whatsapp: 'OPS_FLAG_WHATSAPP',
+  reminders: 'OPS_FLAG_REMINDERS',
+  remindersAuto: 'OPS_FLAG_REMINDERS_AUTO',
 } as const satisfies Record<keyof OpsFlags, string>;
 
 export function loadOpsConfig(raw: RawEnv = process.env): OpsConfig {
@@ -302,7 +312,11 @@ export function loadOpsConfig(raw: RawEnv = process.env): OpsConfig {
     calendar: flag(raw, FLAG_ENV.calendar),
     agentActions: flag(raw, FLAG_ENV.agentActions),
     whatsapp: flag(raw, FLAG_ENV.whatsapp),
+    reminders: flag(raw, FLAG_ENV.reminders),
+    remindersAuto: flag(raw, FLAG_ENV.remindersAuto),
   };
+  // D-15: in staging the owner approves every message, reminders included.
+  if (flags.remindersAuto && environment === 'staging') problems.push('OPS_FLAG_REMINDERS_AUTO is refused on staging (D-15: the owner approves each message there)');
   const graphVersion = opt(raw, 'OPS_WHATSAPP_GRAPH_VERSION') ?? 'v23.0';
   if (!/^v\d{1,3}\.\d$/.test(graphVersion)) problems.push('OPS_WHATSAPP_GRAPH_VERSION must look like v23.0');
   const waRecipients = (opt(raw, 'OPS_WHATSAPP_ALLOWED_RECIPIENTS') ?? '').split(',').map((x) => x.trim()).filter(Boolean);
