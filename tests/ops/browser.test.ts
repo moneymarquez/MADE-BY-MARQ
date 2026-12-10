@@ -105,8 +105,8 @@ const VIEWPORTS = [
       const ctx = await browser.newContext({ bypassCSP: true, viewport: { width: vp.width, height: vp.height } });
       const page = await ctx.newPage();
       await signIn(page, 'owner@ui.test');
-      await expect.poll(() => navNames(page)).toEqual(['Overview', 'Outreach', 'Onboarding', 'Projects', 'Analytics', 'Team']);
-      for (const s of ['overview', 'outreach/pipeline', 'outreach/leads', 'onboarding', 'projects', 'team', 'analytics']) {
+      await expect.poll(() => navNames(page)).toEqual(['Overview', 'Outreach', 'Onboarding', 'Projects', 'Task Desk', 'Analytics', 'Team']);
+      for (const s of ['overview', 'outreach/pipeline', 'outreach/leads', 'onboarding', 'projects', 'taskdesk', 'team', 'analytics']) {
         await page.goto(`${ORIGIN}/app/${s}`);
         await page.locator('main [role=status]').first().waitFor({ state: 'detached', timeout: 5000 }).catch(() => {});
         await page.waitForLoadState('networkidle');
@@ -121,7 +121,7 @@ const VIEWPORTS = [
       const ctx = await browser.newContext({ bypassCSP: true, viewport: { width: vp.width, height: vp.height } });
       const page = await ctx.newPage();
       await signIn(page, 'staff@ui.test');
-      await expect.poll(() => navNames(page)).toEqual(['Overview', 'Outreach', 'Onboarding', 'Projects', 'Team']);
+      await expect.poll(() => navNames(page)).toEqual(['Overview', 'Outreach', 'Onboarding', 'Projects', 'Task Desk', 'Team']);
       await page.goto(`${ORIGIN}/app/analytics`);
       await shown(page.getByText('You don’t have access to this'));
       await axe(page, `staff denied (${vp.name})`);
@@ -360,6 +360,62 @@ const VIEWPORTS = [
     await shown(page.getByRole('heading', { name: 'Agents' }));
     await ctx.close();
   }, 60_000);
+
+  it('Task Desk: a new manager searches, opens a workflow and starts a "Do it myself" run on a fixture project (phone and desktop)', async () => {
+    // Setup through the API with a separate owner (the UI owner's sign-ins
+    // are near the per-account limit): import the field guide as drafts and
+    // approve one client-service workflow, as the owner would.
+    const o = await h.user('owner-td@ui.test', 'owner');
+    await o.stepUp();
+    const dry = (await o.post('/api/task-desk/import-field-guide', { mode: 'dry_run' })).body;
+    if (dry.status === 'dry_run') expect((await o.post('/api/task-desk/import-field-guide', { mode: 'apply', batchId: dry.batchId })).status).toBe(200);
+    const fg = (await o.get('/api/task-desk/FG-003')).body;
+    if (fg.draft_version) {
+      const sub = (await o.post(`/api/catalog/versions/${fg.draft_version.id}/submit`, {})).body;
+      expect((await o.post(`/api/approvals/${sub.approvalId}/decide`, { approve: true, subjectHash: sub.contentHash })).status).toBe(200);
+    }
+    const lead = (await o.post('/api/leads', { businessName: 'Desk Diner', contactEmail: 'dd@diner.example' })).body;
+    const conv = (await o.post(`/api/leads/${lead.id}/convert`, {})).body;
+    await h.db.query(`insert into ops.projects (organization_id, client_id, engagement_id, name, created_by)
+        select c.organization_id, c.id, $2, 'Desk Diner launch', $3 from ops.clients c where c.id=$1`, [conv.clientId, conv.engagementId, o.membershipId]);
+    await h.user('manager-td@ui.test', 'manager');
+    for (const vp of [VIEWPORTS[0], VIEWPORTS[2]]) {
+      const ctx = await browser.newContext({ bypassCSP: true, viewport: { width: vp.width, height: vp.height } });
+      const page = await ctx.newPage();
+      await signIn(page, 'manager-td@ui.test');
+      await expect.poll(() => navNames(page)).toContain('Task Desk');
+      await page.goto(`${ORIGIN}/app/taskdesk`);
+      await shown(page.getByRole('heading', { name: 'Task Desk', level: 1 }));
+      await shown(page.getByText(/Showing 137 of 137 workflows/));
+      await page.getByLabel('Search workflows').fill('customer segments');
+      await shown(page.getByText(/Showing 1 of 137 workflows/));
+      await page.getByRole('button', { name: 'Made by Marq build' }).click();
+      await shown(page.getByText(/Showing 0 of 137 workflows/));
+      await page.getByRole('button', { name: 'Made by Marq build' }).click();
+      await axe(page, `task desk list (${vp.name})`);
+      await page.getByRole('link', { name: /FG-003 Products and customer segments/ }).click();
+      await shown(page.getByRole('heading', { name: /FG-003 Products and customer segments/ }));
+      await shown(page.getByRole('heading', { name: '6. How to do it by hand' }));
+      await axe(page, `task desk workflow (${vp.name})`);
+      await page.getByRole('button', { name: 'Do it myself' }).click();
+      const dialog = page.getByRole('dialog');
+      await dialog.getByRole('combobox', { name: /^Company/ }).selectOption({ label: 'Desk Diner' });
+      await dialog.getByRole('combobox', { name: /^Project/ }).selectOption({ label: 'Desk Diner launch (Desk Diner)' });
+      await axe(page, `task desk start run (${vp.name})`);
+      await dialog.getByRole('button', { name: 'Start' }).click();
+      await shown(dialog.getByText('Started. A task was added to the project.'));
+      await shown(dialog.getByText('Run started:'));
+      await dialog.getByRole('button', { name: 'Close' }).click();
+      await shown(page.getByRole('cell', { name: 'Desk Diner launch' }));
+      await axe(page, `task desk after run (${vp.name})`);
+      await ctx.close();
+    }
+    const runs = (await h.db.query(`select r.mode, r.status, t.origin, t.assignee_kind from ops.workflow_runs r join ops.tasks t on t.id=r.task_id join ops.catalog_items i on i.id=r.catalog_item_id where i.code='FG-003'`)).rows;
+    expect(runs).toEqual([
+      { mode: 'human_delegate', status: 'in_progress', origin: 'workflow', assignee_kind: 'membership' },
+      { mode: 'human_delegate', status: 'in_progress', origin: 'workflow', assignee_kind: 'membership' },
+    ]);
+  }, 120_000);
 
   it('owner sees the Audit and System sections on Team, accessible; denied events are listed (desktop)', async () => {
     // Its own owner account: sign-in attempts are rate limited per account.

@@ -1,0 +1,4361 @@
+[
+ {
+  "source_id": "FG-001",
+  "title": "Business identity and ownership",
+  "department": "Strategy & research",
+  "group": "Discovery and market evidence",
+  "guide_classification": "Internal MBM workflow to build or verify",
+  "kind": "client_service",
+  "status": "in_pr",
+  "evidence": [
+   "PR #41 (draft): server/ops/diagnostics.ts:105 saveProfile; ops/db/migrations/0015_diagnostics.sql:15 business_profiles",
+   "server/ops/crm.ts:27 createClient, :123 upsertContact, :230 addNote"
+  ],
+  "maps_to": [
+   "DEV-125",
+   "12 §1.1",
+   "dimension identity_ownership"
+  ],
+  "execution_modes": [
+   "owner_manual",
+   "human_delegate",
+   "ai_agent"
+  ],
+  "execution_justification": "Internal-access workflow: a certified in-app agent can draft it inside the CRM; a person reviews before anything is used (ADR-08, ADR-15).",
+  "providers": [],
+  "gaps": [
+   "business_profiles has business_name, geographies and goals, but no legal entity, trading names, asset owners or signing authority fields",
+   "No owner-confirmation step for the profile (only diagnostic approval)",
+   "PR #41 not merged"
+  ],
+  "owner_dependency": [
+   "OT-REVIEW-02 (merge PR #41)",
+   "OT-AGENT-01 (only for the ai_agent mode)"
+  ]
+ },
+ {
+  "source_id": "FG-002",
+  "title": "Unfamiliar industry intake",
+  "department": "Strategy & research",
+  "group": "Discovery and market evidence",
+  "guide_classification": "Internal MBM workflow to build or verify",
+  "kind": "internal_build",
+  "status": "in_pr",
+  "evidence": [
+   "PR #41 (draft): server/ops/diagnostics.ts:105 saveProfile; ops/db/migrations/0015_diagnostics.sql:15 business_profiles",
+   "server/ops/questionnaires.ts:42 createVersion, :71 createLink, :161 guestSubmit"
+  ],
+  "maps_to": [
+   "DEV-125",
+   "DEV-126",
+   "12 §2",
+   "12 §11.1",
+   "D-36",
+   "ADR-12"
+  ],
+  "execution_modes": [
+   "owner_manual",
+   "human_delegate",
+   "ai_agent"
+  ],
+  "execution_justification": "Internal build: code is written by the builder (Claude Code, D-26) through reviewed PRs; it is not an in-app agent action.",
+  "providers": [],
+  "gaps": [
+   "Free-text industry is in PR #41; branching questions (showIf, requiredIf, draft modules) are DEV-126, whose branch is not pushed yet",
+   "Existing questionnaires are fixed versions with no conditions (questionnaires.ts:42)"
+  ],
+  "owner_dependency": [
+   "OT-REVIEW-02"
+  ]
+ },
+ {
+  "source_id": "FG-003",
+  "title": "Products and customer segments",
+  "department": "Strategy & research",
+  "group": "Discovery and market evidence",
+  "guide_classification": "Internal MBM workflow to build or verify",
+  "kind": "client_service",
+  "status": "extend",
+  "evidence": [
+   "PR #41 (draft): server/ops/diagnostics.ts:22 DIMENSIONS, :180 createDiagnostic, :378 addFinding, :434 addRecommendation, :493 addRoadmapItem, :301 buildReport, :535 submitDiagnostic, :551 applyDiagnosticDecision"
+  ],
+  "maps_to": [
+   "DEV-125",
+   "dimensions products_services, target_customers"
+  ],
+  "execution_modes": [
+   "owner_manual",
+   "human_delegate",
+   "ai_agent"
+  ],
+  "execution_justification": "Internal-access workflow: a certified in-app agent can draft it inside the CRM; a person reviews before anything is used (ADR-08, ADR-15).",
+  "providers": [
+   "US Census Data API (unverified)"
+  ],
+  "gaps": [
+   "Findings can record segments as text, but there is no offer-to-buyer map structure (buyer, trigger, channel)",
+   "No import of the last ten sales or invoices"
+  ],
+  "owner_dependency": [
+   "OT-AGENT-01 (for agent drafting)"
+  ]
+ },
+ {
+  "source_id": "FG-004",
+  "title": "Demand and market sizing",
+  "department": "Strategy & research",
+  "group": "Discovery and market evidence",
+  "guide_classification": "Partial, conditional or multi-system API",
+  "kind": "client_service",
+  "status": "build",
+  "evidence": [
+   "PR #41 (draft): server/ops/diagnostics.ts:22 DIMENSIONS, :180 createDiagnostic, :378 addFinding, :434 addRecommendation, :493 addRoadmapItem, :301 buildReport, :535 submitDiagnostic, :551 applyDiagnosticDecision"
+  ],
+  "maps_to": [
+   "DEV-125 (dimension market_demand)",
+   "12 §11.1 step 2 (research findings)"
+  ],
+  "execution_modes": [
+   "owner_manual",
+   "human_delegate",
+   "ai_agent"
+  ],
+  "execution_justification": "Guide: partial or multi-system API, so an agent can do the API-backed and drafting steps under approval; the remaining steps stay manual.",
+  "providers": [
+   "US Census Data API (unverified)"
+  ],
+  "gaps": [
+   "No data retrieval or low/base/high demand model; only a finding row with evidence_label=research",
+   "Agent capability `research` is proposed, not built"
+  ],
+  "owner_dependency": [
+   "OT-NET-01 (allow research hosts such as api.census.gov)",
+   "OT-AGENT-01"
+  ]
+ },
+ {
+  "source_id": "FG-005",
+  "title": "Competitor and substitute research",
+  "department": "Strategy & research",
+  "group": "Discovery and market evidence",
+  "guide_classification": "Partial, conditional or multi-system API",
+  "kind": "client_service",
+  "status": "build",
+  "evidence": [
+   "PR #41 (draft): server/ops/diagnostics.ts:22 DIMENSIONS, :180 createDiagnostic, :378 addFinding, :434 addRecommendation, :493 addRoadmapItem, :301 buildReport, :535 submitDiagnostic, :551 applyDiagnosticDecision"
+  ],
+  "maps_to": [
+   "DEV-125 (dimension competition)",
+   "12 §11.1 step 2"
+  ],
+  "execution_modes": [
+   "owner_manual",
+   "human_delegate",
+   "ai_agent"
+  ],
+  "execution_justification": "Guide: partial or multi-system API, so an agent can do the API-backed and drafting steps under approval; the remaining steps stay manual.",
+  "providers": [
+   "Google Places API (unverified; reuse terms restrict storage)"
+  ],
+  "gaps": [
+   "No competitor record with dated prices, hours and terms; findings only",
+   "Places API reuse limits not reviewed"
+  ],
+  "owner_dependency": [
+   "new: Google Maps Platform API key and billing",
+   "OT-NET-01",
+   "OT-AGENT-01"
+  ]
+ },
+ {
+  "source_id": "FG-006",
+  "title": "Customer interviews and validation",
+  "department": "Strategy & research",
+  "group": "Discovery and market evidence",
+  "guide_classification": "Human or specialist completion",
+  "kind": "client_service",
+  "status": "build",
+  "evidence": [
+   "server/ops/crm.ts:27 createClient, :123 upsertContact, :230 addNote"
+  ],
+  "maps_to": [
+   "DEV-125 (findings with evidence_label=verified)"
+  ],
+  "execution_modes": [
+   "owner_manual",
+   "human_delegate"
+  ],
+  "execution_justification": "Guide: human or specialist completion, so no AI execution; an agent may at most draft supporting notes for a person.",
+  "providers": [],
+  "gaps": [
+   "No interview-notes record with consent; notes are free text (crm.ts:230)",
+   "No tagging of repeated vs one-off observations"
+  ],
+  "owner_dependency": [
+   "OT-LEGAL-01 (consent and privacy for recorded notes)"
+  ]
+ },
+ {
+  "source_id": "FG-010",
+  "title": "Software and automation audit",
+  "department": "Strategy & research",
+  "group": "Discovery and market evidence",
+  "guide_classification": "Internal MBM workflow to build or verify",
+  "kind": "client_service",
+  "status": "extend",
+  "evidence": [
+   "PR #41 (draft): server/ops/diagnostics.ts:22 DIMENSIONS, :180 createDiagnostic, :378 addFinding, :434 addRecommendation, :493 addRoadmapItem, :301 buildReport, :535 submitDiagnostic, :551 applyDiagnosticDecision"
+  ],
+  "maps_to": [
+   "DEV-125 (dimensions software, automation_readiness)",
+   "DEV-160",
+   "12 §4"
+  ],
+  "execution_modes": [
+   "owner_manual",
+   "human_delegate",
+   "ai_agent"
+  ],
+  "execution_justification": "Internal-access workflow: a certified in-app agent can draft it inside the CRM; a person reviews before anything is used (ADR-08, ADR-15).",
+  "providers": [],
+  "gaps": [
+   "No tool inventory or time-per-task capture; findings are text",
+   "Module registry (DEV-160) not built, so audit results cannot point at modules"
+  ],
+  "owner_dependency": [
+   "OT-AGENT-01"
+  ]
+ },
+ {
+  "source_id": "FG-011",
+  "title": "Regulatory and specialist dependencies",
+  "department": "Strategy & research",
+  "group": "Discovery and market evidence",
+  "guide_classification": "Human or specialist completion",
+  "kind": "client_service",
+  "status": "in_pr",
+  "evidence": [
+   "PR #41 (draft): server/ops/diagnostics.ts:22 DIMENSIONS, :180 createDiagnostic, :378 addFinding, :434 addRecommendation, :493 addRoadmapItem, :301 buildReport, :535 submitDiagnostic, :551 applyDiagnosticDecision"
+  ],
+  "maps_to": [
+   "DEV-125 (dimension legal_industry_constraints, kind specialist_needed)",
+   "12 §0.3",
+   "ADR-12"
+  ],
+  "execution_modes": [
+   "owner_manual",
+   "human_delegate"
+  ],
+  "execution_justification": "Guide: human or specialist completion, so no AI execution; an agent may at most draft supporting notes for a person.",
+  "providers": [
+   "SBA licences and permits guide (reference only)"
+  ],
+  "gaps": [
+   "Jurisdiction, source and effective date live only in free-form evidence jsonb",
+   "No specialist assignment or referral record"
+  ],
+  "owner_dependency": [
+   "new: named licensed specialist or counsel per client jurisdiction"
+  ]
+ },
+ {
+  "source_id": "FG-007",
+  "title": "Pricing and break-even",
+  "department": "Strategy & research",
+  "group": "Economics and growth planning",
+  "guide_classification": "Internal MBM workflow to build or verify",
+  "kind": "client_service",
+  "status": "build",
+  "evidence": [
+   "PR #41 (draft): server/ops/diagnostics.ts:22 DIMENSIONS, :180 createDiagnostic, :378 addFinding, :434 addRecommendation, :493 addRoadmapItem, :301 buildReport, :535 submitDiagnostic, :551 applyDiagnosticDecision"
+  ],
+  "maps_to": [
+   "DEV-125 (dimension pricing_profitability)"
+  ],
+  "execution_modes": [
+   "owner_manual",
+   "human_delegate",
+   "ai_agent"
+  ],
+  "execution_justification": "Internal-access workflow: a certified in-app agent can draft it inside the CRM; a person reviews before anything is used (ADR-08, ADR-15).",
+  "providers": [],
+  "gaps": [
+   "No unit-economics or break-even calculator; priceProposal (commercial.ts:26) prices MBM proposals only",
+   "No sensitivity table"
+  ],
+  "owner_dependency": [
+   "OT-AGENT-01"
+  ]
+ },
+ {
+  "source_id": "FG-008",
+  "title": "Capacity and staffing",
+  "department": "Strategy & research",
+  "group": "Economics and growth planning",
+  "guide_classification": "Internal MBM workflow to build or verify",
+  "kind": "client_service",
+  "status": "build",
+  "evidence": [
+   "PR #41 (draft): server/ops/diagnostics.ts:22 DIMENSIONS, :180 createDiagnostic, :378 addFinding, :434 addRecommendation, :493 addRoadmapItem, :301 buildReport, :535 submitDiagnostic, :551 applyDiagnosticDecision"
+  ],
+  "maps_to": [
+   "DEV-125 (dimension capacity)"
+  ],
+  "execution_modes": [
+   "owner_manual",
+   "human_delegate",
+   "ai_agent"
+  ],
+  "execution_justification": "Internal-access workflow: a certified in-app agent can draft it inside the CRM; a person reviews before anything is used (ADR-08, ADR-15).",
+  "providers": [],
+  "gaps": [
+   "No capacity model by shift, location or equipment"
+  ],
+  "owner_dependency": [
+   "OT-AGENT-01"
+  ]
+ },
+ {
+  "source_id": "FG-009",
+  "title": "Funnel and retention diagnosis",
+  "department": "Strategy & research",
+  "group": "Economics and growth planning",
+  "guide_classification": "Internal MBM workflow to build or verify",
+  "kind": "client_service",
+  "status": "extend",
+  "evidence": [
+   "server/ops/analytics.ts:16 funnel, :33 sources, :42 latencies, :90 overview; docs/crm/metric-dictionary.md",
+   "PR #41 (draft): server/ops/diagnostics.ts:22 DIMENSIONS, :180 createDiagnostic, :378 addFinding, :434 addRecommendation, :493 addRoadmapItem, :301 buildReport, :535 submitDiagnostic, :551 applyDiagnosticDecision"
+  ],
+  "maps_to": [
+   "DEV-060",
+   "DEV-125 (dimensions lead_generation, sales_conversion, retention)"
+  ],
+  "execution_modes": [
+   "owner_manual",
+   "human_delegate",
+   "ai_agent"
+  ],
+  "execution_justification": "Internal-access workflow: a certified in-app agent can draft it inside the CRM; a person reviews before anything is used (ADR-08, ADR-15).",
+  "providers": [
+   "Google Analytics 4 Data API (unverified)"
+  ],
+  "gaps": [
+   "Funnel analytics exist for Made by Marq itself only (analytics.ts:16)",
+   "No client data import or GA4 connector; no cohort comparison for clients"
+  ],
+  "owner_dependency": [
+   "new: client-granted GA4 read access",
+   "OT-AGENT-01"
+  ]
+ },
+ {
+  "source_id": "FG-012",
+  "title": "Recovery strategy",
+  "department": "Strategy & research",
+  "group": "Economics and growth planning",
+  "guide_classification": "Internal MBM workflow to build or verify",
+  "kind": "client_service",
+  "status": "extend",
+  "evidence": [
+   "PR #41 (draft): server/ops/diagnostics.ts:22 DIMENSIONS, :180 createDiagnostic, :378 addFinding, :434 addRecommendation, :493 addRoadmapItem, :301 buildReport, :535 submitDiagnostic, :551 applyDiagnosticDecision"
+  ],
+  "maps_to": [
+   "DEV-125 (root_cause_hypothesis on findings, roadmap items)"
+  ],
+  "execution_modes": [
+   "owner_manual",
+   "human_delegate",
+   "ai_agent"
+  ],
+  "execution_justification": "Internal-access workflow: a certified in-app agent can draft it inside the CRM; a person reviews before anything is used (ADR-08, ADR-15).",
+  "providers": [],
+  "gaps": [
+   "No experiment record with success threshold, review date and stop rule"
+  ],
+  "owner_dependency": [
+   "OT-AGENT-01"
+  ]
+ },
+ {
+  "source_id": "FG-013",
+  "title": "Expansion and channel strategy",
+  "department": "Strategy & research",
+  "group": "Economics and growth planning",
+  "guide_classification": "Partial, conditional or multi-system API",
+  "kind": "client_service",
+  "status": "build",
+  "evidence": [
+   "PR #41 (draft): server/ops/diagnostics.ts:22 DIMENSIONS, :180 createDiagnostic, :378 addFinding, :434 addRecommendation, :493 addRoadmapItem, :301 buildReport, :535 submitDiagnostic, :551 applyDiagnosticDecision"
+  ],
+  "maps_to": [
+   "DEV-125 (situation expansion)"
+  ],
+  "execution_modes": [
+   "owner_manual",
+   "human_delegate",
+   "ai_agent"
+  ],
+  "execution_justification": "Guide: partial or multi-system API, so an agent can do the API-backed and drafting steps under approval; the remaining steps stay manual.",
+  "providers": [
+   "trade.gov export price guide (reference only)"
+  ],
+  "gaps": [
+   "No scenario comparison or go/no-go memo template"
+  ],
+  "owner_dependency": [
+   "OT-AGENT-01"
+  ]
+ },
+ {
+  "source_id": "FG-014",
+  "title": "Roadmap and diagnostic report",
+  "department": "Strategy & research",
+  "group": "Economics and growth planning",
+  "guide_classification": "Internal MBM workflow to build or verify",
+  "kind": "client_service",
+  "status": "in_pr",
+  "evidence": [
+   "PR #41 (draft): server/ops/diagnostics.ts:22 DIMENSIONS, :180 createDiagnostic, :378 addFinding, :434 addRecommendation, :493 addRoadmapItem, :301 buildReport, :535 submitDiagnostic, :551 applyDiagnosticDecision"
+  ],
+  "maps_to": [
+   "DEV-125",
+   "12 §1.3",
+   "12 §1.4",
+   "D-29",
+   "DEV-060"
+  ],
+  "execution_modes": [
+   "owner_manual",
+   "human_delegate",
+   "ai_agent"
+  ],
+  "execution_justification": "Internal-access workflow: a certified in-app agent can draft it inside the CRM; a person reviews before anything is used (ADR-08, ADR-15).",
+  "providers": [],
+  "gaps": [
+   "KPI per priority needs DEV-060 (not built)",
+   "No client review step for the 30/60/90 plan beyond owner approval",
+   "PR #41 not merged"
+  ],
+  "owner_dependency": [
+   "OT-REVIEW-02",
+   "OT-AGENT-01"
+  ]
+ },
+ {
+  "source_id": "FG-087",
+  "title": "Global sales readiness",
+  "department": "Strategy & research",
+  "group": "Economics and growth planning",
+  "guide_classification": "Human or specialist completion",
+  "kind": "client_service",
+  "status": "build",
+  "evidence": [
+   "none found"
+  ],
+  "maps_to": [
+   "DEV-135 (specialist_needed findings)",
+   "12 §11.1 step 9"
+  ],
+  "execution_modes": [
+   "owner_manual",
+   "human_delegate"
+  ],
+  "execution_justification": "Guide: human or specialist completion, so no AI execution; an agent may at most draft supporting notes for a person.",
+  "providers": [
+   "trade.gov export price guide (reference only)"
+  ],
+  "gaps": [
+   "Nothing for landed cost, duties or settlement currency"
+  ],
+  "owner_dependency": [
+   "new: customs broker or accountant referral per client"
+  ]
+ },
+ {
+  "source_id": "FG-088",
+  "title": "Physical expansion and channel partners",
+  "department": "Strategy & research",
+  "group": "Economics and growth planning",
+  "guide_classification": "Human or specialist completion",
+  "kind": "client_service",
+  "status": "build",
+  "evidence": [
+   "none found"
+  ],
+  "maps_to": [
+   "DEV-125 (situation expansion)",
+   "12 §11.1 step 9"
+  ],
+  "execution_modes": [
+   "owner_manual",
+   "human_delegate"
+  ],
+  "execution_justification": "Guide: human or specialist completion, so no AI execution; an agent may at most draft supporting notes for a person.",
+  "providers": [
+   "trade.gov (reference only)"
+  ],
+  "gaps": [
+   "No location P&L or partner-terms model"
+  ],
+  "owner_dependency": [
+   "new: specialist referral (lease, franchise or partner counsel) per client"
+  ]
+ },
+ {
+  "source_id": "FG-090",
+  "title": "Food and beef sales",
+  "department": "Strategy & research",
+  "group": "Industry playbooks",
+  "guide_classification": "Human or specialist completion",
+  "kind": "client_service",
+  "status": "build",
+  "evidence": [
+   "none found"
+  ],
+  "maps_to": [
+   "DEV-135 (beef starter playbook, draft)",
+   "12 §11",
+   "09 §5 (synthetic beef business)"
+  ],
+  "execution_modes": [
+   "owner_manual",
+   "human_delegate"
+  ],
+  "execution_justification": "Guide: human or specialist completion, so no AI execution; an agent may at most draft supporting notes for a person.",
+  "providers": [
+   "USDA FSIS guidance (reference only)"
+  ],
+  "gaps": [
+   "Playbook tables do not exist",
+   "No SKU/processor/claims record or sales block when evidence is missing"
+  ],
+  "owner_dependency": [
+   "new: qualified food-safety and labelling specialist",
+   "D-36 playbook approval"
+  ]
+ },
+ {
+  "source_id": "FG-091",
+  "title": "Restaurant recovery",
+  "department": "Strategy & research",
+  "group": "Industry playbooks",
+  "guide_classification": "Partial, conditional or multi-system API",
+  "kind": "client_service",
+  "status": "build",
+  "evidence": [
+   "none found"
+  ],
+  "maps_to": [
+   "DEV-135 (restaurant playbook, draft)",
+   "12 §11"
+  ],
+  "execution_modes": [
+   "owner_manual",
+   "human_delegate",
+   "ai_agent"
+  ],
+  "execution_justification": "Guide: partial or multi-system API, so an agent can do the API-backed and drafting steps under approval; the remaining steps stay manual.",
+  "providers": [
+   "Point-of-sale system (not named; unverified)"
+  ],
+  "gaps": [
+   "No POS import or daypart analysis"
+  ],
+  "owner_dependency": [
+   "new: client POS export or API access",
+   "OT-AGENT-01"
+  ]
+ },
+ {
+  "source_id": "FG-092",
+  "title": "Restaurant growth",
+  "department": "Strategy & research",
+  "group": "Industry playbooks",
+  "guide_classification": "Partial, conditional or multi-system API",
+  "kind": "client_service",
+  "status": "build",
+  "evidence": [
+   "none found"
+  ],
+  "maps_to": [
+   "DEV-135 (restaurant playbook, draft)"
+  ],
+  "execution_modes": [
+   "owner_manual",
+   "human_delegate",
+   "ai_agent"
+  ],
+  "execution_justification": "Guide: partial or multi-system API, so an agent can do the API-backed and drafting steps under approval; the remaining steps stay manual.",
+  "providers": [
+   "Point-of-sale or reservation system (not named; unverified)"
+  ],
+  "gaps": [
+   "No capacity-by-labour-hour model"
+  ],
+  "owner_dependency": [
+   "new: client POS or reservation data access",
+   "OT-AGENT-01"
+  ]
+ },
+ {
+  "source_id": "FG-093",
+  "title": "Home-service operations",
+  "department": "Strategy & research",
+  "group": "Industry playbooks",
+  "guide_classification": "Partial, conditional or multi-system API",
+  "kind": "client_service",
+  "status": "build",
+  "evidence": [
+   "none found"
+  ],
+  "maps_to": [
+   "DEV-135 (home services playbook, draft)",
+   "DEV-162",
+   "12 §4.5"
+  ],
+  "execution_modes": [
+   "owner_manual",
+   "human_delegate",
+   "ai_agent"
+  ],
+  "execution_justification": "Guide: partial or multi-system API, so an agent can do the API-backed and drafting steps under approval; the remaining steps stay manual.",
+  "providers": [
+   "Twilio (unverified; D-37 keeps the voice provider open)"
+  ],
+  "gaps": [
+   "No missed-call tracking, dispatch or job-cost records"
+  ],
+  "owner_dependency": [
+   "D-37 provider choice",
+   "OT-LEGAL-02",
+   "OT-AGENT-01"
+  ]
+ },
+ {
+  "source_id": "FG-094",
+  "title": "E-commerce scaling",
+  "department": "Strategy & research",
+  "group": "Industry playbooks",
+  "guide_classification": "Partial, conditional or multi-system API",
+  "kind": "client_service",
+  "status": "build",
+  "evidence": [
+   "none found"
+  ],
+  "maps_to": [
+   "DEV-135 (e-commerce playbook, draft)"
+  ],
+  "execution_modes": [
+   "owner_manual",
+   "human_delegate",
+   "ai_agent"
+  ],
+  "execution_justification": "Guide: partial or multi-system API, so an agent can do the API-backed and drafting steps under approval; the remaining steps stay manual.",
+  "providers": [
+   "Shopify Admin GraphQL API (unverified)"
+  ],
+  "gaps": [
+   "No SKU margin model or Shopify connector"
+  ],
+  "owner_dependency": [
+   "new: client Shopify custom app or staff access",
+   "OT-AGENT-01"
+  ]
+ },
+ {
+  "source_id": "FG-095",
+  "title": "Fitness and memberships",
+  "department": "Strategy & research",
+  "group": "Industry playbooks",
+  "guide_classification": "Partial, conditional or multi-system API",
+  "kind": "client_service",
+  "status": "build",
+  "evidence": [
+   "none found"
+  ],
+  "maps_to": [
+   "DEV-135 (fitness playbook, draft)"
+  ],
+  "execution_modes": [
+   "owner_manual",
+   "human_delegate",
+   "ai_agent"
+  ],
+  "execution_justification": "Guide: partial or multi-system API, so an agent can do the API-backed and drafting steps under approval; the remaining steps stay manual.",
+  "providers": [
+   "Stripe API (client account)",
+   "Trybe (owner stack; not named by the guide; fit unverified)"
+  ],
+  "gaps": [
+   "No membership, trial or class-capacity records"
+  ],
+  "owner_dependency": [
+   "new: client billing or booking-system access",
+   "OT-AGENT-01"
+  ]
+ },
+ {
+  "source_id": "FG-096",
+  "title": "Professional services",
+  "department": "Strategy & research",
+  "group": "Industry playbooks",
+  "guide_classification": "Human or specialist completion",
+  "kind": "client_service",
+  "status": "build",
+  "evidence": [
+   "none found"
+  ],
+  "maps_to": [
+   "DEV-135 (professional services playbook, draft)"
+  ],
+  "execution_modes": [
+   "owner_manual",
+   "human_delegate"
+  ],
+  "execution_justification": "Guide: human or specialist completion, so no AI execution; an agent may at most draft supporting notes for a person.",
+  "providers": [],
+  "gaps": [
+   "No conflict-screening or engagement-type routing"
+  ],
+  "owner_dependency": [
+   "new: client's qualified staff for conflict review"
+  ]
+ },
+ {
+  "source_id": "FG-097",
+  "title": "Unfamiliar sector rehearsal",
+  "department": "Strategy & research",
+  "group": "Industry playbooks",
+  "guide_classification": "Internal MBM workflow to build or verify",
+  "kind": "internal_build",
+  "status": "in_pr",
+  "evidence": [
+   "PR #41 (draft): tests/ops/diagnostic.test.ts:28,54 accept \"mobile sauna rental\" as free-text industry"
+  ],
+  "maps_to": [
+   "DEV-171",
+   "09 §6",
+   "DEV-126",
+   "DEV-130",
+   "DEV-140"
+  ],
+  "execution_modes": [
+   "owner_manual",
+   "human_delegate",
+   "ai_agent"
+  ],
+  "execution_justification": "Internal build: code is written by the builder (Claude Code, D-26) through reviewed PRs; it is not an in-app agent action.",
+  "providers": [],
+  "gaps": [
+   "Only the profile and diagnostic steps are covered; questionnaire composition, catalog selection and plan generation are not built",
+   "The guide's second rehearsal sector (calibration firm) is not in 09 §6; add it as a second case"
+  ],
+  "owner_dependency": [
+   "OT-REVIEW-02"
+  ]
+ },
+ {
+  "source_id": "FG-015",
+  "title": "Positioning and messaging",
+  "department": "Design studio",
+  "group": "Brand and creative assets",
+  "guide_classification": "Internal MBM workflow to build or verify",
+  "kind": "client_service",
+  "status": "build",
+  "evidence": [
+   "server/ops/delivery.ts:263 addArtifactVersion, :298 submitForRelease, :309 applyReleaseDecision; server/ops/portal.ts:90 portalDownload"
+  ],
+  "maps_to": [
+   "DEV-130 (service row, family branding_design)",
+   "DEV-125 (dimension branding)"
+  ],
+  "execution_modes": [
+   "owner_manual",
+   "human_delegate",
+   "ai_agent"
+  ],
+  "execution_justification": "Internal-access workflow: a certified in-app agent can draft it inside the CRM; a person reviews before anything is used (ADR-08, ADR-15).",
+  "providers": [],
+  "gaps": [
+   "No message-guide deliverable template; the generic task/artifact/release pipeline would carry it once a catalog row exists",
+   "Marketing agent role is scoped to Made by Marq only (D-23)"
+  ],
+  "owner_dependency": [
+   "OT-BRIEF-01 (catalog seed)",
+   "OT-AGENT-01"
+  ]
+ },
+ {
+  "source_id": "FG-016",
+  "title": "Naming and brand rights",
+  "department": "Design studio",
+  "group": "Brand and creative assets",
+  "guide_classification": "Human or specialist completion",
+  "kind": "client_service",
+  "status": "build",
+  "evidence": [
+   "none found"
+  ],
+  "maps_to": [
+   "DEV-130 (branding_design)"
+  ],
+  "execution_modes": [
+   "owner_manual",
+   "human_delegate"
+  ],
+  "execution_justification": "Guide: human or specialist completion, so no AI execution; an agent may at most draft supporting notes for a person.",
+  "providers": [
+   "USPTO / business registers via SBA guide (reference only)"
+  ],
+  "gaps": [
+   "No name-clearance record"
+  ],
+  "owner_dependency": [
+   "new: trademark counsel referral"
+  ]
+ },
+ {
+  "source_id": "FG-017",
+  "title": "Identity and assets",
+  "department": "Design studio",
+  "group": "Brand and creative assets",
+  "guide_classification": "Internal MBM workflow to build or verify",
+  "kind": "client_service",
+  "status": "build",
+  "evidence": [
+   "server/ops/delivery.ts:263 addArtifactVersion, :298 submitForRelease, :309 applyReleaseDecision; server/ops/portal.ts:90 portalDownload"
+  ],
+  "maps_to": [
+   "DEV-130 (branding_design)",
+   "03 §8.3 (Design agent rubric)"
+  ],
+  "execution_modes": [
+   "owner_manual",
+   "human_delegate",
+   "ai_agent"
+  ],
+  "execution_justification": "Internal-access workflow: a certified in-app agent can draft it inside the CRM; a person reviews before anything is used (ADR-08, ADR-15).",
+  "providers": [],
+  "gaps": [
+   "No asset-kit deliverable type with usage rights; Design agent not certified (D-23)"
+  ],
+  "owner_dependency": [
+   "OT-AGENT-01",
+   "OT-AGENT-02"
+  ]
+ },
+ {
+  "source_id": "FG-018",
+  "title": "Photography and proof",
+  "department": "Design studio",
+  "group": "Brand and creative assets",
+  "guide_classification": "Human or specialist completion",
+  "kind": "client_service",
+  "status": "build",
+  "evidence": [
+   "none found"
+  ],
+  "maps_to": [
+   "DEV-130"
+  ],
+  "execution_modes": [
+   "owner_manual",
+   "human_delegate"
+  ],
+  "execution_justification": "Guide: human or specialist completion, so no AI execution; an agent may at most draft supporting notes for a person.",
+  "providers": [
+   "FTC reviews and testimonials rule (reference only)"
+  ],
+  "gaps": [
+   "No testimonial-permission record with channel and expiry"
+  ],
+  "owner_dependency": [
+   "OT-LEGAL-01 (extend to testimonials)"
+  ]
+ },
+ {
+  "source_id": "FG-056",
+  "title": "Social content production",
+  "department": "Design studio",
+  "group": "Brand and creative assets",
+  "guide_classification": "Internal MBM workflow to build or verify",
+  "kind": "client_service",
+  "status": "build",
+  "evidence": [
+   "none found"
+  ],
+  "maps_to": [
+   "DEV-130 (family social)",
+   "DEV-160 (module 11: AI content production)"
+  ],
+  "execution_modes": [
+   "owner_manual",
+   "human_delegate",
+   "ai_agent"
+  ],
+  "execution_justification": "Internal-access workflow: a certified in-app agent can draft it inside the CRM; a person reviews before anything is used (ADR-08, ADR-15).",
+  "providers": [
+   "Buffer API (unverified)"
+  ],
+  "gaps": [
+   "No content calendar or rights register",
+   "Marketing agent scoped to Made by Marq only (D-23)"
+  ],
+  "owner_dependency": [
+   "new: Buffer account and API access",
+   "OT-AGENT-01"
+  ]
+ },
+ {
+  "source_id": "FG-021",
+  "title": "Website architecture and build",
+  "department": "Design studio",
+  "group": "Web experience and accessibility",
+  "guide_classification": "Internal MBM workflow to build or verify",
+  "kind": "client_service",
+  "status": "build",
+  "evidence": [
+   "none found"
+  ],
+  "maps_to": [
+   "DEV-130 (family web_ecommerce)",
+   "D-26 (agent technical execution later)"
+  ],
+  "execution_modes": [
+   "owner_manual",
+   "human_delegate",
+   "ai_agent"
+  ],
+  "execution_justification": "Internal-access workflow: a certified in-app agent can draft it inside the CRM; a person reviews before anything is used (ADR-08, ADR-15).",
+  "providers": [
+   "GitHub REST API"
+  ],
+  "gaps": [
+   "No client-site repository or preview-branch workflow in the platform",
+   "Agent technical execution needs the D-26 execution model (docs/crm/execution-model.md is referenced but does not exist on any branch)"
+  ],
+  "owner_dependency": [
+   "new: client repository and hosting access",
+   "OT-AGENT-01"
+  ]
+ },
+ {
+  "source_id": "FG-022",
+  "title": "Intake and conversion",
+  "department": "Design studio",
+  "group": "Web experience and accessibility",
+  "guide_classification": "Internal MBM workflow to build or verify",
+  "kind": "client_service",
+  "status": "extend",
+  "evidence": [
+   "server/ops/intake.ts:45 quizIntake, :142 notifyOwnerOfQuizLead; src/pages/Quiz.tsx; worker/lib/quiz.ts",
+   "server/ops/crm.ts:287 isSuppressed, :293 recordConsent, :310 liftSuppression",
+   "server/ops/scheduling.ts:196 candidateSlots, :220 pickTwo, :254 offerTimes, :303 bookHold, :351 pollConference; server/ops/google.ts:47 deterministic event id, :100 googleCalendar"
+  ],
+  "maps_to": [
+   "DEV-051 (merged)",
+   "DEV-052 (merged)",
+   "DEV-161"
+  ],
+  "execution_modes": [
+   "owner_manual",
+   "human_delegate",
+   "ai_agent"
+  ],
+  "execution_justification": "Internal-access workflow: a certified in-app agent can draft it inside the CRM; a person reviews before anything is used (ADR-08, ADR-15).",
+  "providers": [],
+  "gaps": [
+   "Quiz, consent and booking work for Made by Marq's own site only",
+   "No per-client intake form or per-client calendar connection"
+  ],
+  "owner_dependency": [
+   "OT-INTAKE-01 (Made by Marq's own)",
+   "new: per-client calendar and domain access",
+   "OT-AGENT-01 (only for the ai_agent mode)"
+  ]
+ },
+ {
+  "source_id": "FG-023",
+  "title": "Landing page experiments",
+  "department": "Design studio",
+  "group": "Web experience and accessibility",
+  "guide_classification": "Partial, conditional or multi-system API",
+  "kind": "client_service",
+  "status": "build",
+  "evidence": [
+   "none found"
+  ],
+  "maps_to": [
+   "DEV-130 (web_ecommerce)"
+  ],
+  "execution_modes": [
+   "owner_manual",
+   "human_delegate",
+   "ai_agent"
+  ],
+  "execution_justification": "Guide: partial or multi-system API, so an agent can do the API-backed and drafting steps under approval; the remaining steps stay manual.",
+  "providers": [
+   "Google Analytics 4 Data API (unverified)"
+  ],
+  "gaps": [
+   "No experiment record (variants, split, sample, decision)"
+  ],
+  "owner_dependency": [
+   "new: client GA4 access",
+   "OT-AGENT-01 (only for the ai_agent mode)"
+  ]
+ },
+ {
+  "source_id": "FG-024",
+  "title": "Accessibility and mobile QA",
+  "department": "Design studio",
+  "group": "Web experience and accessibility",
+  "guide_classification": "Partial, conditional or multi-system API",
+  "kind": "client_service",
+  "status": "extend",
+  "evidence": [
+   "docs/crm/design-previews/axe-report.json; tests/ops/browser.test.ts"
+  ],
+  "maps_to": [
+   "DEV-130 (web_ecommerce)"
+  ],
+  "execution_modes": [
+   "owner_manual",
+   "human_delegate",
+   "ai_agent"
+  ],
+  "execution_justification": "Guide: partial or multi-system API, so an agent can do the API-backed and drafting steps under approval; the remaining steps stay manual.",
+  "providers": [
+   "W3C WAI guidance (reference only)"
+  ],
+  "gaps": [
+   "axe checks and browser tests run for Made by Marq screens only",
+   "No client-site QA run or report"
+  ],
+  "owner_dependency": [
+   "new: client site preview access",
+   "OT-AGENT-01 (only for the ai_agent mode)"
+  ]
+ },
+ {
+  "source_id": "FG-111",
+  "title": "DEV-100 Mobile shell",
+  "department": "Design studio",
+  "group": "Web experience and accessibility",
+  "guide_classification": "Internal MBM workflow to build or verify",
+  "kind": "internal_build",
+  "status": "in_pr",
+  "evidence": [
+   "PR #38 (draft): ops-app/src/ops.tsx, ops-app/src/ui/shell.tsx, ops-app/src/ui/ops.css, tests/ops/browser.test.ts"
+  ],
+  "maps_to": [
+   "DEV-100"
+  ],
+  "execution_modes": [
+   "owner_manual",
+   "human_delegate",
+   "ai_agent"
+  ],
+  "execution_justification": "Internal build: code is written by the builder (Claude Code, D-26) through reviewed PRs; it is not an in-app agent action.",
+  "providers": [],
+  "gaps": [
+   "Not merged; real-device check pending"
+  ],
+  "owner_dependency": [
+   "OT-REVIEW-02"
+  ]
+ },
+ {
+  "source_id": "FG-113",
+  "title": "DEV-110 Design preview",
+  "department": "Design studio",
+  "group": "Web experience and accessibility",
+  "guide_classification": "Human or specialist completion",
+  "kind": "internal_build",
+  "status": "in_pr",
+  "evidence": [
+   "PR #40 (draft): docs/crm/design-previews/dev110 (previews and screenshots)"
+  ],
+  "maps_to": [
+   "DEV-110",
+   "D-24",
+   "D-25",
+   "D-31",
+   "D-34"
+  ],
+  "execution_modes": [
+   "owner_manual",
+   "human_delegate"
+  ],
+  "execution_justification": "Guide: human or specialist completion, so no AI execution; an agent may at most draft supporting notes for a person.",
+  "providers": [],
+  "gaps": [
+   "Owner visual approval not recorded"
+  ],
+  "owner_dependency": [
+   "OT-DESIGN-02"
+  ]
+ },
+ {
+  "source_id": "FG-114",
+  "title": "DEV-111 UI components",
+  "department": "Design studio",
+  "group": "Web experience and accessibility",
+  "guide_classification": "Internal MBM workflow to build or verify",
+  "kind": "internal_build",
+  "status": "extend",
+  "evidence": [
+   "ops-app/src/ui/shell.tsx, ops-app/src/ui/ops.css (DEV-021, merged in PR #31)"
+  ],
+  "maps_to": [
+   "DEV-111",
+   "DEV-021",
+   "D-01"
+  ],
+  "execution_modes": [
+   "owner_manual",
+   "human_delegate",
+   "ai_agent"
+  ],
+  "execution_justification": "Internal build: code is written by the builder (Claude Code, D-26) through reviewed PRs; it is not an in-app agent action.",
+  "providers": [],
+  "gaps": [
+   "Tokens exist from DEV-021; the reusable kit (sheets, states, reduced motion) is DEV-111, blocked on visual approval",
+   "Guide says \"cream, charcoal and gold\"; D-01 says white page with cream for raised surfaces only"
+  ],
+  "owner_dependency": [
+   "OT-DESIGN-02"
+  ]
+ },
+ {
+  "source_id": "FG-115",
+  "title": "DEV-112 Navigation",
+  "department": "Design studio",
+  "group": "Web experience and accessibility",
+  "guide_classification": "Internal MBM workflow to build or verify",
+  "kind": "internal_build",
+  "status": "build",
+  "evidence": [
+   "PR #40 shows the drawer as a preview only"
+  ],
+  "maps_to": [
+   "DEV-112",
+   "D-24",
+   "D-25",
+   "12 §12"
+  ],
+  "execution_modes": [
+   "owner_manual",
+   "human_delegate",
+   "ai_agent"
+  ],
+  "execution_justification": "Internal build: code is written by the builder (Claude Code, D-26) through reviewed PRs; it is not an in-app agent action.",
+  "providers": [],
+  "gaps": [
+   "Drawer not implemented"
+  ],
+  "owner_dependency": [
+   "OT-DESIGN-02"
+  ]
+ },
+ {
+  "source_id": "FG-116",
+  "title": "DEV-113 Core screens",
+  "department": "Design studio",
+  "group": "Web experience and accessibility",
+  "guide_classification": "Internal MBM workflow to build or verify",
+  "kind": "internal_build",
+  "status": "extend",
+  "evidence": [
+   "ops-app/src/ops.tsx (current Overview, Onboarding, Projects screens)"
+  ],
+  "maps_to": [
+   "DEV-113"
+  ],
+  "execution_modes": [
+   "owner_manual",
+   "human_delegate",
+   "ai_agent"
+  ],
+  "execution_justification": "Internal build: code is written by the builder (Claude Code, D-26) through reviewed PRs; it is not an in-app agent action.",
+  "providers": [],
+  "gaps": [
+   "Restyle around next action and blocker not done"
+  ],
+  "owner_dependency": [
+   "OT-DESIGN-02"
+  ]
+ },
+ {
+  "source_id": "FG-117",
+  "title": "DEV-114 Other screens",
+  "department": "Design studio",
+  "group": "Web experience and accessibility",
+  "guide_classification": "Internal MBM workflow to build or verify",
+  "kind": "internal_build",
+  "status": "extend",
+  "evidence": [
+   "ops-app/src/ops.tsx, ops-app/src/signin.tsx, ops-app/src/portal.tsx"
+  ],
+  "maps_to": [
+   "DEV-114"
+  ],
+  "execution_modes": [
+   "owner_manual",
+   "human_delegate",
+   "ai_agent"
+  ],
+  "execution_justification": "Internal build: code is written by the builder (Claude Code, D-26) through reviewed PRs; it is not an in-app agent action.",
+  "providers": [],
+  "gaps": [
+   "Restyle not done"
+  ],
+  "owner_dependency": [
+   "OT-DESIGN-02"
+  ]
+ },
+ {
+  "source_id": "FG-027",
+  "title": "Search property setup",
+  "department": "SEO",
+  "group": "Search foundations and technical audits",
+  "guide_classification": "Partial, conditional or multi-system API",
+  "kind": "client_service",
+  "status": "build",
+  "evidence": [
+   "src/seo.ts; src/applyMeta.ts:12; index.html:11 (Made by Marq website only)"
+  ],
+  "maps_to": [
+   "DEV-130 (family seo)",
+   "DEV-161"
+  ],
+  "execution_modes": [
+   "owner_manual",
+   "human_delegate",
+   "ai_agent"
+  ],
+  "execution_justification": "Guide: partial or multi-system API, so an agent can do the API-backed and drafting steps under approval; the remaining steps stay manual.",
+  "providers": [
+   "Google Search Console (Site Verification API unverified)",
+   "Cloudflare DNS API"
+  ],
+  "gaps": [
+   "No Search Console connector; no per-client credential reference"
+  ],
+  "owner_dependency": [
+   "new: client Search Console property access",
+   "new: Google Cloud project scopes for Search Console (OT-CAL-01 covers Calendar only)",
+   "OT-AGENT-01 (only for the ai_agent mode)"
+  ]
+ },
+ {
+  "source_id": "FG-028",
+  "title": "Keyword and intent research",
+  "department": "SEO",
+  "group": "Search foundations and technical audits",
+  "guide_classification": "Partial, conditional or multi-system API",
+  "kind": "client_service",
+  "status": "build",
+  "evidence": [
+   "none found"
+  ],
+  "maps_to": [
+   "DEV-130 (seo)"
+  ],
+  "execution_modes": [
+   "owner_manual",
+   "human_delegate",
+   "ai_agent"
+  ],
+  "execution_justification": "Guide: partial or multi-system API, so an agent can do the API-backed and drafting steps under approval; the remaining steps stay manual.",
+  "providers": [
+   "Google Search Console API (unverified)",
+   "DataForSEO API (paid; unverified)"
+  ],
+  "gaps": [
+   "No keyword-to-page map"
+  ],
+  "owner_dependency": [
+   "new: DataForSEO account (if licensed data is justified)",
+   "new: client Search Console access",
+   "OT-AGENT-01 (only for the ai_agent mode)"
+  ]
+ },
+ {
+  "source_id": "FG-029",
+  "title": "On-page optimization",
+  "department": "SEO",
+  "group": "Search foundations and technical audits",
+  "guide_classification": "Partial, conditional or multi-system API",
+  "kind": "client_service",
+  "status": "build",
+  "evidence": [
+   "src/seo.ts; src/applyMeta.ts:12; index.html:11 (Made by Marq website only)"
+  ],
+  "maps_to": [
+   "DEV-130 (seo)",
+   "03 §8.3 (SEO agent rubric)"
+  ],
+  "execution_modes": [
+   "owner_manual",
+   "human_delegate",
+   "ai_agent"
+  ],
+  "execution_justification": "Guide: partial or multi-system API, so an agent can do the API-backed and drafting steps under approval; the remaining steps stay manual.",
+  "providers": [
+   "Google Search Console (unverified)"
+  ],
+  "gaps": [
+   "No page-diff deliverable; SEO agent at review stage only (D-23)"
+  ],
+  "owner_dependency": [
+   "OT-AGENT-01",
+   "new: client CMS or repo access"
+  ]
+ },
+ {
+  "source_id": "FG-030",
+  "title": "Technical crawl",
+  "department": "SEO",
+  "group": "Search foundations and technical audits",
+  "guide_classification": "Internal MBM workflow to build or verify",
+  "kind": "client_service",
+  "status": "build",
+  "evidence": [
+   "none found"
+  ],
+  "maps_to": [
+   "DEV-130 (seo)"
+  ],
+  "execution_modes": [
+   "owner_manual",
+   "human_delegate",
+   "ai_agent"
+  ],
+  "execution_justification": "Internal-access workflow: a certified in-app agent can draft it inside the CRM; a person reviews before anything is used (ADR-08, ADR-15).",
+  "providers": [
+   "Google Search Console (unverified)"
+  ],
+  "gaps": [
+   "No crawler in the platform"
+  ],
+  "owner_dependency": [
+   "new: written authorization to crawl each client site",
+   "OT-AGENT-01 (only for the ai_agent mode)"
+  ]
+ },
+ {
+  "source_id": "FG-031",
+  "title": "Structured data",
+  "department": "SEO",
+  "group": "Search foundations and technical audits",
+  "guide_classification": "Partial, conditional or multi-system API",
+  "kind": "client_service",
+  "status": "build",
+  "evidence": [
+   "none found"
+  ],
+  "maps_to": [
+   "DEV-130 (seo)"
+  ],
+  "execution_modes": [
+   "owner_manual",
+   "human_delegate",
+   "ai_agent"
+  ],
+  "execution_justification": "Guide: partial or multi-system API, so an agent can do the API-backed and drafting steps under approval; the remaining steps stay manual.",
+  "providers": [
+   "Google Search Console / Rich Results test (unverified)"
+  ],
+  "gaps": [
+   "No structured-data deliverable or validation step"
+  ],
+  "owner_dependency": [
+   "new: client CMS or repo access",
+   "OT-AGENT-01 (only for the ai_agent mode)"
+  ]
+ },
+ {
+  "source_id": "FG-032",
+  "title": "Sitemaps and index monitoring",
+  "department": "SEO",
+  "group": "Search foundations and technical audits",
+  "guide_classification": "Documented external API",
+  "kind": "client_service",
+  "status": "build",
+  "evidence": [
+   "none found"
+  ],
+  "maps_to": [
+   "DEV-130 (seo)"
+  ],
+  "execution_modes": [
+   "owner_manual",
+   "human_delegate",
+   "ai_agent"
+  ],
+  "execution_justification": "Guide: documented external API, so an AI agent may execute it, but only under owner approval of the exact payload (ADR-15, D-15).",
+  "providers": [
+   "Google Search Console API sitemaps (unverified)"
+  ],
+  "gaps": [
+   "No sitemap submission or coverage history"
+  ],
+  "owner_dependency": [
+   "new: client Search Console access",
+   "OT-AGENT-01 (only for the ai_agent mode)"
+  ]
+ },
+ {
+  "source_id": "FG-033",
+  "title": "Indexing requests",
+  "department": "SEO",
+  "group": "Search foundations and technical audits",
+  "guide_classification": "Partial, conditional or multi-system API",
+  "kind": "client_service",
+  "status": "build",
+  "evidence": [
+   "none found"
+  ],
+  "maps_to": [
+   "DEV-130 (seo)"
+  ],
+  "execution_modes": [
+   "owner_manual",
+   "human_delegate",
+   "ai_agent"
+  ],
+  "execution_justification": "Guide: partial or multi-system API, so an agent can do the API-backed and drafting steps under approval; the remaining steps stay manual.",
+  "providers": [
+   "Google Indexing API (job and livestream pages only; unverified)"
+  ],
+  "gaps": [
+   "No page-type eligibility check"
+  ],
+  "owner_dependency": [
+   "new: client Search Console access",
+   "OT-AGENT-01 (only for the ai_agent mode)"
+  ]
+ },
+ {
+  "source_id": "FG-034",
+  "title": "Local listing claim and verification",
+  "department": "SEO",
+  "group": "Local discovery and reputation",
+  "guide_classification": "Partial, conditional or multi-system API",
+  "kind": "client_service",
+  "status": "build",
+  "evidence": [
+   "none found"
+  ],
+  "maps_to": [
+   "DEV-130 (seo, local)"
+  ],
+  "execution_modes": [
+   "owner_manual",
+   "human_delegate"
+  ],
+  "execution_justification": "Guide: partial, conditional or multi-system API; the key step is done by the client or a person in a provider UI, so no AI execution.",
+  "providers": [
+   "Google Business Profile (API access application unverified)"
+  ],
+  "gaps": [
+   "Verification is completed by the client in Google's UI; nothing in the platform"
+  ],
+  "owner_dependency": [
+   "new: client grants Business Profile manager access"
+  ]
+ },
+ {
+  "source_id": "FG-035",
+  "title": "Local listing maintenance",
+  "department": "SEO",
+  "group": "Local discovery and reputation",
+  "guide_classification": "Partial, conditional or multi-system API",
+  "kind": "client_service",
+  "status": "build",
+  "evidence": [
+   "none found"
+  ],
+  "maps_to": [
+   "DEV-130 (seo, local)"
+  ],
+  "execution_modes": [
+   "owner_manual",
+   "human_delegate",
+   "ai_agent"
+  ],
+  "execution_justification": "Guide: partial or multi-system API, so an agent can do the API-backed and drafting steps under approval; the remaining steps stay manual.",
+  "providers": [
+   "Google Business Profile APIs (unverified)"
+  ],
+  "gaps": [
+   "No listing record or change approval"
+  ],
+  "owner_dependency": [
+   "new: Business Profile API access approval for Made by Marq",
+   "new: client grants Business Profile manager access",
+   "OT-AGENT-01 (only for the ai_agent mode)"
+  ]
+ },
+ {
+  "source_id": "FG-036",
+  "title": "Apple and secondary discovery",
+  "department": "SEO",
+  "group": "Local discovery and reputation",
+  "guide_classification": "Partial, conditional or multi-system API",
+  "kind": "client_service",
+  "status": "build",
+  "evidence": [
+   "none found"
+  ],
+  "maps_to": [
+   "DEV-130 (seo, local)"
+  ],
+  "execution_modes": [
+   "owner_manual",
+   "human_delegate",
+   "ai_agent"
+  ],
+  "execution_justification": "Guide: partial or multi-system API, so an agent can do the API-backed and drafting steps under approval; the remaining steps stay manual.",
+  "providers": [
+   "Apple Business Connect (API unverified)",
+   "Bing Places (unverified)"
+  ],
+  "gaps": [
+   "No NAP consistency record"
+  ],
+  "owner_dependency": [
+   "new: client Apple Business Connect access",
+   "OT-AGENT-01 (only for the ai_agent mode)"
+  ]
+ },
+ {
+  "source_id": "FG-037",
+  "title": "Reviews and responses",
+  "department": "SEO",
+  "group": "Local discovery and reputation",
+  "guide_classification": "Partial, conditional or multi-system API",
+  "kind": "client_service",
+  "status": "build",
+  "evidence": [
+   "none found"
+  ],
+  "maps_to": [
+   "DEV-160 (module 8: review and referral workflows)",
+   "12 §4.4"
+  ],
+  "execution_modes": [
+   "owner_manual",
+   "human_delegate",
+   "ai_agent"
+  ],
+  "execution_justification": "Guide: partial or multi-system API, so an agent can do the API-backed and drafting steps under approval; the remaining steps stay manual.",
+  "providers": [
+   "Google Business Profile reviews API (unverified)"
+  ],
+  "gaps": [
+   "No review-request trigger, response drafting or opt-out tracking for clients"
+  ],
+  "owner_dependency": [
+   "OT-LEGAL-01 (extend to review requests)",
+   "new: client Business Profile access",
+   "OT-AGENT-01"
+  ]
+ },
+ {
+  "source_id": "FG-038",
+  "title": "Editorial SEO and authority",
+  "department": "SEO",
+  "group": "Content, international search and reporting",
+  "guide_classification": "Partial, conditional or multi-system API",
+  "kind": "client_service",
+  "status": "build",
+  "evidence": [
+   "none found"
+  ],
+  "maps_to": [
+   "DEV-130 (seo)"
+  ],
+  "execution_modes": [
+   "owner_manual",
+   "human_delegate",
+   "ai_agent"
+  ],
+  "execution_justification": "Guide: partial or multi-system API, so an agent can do the API-backed and drafting steps under approval; the remaining steps stay manual.",
+  "providers": [],
+  "gaps": [
+   "No editorial workflow with expert sign-off and provenance"
+  ],
+  "owner_dependency": [
+   "OT-AGENT-01"
+  ]
+ },
+ {
+  "source_id": "FG-039",
+  "title": "International SEO",
+  "department": "SEO",
+  "group": "Content, international search and reporting",
+  "guide_classification": "Partial, conditional or multi-system API",
+  "kind": "client_service",
+  "status": "build",
+  "evidence": [
+   "none found"
+  ],
+  "maps_to": [
+   "DEV-130 (seo)"
+  ],
+  "execution_modes": [
+   "owner_manual",
+   "human_delegate",
+   "ai_agent"
+  ],
+  "execution_justification": "Guide: partial or multi-system API, so an agent can do the API-backed and drafting steps under approval; the remaining steps stay manual.",
+  "providers": [
+   "Google Search Console (unverified)",
+   "Shopify Markets (unverified)"
+  ],
+  "gaps": [
+   "No locale/hreflang mapping"
+  ],
+  "owner_dependency": [
+   "new: native-language reviewers per market",
+   "OT-AGENT-01 (only for the ai_agent mode)"
+  ]
+ },
+ {
+  "source_id": "FG-040",
+  "title": "Search reporting",
+  "department": "SEO",
+  "group": "Content, international search and reporting",
+  "guide_classification": "Documented external API",
+  "kind": "client_service",
+  "status": "build",
+  "evidence": [
+   "server/ops/analytics.ts:16 funnel, :33 sources, :42 latencies, :90 overview; docs/crm/metric-dictionary.md"
+  ],
+  "maps_to": [
+   "DEV-061 (client monthly report)",
+   "DEV-060"
+  ],
+  "execution_modes": [
+   "owner_manual",
+   "human_delegate",
+   "ai_agent"
+  ],
+  "execution_justification": "Guide: documented external API, so an AI agent may execute it, but only under owner approval of the exact payload (ADR-15, D-15).",
+  "providers": [
+   "Google Search Console Search Analytics API (unverified)"
+  ],
+  "gaps": [
+   "Analytics covers Made by Marq only; no client search report"
+  ],
+  "owner_dependency": [
+   "new: client Search Console access",
+   "OT-AGENT-01 (only for the ai_agent mode)"
+  ]
+ },
+ {
+  "source_id": "FG-042",
+  "title": "Meta ad account setup",
+  "department": "Marketing",
+  "group": "Meta advertising",
+  "guide_classification": "Partial, conditional or multi-system API",
+  "kind": "client_service",
+  "status": "build",
+  "evidence": [
+   "none found"
+  ],
+  "maps_to": [
+   "DEV-130 (family paid_acquisition)",
+   "DEV-161"
+  ],
+  "execution_modes": [
+   "owner_manual",
+   "human_delegate",
+   "ai_agent"
+  ],
+  "execution_justification": "Guide: partial or multi-system API, so an agent can do the API-backed and drafting steps under approval; the remaining steps stay manual.",
+  "providers": [
+   "Meta Business Management API (unverified)"
+  ],
+  "gaps": [
+   "No Meta ads connector; the Meta app on file is for WhatsApp (OT-WA-01)"
+  ],
+  "owner_dependency": [
+   "new: Meta Business Manager partner access and app review for ads scopes",
+   "new: client grants partner access",
+   "OT-AGENT-01 (only for the ai_agent mode)"
+  ]
+ },
+ {
+  "source_id": "FG-043",
+  "title": "Meta campaigns and creative",
+  "department": "Marketing",
+  "group": "Meta advertising",
+  "guide_classification": "API-assisted with owner approval",
+  "kind": "client_service",
+  "status": "build",
+  "evidence": [
+   "none found"
+  ],
+  "maps_to": [
+   "DEV-130 (paid_acquisition)",
+   "ADR-15",
+   "FG-109 controls"
+  ],
+  "execution_modes": [
+   "owner_manual",
+   "human_delegate",
+   "ai_agent"
+  ],
+  "execution_justification": "Guide: API-assisted with owner approval, so an AI agent may execute it, but only under owner approval of the exact payload (ADR-15, D-15).",
+  "providers": [
+   "Meta Marketing API (unverified)"
+  ],
+  "gaps": [
+   "No campaign builder; no ad-spend approval kind",
+   "Marketing agent scoped to Made by Marq only (D-23)"
+  ],
+  "owner_dependency": [
+   "new: Meta ads API access",
+   "new: client ad-account funding owner",
+   "OT-AGENT-01"
+  ]
+ },
+ {
+  "source_id": "FG-044",
+  "title": "Meta lead capture",
+  "department": "Marketing",
+  "group": "Meta advertising",
+  "guide_classification": "Partial, conditional or multi-system API",
+  "kind": "client_service",
+  "status": "extend",
+  "evidence": [
+   "server/ops/crm.ts:350 intakeLead",
+   "server/ops/crm.ts:339 dedupeKey, :465 importManifest, :493 importDryRun, :514 importApply, :540 importRollback",
+   "server/ops/crm.ts:287 isSuppressed, :293 recordConsent, :310 liftSuppression"
+  ],
+  "maps_to": [
+   "DEV-161",
+   "D-00f"
+  ],
+  "execution_modes": [
+   "owner_manual",
+   "human_delegate",
+   "ai_agent"
+  ],
+  "execution_justification": "Guide: partial or multi-system API, so an agent can do the API-backed and drafting steps under approval; the remaining steps stay manual.",
+  "providers": [
+   "Meta Lead Ads webhooks (unverified)"
+  ],
+  "gaps": [
+   "Lead intake, dedupe and consent exist for Made by Marq; no Meta leadgen webhook or per-client routing"
+  ],
+  "owner_dependency": [
+   "new: Meta app with leads retrieval permission",
+   "new: client Page access",
+   "OT-AGENT-01 (only for the ai_agent mode)"
+  ]
+ },
+ {
+  "source_id": "FG-045",
+  "title": "Meta conversion measurement",
+  "department": "Marketing",
+  "group": "Meta advertising",
+  "guide_classification": "Partial, conditional or multi-system API",
+  "kind": "client_service",
+  "status": "build",
+  "evidence": [
+   "none found"
+  ],
+  "maps_to": [
+   "DEV-130 (analytics_reporting)"
+  ],
+  "execution_modes": [
+   "owner_manual",
+   "human_delegate",
+   "ai_agent"
+  ],
+  "execution_justification": "Guide: partial or multi-system API, so an agent can do the API-backed and drafting steps under approval; the remaining steps stay manual.",
+  "providers": [
+   "Meta Conversions API (unverified)"
+  ],
+  "gaps": [
+   "No server-event sender or event-ID matching"
+  ],
+  "owner_dependency": [
+   "new: client dataset access",
+   "OT-AGENT-01 (only for the ai_agent mode)"
+  ]
+ },
+ {
+  "source_id": "FG-046",
+  "title": "Meta spend optimization",
+  "department": "Marketing",
+  "group": "Meta advertising",
+  "guide_classification": "API-assisted with owner approval",
+  "kind": "client_service",
+  "status": "build",
+  "evidence": [
+   "none found"
+  ],
+  "maps_to": [
+   "DEV-130 (paid_acquisition)",
+   "ADR-15"
+  ],
+  "execution_modes": [
+   "owner_manual",
+   "human_delegate",
+   "ai_agent"
+  ],
+  "execution_justification": "Guide: API-assisted with owner approval, so an AI agent may execute it, but only under owner approval of the exact payload (ADR-15, D-15).",
+  "providers": [
+   "Meta Marketing API insights (unverified)"
+  ],
+  "gaps": [
+   "No insights reader; no spend-ceiling approval with expiry"
+  ],
+  "owner_dependency": [
+   "new: Meta ads API access",
+   "OT-AGENT-01"
+  ]
+ },
+ {
+  "source_id": "FG-047",
+  "title": "Google Ads client creation",
+  "department": "Marketing",
+  "group": "Google advertising and attribution",
+  "guide_classification": "Partial, conditional or multi-system API",
+  "kind": "client_service",
+  "status": "build",
+  "evidence": [
+   "none found"
+  ],
+  "maps_to": [
+   "DEV-130 (paid_acquisition)"
+  ],
+  "execution_modes": [
+   "owner_manual",
+   "human_delegate",
+   "ai_agent"
+  ],
+  "execution_justification": "Guide: partial or multi-system API, so an agent can do the API-backed and drafting steps under approval; the remaining steps stay manual.",
+  "providers": [
+   "Google Ads API CreateCustomerClient (unverified)"
+  ],
+  "gaps": [
+   "No Google Ads connector"
+  ],
+  "owner_dependency": [
+   "new: Google Ads manager (MCC) account",
+   "new: Google Ads API developer token",
+   "OT-AGENT-01 (only for the ai_agent mode)"
+  ]
+ },
+ {
+  "source_id": "FG-048",
+  "title": "Google Ads access and authentication",
+  "department": "Marketing",
+  "group": "Google advertising and attribution",
+  "guide_classification": "Partial, conditional or multi-system API",
+  "kind": "client_service",
+  "status": "build",
+  "evidence": [
+   "none found"
+  ],
+  "maps_to": [
+   "DEV-161",
+   "12 §4.1 required_credentials"
+  ],
+  "execution_modes": [
+   "owner_manual",
+   "human_delegate",
+   "ai_agent"
+  ],
+  "execution_justification": "Guide: partial or multi-system API, so an agent can do the API-backed and drafting steps under approval; the remaining steps stay manual.",
+  "providers": [
+   "Google Ads API OAuth (unverified)"
+  ],
+  "gaps": [
+   "No credential reference or read-only smoke test"
+  ],
+  "owner_dependency": [
+   "new: Google Ads API developer token (Basic or Standard access)",
+   "OT-AGENT-01 (only for the ai_agent mode)"
+  ]
+ },
+ {
+  "source_id": "FG-049",
+  "title": "Google search campaign",
+  "department": "Marketing",
+  "group": "Google advertising and attribution",
+  "guide_classification": "API-assisted with owner approval",
+  "kind": "client_service",
+  "status": "build",
+  "evidence": [
+   "none found"
+  ],
+  "maps_to": [
+   "DEV-130 (paid_acquisition)",
+   "ADR-15"
+  ],
+  "execution_modes": [
+   "owner_manual",
+   "human_delegate",
+   "ai_agent"
+  ],
+  "execution_justification": "Guide: API-assisted with owner approval, so an AI agent may execute it, but only under owner approval of the exact payload (ADR-15, D-15).",
+  "providers": [
+   "Google Ads API (unverified)"
+  ],
+  "gaps": [
+   "No campaign drafting; no ad-spend approval kind"
+  ],
+  "owner_dependency": [
+   "new: Google Ads API access",
+   "OT-AGENT-01"
+  ]
+ },
+ {
+  "source_id": "FG-050",
+  "title": "Shopping and catalog ads",
+  "department": "Marketing",
+  "group": "Google advertising and attribution",
+  "guide_classification": "Partial, conditional or multi-system API",
+  "kind": "client_service",
+  "status": "build",
+  "evidence": [
+   "none found"
+  ],
+  "maps_to": [
+   "DEV-130 (paid_acquisition)"
+  ],
+  "execution_modes": [
+   "owner_manual",
+   "human_delegate",
+   "ai_agent"
+  ],
+  "execution_justification": "Guide: partial or multi-system API, so an agent can do the API-backed and drafting steps under approval; the remaining steps stay manual.",
+  "providers": [
+   "Google Merchant API (unverified)"
+  ],
+  "gaps": [
+   "No feed diagnostics"
+  ],
+  "owner_dependency": [
+   "new: client Merchant Center access",
+   "OT-AGENT-01 (only for the ai_agent mode)"
+  ]
+ },
+ {
+  "source_id": "FG-051",
+  "title": "Search terms and budget pacing",
+  "department": "Marketing",
+  "group": "Google advertising and attribution",
+  "guide_classification": "API-assisted with owner approval",
+  "kind": "client_service",
+  "status": "build",
+  "evidence": [
+   "none found"
+  ],
+  "maps_to": [
+   "DEV-130 (paid_acquisition)",
+   "ADR-15"
+  ],
+  "execution_modes": [
+   "owner_manual",
+   "human_delegate",
+   "ai_agent"
+  ],
+  "execution_justification": "Guide: API-assisted with owner approval, so an AI agent may execute it, but only under owner approval of the exact payload (ADR-15, D-15).",
+  "providers": [
+   "Google Ads API (unverified)"
+  ],
+  "gaps": [
+   "No search-term review or budget variance alert"
+  ],
+  "owner_dependency": [
+   "new: Google Ads API access",
+   "OT-AGENT-01"
+  ]
+ },
+ {
+  "source_id": "FG-052",
+  "title": "Offline lead conversion",
+  "department": "Marketing",
+  "group": "Google advertising and attribution",
+  "guide_classification": "Partial, conditional or multi-system API",
+  "kind": "client_service",
+  "status": "build",
+  "evidence": [
+   "server/ops/appointments.ts:108 cancelAppointment, :123 rescheduleAppointment, :134 recordOutcome; server/ops/scheduling.ts:416 applyEventChange, :447 reconcileUpcoming",
+   "server/ops/commercial.ts:328 handlePaymentEvent; server/ops/pay.ts:95 issuePayLink, :211 paySession; server/ops/providers.ts:162 verifyStripeLike"
+  ],
+  "maps_to": [
+   "DEV-060",
+   "DEV-161"
+  ],
+  "execution_modes": [
+   "owner_manual",
+   "human_delegate",
+   "ai_agent"
+  ],
+  "execution_justification": "Guide: partial or multi-system API, so an agent can do the API-backed and drafting steps under approval; the remaining steps stay manual.",
+  "providers": [
+   "Google Data Manager API (unverified)"
+  ],
+  "gaps": [
+   "CRM outcomes exist (appointment outcome, verified payment) but no conversion export, consent check or identifier hashing"
+  ],
+  "owner_dependency": [
+   "new: Google Ads conversion action access",
+   "OT-LEGAL-01 (identifier sharing)",
+   "OT-AGENT-01 (only for the ai_agent mode)"
+  ]
+ },
+ {
+  "source_id": "FG-053",
+  "title": "Attribution instrumentation",
+  "department": "Marketing",
+  "group": "Google advertising and attribution",
+  "guide_classification": "Partial, conditional or multi-system API",
+  "kind": "client_service",
+  "status": "build",
+  "evidence": [
+   "server/ops/analytics.ts:16 funnel, :33 sources, :42 latencies, :90 overview; docs/crm/metric-dictionary.md"
+  ],
+  "maps_to": [
+   "DEV-130 (analytics_reporting)"
+  ],
+  "execution_modes": [
+   "owner_manual",
+   "human_delegate",
+   "ai_agent"
+  ],
+  "execution_justification": "Guide: partial or multi-system API, so an agent can do the API-backed and drafting steps under approval; the remaining steps stay manual.",
+  "providers": [
+   "Google Tag Manager API (unverified)"
+  ],
+  "gaps": [
+   "No UTM scheme registry or GTM workspace change flow"
+  ],
+  "owner_dependency": [
+   "new: client GTM access",
+   "OT-AGENT-01 (only for the ai_agent mode)"
+  ]
+ },
+ {
+  "source_id": "FG-054",
+  "title": "Ad QA and disapproval",
+  "department": "Marketing",
+  "group": "Google advertising and attribution",
+  "guide_classification": "Partial, conditional or multi-system API",
+  "kind": "client_service",
+  "status": "build",
+  "evidence": [
+   "none found"
+  ],
+  "maps_to": [
+   "DEV-130 (paid_acquisition)"
+  ],
+  "execution_modes": [
+   "owner_manual",
+   "human_delegate",
+   "ai_agent"
+  ],
+  "execution_justification": "Guide: partial or multi-system API, so an agent can do the API-backed and drafting steps under approval; the remaining steps stay manual.",
+  "providers": [
+   "Google Ads API (unverified)",
+   "Meta Marketing API (unverified)"
+  ],
+  "gaps": [
+   "No disapproval tracking or appeal record"
+  ],
+  "owner_dependency": [
+   "new: client substantiation documents",
+   "OT-AGENT-01 (only for the ai_agent mode)"
+  ]
+ },
+ {
+  "source_id": "FG-055",
+  "title": "Social account creation",
+  "department": "Marketing",
+  "group": "Social channels and partnerships",
+  "guide_classification": "Human or specialist completion",
+  "kind": "client_service",
+  "status": "build",
+  "evidence": [
+   "none found"
+  ],
+  "maps_to": [
+   "DEV-130 (social)"
+  ],
+  "execution_modes": [
+   "owner_manual",
+   "human_delegate"
+  ],
+  "execution_justification": "Guide: human or specialist completion, so no AI execution; an agent may at most draft supporting notes for a person.",
+  "providers": [],
+  "gaps": [
+   "Account creation is done by the client; only a checklist could be added"
+  ],
+  "owner_dependency": [
+   "new: client completes registration and MFA"
+  ]
+ },
+ {
+  "source_id": "FG-057",
+  "title": "Social scheduling and publishing",
+  "department": "Marketing",
+  "group": "Social channels and partnerships",
+  "guide_classification": "API-assisted with owner approval",
+  "kind": "client_service",
+  "status": "build",
+  "evidence": [
+   "none found"
+  ],
+  "maps_to": [
+   "DEV-130 (social)",
+   "DEV-160 (module 11)",
+   "ADR-15"
+  ],
+  "execution_modes": [
+   "owner_manual",
+   "human_delegate",
+   "ai_agent"
+  ],
+  "execution_justification": "Guide: API-assisted with owner approval, so an AI agent may execute it, but only under owner approval of the exact payload (ADR-15, D-15).",
+  "providers": [
+   "Buffer API (availability for new apps unverified)"
+  ],
+  "gaps": [
+   "No Buffer connector; no publish approval kind"
+  ],
+  "owner_dependency": [
+   "new: Buffer API access",
+   "OT-AGENT-01"
+  ]
+ },
+ {
+  "source_id": "FG-058",
+  "title": "Community and inbox",
+  "department": "Marketing",
+  "group": "Social channels and partnerships",
+  "guide_classification": "Partial, conditional or multi-system API",
+  "kind": "client_service",
+  "status": "build",
+  "evidence": [
+   "none found"
+  ],
+  "maps_to": [
+   "DEV-160 (module 9: customer support automation)"
+  ],
+  "execution_modes": [
+   "owner_manual",
+   "human_delegate",
+   "ai_agent"
+  ],
+  "execution_justification": "Guide: partial or multi-system API, so an agent can do the API-backed and drafting steps under approval; the remaining steps stay manual.",
+  "providers": [
+   "Buffer (inbox API unverified)",
+   "native platform inboxes (unverified)"
+  ],
+  "gaps": [
+   "No social inbox ingestion"
+  ],
+  "owner_dependency": [
+   "new: client inbox access",
+   "OT-AGENT-01"
+  ]
+ },
+ {
+  "source_id": "FG-059",
+  "title": "Organic performance",
+  "department": "Marketing",
+  "group": "Social channels and partnerships",
+  "guide_classification": "Partial, conditional or multi-system API",
+  "kind": "client_service",
+  "status": "build",
+  "evidence": [
+   "none found"
+  ],
+  "maps_to": [
+   "DEV-061",
+   "DEV-060"
+  ],
+  "execution_modes": [
+   "owner_manual",
+   "human_delegate",
+   "ai_agent"
+  ],
+  "execution_justification": "Guide: partial or multi-system API, so an agent can do the API-backed and drafting steps under approval; the remaining steps stay manual.",
+  "providers": [
+   "Buffer (analytics API unverified)",
+   "native insights (unverified)"
+  ],
+  "gaps": [
+   "No social insights import"
+  ],
+  "owner_dependency": [
+   "new: client channel access",
+   "OT-AGENT-01 (only for the ai_agent mode)"
+  ]
+ },
+ {
+  "source_id": "FG-060",
+  "title": "Creator and referral partnerships",
+  "department": "Marketing",
+  "group": "Social channels and partnerships",
+  "guide_classification": "Human or specialist completion",
+  "kind": "client_service",
+  "status": "build",
+  "evidence": [
+   "none found"
+  ],
+  "maps_to": [
+   "DEV-130 (social)"
+  ],
+  "execution_modes": [
+   "owner_manual",
+   "human_delegate"
+  ],
+  "execution_justification": "Guide: human or specialist completion, so no AI execution; an agent may at most draft supporting notes for a person.",
+  "providers": [
+   "FTC endorsement guidance (reference only)"
+  ],
+  "gaps": [
+   "No partner agreement or tracked-link record"
+  ],
+  "owner_dependency": [
+   "new: legal review of partner agreements"
+  ]
+ },
+ {
+  "source_id": "FG-066",
+  "title": "Email setup and deliverability",
+  "department": "Marketing",
+  "group": "Retention and email",
+  "guide_classification": "Partial, conditional or multi-system API",
+  "kind": "client_service",
+  "status": "extend",
+  "evidence": [
+   "server/ops/providers.ts:25 EmailProvider, :706-716 buildProviders (Resend when OPS_FLAG_EMAIL is on)",
+   "server/ops/crm.ts:287 isSuppressed, :293 recordConsent, :310 liftSuppression"
+  ],
+  "maps_to": [
+   "OT-EMAIL-01",
+   "DEV-161"
+  ],
+  "execution_modes": [
+   "owner_manual",
+   "human_delegate",
+   "ai_agent"
+  ],
+  "execution_justification": "Guide: partial or multi-system API, so an agent can do the API-backed and drafting steps under approval; the remaining steps stay manual.",
+  "providers": [
+   "Cloudflare DNS",
+   "Resend",
+   "Google Workspace sender guidelines"
+  ],
+  "gaps": [
+   "Resend adapter and suppression exist for Made by Marq; no client sending domains, bounce or complaint ingestion"
+  ],
+  "owner_dependency": [
+   "OT-EMAIL-01",
+   "new: client DNS access",
+   "OT-AGENT-01 (only for the ai_agent mode)"
+  ]
+ },
+ {
+  "source_id": "FG-067",
+  "title": "Transactional and retention email",
+  "department": "Marketing",
+  "group": "Retention and email",
+  "guide_classification": "API-assisted with owner approval",
+  "kind": "client_service",
+  "status": "extend",
+  "evidence": [
+   "server/ops/deliveries.ts:41 draftDelivery, :70 approveDelivery (payload hash), :129 executeDelivery",
+   "server/ops/crm.ts:287 isSuppressed, :293 recordConsent, :310 liftSuppression",
+   "server/ops/providers.ts:25 EmailProvider, :706-716 buildProviders (Resend when OPS_FLAG_EMAIL is on)"
+  ],
+  "maps_to": [
+   "DEV-160 (module 7: reminders)",
+   "DEV-161"
+  ],
+  "execution_modes": [
+   "owner_manual",
+   "human_delegate",
+   "ai_agent"
+  ],
+  "execution_justification": "Guide: API-assisted with owner approval, so an AI agent may execute it, but only under owner approval of the exact payload (ADR-15, D-15).",
+  "providers": [
+   "Resend"
+  ],
+  "gaps": [
+   "Deliveries are one-recipient, approval-bound drafts; no segments, cohort sends, unsubscribe links or holdout measurement"
+  ],
+  "owner_dependency": [
+   "OT-EMAIL-01",
+   "OT-LEGAL-01",
+   "OT-AGENT-01"
+  ]
+ },
+ {
+  "source_id": "FG-075",
+  "title": "Retention, loyalty and referrals",
+  "department": "Marketing",
+  "group": "Retention and email",
+  "guide_classification": "Internal MBM workflow to build or verify",
+  "kind": "client_service",
+  "status": "build",
+  "evidence": [
+   "none found"
+  ],
+  "maps_to": [
+   "DEV-130 (messaging_retention)",
+   "DEV-160 (module 8)"
+  ],
+  "execution_modes": [
+   "owner_manual",
+   "human_delegate",
+   "ai_agent"
+  ],
+  "execution_justification": "Internal-access workflow: a certified in-app agent can draft it inside the CRM; a person reviews before anything is used (ADR-08, ADR-15).",
+  "providers": [],
+  "gaps": [
+   "No cohort, offer-cost model or holdout"
+  ],
+  "owner_dependency": [
+   "OT-AGENT-01"
+  ]
+ },
+ {
+  "source_id": "FG-041",
+  "title": "Client account handoff",
+  "department": "Sales & client delivery",
+  "group": "Accounts, leads and proposals",
+  "guide_classification": "Human or specialist completion",
+  "kind": "client_service",
+  "status": "extend",
+  "evidence": [
+   "server/ops/commercial.ts:424 CLIENT_ONBOARDING_ITEMS, :472 setOnboardingItem; server/ops/portal.ts:66 portalSubmitItem"
+  ],
+  "maps_to": [
+   "DEV-050",
+   "12 §3.1 required_permissions"
+  ],
+  "execution_modes": [
+   "owner_manual",
+   "human_delegate"
+  ],
+  "execution_justification": "Guide: human or specialist completion, so no AI execution; an agent may at most draft supporting notes for a person.",
+  "providers": [
+   "Meta Business Management API (reference)"
+  ],
+  "gaps": [
+   "Onboarding has one \"Access to social accounts / website\" item (commercial.ts:426); no per-asset inventory, delegated-access test or offboarding owner"
+  ],
+  "owner_dependency": [
+   "new: client invites Made by Marq to each asset"
+  ]
+ },
+ {
+  "source_id": "FG-061",
+  "title": "Lead sourcing and import",
+  "department": "Sales & client delivery",
+  "group": "Accounts, leads and proposals",
+  "guide_classification": "Partial, conditional or multi-system API",
+  "kind": "client_service",
+  "status": "extend",
+  "evidence": [
+   "server/ops/crm.ts:339 dedupeKey, :465 importManifest, :493 importDryRun, :514 importApply, :540 importRollback",
+   "server/ops/crm.ts:287 isSuppressed, :293 recordConsent, :310 liftSuppression"
+  ],
+  "maps_to": [
+   "DEV-033",
+   "OT-DATA-01"
+  ],
+  "execution_modes": [
+   "owner_manual",
+   "human_delegate",
+   "ai_agent"
+  ],
+  "execution_justification": "Guide: partial or multi-system API, so an agent can do the API-backed and drafting steps under approval; the remaining steps stay manual.",
+  "providers": [
+   "Google Places API (unverified)"
+  ],
+  "gaps": [
+   "Import with dry run, dedupe and rollback exists for Made by Marq; no source-rights field, CSV mapping UI (DEV-033) or client tenant"
+  ],
+  "owner_dependency": [
+   "OT-DATA-01",
+   "new: licensed data source if used",
+   "OT-AGENT-01 (only for the ai_agent mode)"
+  ]
+ },
+ {
+  "source_id": "FG-062",
+  "title": "Lead qualification and routing",
+  "department": "Sales & client delivery",
+  "group": "Accounts, leads and proposals",
+  "guide_classification": "Internal MBM workflow to build or verify",
+  "kind": "client_service",
+  "status": "extend",
+  "evidence": [
+   "server/ops/crm.ts:387 leadInbox, :412 convertLead, :452 disqualifyLead"
+  ],
+  "maps_to": [
+   "DEV-054",
+   "DEV-160 (module 5: CRM lead qualification)"
+  ],
+  "execution_modes": [
+   "owner_manual",
+   "human_delegate",
+   "ai_agent"
+  ],
+  "execution_justification": "Internal-access workflow: a certified in-app agent can draft it inside the CRM; a person reviews before anything is used (ADR-08, ADR-15).",
+  "providers": [],
+  "gaps": [
+   "Lead inbox exists; scoring, routing, SLA and override reasons are DEV-054 (proposed)"
+  ],
+  "owner_dependency": [
+   "OT-AGENT-01"
+  ]
+ },
+ {
+  "source_id": "FG-063",
+  "title": "Instant lead follow-up",
+  "department": "Sales & client delivery",
+  "group": "Accounts, leads and proposals",
+  "guide_classification": "API-assisted with owner approval",
+  "kind": "client_service",
+  "status": "extend",
+  "evidence": [
+   "server/ops/deliveries.ts:41 draftDelivery, :70 approveDelivery (payload hash), :129 executeDelivery",
+   "server/ops/messaging.ts:123 whatsappPermission, :256 draftWhatsapp, :364 executeWhatsapp, :435 handleWhatsappWebhook; server/ops/providers.ts:599 metaWhatsApp",
+   "server/ops/messaging.ts:30-31 quiet hours, :43 isOptOut, :317 optOutLead"
+  ],
+  "maps_to": [
+   "DEV-054",
+   "D-15",
+   "DEV-160 (module 2: instant lead follow-up)"
+  ],
+  "execution_modes": [
+   "owner_manual",
+   "human_delegate",
+   "ai_agent"
+  ],
+  "execution_justification": "Guide: API-assisted with owner approval, so an AI agent may execute it, but only under owner approval of the exact payload (ADR-15, D-15).",
+  "providers": [
+   "Meta WhatsApp Cloud API",
+   "Resend"
+  ],
+  "gaps": [
+   "Approval-bound sends with consent and quiet hours exist; no auto mode for the fixed script (D-15) or escalation timers"
+  ],
+  "owner_dependency": [
+   "OT-WA-01",
+   "OT-EMAIL-01",
+   "OT-LEGAL-01",
+   "OT-FUNNEL-E2E",
+   "OT-AGENT-01 (only for the ai_agent mode)"
+  ]
+ },
+ {
+  "source_id": "FG-073",
+  "title": "Estimates and proposal drafts",
+  "department": "Sales & client delivery",
+  "group": "Accounts, leads and proposals",
+  "guide_classification": "Internal MBM workflow to build or verify",
+  "kind": "client_service",
+  "status": "extend",
+  "evidence": [
+   "server/ops/commercial.ts:26 priceProposal, :47 createProposalVersion, :85 submitProposal, :96 acceptProposal",
+   "server/ops/app.ts:623 capability enum (draft_task_output, draft_proposal, draft_outreach, capture_dispatch, summarize)"
+  ],
+  "maps_to": [
+   "DEV-132",
+   "DEV-130",
+   "DEV-160 (module 6: estimate and proposal drafting)"
+  ],
+  "execution_modes": [
+   "owner_manual",
+   "human_delegate",
+   "ai_agent"
+  ],
+  "execution_justification": "Internal-access workflow: a certified in-app agent can draft it inside the CRM; a person reviews before anything is used (ADR-08, ADR-15).",
+  "providers": [],
+  "gaps": [
+   "Deterministic pricing exists for single-option proposals; no catalog, three tiers or prerequisite blockers",
+   "draft_proposal capability exists in the enum but is not runnable"
+  ],
+  "owner_dependency": [
+   "OT-BRIEF-01",
+   "D-28",
+   "OT-AGENT-01"
+  ]
+ },
+ {
+  "source_id": "FG-074",
+  "title": "Sales pipeline and follow-up",
+  "department": "Sales & client delivery",
+  "group": "Accounts, leads and proposals",
+  "guide_classification": "Internal MBM workflow to build or verify",
+  "kind": "internal_build",
+  "status": "extend",
+  "evidence": [
+   "server/ops/crm.ts:202 pipeline, :240 addFollowUp, :250 completeFollowUp"
+  ],
+  "maps_to": [
+   "DEV-030",
+   "DEV-031",
+   "DEV-032",
+   "D-14"
+  ],
+  "execution_modes": [
+   "owner_manual",
+   "human_delegate",
+   "ai_agent"
+  ],
+  "execution_justification": "Internal build: code is written by the builder (Claude Code, D-26) through reviewed PRs; it is not an in-app agent action.",
+  "providers": [],
+  "gaps": [
+   "No stalled-deal prioritization, loss reasons or deal board"
+  ],
+  "owner_dependency": [
+   "D-14 (stage probabilities)"
+  ]
+ },
+ {
+  "source_id": "FG-064",
+  "title": "Appointment availability and booking",
+  "department": "Sales & client delivery",
+  "group": "Booking and customer care",
+  "guide_classification": "API-assisted with owner approval",
+  "kind": "client_service",
+  "status": "extend",
+  "evidence": [
+   "server/ops/scheduling.ts:196 candidateSlots, :220 pickTwo, :254 offerTimes, :303 bookHold, :351 pollConference; server/ops/google.ts:47 deterministic event id, :100 googleCalendar",
+   "server/ops/busyday.ts:19-48"
+  ],
+  "maps_to": [
+   "DEV-052 (merged)",
+   "ADR-06",
+   "DEV-160 (module 3: AI appointment booking)"
+  ],
+  "execution_modes": [
+   "owner_manual",
+   "human_delegate",
+   "ai_agent"
+  ],
+  "execution_justification": "Guide: API-assisted with owner approval, so an AI agent may execute it, but only under owner approval of the exact payload (ADR-15, D-15).",
+  "providers": [
+   "Google Calendar and Meet"
+  ],
+  "gaps": [
+   "Works for Made by Marq staff calendars; no per-client calendar installation"
+  ],
+  "owner_dependency": [
+   "OT-CAL-01",
+   "new: per-client Google calendar authorization",
+   "OT-AGENT-01 (only for the ai_agent mode)"
+  ]
+ },
+ {
+  "source_id": "FG-065",
+  "title": "Rescheduling, reminders and no-shows",
+  "department": "Sales & client delivery",
+  "group": "Booking and customer care",
+  "guide_classification": "API-assisted with owner approval",
+  "kind": "client_service",
+  "status": "extend",
+  "evidence": [
+   "server/ops/appointments.ts:108 cancelAppointment, :123 rescheduleAppointment, :134 recordOutcome; server/ops/scheduling.ts:416 applyEventChange, :447 reconcileUpcoming"
+  ],
+  "maps_to": [
+   "DEV-052",
+   "DEV-160 (module 7: appointment reminders)"
+  ],
+  "execution_modes": [
+   "owner_manual",
+   "human_delegate",
+   "ai_agent"
+  ],
+  "execution_justification": "Guide: API-assisted with owner approval, so an AI agent may execute it, but only under owner approval of the exact payload (ADR-15, D-15).",
+  "providers": [
+   "Google Calendar and Meet",
+   "Meta WhatsApp Cloud API"
+  ],
+  "gaps": [
+   "Cancel, reschedule and outcome exist; no reminder sending or stale-reminder cancellation (no reminder job in jobs.ts:26)"
+  ],
+  "owner_dependency": [
+   "OT-CAL-01",
+   "OT-WA-01",
+   "OT-AGENT-01 (only for the ai_agent mode)"
+  ]
+ },
+ {
+  "source_id": "FG-076",
+  "title": "Customer service automation",
+  "department": "Sales & client delivery",
+  "group": "Booking and customer care",
+  "guide_classification": "Internal MBM workflow to build or verify",
+  "kind": "client_service",
+  "status": "build",
+  "evidence": [
+   "server/ops/delivery.ts:351 createServicePlan, :392 scheduleNextCycle, :431 openIssue"
+  ],
+  "maps_to": [
+   "DEV-160 (module 9: customer support automation)",
+   "12 §9 (Customer Support role, planned)"
+  ],
+  "execution_modes": [
+   "owner_manual",
+   "human_delegate",
+   "ai_agent"
+  ],
+  "execution_justification": "Internal-access workflow: a certified in-app agent can draft it inside the CRM; a person reviews before anything is used (ADR-08, ADR-15).",
+  "providers": [
+   "Anthropic"
+  ],
+  "gaps": [
+   "Only service issues on projects exist (delivery.ts:431); no request classification, policy retrieval or routing"
+  ],
+  "owner_dependency": [
+   "OT-AGENT-01",
+   "D-26 (role planned)"
+  ]
+ },
+ {
+  "source_id": "FG-080",
+  "title": "Countersign and onboarding gate",
+  "department": "Sales & client delivery",
+  "group": "Onboarding, delivery and reporting",
+  "guide_classification": "Internal MBM workflow to build or verify",
+  "kind": "internal_build",
+  "status": "exists",
+  "evidence": [
+   "server/ops/commercial.ts:399 countersign, :433 ensureOnboarding, :447 authorizeManualOnboarding; server/ops/lifecycle.ts:40 blockers",
+   "server/ops/commercial.ts:328 handlePaymentEvent; server/ops/pay.ts:95 issuePayLink, :211 paySession; server/ops/providers.ts:162 verifyStripeLike"
+  ],
+  "maps_to": [
+   "DEV-010",
+   "DEV-011",
+   "ADR-03",
+   "D-04"
+  ],
+  "execution_modes": [
+   "owner_manual",
+   "human_delegate",
+   "ai_agent"
+  ],
+  "execution_justification": "Internal build: code is written by the builder (Claude Code, D-26) through reviewed PRs; it is not an in-app agent action.",
+  "providers": [
+   "Stripe",
+   "DocuSeal"
+  ],
+  "gaps": [
+   "Merged with fixture tests only; no owner-run staging evidence"
+  ],
+  "owner_dependency": [
+   "OT-STRIPE-02",
+   "OT-PAY-E2E"
+  ]
+ },
+ {
+  "source_id": "FG-081",
+  "title": "Onboarding and asset collection",
+  "department": "Sales & client delivery",
+  "group": "Onboarding, delivery and reporting",
+  "guide_classification": "Internal MBM workflow to build or verify",
+  "kind": "internal_build",
+  "status": "exists",
+  "evidence": [
+   "server/ops/commercial.ts:424 CLIENT_ONBOARDING_ITEMS, :472 setOnboardingItem; server/ops/portal.ts:66 portalSubmitItem"
+  ],
+  "maps_to": [
+   "DEV-050",
+   "DEV-009"
+  ],
+  "execution_modes": [
+   "owner_manual",
+   "human_delegate",
+   "ai_agent"
+  ],
+  "execution_justification": "Internal build: code is written by the builder (Claude Code, D-26) through reviewed PRs; it is not an in-app agent action.",
+  "providers": [],
+  "gaps": [
+   "Checklist items are fixed in code (DEV-050 makes them editable); no access-grant test record"
+  ],
+  "owner_dependency": [
+   "OT-STORAGE-01"
+  ]
+ },
+ {
+  "source_id": "FG-089",
+  "title": "Project delivery and client reporting",
+  "department": "Sales & client delivery",
+  "group": "Onboarding, delivery and reporting",
+  "guide_classification": "Internal MBM workflow to build or verify",
+  "kind": "internal_build",
+  "status": "extend",
+  "evidence": [
+   "server/ops/delivery.ts:27 createProject, :70 revisePlan, :93 submitPlan, :106 applyPlanApproval, :137 createTask",
+   "server/ops/delivery.ts:263 addArtifactVersion, :298 submitForRelease, :309 applyReleaseDecision; server/ops/portal.ts:90 portalDownload"
+  ],
+  "maps_to": [
+   "DEV-140",
+   "DEV-060",
+   "DEV-061"
+  ],
+  "execution_modes": [
+   "owner_manual",
+   "human_delegate",
+   "ai_agent"
+  ],
+  "execution_justification": "Internal build: code is written by the builder (Claude Code, D-26) through reviewed PRs; it is not an in-app agent action.",
+  "providers": [],
+  "gaps": [
+   "Scope-to-task conversion is manual; no baseline/target/actual comparison"
+  ],
+  "owner_dependency": [
+   "OT-REVIEW-02"
+  ]
+ },
+ {
+  "source_id": "FG-134",
+  "title": "Private portal and release",
+  "department": "Sales & client delivery",
+  "group": "Onboarding, delivery and reporting",
+  "guide_classification": "Internal MBM workflow to build or verify",
+  "kind": "internal_build",
+  "status": "exists",
+  "evidence": [
+   "server/ops/delivery.ts:263 addArtifactVersion, :298 submitForRelease, :309 applyReleaseDecision; server/ops/portal.ts:90 portalDownload",
+   "server/ops/authz.ts:57 clientScope, :69 assertClientAccess",
+   "server/ops/portal.ts:22 portalHome"
+  ],
+  "maps_to": [
+   "DEV-004",
+   "DEV-009"
+  ],
+  "execution_modes": [
+   "owner_manual",
+   "human_delegate",
+   "ai_agent"
+  ],
+  "execution_justification": "Internal build: code is written by the builder (Claude Code, D-26) through reviewed PRs; it is not an in-app agent action.",
+  "providers": [
+   "Supabase Auth/Storage"
+  ],
+  "gaps": [
+   "No client feedback capture on a release"
+  ],
+  "owner_dependency": [
+   "OT-STORAGE-01",
+   "OT-AUTH-01"
+  ]
+ },
+ {
+  "source_id": "FG-135",
+  "title": "Baseline reporting and KPI definitions",
+  "department": "Sales & client delivery",
+  "group": "Onboarding, delivery and reporting",
+  "guide_classification": "Partial, conditional or multi-system API",
+  "kind": "internal_build",
+  "status": "extend",
+  "evidence": [
+   "server/ops/analytics.ts:16 funnel, :33 sources, :42 latencies, :90 overview; docs/crm/metric-dictionary.md"
+  ],
+  "maps_to": [
+   "DEV-060",
+   "DEV-061",
+   "12 §5.3"
+  ],
+  "execution_modes": [
+   "owner_manual",
+   "human_delegate",
+   "ai_agent"
+  ],
+  "execution_justification": "Internal build: code is written by the builder (Claude Code, D-26) through reviewed PRs; it is not an in-app agent action.",
+  "providers": [
+   "Google Analytics 4 Data API (unverified)"
+  ],
+  "gaps": [
+   "Metric dictionary covers Made by Marq metrics only; no client KPI definitions, baselines or freshness"
+  ],
+  "owner_dependency": [
+   "new: client GA4 access"
+  ]
+ },
+ {
+  "source_id": "FG-077",
+  "title": "Agreements and signatures",
+  "department": "Commerce & finance",
+  "group": "Agreements and billing",
+  "guide_classification": "Partial, conditional or multi-system API",
+  "kind": "internal_build",
+  "status": "exists",
+  "evidence": [
+   "server/ops/commercial.ts:124 createAgreementDraft, :151 executeAgreementSend, :246 handleSignatureEvent; server/ops/providers.ts:427 parseDocusealEvent",
+   "server/ops/commercial.ts:216-246 receipt outcomes (applied, ignored_duplicate, ignored_stale, rejected)"
+  ],
+  "maps_to": [
+   "DEV-011",
+   "ADR-03",
+   "D-03"
+  ],
+  "execution_modes": [
+   "owner_manual",
+   "human_delegate",
+   "ai_agent"
+  ],
+  "execution_justification": "Internal build: code is written by the builder (Claude Code, D-26) through reviewed PRs; it is not an in-app agent action.",
+  "providers": [
+   "DocuSeal"
+  ],
+  "gaps": [
+   "Fixture-tested; no live template; webhook signature method unverified on the owner's plan"
+  ],
+  "owner_dependency": [
+   "OT-DOCUSEAL-01"
+  ]
+ },
+ {
+  "source_id": "FG-078",
+  "title": "Deposits, invoices and installments",
+  "department": "Commerce & finance",
+  "group": "Agreements and billing",
+  "guide_classification": "API-assisted with owner approval",
+  "kind": "internal_build",
+  "status": "exists",
+  "evidence": [
+   "server/ops/commercial.ts:328 handlePaymentEvent; server/ops/pay.ts:95 issuePayLink, :211 paySession; server/ops/providers.ts:162 verifyStripeLike",
+   "server/ops/commercial.ts:216-246 receipt outcomes (applied, ignored_duplicate, ignored_stale, rejected)"
+  ],
+  "maps_to": [
+   "DEV-010",
+   "DEV-012",
+   "ADR-04",
+   "ADR-05",
+   "D-06",
+   "D-07"
+  ],
+  "execution_modes": [
+   "owner_manual",
+   "human_delegate",
+   "ai_agent"
+  ],
+  "execution_justification": "Internal build: code is written by the builder (Claude Code, D-26) through reviewed PRs; it is not an in-app agent action.",
+  "providers": [
+   "Stripe"
+  ],
+  "gaps": [
+   "Fixture-tested; no sandbox keys; tax undecided"
+  ],
+  "owner_dependency": [
+   "OT-STRIPE-01",
+   "OT-STRIPE-03",
+   "OT-TAX-01"
+  ]
+ },
+ {
+  "source_id": "FG-079",
+  "title": "Refunds and disputes",
+  "department": "Commerce & finance",
+  "group": "Agreements and billing",
+  "guide_classification": "API-assisted with owner approval",
+  "kind": "internal_build",
+  "status": "extend",
+  "evidence": [
+   "server/ops/commercial.ts:380-387 charge.refunded and charge.dispute.created handling"
+  ],
+  "maps_to": [
+   "DEV-013"
+  ],
+  "execution_modes": [
+   "owner_manual",
+   "human_delegate",
+   "ai_agent"
+  ],
+  "execution_justification": "Internal build: code is written by the builder (Claude Code, D-26) through reviewed PRs; it is not an in-app agent action.",
+  "providers": [
+   "Stripe"
+  ],
+  "gaps": [
+   "Refund and dispute webhooks are recorded; no refund initiation, evidence assembly or deadline tracking (DEV-013 proposed)"
+  ],
+  "owner_dependency": [
+   "OT-STRIPE-01"
+  ]
+ },
+ {
+  "source_id": "FG-085",
+  "title": "Recurring billing and membership",
+  "department": "Commerce & finance",
+  "group": "Agreements and billing",
+  "guide_classification": "Partial, conditional or multi-system API",
+  "kind": "client_service",
+  "status": "build",
+  "evidence": [
+   "none found"
+  ],
+  "maps_to": [
+   "DEV-130 (payments_billing_finance)",
+   "D-08"
+  ],
+  "execution_modes": [
+   "owner_manual",
+   "human_delegate",
+   "ai_agent"
+  ],
+  "execution_justification": "Guide: partial or multi-system API, so an agent can do the API-backed and drafting steps under approval; the remaining steps stay manual.",
+  "providers": [
+   "Stripe Billing (client account; unverified)"
+  ],
+  "gaps": [
+   "Nothing for client subscriptions or entitlements",
+   "For Made by Marq's own retainers D-08 forbids auto-charging"
+  ],
+  "owner_dependency": [
+   "new: client Stripe account access",
+   "OT-AGENT-01 (only for the ai_agent mode)"
+  ]
+ },
+ {
+  "source_id": "FG-086",
+  "title": "Bookkeeping and reconciliation",
+  "department": "Commerce & finance",
+  "group": "Agreements and billing",
+  "guide_classification": "Partial, conditional or multi-system API",
+  "kind": "client_service",
+  "status": "build",
+  "evidence": [
+   "server/ops/commercial.ts:328 handlePaymentEvent; server/ops/pay.ts:95 issuePayLink, :211 paySession; server/ops/providers.ts:162 verifyStripeLike"
+  ],
+  "maps_to": [
+   "DEV-013",
+   "DEV-040"
+  ],
+  "execution_modes": [
+   "owner_manual",
+   "human_delegate",
+   "ai_agent"
+  ],
+  "execution_justification": "Guide: partial or multi-system API, so an agent can do the API-backed and drafting steps under approval; the remaining steps stay manual.",
+  "providers": [
+   "QuickBooks Online API (unverified)",
+   "Stripe"
+  ],
+  "gaps": [
+   "Made by Marq has a ledger but no payout reconciliation (DEV-013) and no accounting export"
+  ],
+  "owner_dependency": [
+   "new: Intuit developer app and client QuickBooks authorization",
+   "new: bookkeeper",
+   "OT-AGENT-01 (only for the ai_agent mode)"
+  ]
+ },
+ {
+  "source_id": "FG-082",
+  "title": "Product and inventory catalog",
+  "department": "Commerce & finance",
+  "group": "Storefront and fulfillment",
+  "guide_classification": "Partial, conditional or multi-system API",
+  "kind": "client_service",
+  "status": "build",
+  "evidence": [
+   "none found"
+  ],
+  "maps_to": [
+   "DEV-130 (web_ecommerce)"
+  ],
+  "execution_modes": [
+   "owner_manual",
+   "human_delegate",
+   "ai_agent"
+  ],
+  "execution_justification": "Guide: partial or multi-system API, so an agent can do the API-backed and drafting steps under approval; the remaining steps stay manual.",
+  "providers": [
+   "Shopify Admin GraphQL API (unverified)"
+  ],
+  "gaps": [
+   "No Shopify connector"
+  ],
+  "owner_dependency": [
+   "new: client Shopify custom app",
+   "OT-AGENT-01 (only for the ai_agent mode)"
+  ]
+ },
+ {
+  "source_id": "FG-083",
+  "title": "Storefront and checkout",
+  "department": "Commerce & finance",
+  "group": "Storefront and fulfillment",
+  "guide_classification": "Partial, conditional or multi-system API",
+  "kind": "client_service",
+  "status": "build",
+  "evidence": [
+   "none found"
+  ],
+  "maps_to": [
+   "DEV-130 (web_ecommerce)"
+  ],
+  "execution_modes": [
+   "owner_manual",
+   "human_delegate",
+   "ai_agent"
+  ],
+  "execution_justification": "Guide: partial or multi-system API, so an agent can do the API-backed and drafting steps under approval; the remaining steps stay manual.",
+  "providers": [
+   "Shopify Admin GraphQL API (unverified)"
+  ],
+  "gaps": [
+   "No storefront workflow"
+  ],
+  "owner_dependency": [
+   "new: client Shopify access",
+   "OT-TAX-01-style CPA review for the client",
+   "OT-AGENT-01 (only for the ai_agent mode)"
+  ]
+ },
+ {
+  "source_id": "FG-084",
+  "title": "Fulfillment, labels and returns",
+  "department": "Commerce & finance",
+  "group": "Storefront and fulfillment",
+  "guide_classification": "Partial, conditional or multi-system API",
+  "kind": "client_service",
+  "status": "build",
+  "evidence": [
+   "none found"
+  ],
+  "maps_to": [
+   "DEV-130 (web_ecommerce)"
+  ],
+  "execution_modes": [
+   "owner_manual",
+   "human_delegate",
+   "ai_agent"
+  ],
+  "execution_justification": "Guide: partial or multi-system API, so an agent can do the API-backed and drafting steps under approval; the remaining steps stay manual.",
+  "providers": [
+   "Shippo API (unverified)"
+  ],
+  "gaps": [
+   "No shipping connector"
+  ],
+  "owner_dependency": [
+   "new: client Shippo or carrier account",
+   "OT-AGENT-01 (only for the ai_agent mode)"
+  ]
+ },
+ {
+  "source_id": "FG-068",
+  "title": "SMS registration and lifecycle",
+  "department": "Automation & Academy",
+  "group": "Messaging, voice and chat",
+  "guide_classification": "Partial, conditional or multi-system API",
+  "kind": "client_service",
+  "status": "build",
+  "evidence": [
+   "server/ops/messaging.ts:30-31 quiet hours, :43 isOptOut, :317 optOutLead"
+  ],
+  "maps_to": [
+   "DEV-160 (messaging_retention)",
+   "D-10"
+  ],
+  "execution_modes": [
+   "owner_manual",
+   "human_delegate",
+   "ai_agent"
+  ],
+  "execution_justification": "Guide: partial or multi-system API, so an agent can do the API-backed and drafting steps under approval; the remaining steps stay manual.",
+  "providers": [
+   "Twilio (unverified)"
+  ],
+  "gaps": [
+   "No SMS adapter; WhatsApp opt-out logic could be reused",
+   "Made by Marq itself chose Meta direct without SMS (D-10)"
+  ],
+  "owner_dependency": [
+   "new: Twilio account and A2P registration per client",
+   "OT-LEGAL-01",
+   "OT-AGENT-01 (only for the ai_agent mode)"
+  ]
+ },
+ {
+  "source_id": "FG-069",
+  "title": "WhatsApp business messaging",
+  "department": "Automation & Academy",
+  "group": "Messaging, voice and chat",
+  "guide_classification": "Partial, conditional or multi-system API",
+  "kind": "client_service",
+  "status": "extend",
+  "evidence": [
+   "server/ops/messaging.ts:123 whatsappPermission, :256 draftWhatsapp, :364 executeWhatsapp, :435 handleWhatsappWebhook; server/ops/providers.ts:599 metaWhatsApp",
+   "server/ops/messaging.ts:30-31 quiet hours, :43 isOptOut, :317 optOutLead"
+  ],
+  "maps_to": [
+   "DEV-053 (merged)",
+   "ADR-07",
+   "DEV-161"
+  ],
+  "execution_modes": [
+   "owner_manual",
+   "human_delegate",
+   "ai_agent"
+  ],
+  "execution_justification": "Guide: partial or multi-system API, so an agent can do the API-backed and drafting steps under approval; the remaining steps stay manual.",
+  "providers": [
+   "Meta WhatsApp Cloud API"
+  ],
+  "gaps": [
+   "Adapter serves one Made by Marq number; no per-client WABA credentials or installation"
+  ],
+  "owner_dependency": [
+   "OT-WA-01",
+   "OT-LEGAL-01",
+   "new: client WABA and number",
+   "OT-AGENT-01 (only for the ai_agent mode)"
+  ]
+ },
+ {
+  "source_id": "FG-070",
+  "title": "AI receptionist and call routing",
+  "department": "Automation & Academy",
+  "group": "Messaging, voice and chat",
+  "guide_classification": "Partial, conditional or multi-system API",
+  "kind": "client_service",
+  "status": "build",
+  "evidence": [
+   "PR #37: docs/crm/research/voice-receptionist.md (research, all figures unverified)"
+  ],
+  "maps_to": [
+   "DEV-162",
+   "12 §4.5",
+   "D-37"
+  ],
+  "execution_modes": [
+   "owner_manual",
+   "human_delegate",
+   "ai_agent"
+  ],
+  "execution_justification": "Guide: partial or multi-system API, so an agent can do the API-backed and drafting steps under approval; the remaining steps stay manual.",
+  "providers": [
+   "Twilio (guide; unverified)",
+   "Retell AI / Vapi shortlist (unverified)",
+   "Anthropic"
+  ],
+  "gaps": [
+   "No VoiceAgentProvider interface or fixture"
+  ],
+  "owner_dependency": [
+   "D-37",
+   "OT-LEGAL-02",
+   "OT-NET-01",
+   "OT-AGENT-01"
+  ]
+ },
+ {
+  "source_id": "FG-071",
+  "title": "Voice escalation and cost control",
+  "department": "Automation & Academy",
+  "group": "Messaging, voice and chat",
+  "guide_classification": "Partial, conditional or multi-system API",
+  "kind": "client_service",
+  "status": "build",
+  "evidence": [
+   "PR #37: docs/crm/plan/12-scaling-engine-spec.md §4.5 (cost controls)"
+  ],
+  "maps_to": [
+   "DEV-162",
+   "12 §4.5"
+  ],
+  "execution_modes": [
+   "owner_manual",
+   "human_delegate",
+   "ai_agent"
+  ],
+  "execution_justification": "Guide: partial or multi-system API, so an agent can do the API-backed and drafting steps under approval; the remaining steps stay manual.",
+  "providers": [
+   "Twilio (unverified)"
+  ],
+  "gaps": [
+   "No minute caps, voicemail fallback or callback task"
+  ],
+  "owner_dependency": [
+   "D-37",
+   "OT-LEGAL-02",
+   "OT-AGENT-01 (only for the ai_agent mode)"
+  ]
+ },
+ {
+  "source_id": "FG-072",
+  "title": "Website AI sales assistant",
+  "department": "Automation & Academy",
+  "group": "Messaging, voice and chat",
+  "guide_classification": "Internal MBM workflow to build or verify",
+  "kind": "client_service",
+  "status": "build",
+  "evidence": [
+   "none found"
+  ],
+  "maps_to": [
+   "DEV-160 (module 4: website AI sales assistant)"
+  ],
+  "execution_modes": [
+   "owner_manual",
+   "human_delegate",
+   "ai_agent"
+  ],
+  "execution_justification": "Internal-access workflow: a certified in-app agent can draft it inside the CRM; a person reviews before anything is used (ADR-08, ADR-15).",
+  "providers": [
+   "Anthropic"
+  ],
+  "gaps": [
+   "No chat widget, approved-knowledge store or takeover"
+  ],
+  "owner_dependency": [
+   "OT-AGENT-01",
+   "OT-LEGAL-01"
+  ]
+ },
+ {
+  "source_id": "FG-127",
+  "title": "DEV-150 Agent registry and Academy",
+  "department": "Automation & Academy",
+  "group": "Agents, modules and training",
+  "guide_classification": "Internal MBM workflow to build or verify",
+  "kind": "internal_build",
+  "status": "extend",
+  "evidence": [
+   "server/ops/academy.ts:46 createSopVersion, :104 runEvaluation, :160 requestCapability, :227 agentGate, :248 runAgentTask"
+  ],
+  "maps_to": [
+   "DEV-150",
+   "12 §9.1",
+   "D-23",
+   "D-26",
+   "D-31"
+  ],
+  "execution_modes": [
+   "owner_manual",
+   "human_delegate",
+   "ai_agent"
+  ],
+  "execution_justification": "Internal build: code is written by the builder (Claude Code, D-26) through reviewed PRs; it is not an in-app agent action.",
+  "providers": [
+   "Anthropic"
+  ],
+  "gaps": [
+   "SOPs, evaluations, capabilities and agentGate exist; no registry screen, mission/tools/knowledge fields or certification sittings with a real model"
+  ],
+  "owner_dependency": [
+   "OT-AGENT-01",
+   "OT-AGENT-02"
+  ]
+ },
+ {
+  "source_id": "FG-128",
+  "title": "DEV-151 Agent runs and review",
+  "department": "Automation & Academy",
+  "group": "Agents, modules and training",
+  "guide_classification": "Internal MBM workflow to build or verify",
+  "kind": "internal_build",
+  "status": "extend",
+  "evidence": [
+   "server/ops/academy.ts:46 createSopVersion, :104 runEvaluation, :160 requestCapability, :227 agentGate, :248 runAgentTask",
+   "server/ops/delivery.ts:27 createProject, :70 revisePlan, :93 submitPlan, :106 applyPlanApproval, :137 createTask"
+  ],
+  "maps_to": [
+   "DEV-151",
+   "12 §9.2",
+   "DEV-070"
+  ],
+  "execution_modes": [
+   "owner_manual",
+   "human_delegate",
+   "ai_agent"
+  ],
+  "execution_justification": "Internal build: code is written by the builder (Claude Code, D-26) through reviewed PRs; it is not an in-app agent action.",
+  "providers": [
+   "Anthropic"
+  ],
+  "gaps": [
+   "runAgentTask exists; no dispatch_requests with idempotency key, review queue or revision chain; no LLM adapter (DEV-070)"
+  ],
+  "owner_dependency": [
+   "OT-AGENT-01"
+  ]
+ },
+ {
+  "source_id": "FG-129",
+  "title": "DEV-160 Automation registry",
+  "department": "Automation & Academy",
+  "group": "Agents, modules and training",
+  "guide_classification": "Internal MBM workflow to build or verify",
+  "kind": "internal_build",
+  "status": "in_pr",
+  "evidence": [
+   "PR #44 (claude/catalog-foundations, migration 0017): schema, API and tests"
+  ],
+  "maps_to": [
+   "DEV-160",
+   "12 §4.1",
+   "branch claude/catalog-foundations"
+  ],
+  "execution_modes": [
+   "owner_manual",
+   "human_delegate",
+   "ai_agent"
+  ],
+  "execution_justification": "Internal build: code is written by the builder (Claude Code, D-26) through reviewed PRs; it is not an in-app agent action.",
+  "providers": [],
+  "gaps": [
+   "Registry tables do not exist on any pushed branch"
+  ],
+  "owner_dependency": [
+   "OT-BRIEF-01 (seed)",
+   "D-28"
+  ]
+ },
+ {
+  "source_id": "FG-130",
+  "title": "DEV-161 Client installations",
+  "department": "Automation & Academy",
+  "group": "Agents, modules and training",
+  "guide_classification": "Internal MBM workflow to build or verify",
+  "kind": "internal_build",
+  "status": "in_pr",
+  "evidence": [
+   "PR #44 (claude/catalog-foundations, migration 0017): schema, API and tests"
+  ],
+  "maps_to": [
+   "DEV-161",
+   "12 §4.2-4.3"
+  ],
+  "execution_modes": [
+   "owner_manual",
+   "human_delegate",
+   "ai_agent"
+  ],
+  "execution_justification": "Internal build: code is written by the builder (Claude Code, D-26) through reviewed PRs; it is not an in-app agent action.",
+  "providers": [],
+  "gaps": [
+   "Installation states, credential references and per-tenant pause not built"
+  ],
+  "owner_dependency": [
+   "OT-REVIEW-02"
+  ]
+ },
+ {
+  "source_id": "FG-133",
+  "title": "Team onboarding and access removal",
+  "department": "Automation & Academy",
+  "group": "Agents, modules and training",
+  "guide_classification": "Internal MBM workflow to build or verify",
+  "kind": "internal_build",
+  "status": "extend",
+  "evidence": [
+   "server/ops/team.ts:14 STAFF_ONBOARDING, :22 createInvitation, :115 setMembershipStatus (revokes sessions at :129), :143 setRole"
+  ],
+  "maps_to": [
+   "DEV-062",
+   "D-31"
+  ],
+  "execution_modes": [
+   "owner_manual",
+   "human_delegate",
+   "ai_agent"
+  ],
+  "execution_justification": "Internal build: code is written by the builder (Claude Code, D-26) through reviewed PRs; it is not an in-app agent action.",
+  "providers": [
+   "Supabase Auth/Storage"
+  ],
+  "gaps": [
+   "Invitations, staff checklist and session revocation exist; no role templates, training assignment or access expiry"
+  ],
+  "owner_dependency": [
+   "OT-AUTH-01"
+  ]
+ },
+ {
+  "source_id": "FG-136",
+  "title": "Continuous learning",
+  "department": "Automation & Academy",
+  "group": "Agents, modules and training",
+  "guide_classification": "Internal MBM workflow to build or verify",
+  "kind": "internal_build",
+  "status": "extend",
+  "evidence": [
+   "server/ops/academy.ts:46 createSopVersion, :104 runEvaluation, :160 requestCapability, :227 agentGate, :248 runAgentTask"
+  ],
+  "maps_to": [
+   "12 §11 (learning loop)",
+   "DEV-135",
+   "DEV-073"
+  ],
+  "execution_modes": [
+   "owner_manual",
+   "human_delegate",
+   "ai_agent"
+  ],
+  "execution_justification": "Internal build: code is written by the builder (Claude Code, D-26) through reviewed PRs; it is not an in-app agent action.",
+  "providers": [
+   "Anthropic"
+  ],
+  "gaps": [
+   "SOP versions and re-evaluation exist; no de-identified lesson drafts or promotion workflow"
+  ],
+  "owner_dependency": [
+   "OT-AGENT-01"
+  ]
+ },
+ {
+  "source_id": "FG-019",
+  "title": "Domain and ownership",
+  "department": "Backend & infrastructure",
+  "group": "Web operations and deployment",
+  "guide_classification": "Partial, conditional or multi-system API",
+  "kind": "client_service",
+  "status": "build",
+  "evidence": [
+   "none found"
+  ],
+  "maps_to": [
+   "DEV-130 (web_ecommerce)"
+  ],
+  "execution_modes": [
+   "owner_manual",
+   "human_delegate",
+   "ai_agent"
+  ],
+  "execution_justification": "Guide: partial or multi-system API, so an agent can do the API-backed and drafting steps under approval; the remaining steps stay manual.",
+  "providers": [
+   "Cloudflare API (registrar features unverified)"
+  ],
+  "gaps": [
+   "No domain inventory or renewal reminders"
+  ],
+  "owner_dependency": [
+   "new: client registrar access",
+   "OT-AGENT-01 (only for the ai_agent mode)"
+  ]
+ },
+ {
+  "source_id": "FG-020",
+  "title": "DNS and TLS cutover",
+  "department": "Backend & infrastructure",
+  "group": "Web operations and deployment",
+  "guide_classification": "API-assisted with owner approval",
+  "kind": "client_service",
+  "status": "build",
+  "evidence": [
+   "DEPLOYMENT.md:1-12 (Dokploy on Hetzner; Cloudflare Worker kept as rollback); Dockerfile; wrangler.jsonc"
+  ],
+  "maps_to": [
+   "DEV-130 (web_ecommerce)",
+   "ADR-15"
+  ],
+  "execution_modes": [
+   "owner_manual",
+   "human_delegate",
+   "ai_agent"
+  ],
+  "execution_justification": "Guide: API-assisted with owner approval, so an AI agent may execute it, but only under owner approval of the exact payload (ADR-15, D-15).",
+  "providers": [
+   "Cloudflare DNS API"
+  ],
+  "gaps": [
+   "Made by Marq's own cutover is a manual document; no DNS diff, staged change or approval kind"
+  ],
+  "owner_dependency": [
+   "new: Cloudflare API token scoped per zone",
+   "OT-AGENT-01 (only for the ai_agent mode)"
+  ]
+ },
+ {
+  "source_id": "FG-025",
+  "title": "Performance and reliability",
+  "department": "Backend & infrastructure",
+  "group": "Web operations and deployment",
+  "guide_classification": "Documented external API",
+  "kind": "client_service",
+  "status": "build",
+  "evidence": [
+   "none found"
+  ],
+  "maps_to": [
+   "DEV-130 (web_ecommerce)"
+  ],
+  "execution_modes": [
+   "owner_manual",
+   "human_delegate",
+   "ai_agent"
+  ],
+  "execution_justification": "Guide: documented external API, so an AI agent may execute it, but only under owner approval of the exact payload (ADR-15, D-15).",
+  "providers": [
+   "PageSpeed Insights API (unverified)"
+  ],
+  "gaps": [
+   "No performance measurement store"
+  ],
+  "owner_dependency": [
+   "new: PageSpeed API key (optional)",
+   "OT-AGENT-01 (only for the ai_agent mode)"
+  ]
+ },
+ {
+  "source_id": "FG-026",
+  "title": "Site launch and migration",
+  "department": "Backend & infrastructure",
+  "group": "Web operations and deployment",
+  "guide_classification": "API-assisted with owner approval",
+  "kind": "client_service",
+  "status": "build",
+  "evidence": [
+   "DEPLOYMENT.md:1-12 (Dokploy on Hetzner; Cloudflare Worker kept as rollback); Dockerfile; wrangler.jsonc"
+  ],
+  "maps_to": [
+   "DEV-130 (web_ecommerce)",
+   "ADR-15"
+  ],
+  "execution_modes": [
+   "owner_manual",
+   "human_delegate",
+   "ai_agent"
+  ],
+  "execution_justification": "Guide: API-assisted with owner approval, so an AI agent may execute it, but only under owner approval of the exact payload (ADR-15, D-15).",
+  "providers": [
+   "Dokploy API (unverified)",
+   "GitHub"
+  ],
+  "gaps": [
+   "No redirect map, release record or rollback automation for client sites"
+  ],
+  "owner_dependency": [
+   "new: Dokploy API token",
+   "new: client hosting decision",
+   "OT-AGENT-01 (only for the ai_agent mode)"
+  ]
+ },
+ {
+  "source_id": "FG-101",
+  "title": "Infrastructure provisioning",
+  "department": "Backend & infrastructure",
+  "group": "Web operations and deployment",
+  "guide_classification": "API-assisted with owner approval",
+  "kind": "internal_build",
+  "status": "extend",
+  "evidence": [
+   "DEPLOYMENT.md:1-12 (Dokploy on Hetzner; Cloudflare Worker kept as rollback); Dockerfile; wrangler.jsonc"
+  ],
+  "maps_to": [
+   "OT-STAGING-01",
+   "D-20"
+  ],
+  "execution_modes": [
+   "owner_manual",
+   "human_delegate",
+   "ai_agent"
+  ],
+  "execution_justification": "Internal build: code is written by the builder (Claude Code, D-26) through reviewed PRs; it is not an in-app agent action.",
+  "providers": [
+   "Dokploy",
+   "PostgreSQL"
+  ],
+  "gaps": [
+   "Deployment is documented and manual; nothing is provisioned yet; no Dokploy API automation"
+  ],
+  "owner_dependency": [
+   "OT-STAGING-01",
+   "OT-STAGING-02",
+   "new: Dokploy API token if an agent provisions"
+  ]
+ },
+ {
+  "source_id": "FG-137",
+  "title": "Release and incident management",
+  "department": "Backend & infrastructure",
+  "group": "Web operations and deployment",
+  "guide_classification": "Partial, conditional or multi-system API",
+  "kind": "internal_build",
+  "status": "extend",
+  "evidence": [
+   "server/ops/db.ts:103 migrate, :135 rollbackTo; server/ops/rollback.ts:16 authorizeRollback; server/ops/config.ts:412 runManifest",
+   "ops/README.md:82-104 backup and restore procedure; tests/ops/backup.test.ts",
+   ".github/workflows/ci.yml"
+  ],
+  "maps_to": [
+   "DEV-008",
+   "DEV-171",
+   "D-20"
+  ],
+  "execution_modes": [
+   "owner_manual",
+   "human_delegate",
+   "ai_agent"
+  ],
+  "execution_justification": "Internal build: code is written by the builder (Claude Code, D-26) through reviewed PRs; it is not an in-app agent action.",
+  "providers": [
+   "GitHub",
+   "Dokploy"
+  ],
+  "gaps": [
+   "No alert thresholds, incident runbook or recorded release IDs"
+  ],
+  "owner_dependency": [
+   "OT-STAGING-02"
+  ]
+ },
+ {
+  "source_id": "FG-102",
+  "title": "Database and tenant isolation",
+  "department": "Backend & infrastructure",
+  "group": "Database and recovery",
+  "guide_classification": "Internal MBM workflow to build or verify",
+  "kind": "internal_build",
+  "status": "extend",
+  "evidence": [
+   "server/ops/authz.ts:57 clientScope, :69 assertClientAccess"
+  ],
+  "maps_to": [
+   "DEV-091",
+   "ADR-11"
+  ],
+  "execution_modes": [
+   "owner_manual",
+   "human_delegate",
+   "ai_agent"
+  ],
+  "execution_justification": "Internal build: code is written by the builder (Claude Code, D-26) through reviewed PRs; it is not an in-app agent action.",
+  "providers": [
+   "PostgreSQL"
+  ],
+  "gaps": [
+   "Application-layer tenancy only; RLS (DEV-091) not built"
+  ],
+  "owner_dependency": [
+   "none until a second organization"
+  ]
+ },
+ {
+  "source_id": "FG-103",
+  "title": "Supabase dependency removal",
+  "department": "Backend & infrastructure",
+  "group": "Database and recovery",
+  "guide_classification": "Partial, conditional or multi-system API",
+  "kind": "internal_build",
+  "status": "build",
+  "evidence": [
+   "server/ops/auth/idp.ts:36 supabaseIdp; server/ops/providers.ts:676 supabaseStorage; worker/lib/supabase.ts"
+  ],
+  "maps_to": [
+   "OT-AUTH-01",
+   "OT-STORAGE-01",
+   "ADR-11"
+  ],
+  "execution_modes": [
+   "owner_manual",
+   "human_delegate",
+   "ai_agent"
+  ],
+  "execution_justification": "Internal build: code is written by the builder (Claude Code, D-26) through reviewed PRs; it is not an in-app agent action.",
+  "providers": [
+   "Supabase Auth/Storage",
+   "PostgreSQL"
+  ],
+  "gaps": [
+   "Conflicts with the current plan, which uses Supabase Auth and Storage",
+   "No replacement IdP or storage chosen"
+  ],
+  "owner_dependency": [
+   "new: owner decision on keeping or removing Supabase"
+  ]
+ },
+ {
+  "source_id": "FG-104",
+  "title": "Assets and backups",
+  "department": "Backend & infrastructure",
+  "group": "Database and recovery",
+  "guide_classification": "Partial, conditional or multi-system API",
+  "kind": "internal_build",
+  "status": "extend",
+  "evidence": [
+   "ops/README.md:82-104 backup and restore procedure; tests/ops/backup.test.ts",
+   "server/ops/auth/idp.ts:36 supabaseIdp; server/ops/providers.ts:676 supabaseStorage; worker/lib/supabase.ts"
+  ],
+  "maps_to": [
+   "OT-STAGING-01"
+  ],
+  "execution_modes": [
+   "owner_manual",
+   "human_delegate",
+   "ai_agent"
+  ],
+  "execution_justification": "Internal build: code is written by the builder (Claude Code, D-26) through reviewed PRs; it is not an in-app agent action.",
+  "providers": [
+   "Dokploy backups API (unverified)",
+   "PostgreSQL",
+   "Supabase Auth/Storage"
+  ],
+  "gaps": [
+   "Manual logical backup only; no scheduled off-host backup or timed restore drill"
+  ],
+  "owner_dependency": [
+   "new: off-host backup destination and retention"
+  ]
+ },
+ {
+  "source_id": "FG-105",
+  "title": "Point-in-time recovery",
+  "department": "Backend & infrastructure",
+  "group": "Database and recovery",
+  "guide_classification": "Partial, conditional or multi-system API",
+  "kind": "internal_build",
+  "status": "build",
+  "evidence": [
+   "ops/README.md:84 (mentions provider point-in-time recovery)"
+  ],
+  "maps_to": [
+   "OT-STAGING-01"
+  ],
+  "execution_modes": [
+   "owner_manual",
+   "human_delegate",
+   "ai_agent"
+  ],
+  "execution_justification": "Internal build: code is written by the builder (Claude Code, D-26) through reviewed PRs; it is not an in-app agent action.",
+  "providers": [
+   "PostgreSQL"
+  ],
+  "gaps": [
+   "No WAL archiving or recovery objectives"
+  ],
+  "owner_dependency": [
+   "new: recovery point and time objectives"
+  ]
+ },
+ {
+  "source_id": "FG-106",
+  "title": "Job queue and outbox",
+  "department": "Backend & infrastructure",
+  "group": "Integrations and controls",
+  "guide_classification": "Internal MBM workflow to build or verify",
+  "kind": "internal_build",
+  "status": "exists",
+  "evidence": [
+   "server/ops/outbox.ts:40 enqueue (dedupe key), :53 lease, :83 fail (bounded backoff), :94 replay; server/ops/jobs.ts:26 handlers",
+   "server/ops/google.ts:47 deterministic event id"
+  ],
+  "maps_to": [
+   "ADR-01"
+  ],
+  "execution_modes": [
+   "owner_manual",
+   "human_delegate",
+   "ai_agent"
+  ],
+  "execution_justification": "Internal build: code is written by the builder (Claude Code, D-26) through reviewed PRs; it is not an in-app agent action.",
+  "providers": [
+   "PostgreSQL"
+  ],
+  "gaps": [
+   "No operator view of quarantined (exhausted) jobs beyond replay"
+  ],
+  "owner_dependency": [
+   "none"
+  ]
+ },
+ {
+  "source_id": "FG-107",
+  "title": "Adapter onboarding and secrets",
+  "department": "Backend & infrastructure",
+  "group": "Integrations and controls",
+  "guide_classification": "Partial, conditional or multi-system API",
+  "kind": "internal_build",
+  "status": "extend",
+  "evidence": [
+   "server/ops/crypto.ts:48 sealSecret; server/ops/scheduling.ts:40 calendarCredentials",
+   "server/ops/config.ts:212 FLAG_ENV",
+   "PR #44 adds integration_connectors (env-var names only, secret guard)"
+  ],
+  "maps_to": [
+   "DEV-161",
+   "12 §4.1 required_credentials"
+  ],
+  "execution_modes": [
+   "owner_manual",
+   "human_delegate",
+   "ai_agent"
+  ],
+  "execution_justification": "Internal build: code is written by the builder (Claude Code, D-26) through reviewed PRs; it is not an in-app agent action.",
+  "providers": [],
+  "gaps": [
+   "Credentials are per-environment env vars plus sealed Google tokens; no per-tenant credential references, scopes or expiry"
+  ],
+  "owner_dependency": [
+   "none"
+  ]
+ },
+ {
+  "source_id": "FG-108",
+  "title": "Consent and offboarding",
+  "department": "Backend & infrastructure",
+  "group": "Integrations and controls",
+  "guide_classification": "Partial, conditional or multi-system API",
+  "kind": "internal_build",
+  "status": "extend",
+  "evidence": [
+   "server/ops/crm.ts:287 isSuppressed, :293 recordConsent, :310 liftSuppression",
+   "server/ops/messaging.ts:30-31 quiet hours, :43 isOptOut, :317 optOutLead",
+   "server/ops/crm.ts:64 archiveClient"
+  ],
+  "maps_to": [
+   "OT-LEGAL-01"
+  ],
+  "execution_modes": [
+   "owner_manual",
+   "human_delegate",
+   "ai_agent"
+  ],
+  "execution_justification": "Internal build: code is written by the builder (Claude Code, D-26) through reviewed PRs; it is not an in-app agent action.",
+  "providers": [],
+  "gaps": [
+   "No data export, deletion workflow or client-asset access revocation"
+  ],
+  "owner_dependency": [
+   "OT-LEGAL-01"
+  ]
+ },
+ {
+  "source_id": "FG-109",
+  "title": "Cost and approval controls",
+  "department": "Backend & infrastructure",
+  "group": "Integrations and controls",
+  "guide_classification": "Internal MBM workflow to build or verify",
+  "kind": "internal_build",
+  "status": "extend",
+  "evidence": [
+   "server/ops/deliveries.ts:41 draftDelivery, :70 approveDelivery (payload hash), :129 executeDelivery",
+   "server/ops/approvals.ts:21-72 decide (proposal, agreement_send, plan, delivery_release, capability)",
+   "server/ops/academy.ts:147 createAgent (budget)"
+  ],
+  "maps_to": [
+   "DEV-070",
+   "ADR-15",
+   "12 §9.2"
+  ],
+  "execution_modes": [
+   "owner_manual",
+   "human_delegate",
+   "ai_agent"
+  ],
+  "execution_justification": "Internal build: code is written by the builder (Claude Code, D-26) through reviewed PRs; it is not an in-app agent action.",
+  "providers": [],
+  "gaps": [
+   "Payload-hash approvals exist; no budgets for ad spend, audience or expiry on approvals; LLM budget ledger is DEV-070"
+  ],
+  "owner_dependency": [
+   "D-13"
+  ]
+ },
+ {
+  "source_id": "FG-110",
+  "title": "Provider events and outages",
+  "department": "Backend & infrastructure",
+  "group": "Integrations and controls",
+  "guide_classification": "Partial, conditional or multi-system API",
+  "kind": "internal_build",
+  "status": "exists",
+  "evidence": [
+   "server/ops/commercial.ts:216-246 receipt outcomes (applied, ignored_duplicate, ignored_stale, rejected)",
+   "server/ops/providers.ts:162 verifyStripeLike, :205 verifyMetaSignature",
+   "server/ops/appointments.ts:108 cancelAppointment, :123 rescheduleAppointment, :134 recordOutcome; server/ops/scheduling.ts:416 applyEventChange, :447 reconcileUpcoming"
+  ],
+  "maps_to": [
+   "ADR-01",
+   "ADR-05"
+  ],
+  "execution_modes": [
+   "owner_manual",
+   "human_delegate",
+   "ai_agent"
+  ],
+  "execution_justification": "Internal build: code is written by the builder (Claude Code, D-26) through reviewed PRs; it is not an in-app agent action.",
+  "providers": [
+   "Stripe",
+   "DocuSeal",
+   "Meta WhatsApp Cloud API",
+   "Google Calendar and Meet"
+  ],
+  "gaps": [
+   "DocuSeal signature method unverified; no unified quarantine view"
+  ],
+  "owner_dependency": [
+   "OT-DOCUSEAL-01"
+  ]
+ },
+ {
+  "source_id": "FG-098",
+  "title": "Fresh audit and reconciliation",
+  "department": "Product & operations",
+  "group": "Planning and owner decisions",
+  "guide_classification": "Partial, conditional or multi-system API",
+  "kind": "internal_build",
+  "status": "in_pr",
+  "evidence": [
+   "PR #37: docs/crm/plan/11-reconciliation-2026-12-10.md; docs/crm/plan/01-current-state-audit.md (main)"
+  ],
+  "maps_to": [
+   "11",
+   "01"
+  ],
+  "execution_modes": [
+   "owner_manual",
+   "human_delegate",
+   "ai_agent"
+  ],
+  "execution_justification": "Internal build: code is written by the builder (Claude Code, D-26) through reviewed PRs; it is not an in-app agent action.",
+  "providers": [
+   "GitHub"
+  ],
+  "gaps": [
+   "Needs re-running after each merge"
+  ],
+  "owner_dependency": [
+   "OT-REVIEW-02"
+  ]
+ },
+ {
+  "source_id": "FG-099",
+  "title": "Planning and workspace SOP",
+  "department": "Product & operations",
+  "group": "Planning and owner decisions",
+  "guide_classification": "Internal MBM workflow to build or verify",
+  "kind": "internal_build",
+  "status": "in_pr",
+  "evidence": [
+   "PR #37: docs/crm/plan/*, ops/owner-tasks/README.md"
+  ],
+  "maps_to": [
+   "D-19",
+   "ADR-10",
+   "OT-WORKSPACE-01"
+  ],
+  "execution_modes": [
+   "owner_manual",
+   "human_delegate",
+   "ai_agent"
+  ],
+  "execution_justification": "Internal build: code is written by the builder (Claude Code, D-26) through reviewed PRs; it is not an in-app agent action.",
+  "providers": [
+   "GitHub"
+  ],
+  "gaps": [
+   "docs/crm/execution-model.md is referenced (D-26) but missing"
+  ],
+  "owner_dependency": [
+   "OT-WORKSPACE-01",
+   "OT-REVIEW-02"
+  ]
+ },
+ {
+  "source_id": "FG-100",
+  "title": "Design and policy decisions",
+  "department": "Product & operations",
+  "group": "Planning and owner decisions",
+  "guide_classification": "Human or specialist completion",
+  "kind": "internal_build",
+  "status": "in_pr",
+  "evidence": [
+   "PR #37: docs/crm/plan/10-owner-decisions.md (D-24 to D-37 decided)"
+  ],
+  "maps_to": [
+   "D-24",
+   "D-25",
+   "D-26",
+   "D-27",
+   "D-28",
+   "D-29",
+   "D-30",
+   "D-31",
+   "D-32",
+   "D-33",
+   "D-34",
+   "D-35"
+  ],
+  "execution_modes": [
+   "owner_manual",
+   "human_delegate"
+  ],
+  "execution_justification": "Guide: human or specialist completion, so no AI execution; an agent may at most draft supporting notes for a person.",
+  "providers": [],
+  "gaps": [
+   "D-02, D-04 to D-08, D-11 to D-14, D-18, D-20 to D-23 still open"
+  ],
+  "owner_dependency": [
+   "OT-REVIEW-02"
+  ]
+ },
+ {
+  "source_id": "FG-112",
+  "title": "DEV-101 Projects creation",
+  "department": "Product & operations",
+  "group": "Projects, maps and guided learning",
+  "guide_classification": "Internal MBM workflow to build or verify",
+  "kind": "internal_build",
+  "status": "in_pr",
+  "evidence": [
+   "PR #39 (draft): server/ops/delivery.ts projectCandidates; GET /api/project-candidates; ops-app/src/ops.tsx"
+  ],
+  "maps_to": [
+   "DEV-101"
+  ],
+  "execution_modes": [
+   "owner_manual",
+   "human_delegate",
+   "ai_agent"
+  ],
+  "execution_justification": "Internal build: code is written by the builder (Claude Code, D-26) through reviewed PRs; it is not an in-app agent action.",
+  "providers": [],
+  "gaps": [
+   "Not merged"
+  ],
+  "owner_dependency": [
+   "OT-REVIEW-02"
+  ]
+ },
+ {
+  "source_id": "FG-118",
+  "title": "DEV-120 Company Scaling Map",
+  "department": "Product & operations",
+  "group": "Projects, maps and guided learning",
+  "guide_classification": "Internal MBM workflow to build or verify",
+  "kind": "internal_build",
+  "status": "in_pr",
+  "evidence": [
+   "PR #42 (draft): server/ops/scalingmap.ts:17 PHASES, :113 companyMap, :196 clientMap; ops-app/src/scalingmap.tsx"
+  ],
+  "maps_to": [
+   "DEV-120",
+   "12 §5"
+  ],
+  "execution_modes": [
+   "owner_manual",
+   "human_delegate",
+   "ai_agent"
+  ],
+  "execution_justification": "Internal build: code is written by the builder (Claude Code, D-26) through reviewed PRs; it is not an in-app agent action.",
+  "providers": [],
+  "gaps": [
+   "Not merged; v1 has no modules, diagnostics or KPIs (DEV-170)"
+  ],
+  "owner_dependency": [
+   "OT-REVIEW-02"
+  ]
+ },
+ {
+  "source_id": "FG-119",
+  "title": "DEV-121 Explain",
+  "department": "Product & operations",
+  "group": "Projects, maps and guided learning",
+  "guide_classification": "Internal MBM workflow to build or verify",
+  "kind": "internal_build",
+  "status": "build",
+  "evidence": [
+   "PR #40 shows Explain as a preview only"
+  ],
+  "maps_to": [
+   "DEV-121",
+   "12 §6.1",
+   "D-32"
+  ],
+  "execution_modes": [
+   "owner_manual",
+   "human_delegate",
+   "ai_agent"
+  ],
+  "execution_justification": "Internal build: code is written by the builder (Claude Code, D-26) through reviewed PRs; it is not an in-app agent action.",
+  "providers": [],
+  "gaps": [
+   "No guides table or Explain sheet"
+  ],
+  "owner_dependency": [
+   "D-32 guide approval"
+  ]
+ },
+ {
+  "source_id": "FG-120",
+  "title": "DEV-122 Guided Mode",
+  "department": "Product & operations",
+  "group": "Projects, maps and guided learning",
+  "guide_classification": "Internal MBM workflow to build or verify",
+  "kind": "internal_build",
+  "status": "build",
+  "evidence": [
+   "none found"
+  ],
+  "maps_to": [
+   "DEV-122",
+   "12 §6.3",
+   "D-32"
+  ],
+  "execution_modes": [
+   "owner_manual",
+   "human_delegate",
+   "ai_agent"
+  ],
+  "execution_justification": "Internal build: code is written by the builder (Claude Code, D-26) through reviewed PRs; it is not an in-app agent action.",
+  "providers": [],
+  "gaps": [
+   "No Guided Mode"
+  ],
+  "owner_dependency": [
+   "D-32 guide approval"
+  ]
+ },
+ {
+  "source_id": "FG-124",
+  "title": "DEV-140 Generate project plan",
+  "department": "Product & operations",
+  "group": "Projects, maps and guided learning",
+  "guide_classification": "Internal MBM workflow to build or verify",
+  "kind": "internal_build",
+  "status": "extend",
+  "evidence": [
+   "server/ops/delivery.ts:27 createProject, :70 revisePlan, :93 submitPlan, :106 applyPlanApproval, :137 createTask"
+  ],
+  "maps_to": [
+   "DEV-140",
+   "12 §8.2"
+  ],
+  "execution_modes": [
+   "owner_manual",
+   "human_delegate",
+   "ai_agent"
+  ],
+  "execution_justification": "Internal build: code is written by the builder (Claude Code, D-26) through reviewed PRs; it is not an in-app agent action.",
+  "providers": [],
+  "gaps": [
+   "Plan versions and approval exist; no generation from approved services"
+  ],
+  "owner_dependency": [
+   "OT-BRIEF-01"
+  ]
+ },
+ {
+  "source_id": "FG-125",
+  "title": "DEV-141 Dependencies and gates",
+  "department": "Product & operations",
+  "group": "Projects, maps and guided learning",
+  "guide_classification": "Internal MBM workflow to build or verify",
+  "kind": "internal_build",
+  "status": "extend",
+  "evidence": [
+   "ops/db/migrations/0004_delivery.sql:99 task_dependencies; server/ops/delivery.ts:185-196 moveTask refuses open prerequisites"
+  ],
+  "maps_to": [
+   "DEV-141"
+  ],
+  "execution_modes": [
+   "owner_manual",
+   "human_delegate",
+   "ai_agent"
+  ],
+  "execution_justification": "Internal build: code is written by the builder (Claude Code, D-26) through reviewed PRs; it is not an in-app agent action.",
+  "providers": [],
+  "gaps": [
+   "Prerequisite check exists; no cycle detection with path, gate tasks or progress recalculation"
+  ],
+  "owner_dependency": [
+   "none"
+  ]
+ },
+ {
+  "source_id": "FG-126",
+  "title": "DEV-142 Templates and practice",
+  "department": "Product & operations",
+  "group": "Projects, maps and guided learning",
+  "guide_classification": "Internal MBM workflow to build or verify",
+  "kind": "internal_build",
+  "status": "extend",
+  "evidence": [
+   "ops/db/migrations/0001_foundation.sql:16 is_demo; server/ops/seed.ts:109 seedDemo; server/ops/analytics.ts:22 demo exclusion"
+  ],
+  "maps_to": [
+   "DEV-142",
+   "ADR-17",
+   "D-30",
+   "D-33"
+  ],
+  "execution_modes": [
+   "owner_manual",
+   "human_delegate",
+   "ai_agent"
+  ],
+  "execution_justification": "Internal build: code is written by the builder (Claude Code, D-26) through reviewed PRs; it is not an in-app agent action.",
+  "providers": [],
+  "gaps": [
+   "is_demo exists and analytics excludes it; provider-layer refusal (wrapProvider, agentGate) and templates not built"
+  ],
+  "owner_dependency": [
+   "none"
+  ]
+ },
+ {
+  "source_id": "FG-131",
+  "title": "DEV-170 Project Scaling Map",
+  "department": "Product & operations",
+  "group": "Projects, maps and guided learning",
+  "guide_classification": "Internal MBM workflow to build or verify",
+  "kind": "internal_build",
+  "status": "extend",
+  "evidence": [
+   "PR #42 (draft): server/ops/scalingmap.ts:17 PHASES, :113 companyMap, :196 clientMap; ops-app/src/scalingmap.tsx"
+  ],
+  "maps_to": [
+   "DEV-170",
+   "12 §5.3"
+  ],
+  "execution_modes": [
+   "owner_manual",
+   "human_delegate",
+   "ai_agent"
+  ],
+  "execution_justification": "Internal build: code is written by the builder (Claude Code, D-26) through reviewed PRs; it is not an in-app agent action.",
+  "providers": [],
+  "gaps": [
+   "v1 client map in PR #42; v2 needs DEV-125, 132, 151, 161 and DEV-060"
+  ],
+  "owner_dependency": [
+   "OT-REVIEW-02"
+  ]
+ },
+ {
+  "source_id": "FG-121",
+  "title": "DEV-130 Service catalog schema",
+  "department": "Product & operations",
+  "group": "Service catalog and acceptance",
+  "guide_classification": "Internal MBM workflow to build or verify",
+  "kind": "internal_build",
+  "status": "in_pr",
+  "evidence": [
+   "PR #44 (claude/catalog-foundations, migration 0017): schema, API and tests"
+  ],
+  "maps_to": [
+   "DEV-130",
+   "12 §3",
+   "D-27",
+   "D-28",
+   "branch claude/catalog-foundations"
+  ],
+  "execution_modes": [
+   "owner_manual",
+   "human_delegate",
+   "ai_agent"
+  ],
+  "execution_justification": "Internal build: code is written by the builder (Claude Code, D-26) through reviewed PRs; it is not an in-app agent action.",
+  "providers": [],
+  "gaps": [
+   "Catalog tables do not exist on any pushed branch"
+  ],
+  "owner_dependency": [
+   "OT-BRIEF-01",
+   "D-28"
+  ]
+ },
+ {
+  "source_id": "FG-122",
+  "title": "DEV-131 Catalog UI",
+  "department": "Product & operations",
+  "group": "Service catalog and acceptance",
+  "guide_classification": "Internal MBM workflow to build or verify",
+  "kind": "internal_build",
+  "status": "build",
+  "evidence": [
+   "none found"
+  ],
+  "maps_to": [
+   "DEV-131"
+  ],
+  "execution_modes": [
+   "owner_manual",
+   "human_delegate",
+   "ai_agent"
+  ],
+  "execution_justification": "Internal build: code is written by the builder (Claude Code, D-26) through reviewed PRs; it is not an in-app agent action.",
+  "providers": [],
+  "gaps": [
+   "No catalog screen; needs DEV-130 and DEV-111"
+  ],
+  "owner_dependency": [
+   "OT-DESIGN-02"
+  ]
+ },
+ {
+  "source_id": "FG-123",
+  "title": "DEV-132 Proposal builder",
+  "department": "Product & operations",
+  "group": "Service catalog and acceptance",
+  "guide_classification": "Internal MBM workflow to build or verify",
+  "kind": "internal_build",
+  "status": "extend",
+  "evidence": [
+   "server/ops/commercial.ts:26 priceProposal, :47 createProposalVersion, :85 submitProposal, :96 acceptProposal"
+  ],
+  "maps_to": [
+   "DEV-132",
+   "12 §7"
+  ],
+  "execution_modes": [
+   "owner_manual",
+   "human_delegate",
+   "ai_agent"
+  ],
+  "execution_justification": "Internal build: code is written by the builder (Claude Code, D-26) through reviewed PRs; it is not an in-app agent action.",
+  "providers": [],
+  "gaps": [
+   "Single-option proposals with server totals and hashes exist; no options, catalog lines or blockers"
+  ],
+  "owner_dependency": [
+   "D-28"
+  ]
+ },
+ {
+  "source_id": "FG-132",
+  "title": "DEV-171 Acceptance evidence",
+  "department": "Product & operations",
+  "group": "Service catalog and acceptance",
+  "guide_classification": "Internal MBM workflow to build or verify",
+  "kind": "internal_build",
+  "status": "extend",
+  "evidence": [
+   "tests/ops/*.test.ts (fixture suite)"
+  ],
+  "maps_to": [
+   "DEV-171",
+   "09 §5",
+   "09 §6"
+  ],
+  "execution_modes": [
+   "owner_manual",
+   "human_delegate",
+   "ai_agent"
+  ],
+  "execution_justification": "Internal build: code is written by the builder (Claude Code, D-26) through reviewed PRs; it is not an in-app agent action.",
+  "providers": [],
+  "gaps": [
+   "The 24-step synthetic scenario and negative cases are specified but not implemented"
+  ],
+  "owner_dependency": [
+   "D-20",
+   "OT-STAGING-01"
+  ]
+ }
+]

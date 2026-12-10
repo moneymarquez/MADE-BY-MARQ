@@ -12,6 +12,7 @@ import { applyVersionDecision, CATALOG } from './catalog';
 import { MODULES } from './modules';
 import { applyGrantDecision } from './execution';
 import { applyPracticalDecision } from './practicals';
+import { applyRunDecision } from './taskdesk';
 
 // One owner approval queue. Every decision is owner + fresh step-up, binds
 // the exact subject hash that was requested, and records actor and reason.
@@ -91,6 +92,11 @@ export async function decide(ctx: Ctx, approvalId: string, approve: boolean, rea
       }
       case 'academy_practical': {
         const why = await applyPracticalDecision(c, ctx, a, approve, owner.id);
+        if (why) return invalidate(why);
+        break;
+      }
+      case 'workflow_run': {
+        const why = await applyRunDecision(c, ctx, a, approve);
         if (why) return invalidate(why);
         break;
       }

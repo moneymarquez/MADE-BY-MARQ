@@ -71,6 +71,8 @@ COPY --from=build /app/dist-server ./dist-server
 # It reads its UI from dist-ops and its migrations from ops/db/migrations.
 COPY --from=build /app/dist-ops ./dist-ops
 COPY --from=build /app/ops/db/migrations ./ops/db/migrations
+# The Task Desk's field-guide import file (data only; it imports as drafts).
+COPY --from=build /app/ops/catalog ./ops/catalog
 
 USER node
 EXPOSE 3000

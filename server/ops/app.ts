@@ -37,6 +37,7 @@ import * as aq from './adaptive';
 import * as cat from './catalog';
 import * as mods from './modules';
 import * as ex from './execution';
+import * as td from './taskdesk';
 import { safeEqual } from './crypto';
 import { transition, blockers, nextStage, STAGES, type EngagementRow } from './lifecycle';
 import { replay } from './outbox';
@@ -744,6 +745,29 @@ export async function buildOpsApp(deps: OpsAppDeps): Promise<FastifyInstance> {
   route('POST', '/api/execution/authorize', { body: z.object({
     subject, itemOrModuleCode: code, actionClass: z.string().max(40), estimatedCostMinor: z.number().int().min(0).max(1e12), scope: z.enum(['catalog_item', 'automation_module']).optional(), clientId: uuid.optional(),
   }).strict() }, (ctx, { body }) => ex.checkExecution(ctx, body));
+
+  // ── Task Desk: field-guide workflows on the catalog; runs → tasks ──────
+  // Internal roles read; owner/manager start runs (owner_manual: owner);
+  // clients never. Every run creates or links one project task.
+  route('GET', '/api/task-desk', { query: z.object({
+    q: z.string().trim().max(120).optional(), audience: z.enum(cat.AUDIENCES).optional(), implementation: z.enum([...cat.IMPLEMENTATION_STATUSES, 'unknown']).optional(),
+    mode: z.enum(cat.EXECUTION_MODES).optional(), state: z.enum(['approved', 'draft']).optional(),
+  }).strict() }, (ctx, { query }) => td.listDesk(ctx, query));
+  route('POST', '/api/task-desk/import-field-guide', { body: z.discriminatedUnion('mode', [z.object({ mode: z.literal('dry_run') }).strict(), z.object({ mode: z.literal('apply'), batchId: uuid }).strict()]) },
+    (ctx, { body }) => td.importFieldGuide(ctx, body));
+  const codeParams = z.object({ code });
+  route('GET', '/api/task-desk/:code', { params: codeParams }, (ctx, { params }) => td.getWorkflow(ctx, params.code));
+  route('POST', '/api/task-desk/:code/runs', { params: codeParams, body: z.object({
+    mode: z.enum(cat.EXECUTION_MODES), clientId: uuid.nullish(), projectId: uuid, taskId: uuid.nullish(),
+    assignee: z.object({ kind: z.enum(['membership', 'agent']), id: uuid }).strict().nullish(),
+    idempotencyKey: z.string().min(8).max(200), estimatedCostMinor: z.number().int().min(0).max(1e12).optional(),
+  }).strict() }, (ctx, { params, body }) => td.startRun(ctx, params.code, body));
+  route('GET', '/api/workflow-runs/:id', { params: idParams }, (ctx, { params }) => td.getRun(ctx, params.id));
+  const evidenceBody = z.object({ note: z.string().trim().max(2000).nullish(), fileRef: z.string().trim().max(500).nullish(), label: z.string().trim().max(80).nullish() }).strict();
+  route('POST', '/api/workflow-runs/:id/evidence', { params: idParams, body: evidenceBody }, (ctx, { params, body }) => td.addEvidence(ctx, params.id, body));
+  route('POST', '/api/workflow-runs/:id/complete', { params: idParams, body: evidenceBody.optional() }, (ctx, { params, body }) => td.completeRun(ctx, params.id, body ?? {}));
+  route('POST', '/api/workflow-runs/:id/cancel', { params: idParams, body: z.object({ reason: shortText(500) }).strict() }, (ctx, { params, body }) => td.cancelRun(ctx, params.id, body.reason));
+  route('GET', '/api/projects/:id/workflow-runs', { params: idParams }, (ctx, { params }) => td.listProjectRuns(ctx, params.id));
 
   // ── Approvals ─────────────────────────────────────────────────────────
   route('GET', '/api/approvals', {}, (ctx) => appr.pendingApprovals(ctx));

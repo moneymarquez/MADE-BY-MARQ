@@ -59,5 +59,5 @@ At every step you can narrow, pause the agent, revoke the grant, or turn off the
 ## What is not built yet
 
 - Nothing calls the gate to execute real work; there is no executor, dispatch queue or budget reservation yet (DEV-151, DEV-070).
-- When the gate says "needs approval", no approval request is created automatically yet.
+- The Task Desk ([task-desk.md](task-desk.md)) is the first caller. When a workflow run gets "needs approval", it creates an owner approval of kind `workflow_run`, bound to the exact run. Approving starts the run; rejecting cancels it and its task. Other callers do not create approval requests yet.
 - The catalog and module tables are empty until you provide the real catalogs; no prices, costs or hours were invented.

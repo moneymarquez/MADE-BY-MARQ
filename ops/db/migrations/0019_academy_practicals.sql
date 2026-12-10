@@ -106,4 +106,4 @@ alter table approvals drop constraint approvals_kind_check;
 alter table approvals add constraint approvals_kind_check check (kind in (
   'proposal', 'agreement_send', 'countersign', 'delivery_release', 'outreach_send', 'plan',
   'capability', 'import_apply', 'manual_onboarding', 'access_grant', 'questionnaire_send', 'document_send',
-  'diagnostic', 'question_module', 'catalog_version', 'module_version', 'execution_grant', 'academy_practical'));
+  'diagnostic', 'question_module', 'catalog_version', 'module_version', 'execution_grant', 'workflow_run', 'academy_practical'));

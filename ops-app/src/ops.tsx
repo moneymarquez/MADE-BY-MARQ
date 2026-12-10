@@ -18,6 +18,7 @@ import { ConsentCard, ContactsCard, EditCompany, EngagementDetails, FollowUpsCar
 import { WhatsAppPanel, WhatsAppTemplates } from './whatsapp';
 import { DiagnosticNote, DiagnosticPanel } from './diagnostic';
 import { QuestionModules } from './adaptive';
+import { ProjectWorkflowRuns, RunWorkflowCard, TaskDesk } from './taskdesk';
 
 // Internal operations app. Six sections; the nav and every screen are
 // filtered by role here for clarity, and enforced again by the server on
@@ -39,6 +40,7 @@ const SECTIONS: Array<{ key: string; label: string; roles: Role[] }> = [
   { key: 'outreach', label: 'Outreach', roles: ['owner', 'manager', 'staff'] },
   { key: 'onboarding', label: 'Onboarding', roles: ['owner', 'manager', 'staff'] },
   { key: 'projects', label: 'Projects', roles: ['owner', 'manager', 'staff'] },
+  { key: 'taskdesk', label: 'Task Desk', roles: ['owner', 'manager', 'staff'] },
   { key: 'team', label: 'Team', roles: ['owner', 'manager', 'staff'] },
   { key: 'analytics', label: 'Analytics', roles: ['owner', 'manager'] },
 ];
@@ -214,6 +216,7 @@ function Section({ name, rest, me, go, refresh }: { name: string; rest: string[]
     case 'outreach': return rest[0] === 'client' && rest[1] ? <ClientDetail id={rest[1]} me={me} go={go} /> : <Crm tab={rest[0] ?? 'pipeline'} me={me} go={go} />;
     case 'onboarding': return <Onboarding />;
     case 'projects': return rest[0] ? <ProjectDetail id={rest[0]} me={me} /> : <Projects />;
+    case 'taskdesk': return <TaskDesk rest={rest} who={{ role: me.membership!.role as 'owner' | 'manager' | 'staff', membershipId: me.membership!.id }} />;
     case 'team': return <Team me={me} refresh={refresh} />;
     case 'analytics': return <Analytics owner={me.membership!.role === 'owner'} />;
     default: return null;
@@ -485,6 +488,7 @@ function ClientDetail({ id, me, go }: { id: string; me: Me; go: (r: string) => v
             {d.engagements.map((e: any) => <Engagement key={e.id} e={e} contacts={d.contacts} me={me} onChange={both} go={go} />)}
           </section>
           <DiagnosticPanel clientId={id} engagements={d.engagements} />
+          <RunWorkflowCard clientId={id} />
           <ContactsCard clientId={id} contacts={d.contacts} engagements={d.engagements} onChange={both} />
           <FollowUpsCard clientId={id} rows={d.followUps} onChange={both} />
           <OutboundPanel clientId={id} contacts={d.contacts} role={role} flags={me.flags} />
@@ -690,6 +694,7 @@ function ProjectDetail({ id, me }: { id: string; me: Me }) {
       </section>
       <ProjectWork projectId={id} role={me.membership!.role as 'owner' | 'manager' | 'staff'} tasks={tasks.state === 'ready' ? tasks.data : []} onDone={reloadT} />
       <ServicePanel projectId={id} role={me.membership!.role as 'owner' | 'manager' | 'staff'} />
+      <ProjectWorkflowRuns projectId={id} who={{ role: me.membership!.role as 'owner' | 'manager' | 'staff', membershipId: me.membership!.id }} />
     </div>
   );
 }
