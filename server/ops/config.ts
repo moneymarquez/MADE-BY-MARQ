@@ -65,7 +65,14 @@ export interface OpsConfig {
   /** Pay links (issue #14): the website's server brokers /api/pay/* here
    *  with this bearer secret and its own origin (siteOrigin) as
    *  X-Embed-Origin. Unset = the pay API answers 404. */
-  pay: { brokerSecret?: string; linkTtlDays: number };
+  pay: {
+    brokerSecret?: string;
+    linkTtlDays: number;
+    /** OPS_PAYMENTS_PAUSE: the owner's stop switch. No new pay links and no
+     *  checkout is handed out, but Stripe webhooks are still verified and
+     *  applied, so payments already made are never lost or backed up. */
+    paused: boolean;
+  };
   docuseal: { apiUrl?: string; apiKey?: string; webhookSecret?: string; account?: string };
   storage: { mode: 'fixture' | 'supabase'; bucket?: string; serviceRoleKey?: string; supabaseUrl?: string };
   /** Run the outbox worker inside the API process (small deployments). */
@@ -231,7 +238,7 @@ export function loadOpsConfig(raw: RawEnv = process.env): OpsConfig {
       publishableKey,
       mode: stripeMode,
     },
-    pay: { brokerSecret, linkTtlDays: int(raw, 'OPS_PAY_LINK_TTL_DAYS', 30, problems, 1, 120) },
+    pay: { brokerSecret, linkTtlDays: int(raw, 'OPS_PAY_LINK_TTL_DAYS', 30, problems, 1, 120), paused: flag(raw, 'OPS_PAYMENTS_PAUSE') },
     docuseal: {
       apiUrl: opt(raw, 'OPS_DOCUSEAL_API_URL'),
       apiKey: opt(raw, 'OPS_DOCUSEAL_API_KEY'),
@@ -290,6 +297,7 @@ export function runManifest(cfg: OpsConfig): Record<string, unknown> {
     storage_mode: cfg.storage.mode,
     stripe_mode: cfg.stripe.mode,
     pay_broker: cfg.pay.brokerSecret ? 'configured' : 'off',
+    payments_paused: cfg.pay.paused,
     flags: cfg.flags,
     embedded_worker: cfg.embeddedWorker,
     allowable_tools: {

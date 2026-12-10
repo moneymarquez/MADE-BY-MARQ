@@ -43,6 +43,31 @@ All four were found by reading code and were not executed (labelled **confirmed*
 - The owner authorizes Phase 0 (DEV-001…009), DEV-010 and DEV-020 (OT-REVIEW-01).
 - Issue #12 (domain docs) is `claude-ready` and is not yet done.
 
+## 2026-12-10: DEV-012 payments pause that keeps webhooks (issue #17)
+
+**Branch:** `claude/dev-012-payments-pause` (draft PR; not merged or deployed). This is an owner-approved RUN. Turning live payments on stays owner-only.
+
+### Done
+
+- **Pause switch:** `OPS_PAYMENTS_PAUSE` (default off) stops new pay links (503 `payments_paused` for staff and the portal) and stops handing out checkouts (the pay page shows `unavailable`, "nothing has been charged"). Stripe webhooks are still verified and applied while paused. It is listed in the run manifest as `payments_paused`.
+- **Payments off:** with `OPS_FLAG_PAYMENTS` off, a verified Stripe webhook is now stored as `rejected` (reason `payments_disabled`) and answered 200. It used to answer 503, which made Stripe retry and back up. A forged signature is still answered 400.
+- **`/readyz` banner:** adds `banner` (for example "LIVE PAYMENTS: real money", "Test payments (Stripe test mode)", "Payments off", plus "PAUSED" when paused) and `payments` (`enabled`, `paused`, `mode`, `live_approval_ref` set/unset). Names and booleans only, no secrets.
+- **Runbook:** OT-STRIPE-03 in `ops/owner-tasks/README.md` covers the live pre-flight checklist (start paused, check the banner, then unpause), how to pause during an incident, and daily reconciliation.
+
+### Evidence
+
+- **confirmed:** `tests/ops/payments-pause.test.ts`:
+  - a paid webhook during a pause is applied and opens the next installment;
+  - pay links and sessions are refused while paused and work again after resume;
+  - with payments off, a webhook is stored as `rejected`, its redelivery is a duplicate, and a forged signature gets 400;
+  - the `/readyz` banner and fields are checked.
+- **confirmed:** live config is still refused without `OPS_LIVE_APPROVAL_REF` (existing test in `tests/ops/outbox-crm.test.ts`, unchanged).
+
+### Outstanding
+
+- Owner: OT-STRIPE-03 (live account, live restricted key, separate live webhook, production app, approval reference).
+- DEV-013 (daily reconciliation job, disputes, partial refunds) is still to do. Until then, receipts rejected while payments were off are reconciled by hand.
+
 ## 2026-12-10: DEV-021 design system and shell
 
 **Branch:** `claude/dev-021-design-system` (draft PR; not merged or deployed). Built after the owner approved OT-DESIGN-01: white page, cream for raised surfaces only, Fraunces for the Overview title, and no changes to the DEV-020 previews.

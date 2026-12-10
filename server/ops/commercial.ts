@@ -258,14 +258,30 @@ async function createBillingSchedule(c: Tx, ctx: Ctx, agreementId: string) {
  *  cleanly. Checkout sessions are now created on demand by the pay link. */
 export async function executeCheckout(_ctx: Ctx, _installmentId: string): Promise<void> {}
 
+/** Stores a verified Stripe event once (null when already stored). */
+function recordPaymentReceipt(c: Tx, ctx: Ctx, orgId: string, ev: StripeLikeEvent) {
+  const environment = ev.livemode ? 'live' : ctx.providers.environment === 'fixture' ? 'fixture' : 'sandbox';
+  return recordReceipt(c, { organizationId: orgId, provider: ctx.providers.mode === 'fixture' ? 'fixture' : 'stripe', account: ctx.providers.payments.account, environment, externalId: ev.id, kind: ev.type,
+    payload: { type: ev.type, object: ev.data.object.id, livemode: ev.livemode, amount: ev.data.object.amount_total ?? ev.data.object.amount ?? null, currency: ev.data.object.currency ?? null } });
+}
+
+/** A verified Stripe event that arrived while payments are switched off:
+ *  stored (deduplicated) as `rejected` with the reason, nothing applied. */
+export async function rejectPaymentEvent(ctx: Ctx, orgId: string, ev: StripeLikeEvent, reason: string): Promise<ReceiptOutcome> {
+  return tx(ctx.db, async (c) => {
+    const rid = await recordPaymentReceipt(c, ctx, orgId, ev);
+    if (!rid) return 'ignored_duplicate';
+    await finishReceipt(c, rid, 'rejected', reason);
+    return 'rejected';
+  });
+}
+
 /** Stripe webhook (signature verified by the route on the raw body). */
 export async function handlePaymentEvent(ctx: Ctx, orgId: string, ev: StripeLikeEvent): Promise<ReceiptOutcome> {
   const pay = ctx.providers.payments;
   const sys = { ...ctx, principal: { kind: 'provider' as const, organizationId: orgId, provider: 'stripe' } };
   return tx(ctx.db, async (c) => {
-    const environment = ev.livemode ? 'live' : ctx.providers.environment === 'fixture' ? 'fixture' : 'sandbox';
-    const rid = await recordReceipt(c, { organizationId: orgId, provider: ctx.providers.mode === 'fixture' ? 'fixture' : 'stripe', account: pay.account, environment, externalId: ev.id, kind: ev.type,
-      payload: { type: ev.type, object: ev.data.object.id, livemode: ev.livemode, amount: ev.data.object.amount_total ?? ev.data.object.amount ?? null, currency: ev.data.object.currency ?? null } });
+    const rid = await recordPaymentReceipt(c, ctx, orgId, ev);
     if (!rid) return 'ignored_duplicate';
     // Wrong mode or wrong merchant account: reject without touching state.
     if (ev.livemode !== pay.livemode || (ev.account && ev.account !== pay.account)) {
