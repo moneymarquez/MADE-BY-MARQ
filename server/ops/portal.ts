@@ -35,11 +35,20 @@ export async function portalHome(ctx: Ctx) {
     many(ctx.db, `select r.id, r.released_at, a.title, v.version, v.mime_type, v.byte_size, r.artifact_version_id from ops.releases r join ops.artifact_versions v on v.id=r.artifact_version_id
                     join ops.artifacts a on a.id=v.artifact_id where r.client_id=$1 order by r.released_at desc`, [m.clientId]),
   ]);
+  // line_items is stored as { items, plan } (commercial.ts). The portal gets a typed, flat projection
+  // so the browser never has to know the storage shape.
+  const portalProposals = proposals.map((p: any) => {
+    const stored = (p.line_items ?? {}) as { items?: unknown; plan?: unknown };
+    const lineItems = Array.isArray(stored.items) ? (stored.items as { description: string; quantity: number; unitMinor: number }[]) : [];
+    const paymentPlan = Array.isArray(stored.plan) ? (stored.plan as { label: string; percent: number; dueDays: number }[]) : [];
+    const { line_items: _raw, ...rest } = p;
+    return { ...rest, lineItems: lineItems.map((li) => ({ description: li.description, quantity: li.quantity, unitMinor: li.unitMinor })), paymentPlan: paymentPlan.map((s) => ({ label: s.label, percent: s.percent, dueDays: s.dueDays })) };
+  });
   // A payment can be started from the portal when it is open and the
   // agreement is signed; the button asks for a fresh pay link.
   const signed = new Set((agreements as Array<{ engagement_id: string; status: string }>).filter((a) => ['client_signed', 'countersigned'].includes(a.status)).map((a) => a.engagement_id));
   const withLinks = installments.map((i) => ({ ...i, payable: ['open', 'expired', 'failed'].includes(i.status) && signed.has(i.engagement_id) }));
-  return { client: client?.name ?? '', engagements: engagements.map((e) => ({ id: e.id, title: e.title, stage: e.stage, status: e.status })), proposals, agreements, installments: withLinks, onboarding, releases };
+  return { client: client?.name ?? '', engagements: engagements.map((e) => ({ id: e.id, title: e.title, stage: e.stage, status: e.status })), proposals: portalProposals, agreements, installments: withLinks, onboarding, releases };
 }
 
 export async function portalAcceptProposal(ctx: Ctx, proposalId: string, contentHashSeen: string) {

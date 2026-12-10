@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from 'react';
 
 // Shared client for the ops app and the client portal. Same-origin only:
 // the session is an HttpOnly cookie the browser sends automatically, and
@@ -143,12 +143,20 @@ export function View<T>({ r, retry, children, loading }: { r: Resource<T>; retry
 export function useAction() {
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
-  const run = useCallback(async <T,>(fn: () => Promise<T>, okText?: string): Promise<T | undefined> => {
+  /** okText may be a function of the server's result, so the message reports
+   *  what actually happened (for example a refused agent run), never an
+   *  assumed success. Returning null from it shows nothing. */
+  const run = useCallback(async <T,>(fn: () => Promise<T>, okText?: string | ((r: T) => { ok: boolean; text: string } | string | null)): Promise<T | undefined> => {
     setBusy(true);
     setMsg(null);
     try {
       const r = await fn();
-      if (okText) setMsg({ ok: true, text: okText });
+      if (typeof okText === 'string') setMsg({ ok: true, text: okText });
+      else if (okText) {
+        const m = okText(r);
+        if (typeof m === 'string') setMsg({ ok: true, text: m });
+        else if (m) setMsg(m);
+      }
       return r;
     } catch (e) {
       setMsg({ ok: false, text: e instanceof ApiError ? e.failure.message : 'Something went wrong.' });
@@ -187,6 +195,66 @@ export function Dialog({ open, title, onClose, children }: { open: boolean; titl
       <h2 id={titleId}>{title}</h2>
       {children}
     </dialog>
+  );
+}
+
+export type AskField = {
+  name: string;
+  label: string;
+  type?: 'text' | 'textarea' | 'datetime-local' | 'number' | 'checkbox';
+  required?: boolean;
+  initial?: string | number | boolean;
+  min?: number;
+  max?: number;
+  hint?: string;
+};
+export type AskOptions = { title: string; body?: ReactNode; fields?: AskField[]; confirmLabel?: string; danger?: boolean };
+type AskValues = Record<string, string | number | boolean>;
+
+/** In-app replacement for window.prompt / window.confirm: an accessible modal
+ *  form whose answer is awaited. Resolves to the values, or null on cancel.
+ *  Render `node` once in the component that calls `ask`. */
+export function useAsk() {
+  const [state, setState] = useState<(AskOptions & { resolve: (v: AskValues | null) => void }) | null>(null);
+  const ask = useCallback((o: AskOptions) => new Promise<AskValues | null>((resolve) => setState({ ...o, resolve })), []);
+  const finish = (v: AskValues | null) => { state?.resolve(v); setState(null); };
+  const node = state ? <AskDialog key={state.title} o={state} finish={finish} /> : null;
+  return { ask, node };
+}
+
+function AskDialog({ o, finish }: { o: AskOptions; finish: (v: AskValues | null) => void }) {
+  const fields = o.fields ?? [];
+  const [v, setV] = useState<AskValues>(() => Object.fromEntries(fields.map((f) => [f.name, f.initial ?? (f.type === 'checkbox' ? false : '')])));
+  const submit = (e: FormEvent) => {
+    e.preventDefault();
+    const out: AskValues = {};
+    for (const f of fields) {
+      const x = v[f.name];
+      out[f.name] = f.type === 'number' ? Number(x) : typeof x === 'string' ? x.trim() : x;
+    }
+    finish(out);
+  };
+  return (
+    <Dialog open title={o.title} onClose={() => finish(null)}>
+      <form className="stack" onSubmit={submit}>
+        {o.body ? <div>{o.body}</div> : null}
+        {fields.map((f, i) => f.type === 'checkbox' ? (
+          <label key={f.name} className="check"><input type="checkbox" checked={Boolean(v[f.name])} onChange={(e) => setV({ ...v, [f.name]: e.target.checked })} /> {f.label}</label>
+        ) : (
+          <Field key={f.name} label={f.label} hint={f.hint}>
+            {f.type === 'textarea' ? (
+              <textarea autoFocus={i === 0} required={f.required} rows={3} value={String(v[f.name] ?? '')} onChange={(e) => setV({ ...v, [f.name]: e.target.value })} />
+            ) : (
+              <input autoFocus={i === 0} required={f.required} type={f.type ?? 'text'} min={f.min} max={f.max} value={String(v[f.name] ?? '')} onChange={(e) => setV({ ...v, [f.name]: e.target.value })} />
+            )}
+          </Field>
+        ))}
+        <div className="row wrap">
+          <button type="submit" className={o.danger ? 'danger' : undefined}>{o.confirmLabel ?? 'Confirm'}</button>
+          <button type="button" className="secondary" onClick={() => finish(null)}>Cancel</button>
+        </div>
+      </form>
+    </Dialog>
   );
 }
 

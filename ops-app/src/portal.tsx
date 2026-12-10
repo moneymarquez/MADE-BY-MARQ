@@ -59,7 +59,13 @@ function Home() {
                       <article key={p.id} className="engagement">
                         <h3>Version {p.version} — {money(p.total_minor, p.currency)} <span className={`badge b-${p.status}`}>{label(p.status)}</span></h3>
                         <p className="prewrap">{p.scope}</p>
-                        <ul>{(p.line_items ?? []).map((li: any, i: number) => <li key={i}>{li.description} × {li.quantity} — {money(li.unitMinor * li.quantity, p.currency)}</li>)}</ul>
+                        <ul>{(Array.isArray(p.lineItems) ? p.lineItems : []).map((li: any, i: number) => <li key={i}>{li.description} × {li.quantity} — {money(li.unitMinor * li.quantity, p.currency)}</li>)}</ul>
+                        {Array.isArray(p.paymentPlan) && p.paymentPlan.length ? (
+                          <>
+                            <h4>Payment plan</h4>
+                            <ul>{p.paymentPlan.map((s: any, i: number) => <li key={i}>{s.label}: {s.percent}%{s.dueDays ? `, due ${s.dueDays} days after you sign the agreement` : ''}</li>)}</ul>
+                          </>
+                        ) : null}
                         {p.expires_at ? <p className="small muted">Valid until {day(p.expires_at)}</p> : null}
                         {p.status !== 'accepted' ? (
                           <button type="button" disabled={a.busy} onClick={() => void a.run(async () => { await post(`/api/portal/proposals/${p.id}/accept`, { contentHash: p.content_hash }); reload(); }, 'Thank you — accepted. We will send the agreement next.')}>

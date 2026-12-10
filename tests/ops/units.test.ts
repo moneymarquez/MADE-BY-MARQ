@@ -11,6 +11,7 @@ import { scoreOutput } from '../../server/ops/academy';
 import { contentHash } from '../../server/ops/crypto';
 import { nextStage, STAGES } from '../../server/ops/lifecycle';
 import { validTimeZone } from '../../server/ops/appointments';
+import { agentRunMessage, minutesBetween } from '../../ops-app/src/messages';
 
 // Pure units: no database, no network. These run in the Docker build too.
 
@@ -177,5 +178,18 @@ describe('misc', () => {
   it('validates IANA time zones', () => {
     expect(validTimeZone('America/New_York')).toBe(true);
     expect(validTimeZone('Mars/Olympus')).toBe(false);
+  });
+});
+
+describe('UI result messages report what the server answered', () => {
+  it('a refused or failed agent run is never shown as a finished draft', () => {
+    expect(agentRunMessage({ status: 'refused', reason: 'Budget exhausted.' })).toEqual({ ok: false, text: 'The agent run was refused: Budget exhausted.' });
+    expect(agentRunMessage({ status: 'failed', reason: null }).ok).toBe(false);
+    expect(agentRunMessage({ status: 'proposed' })).toEqual({ ok: true, text: 'The agent produced a draft. It is waiting for review and has not been sent anywhere.' });
+  });
+  it('reschedule keeps the meeting length instead of assuming 30 minutes', () => {
+    expect(minutesBetween('2027-03-10T10:00:00Z', '2027-03-10T11:00:00Z')).toBe(60);
+    expect(minutesBetween('2027-03-10T10:00:00Z', null)).toBe(30);
+    expect(minutesBetween('2027-03-10T10:00:00Z', '2027-03-10T10:05:00Z')).toBe(30);
   });
 });
