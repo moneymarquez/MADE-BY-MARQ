@@ -20,6 +20,7 @@ import * as crm from './crm';
 import * as team from './team';
 import * as qn from './questionnaires';
 import * as appt from './appointments';
+import * as sched from './scheduling';
 import * as dl from './deliveries';
 import * as com from './commercial';
 import * as del from './delivery';
@@ -518,11 +519,28 @@ export async function buildOpsApp(deps: OpsAppDeps): Promise<FastifyInstance> {
   route('POST', '/api/q/:token/submit', { params: token, body: z.object({ answers: z.record(z.string(), z.unknown()) }) }, async (ctx, { params, body, req }) => { guestGuard(req); return qn.guestSubmit(ctx, params.token, body.answers); });
 
   // ── Appointments & deliveries ─────────────────────────────────────────
-  const apptBody = z.object({ startsAt: iso, durationMinutes: z.number().int().min(10).max(240), timezone: shortText(60), idempotencyKey: z.string().min(8).max(120) });
+  const apptBody = z.object({ startsAt: iso, durationMinutes: z.number().int().min(10).max(120), timezone: shortText(60), idempotencyKey: z.string().min(8).max(120) });
   route('POST', '/api/engagements/:id/appointments', { params: idParams, body: apptBody.extend({ contactId: uuid.nullish(), organizerMembershipId: uuid.optional() }) }, (ctx, { params, body }) => appt.requestAppointment(ctx, params.id, body));
   route('POST', '/api/appointments/:id/cancel', { params: idParams, body: z.object({ reason: shortText(300) }) }, (ctx, { params, body }) => appt.cancelAppointment(ctx, params.id, body.reason));
   route('POST', '/api/appointments/:id/reschedule', { params: idParams, body: apptBody }, (ctx, { params, body }) => appt.rescheduleAppointment(ctx, params.id, body));
   route('POST', '/api/appointments/:id/outcome', { params: idParams, body: z.object({ attended: z.boolean(), outcome: shortText(2000), nextAction: z.string().max(300).optional() }) }, (ctx, { params, body }) => appt.recordOutcome(ctx, params.id, body));
+  // ── Scheduling: Google Calendar + Meet (issue #20) ────────────────────
+  route('GET', '/api/calendar/connection', {}, (ctx) => sched.connectionStatus(ctx));
+  route('POST', '/api/calendar/connect', { body: empty.optional() }, (ctx) => sched.startConnect(ctx));
+  route('POST', '/api/calendar/disconnect', { body: empty.optional() }, (ctx) => sched.disconnect(ctx));
+  // Google sends the browser back here (a top-level GET). Every outcome is
+  // a redirect to the Team page with a short status word; nothing else
+  // about the attempt is shown.
+  app.get('/api/calendar/google/callback', async (req, reply) => {
+    const q = req.query as { code?: string; state?: string; error?: string };
+    const pick = (v: unknown) => (typeof v === 'string' && v.length <= 2048 ? v : undefined);
+    const outcome = await sched.finishConnect(req.ctx, { code: pick(q.code), state: pick(q.state), error: pick(q.error) });
+    return reply.redirect(`/app/team?calendar=${outcome}`, 303);
+  });
+  route('POST', '/api/engagements/:id/offer', { params: idParams, body: z.object({ organizerMembershipId: uuid.optional(), minutes: z.number().int().min(15).max(120).multipleOf(15).optional() }) }, (ctx, { params, body }) => sched.offerTimes(ctx, params.id, body));
+  route('GET', '/api/engagements/:id/holds', { params: idParams }, (ctx, { params }) => sched.holdsFor(ctx, params.id));
+  route('POST', '/api/holds/:id/book', { params: idParams, body: z.object({ contactId: uuid.nullish(), idempotencyKey: z.string().min(8).max(120) }) }, (ctx, { params, body }) => sched.bookHold(ctx, params.id, body));
+  route('POST', '/api/offers/:id/release', { params: idParams, body: empty.optional() }, (ctx, { params }) => sched.releaseOffer(ctx, params.id));
   route('POST', '/api/appointments/:id/calendar-link', { params: idParams, body: empty.optional() }, (ctx, { params }) => appt.draftCalendarLink(ctx, params.id));
   route('POST', '/api/deliveries/:id/approve', { params: idParams, body: z.object({ payloadHash: z.string().length(64) }) }, (ctx, { params, body }) => dl.approveDelivery(ctx, params.id, body.payloadHash));
   route('POST', '/api/deliveries/:id/cancel', { params: idParams, body: empty.optional() }, (ctx, { params }) => dl.cancelDelivery(ctx, params.id));
@@ -693,6 +711,12 @@ export async function buildOpsApp(deps: OpsAppDeps): Promise<FastifyInstance> {
     // webhooks are applied normally.
     if (!cfg.flags.payments) return { outcome: await com.rejectPaymentEvent(ctx, orgId, ev, 'payments_disabled') };
     return { outcome: await com.handlePaymentEvent(ctx, orgId, ev) };
+  });
+  // Google Calendar push notifications: empty body, authenticated by the
+  // per-channel token. An unknown channel or wrong token gets a 404.
+  app.post('/api/webhooks/google-calendar', async (req, reply) => {
+    const ok = await sched.calendarPush(db, String(req.id), req.headers);
+    return ok ? reply.status(200).send({ ok: true }) : reply.status(404).send({ error: 'Not found.', code: 'not_found' });
   });
   // WhatsApp (Meta Cloud API). Live whenever the app secret is set (or in
   // fixture mode), even with sending off, so opt-outs are always recorded.

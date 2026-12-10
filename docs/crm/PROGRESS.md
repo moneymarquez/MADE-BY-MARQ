@@ -43,6 +43,39 @@ All four were found by reading code and were not executed (labelled **confirmed*
 - The owner authorizes Phase 0 (DEV-001…009), DEV-010 and DEV-020 (OT-REVIEW-01).
 - Issue #12 (domain docs) is `claude-ready` and is not yet done.
 
+## 2026-12-10: DEV-052 Google Calendar + Meet (issue #20)
+
+### Done
+
+- **Per-user connection** (D-09, #20): Team → Your Google Calendar.
+  - Each member grants their own account through OAuth (authorization code + PKCE, offline, `prompt=consent`), so it works for Workspace and personal Gmail alike.
+  - The callback is authorized by a single-use, 10-minute state bound to the member. The session cookie is SameSite=Strict and is not sent on Google's redirect.
+  - A grant missing either calendar permission is revoked and not stored.
+  - Refresh tokens are sealed with AES-256-GCM (`OPS_GOOGLE_TOKEN_KEY`, bound to the row).
+  - Disconnect revokes the grant at Google and erases the token.
+- **`GoogleCalendarProvider`** (`server/ops/google.ts`):
+  - freeBusy, where a calendar error counts as unknown, never free.
+  - `events.insert` with a deterministic base32hex id, Meet `createRequest` and `sendUpdates=all`; a 409 reads the event back.
+  - The post-insert overlap check ignores our own, transparent, cancelled and declined events.
+  - Get, delete, incremental sync (paging; 410 → reset), watch and stop.
+  - Errors are classified: 403 retries only for rate limits; `invalid_grant` marks the member "reconnect".
+- **Slots and holds** (`server/ops/scheduling.ts`):
+  - Working-hours rules in an IANA zone, DST-safe.
+  - Notice, buffer, horizon and two well-separated picks.
+  - Holds are refused when they overlap, by a database trigger with a per-organizer lock.
+  - Booking locks the hold and re-checks the live calendar before creating the appointment, then releases the sibling hold.
+- **Booking job:**
+  - Inserts the event and runs the overlap check; on an overlap the invite is withdrawn and the row marked failed.
+  - Stores `conference_status` and polls for a Meet link that is still pending.
+- **Sync:**
+  - The push webhook is authenticated by a per-channel token, and bursts are coalesced.
+  - Incremental sync applies cancellations, moves and Meet links to our own appointments only.
+  - Hourly upkeep expires holds and renews channels; a daily reconcile checks each upcoming event.
+- **Migration 0014** (M-0014): `calendar_connections`, `oauth_states`, `slot_holds` (with the no-overlap trigger), `calendar_sync`, appointments `google` provider and `conference_status`.
+  - A GiST exclusion constraint was not used: it needs `btree_gist`, which the schema-only backup and restore does not carry (the backup test caught it).
+- **UI:** the "Your Google Calendar" card; Meetings → Offered times (offer, book, release) and a Meet column.
+- OT-CAL-01 is rewritten as the setup runbook.
+
 ## 2026-12-10: DEV-053 WhatsApp through the Meta Cloud API (issue #21)
 
 **Branch:** `claude/dev-053-whatsapp`, from `main` with the DEV-051 branch (#34) merged in, because the send gate reads its phone-keyed consents. The diff shrinks to DEV-053 alone once #34 merges.
@@ -118,6 +151,26 @@ All four were found by reading code and were not executed (labelled **confirmed*
 ### Evidence
 
 - **confirmed:**
+  - `tests/ops/google-calendar.test.ts` (20 tests): config, sealing, consent URL, code exchange, reconnect, freeBusy, insert/409, pending Meet, overlap rules, sync paging and 410, cancel, watch, error classes, DST, slot rules and the two picks.
+  - `tests/ops/scheduling.test.ts` (12 tests, fixture calendar): connect, single-use state, declined and partial consent, offers, the DB overlap refusal, busy and outage, booking, filled or expired holds, post-insert withdrawal, Meet polling, push and sync cancel, CRM cancel, disconnect.
+  - Full suite: 297 tests. The backup/restore test passes with 0014.
+- **unverified:** a live Google account. This session's network blocks Google; the adapter follows the documented REST API and is exercised only against a stubbed fetch.
+
+### Outstanding
+
+- **OT-CAL-01:** the Google Cloud client, the three variables, and confirming Workspace or Gmail.
+- **DEV-054** offers these holds to leads over WhatsApp. Holds already carry a `lead_id` column for it.
+
+
+### Owner decisions applied (Dec 10, on #35)
+
+- **D-09: Google Workspace**, with an Internal consent screen. OT-CAL-01 now says so; the code is unchanged because the per-user consent flow works for both.
+- **Meeting length:** `OPS_SCHEDULE_MEETING_MINUTES` now defaults to 60 (range 15–120). Each offer can ask for 15–120 minutes in steps of 15; the Meetings panel has a "Call length" choice (30 minutes, 1 hour, 1.5 hours, 2 hours). Manual meetings are capped at 2 hours too (they allowed up to 4 before).
+- **Busy-day flag** (`server/ops/busyday.ts`, behind `OPS_FLAG_CALENDAR`): a day when one host has `OPS_SCHEDULE_BUSY_DAY_CALLS` (default 3) or more reserved or confirmed calls, in the schedule's time zone.
+  - It shows as a heads-up on Overview, above Upcoming meetings: all hosts for owners and managers, their own days for staff.
+  - It sends one email per host and day to the active owners when `OPS_FLAG_EMAIL` is on, queued when the booking that reaches the threshold is made. With email off, the alert is skipped and audited. Nothing goes to clients.
+- **Working hours:** weekdays stay the default.
+- **confirmed:** `tests/ops/scheduling.test.ts` adds two tests (1-hour default, 2-hour offers and the limits; the busy day on Overview, a single email, email off, calendar off).
   - `tests/intake.test.ts` (17 tests): the quiz scoring and copy rule, E.164, the all-or-none config, the broker's headers, IP hash, refusals, honeypot, rate limit and logs, and the Node server with the backend disabled.
   - `tests/ops/intake.test.ts` (8 tests): the 404s, lead, session, events, idempotency, consent and evidence, refusals, the phone duplicate, and the owner email with and without the email flag.
   - The migrations test applies and rolls back 0012.

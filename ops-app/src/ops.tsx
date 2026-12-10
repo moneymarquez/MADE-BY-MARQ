@@ -250,6 +250,12 @@ function Overview({ me }: { me: Me }) {
           </section>
           <section className="card" aria-labelledby="ov-meet">
             <h2 id="ov-meet">Upcoming meetings</h2>
+            {d.busyDays?.length ? (
+              <div className="note warn" role="note" aria-label="Busy days">
+                <strong>Busy {d.busyDays.length === 1 ? 'day' : 'days'} ahead</strong>
+                <ul>{d.busyDays.map((b: any) => <li key={`${b.organizerMembershipId}-${b.day}`}>{day(`${b.day}T12:00:00`)}: {b.calls} calls for {b.organizer}</li>)}</ul>
+              </div>
+            ) : null}
             <Table empty="No meetings scheduled." rows={d.meetings} cols={[['When', (m) => when(m.starts_at, m.timezone)], ['Company', (m) => m.client_name], ['Status', (m) => <Badge v={m.status} />]]} />
           </section>
           {d.blocked.length ? (
@@ -690,12 +696,55 @@ function Team({ me, refresh }: { me: Me; refresh: () => void }) {
   return (
     <div className="grid">
       <MyChecklist />
+      <MyCalendar />
       {role !== 'staff' ? <TeamAdmin owner={role === 'owner'} /> : null}
       {role !== 'staff' ? <Academy owner={role === 'owner'} /> : null}
       {role === 'owner' ? <AuditLog /> : null}
       {role === 'owner' ? <SystemStatus /> : null}
       <Profile me={me} refresh={refresh} />
     </div>
+  );
+}
+
+const CALENDAR_RETURN: Record<string, string> = {
+  connected: 'Google Calendar connected.',
+  denied: 'Google Calendar was not connected: the consent screen was closed or declined.',
+  scopes: 'Google Calendar was not connected: tick both calendar permissions on the consent screen and try again.',
+  expired: 'That connection link expired. Start again.',
+  error: 'Google did not complete the connection. Try again in a minute.',
+};
+
+/** Each member connects their own Google Calendar (issue #20). */
+function MyCalendar() {
+  const [r, reload] = useResource<any>('/api/calendar/connection');
+  const a = useAction();
+  const [returned] = useState(() => new URLSearchParams(window.location.search).get('calendar'));
+  const connect = () => void a.run(async () => { const res = await post<{ url: string }>('/api/calendar/connect', {}); window.location.assign(res.url); });
+  return (
+    <section className="card" aria-labelledby="tm-cal">
+      <h2 id="tm-cal">Your Google Calendar</h2>
+      {returned && CALENDAR_RETURN[returned] ? <p role="status">{CALENDAR_RETURN[returned]}</p> : null}
+      <View r={r} retry={reload}>
+        {(s) => {
+          const c = s.connection;
+          if (!s.available) return <p className="muted">Google Calendar isn't set up on this server yet (OT-CAL-01). Offered times use the CRM's own records.</p>;
+          return (
+            <div className="stack">
+              {c && c.status === 'active' ? <p>Connected as <strong>{c.account_email ?? 'your Google account'}</strong>. Offered times are checked against it.</p>
+                : c && c.status === 'needs_reconnect' ? <p>Google stopped accepting the saved access. Reconnect to keep booking.</p>
+                  : <p>Not connected. Connect to offer times from your calendar and book calls with a Meet link.</p>}
+              <p className="muted">{s.booking ? 'Booking is on: confirmed calls are added to your calendar and the client gets the Google invite.' : 'Booking is off (OPS_FLAG_CALENDAR): calls are recorded in the CRM only and no invite is sent.'}</p>
+              <div className="row wrap">
+                {c?.status === 'active'
+                  ? <button type="button" className="secondary" disabled={a.busy} onClick={() => void a.run(async () => { await post('/api/calendar/disconnect', {}); reload(); }, 'Disconnected. The stored access was erased.')}>Disconnect</button>
+                  : <button type="button" disabled={a.busy} onClick={connect}>{c ? 'Reconnect Google Calendar' : 'Connect Google Calendar'}</button>}
+              </div>
+            </div>
+          );
+        }}
+      </View>
+      {a.node}
+    </section>
   );
 }
 

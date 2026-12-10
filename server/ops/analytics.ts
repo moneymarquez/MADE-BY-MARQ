@@ -1,3 +1,4 @@
+import { busyDays } from './busyday';
 import { many, one } from './db';
 import type { Ctx } from './context';
 import { internal, requireRole } from './authz';
@@ -108,7 +109,12 @@ export async function overview(ctx: Ctx) {
         `select count(*)::int as drafts, count(*) filter (where kind='outreach')::int as outreach from ops.deliveries where organization_id=$1 and status='draft'`, [m.organizationId]))!
     : null;
   const ops = manager ? await operations(ctx) : null;
+  // Busy-day heads-up (behind OPS_FLAG_CALENDAR): owners and managers see
+  // every host; staff see their own days.
+  const busy = (await busyDays(ctx.db, ctx.cfg, m.organizationId)).filter((b) => manager || b.organizerMembershipId === m.id);
   return {
+    busyDays: busy,
+    busyDayCalls: ctx.cfg.scheduling.busyDayCalls,
     role: m.role,
     approvals,
     outbound,

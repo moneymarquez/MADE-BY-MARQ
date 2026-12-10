@@ -179,26 +179,64 @@ export function MeetingsPanel({ e, clientId, contacts, onChange }: { e: any; cli
         {(rows) => <Table empty="No meetings yet." rows={rows.filter((x) => x.engagement_id === e.id)} cols={[
           ['When', (x) => when(x.starts_at, x.timezone)],
           ['Timezone', (x) => x.timezone],
-          ['Status', (x) => <Badge v={x.status} />],
+          ['Status', (x) => <><Badge v={x.status} />{x.status === 'failed' && x.last_error ? <><br /><span className="muted">{x.last_error}</span></> : null}</>],
+          ['Meet', (x) => x.conference_url ? <a href={x.conference_url} target="_blank" rel="noreferrer noopener">Join link</a> : x.conference_status === 'pending' ? 'Creating…' : x.conference_status === 'failed' ? 'Add one by hand' : '—'],
           ['Outcome', (x) => x.outcome ?? '—'],
           ['Action', (x) => ['requested', 'reserved', 'confirmed'].includes(x.status) ? (
             <div className="row wrap">
               <button type="button" className="secondary" disabled={a.busy} onClick={() => void a.run(async () => { await post(`/api/appointments/${x.id}/calendar-link`, {}); done(); }, 'Calendar link drafted. It is not sent until someone approves it.')}>Draft calendar link</button>
-              <button type="button" className="secondary" disabled={a.busy} onClick={() => void (async () => { const v = await q.ask({ title: 'Reschedule meeting', fields: [{ name: 'startsAt', label: 'New start (your local time)', type: 'datetime-local', required: true }, { name: 'durationMinutes', label: 'Length (minutes)', type: 'number', required: true, min: 10, max: 240, initial: minutesBetween(x.starts_at, x.ends_at) }], confirmLabel: 'Reschedule' }); if (v) await a.run(async () => { await post(`/api/appointments/${x.id}/reschedule`, { startsAt: new Date(String(v.startsAt)).toISOString(), durationMinutes: Number(v.durationMinutes), timezone: x.timezone, idempotencyKey: key() }); done(); }, 'Rescheduled.'); })()}>Reschedule</button>
+              <button type="button" className="secondary" disabled={a.busy} onClick={() => void (async () => { const v = await q.ask({ title: 'Reschedule meeting', fields: [{ name: 'startsAt', label: 'New start (your local time)', type: 'datetime-local', required: true }, { name: 'durationMinutes', label: 'Length (minutes)', type: 'number', required: true, min: 10, max: 120, initial: minutesBetween(x.starts_at, x.ends_at) }], confirmLabel: 'Reschedule' }); if (v) await a.run(async () => { await post(`/api/appointments/${x.id}/reschedule`, { startsAt: new Date(String(v.startsAt)).toISOString(), durationMinutes: Number(v.durationMinutes), timezone: x.timezone, idempotencyKey: key() }); done(); }, 'Rescheduled.'); })()}>Reschedule</button>
               <button type="button" className="secondary" disabled={a.busy} onClick={() => void (async () => { const v = await q.ask({ title: 'Cancel meeting', fields: [{ name: 'reason', label: 'Reason', type: 'textarea', required: true }], confirmLabel: 'Cancel meeting', danger: true }); if (v) await a.run(async () => { await post(`/api/appointments/${x.id}/cancel`, { reason: v.reason }); done(); }, 'Cancelled.'); })()}>Cancel</button>
               <button type="button" disabled={a.busy} onClick={() => void (async () => { const v = await q.ask({ title: 'Record outcome', fields: [{ name: 'attended', label: 'The client attended', type: 'checkbox', initial: true }, { name: 'outcome', label: 'Outcome and notes', type: 'textarea', required: true }], confirmLabel: 'Save outcome' }); if (v) await a.run(async () => { await post(`/api/appointments/${x.id}/outcome`, { attended: Boolean(v.attended), outcome: v.outcome }); done(); }, 'Outcome recorded.'); })()}>Record outcome</button>
             </div>
           ) : '—'],
         ]} />}
       </View>
+      <OfferTimes e={e} contactId={e.primary_contact_id ?? contacts[0]?.id ?? null} onBooked={done} />
       <form className="row wrap" onSubmit={book}>
         <Field label={`Start (${tz})`}><input required type="datetime-local" value={f.startsAt} onChange={(x) => setF({ ...f, startsAt: x.target.value })} /></Field>
-        <Field label="Minutes"><input type="number" min={10} max={240} value={f.durationMinutes} onChange={(x) => setF({ ...f, durationMinutes: Number(x.target.value) })} /></Field>
+        <Field label="Minutes"><input type="number" min={10} max={120} value={f.durationMinutes} onChange={(x) => setF({ ...f, durationMinutes: Number(x.target.value) })} /></Field>
         <button type="submit" disabled={a.busy}>Request meeting</button>
       </form>
       {a.node}
       {q.node}
     </details>
+  );
+}
+
+/** Two times checked against the organizer's calendar just now and held
+ *  for the client (issue #20). Booking one releases the other. */
+function OfferTimes({ e, contactId, onBooked }: { e: any; contactId: string | null; onBooked: () => void }) {
+  const [r, reload] = useResource<any[]>(`/api/engagements/${e.id}/holds`);
+  const a = useAction();
+  // Call length for this offer; the server default is OPS_SCHEDULE_MEETING_MINUTES (1 hour).
+  const [minutes, setMinutes] = useState(60);
+  return (
+    <div className="stack" aria-label="Offered times">
+      <h4>Offered times</h4>
+      <View r={r} retry={reload}>
+        {(holds) => holds.length === 0 ? <p className="muted">No times held. Offer two to send the client.</p> : (
+          <ul className="stack">
+            {holds.map((x) => (
+              <li key={x.id} className="row wrap">
+                <span>{x.label}</span>
+                <button type="button" disabled={a.busy} onClick={() => void a.run(async () => { const res = await post(`/api/holds/${x.id}/book`, { contactId, idempotencyKey: key() }); reload(); onBooked(); return res; }, (res: any) => res?.status === 'reserved' ? 'Booked. It is confirmed when the calendar accepts it.' : 'Booked in the CRM. Calendar booking is off, so no invite was sent.')}>Book this time</button>
+                <button type="button" className="secondary" disabled={a.busy} onClick={() => void a.run(async () => { await post(`/api/offers/${x.offer_id}/release`, {}); reload(); }, 'Released.')}>Release</button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </View>
+      <div className="row wrap">
+        <Field label="Call length">
+          <select value={minutes} onChange={(x) => setMinutes(Number(x.target.value))}>
+            {[[30, '30 minutes'], [60, '1 hour'], [90, '1.5 hours'], [120, '2 hours']].map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+          </select>
+        </Field>
+        <button type="button" className="secondary" disabled={a.busy} onClick={() => void a.run(async () => { await post(`/api/engagements/${e.id}/offer`, { minutes }); reload(); }, 'Two times held. Share them with the client; nothing was sent.')}>Offer two times</button>
+      </div>
+      {a.node}
+    </div>
   );
 }
 

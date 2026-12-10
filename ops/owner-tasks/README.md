@@ -18,7 +18,7 @@ These choices block specific workflows. Everything independent of them is built 
 | ID | Decision | Default until decided | Blocks |
 |---|---|---|---|
 | OT-STRIPE-02 | Payment and countersign sequence | Code enforces the **proposed** sequence: client signs → first installment verified paid (signed Stripe event) → owner countersign → onboarding | Live use of C03 |
-| OT-CAL-01 | Scheduling authority: which calendar and organizer, and whether a provider (for example Google Calendar or Cal.com) or the CRM owns slots | Deterministic fixture calendar only. **No real calendar adapter exists yet.** | B03 beyond fixtures, E04 |
+| OT-CAL-01 | Google Calendar + Meet decided (D-09); Workspace or personal Gmail still to confirm | Google adapter built (issue #20); fixture calendar until the Google variables are set and `OPS_FLAG_CALENDAR` is on | Real invites and Meet links |
 | OT-DOCUSEAL-01 (part) | Agreement template and signer roles | Fixture e-signature | C02 beyond fixtures |
 | OT-AGENT-01 (part) | Which imported agent roles to activate, model account and spend limits | All SOPs are drafts; all agent capabilities pending | D05 beyond fixtures |
 | OT-STAGING-02 | Rollout: pilot scope and go-live | Nothing deployed | E04, any live use |
@@ -167,23 +167,48 @@ Only an `https://` URL is accepted (or `http://localhost` for local testing); an
 
 ---
 
-## OT-CAL-01 — Calendar and meeting links
+## OT-CAL-01 — Google Calendar and Meet
 
-- [ ] **Status:** decision needed
-- **Owner:** owner · **Environment:** staging, production · **Checkpoint:** B03
+- [ ] **Status:** open (D-09 decided: Google Calendar + Meet on **Google Workspace**, with an Internal consent screen; owner, Dec 10.)
+- **Owner:** owner · **Environment:** staging, then production · **Checkpoint:** B03, issue #20 (DEV-052)
 
-**Action and reason.** The CRM records appointments (timezone, organizer, status, external id) and supports book, reschedule, cancel and outcome, all against a **deterministic fixture calendar**. No real calendar provider is connected, because the scheduling authority has not been chosen.
+**Action and reason.** Each team member connects **their own** Google account from **Team → Your Google Calendar** (OAuth consent, authorization code with PKCE, offline access). The same flow works for Google Workspace and personal Gmail; only the Google Cloud setup below differs. Offered times are checked against that member's busy times just before they're held, and again at booking. A booked call becomes a Google Calendar event with a Meet link, and Google sends the client the invite.
 
-**Decision needed:**
-1. Which calendar and organizer account is authoritative (for example the owner's Google Workspace calendar, or a Cal.com/Calendly event type).
-2. Whether the provider owns availability (CRM sends a booking link and reconciles webhooks) or the CRM owns slots (as the website's `booking_availability` table does today).
-3. Whether the public website booking (`/api/booking/*`) moves to the same authority.
+**Google Cloud project (once per environment; use Made by Marq's own project, not EcoDeMarq's or Mastermind's):**
+1. **APIs & Services → Library:** enable **Google Calendar API**.
+2. **OAuth consent screen:**
+   - **Workspace (decided):** User type **Internal**. Only accounts in your Workspace can connect, and no Google verification is needed.
+   - **Personal Gmail (not used; kept for reference):** User type **External**, then **Publish app** ("In production"). While an External app is in "Testing", Google expires its refresh tokens after 7 days and members would have to reconnect weekly. Google may ask you to verify the app for the calendar scopes; until then, people see an "unverified app" warning they can click through.
+   - Scopes: `openid`, `email`, `https://www.googleapis.com/auth/calendar.events`, `https://www.googleapis.com/auth/calendar.freebusy`. Nothing else is requested.
+3. **Credentials → Create OAuth client ID → Web application.** Authorized redirect URI: `https://<ops origin>/api/calendar/google/callback` (staging: `https://ops-staging.madebymarquez.com/api/calendar/google/callback`).
+4. Push notifications go to `https://<ops origin>/api/webhooks/google-calendar`. No domain verification is needed for Calendar watch channels; each channel carries its own secret token, which the app checks.
 
-After the decision, Claude builds the adapter and adds the exact variables, scopes and callback route here. `OPS_FLAG_CALENDAR` stays off until then.
+**Ops app variables:**
 
-**Blocks:** real meeting invitations and reconciliation. Calendar-link **email** sends (from the client record) already work through the email outbox with fixture email.
+| Variable | Value | Secret? |
+|---|---|---|
+| `OPS_GOOGLE_CLIENT_ID` | the OAuth client ID | no |
+| `OPS_GOOGLE_CLIENT_SECRET` | the OAuth client secret | **yes** |
+| `OPS_GOOGLE_TOKEN_KEY` | `openssl rand -base64 32`. Seals members' refresh tokens at rest. Losing it means everyone reconnects; changing it does too. | **yes** |
+| `OPS_FLAG_CALENDAR` | `true` only when booked calls should create real events and Google invites | no |
+| `OPS_SCHEDULE_TIMEZONE` | default `America/Denver` | no |
+| `OPS_SCHEDULE_HOURS` / `OPS_SCHEDULE_DAYS` | default `09:00-17:00` / `1-5` (Mon–Fri) | no |
+| `OPS_SCHEDULE_MEETING_MINUTES` | default `60` (1 hour), 15–120. Each offer can pick 30 minutes to 2 hours on the Meetings panel ("Call length"). | no |
+| `OPS_SCHEDULE_BUFFER_MINUTES`, `OPS_SCHEDULE_NOTICE_HOURS`, `OPS_SCHEDULE_HORIZON_DAYS`, `OPS_SCHEDULE_HOLD_HOURS` | defaults 15, 24, 14, 24 | no |
+| `OPS_SCHEDULE_BUSY_DAY_CALLS` | default `3`. With `OPS_FLAG_CALENDAR` on, a day on which one host has this many calls booked shows a "Busy day" heads-up on Overview, and active owners get one email for that day when `OPS_FLAG_EMAIL` is on. | no |
 
-**Safe verification (after build):** synthetic booking, reschedule and cancel on a test calendar appear on the matching engagement timeline. **Evidence / date:** _none yet._
+The client ID, secret and key are all three or none; `OPS_PROVIDER_MODE` must be `sandbox` or `live` for Google to be used. With the Google variables set and `OPS_FLAG_CALENDAR` off, members can connect and times are offered from their real busy times, but booking records the call in the CRM only: no event and no invite.
+
+**Blocks:** real invitations, Meet links and two-way sync. DEV-054 (offering times to leads over WhatsApp) builds on this.
+
+**Safe verification (staging, your own test calendar).**
+1. Connect from Team → Your Google Calendar. **Expected:** "Connected as …"; the run manifest shows `google_calendar: configured`.
+2. Add a busy event tomorrow morning in Google Calendar. On a synthetic client's Meetings panel, press **Offer two times**. **Expected:** two times on different days, inside working hours, none overlapping your event.
+3. With `OPS_FLAG_CALENDAR=true`, use a contact whose email is your own test inbox and press **Book this time**. **Expected:** the event appears in your calendar with a Meet link, the test inbox gets the Google invite, and the Meetings row shows "Join link".
+4. Delete the event in Google Calendar. **Expected:** within a minute or so the Meetings row shows cancelled ("Cancelled in Google Calendar"). The daily reconcile catches it if a notification was missed.
+5. Disconnect. **Expected:** the app disappears from your Google account's third-party access list.
+
+**Evidence / date:** _none yet._
 
 ---
 

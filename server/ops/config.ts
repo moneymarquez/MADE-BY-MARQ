@@ -76,6 +76,11 @@ export interface OpsConfig {
      *  applied, so payments already made are never lost or backed up. */
     paused: boolean;
   };
+  /** Google Calendar + Meet (issue #20, D-09). Each team member connects
+   *  their own Google account by OAuth consent. All three or none. */
+  google: { clientId?: string; clientSecret?: string; tokenKey?: Buffer };
+  /** Availability rules for offered times (ADR-06). */
+  scheduling: SchedulingRules;
   /** Quiz intake (issue #19, D-17): the website's server brokers its
    *  /api/intake here with this bearer secret and siteOrigin as
    *  X-Embed-Origin. Leads land in the organization with this slug.
@@ -106,6 +111,67 @@ export interface OpsConfig {
 export class OpsConfigError extends Error {}
 
 type RawEnv = Record<string, string | undefined>;
+
+/** Longest bookable call (owner decision on #35: up to 2 hours). */
+export const MAX_MEETING_MINUTES = 120;
+
+export interface SchedulingRules {
+  /** IANA zone the working hours are in. */
+  timezone: string;
+  /** Minutes after midnight, local. */
+  dayStart: number;
+  dayEnd: number;
+  /** ISO weekdays, 1 = Monday … 7 = Sunday. */
+  days: number[];
+  noticeHours: number;
+  bufferMinutes: number;
+  /** Default call length; an offer can ask for 15–120 minutes. */
+  meetingMinutes: number;
+  /** Booked calls on one day (per host) that make it a "busy day". */
+  busyDayCalls: number;
+  horizonDays: number;
+  holdHours: number;
+}
+
+function hhmm(v: string): number | null {
+  const m = /^([01]\d|2[0-3]):([0-5]\d)$/.exec(v);
+  return m ? Number(m[1]) * 60 + Number(m[2]) : null;
+}
+
+function parseScheduling(raw: RawEnv, problems: string[]): SchedulingRules {
+  const timezone = opt(raw, 'OPS_SCHEDULE_TIMEZONE') ?? 'America/Denver';
+  try {
+    new Intl.DateTimeFormat('en-US', { timeZone: timezone });
+  } catch {
+    problems.push('OPS_SCHEDULE_TIMEZONE must be an IANA zone, e.g. America/Denver');
+  }
+  const [from, to] = (opt(raw, 'OPS_SCHEDULE_HOURS') ?? '09:00-17:00').split('-');
+  const dayStart = hhmm(from ?? '');
+  const dayEnd = hhmm(to ?? '');
+  if (dayStart === null || dayEnd === null || dayEnd <= dayStart) problems.push('OPS_SCHEDULE_HOURS must look like 09:00-17:00');
+  const daysRaw = opt(raw, 'OPS_SCHEDULE_DAYS') ?? '1-5';
+  const days = new Set<number>();
+  for (const part of daysRaw.split(',')) {
+    const [a, b] = part.split('-').map((x) => Number(x.trim()));
+    if (!Number.isInteger(a) || a < 1 || a > 7 || (b !== undefined && (!Number.isInteger(b) || b < a || b > 7))) {
+      problems.push('OPS_SCHEDULE_DAYS must look like 1-5 or 1,3,5 (1 = Monday)');
+      break;
+    }
+    for (let d = a; d <= (b ?? a); d++) days.add(d);
+  }
+  return {
+    timezone,
+    dayStart: dayStart ?? 540,
+    dayEnd: dayEnd ?? 1020,
+    days: [...days].sort(),
+    noticeHours: int(raw, 'OPS_SCHEDULE_NOTICE_HOURS', 24, problems, 0, 24 * 14),
+    bufferMinutes: int(raw, 'OPS_SCHEDULE_BUFFER_MINUTES', 15, problems, 0, 240),
+    meetingMinutes: int(raw, 'OPS_SCHEDULE_MEETING_MINUTES', 60, problems, 15, MAX_MEETING_MINUTES),
+    busyDayCalls: int(raw, 'OPS_SCHEDULE_BUSY_DAY_CALLS', 3, problems, 1, 20),
+    horizonDays: int(raw, 'OPS_SCHEDULE_HORIZON_DAYS', 14, problems, 1, 60),
+    holdHours: int(raw, 'OPS_SCHEDULE_HOLD_HOURS', 24, problems, 1, 24 * 7),
+  };
+}
 
 function opt(raw: RawEnv, name: string): string | undefined {
   const v = raw[name]?.trim();
@@ -215,6 +281,16 @@ export function loadOpsConfig(raw: RawEnv = process.env): OpsConfig {
   if (intakeSecret && brokerSecret && intakeSecret === brokerSecret) problems.push('OPS_INTAKE_BROKER_SECRET must differ from OPS_PAY_BROKER_SECRET');
   if (brokerSecret && brokerSecret.length < 32) problems.push('OPS_PAY_BROKER_SECRET must be at least 32 characters');
 
+  const googleVars = ['OPS_GOOGLE_CLIENT_ID', 'OPS_GOOGLE_CLIENT_SECRET', 'OPS_GOOGLE_TOKEN_KEY'];
+  const googleSet = googleVars.filter((n) => opt(raw, n));
+  if (googleSet.length && googleSet.length < googleVars.length) problems.push(`Google Calendar needs all of ${googleVars.join(', ')} (missing: ${googleVars.filter((n) => !googleSet.includes(n)).join(', ')})`);
+  let googleTokenKey: Buffer | undefined;
+  if (opt(raw, 'OPS_GOOGLE_TOKEN_KEY')) {
+    googleTokenKey = Buffer.from(opt(raw, 'OPS_GOOGLE_TOKEN_KEY')!, 'base64');
+    if (googleTokenKey.length !== 32) problems.push('OPS_GOOGLE_TOKEN_KEY must be 32 random bytes, base64-encoded (openssl rand -base64 32)');
+  }
+  const scheduling = parseScheduling(raw, problems);
+
   const storageMode = (opt(raw, 'OPS_STORAGE_MODE') ?? 'fixture') as 'fixture' | 'supabase';
   if (storageMode !== 'fixture' && storageMode !== 'supabase') problems.push('OPS_STORAGE_MODE must be fixture or supabase');
   if (storageMode === 'fixture' && environment === 'production') problems.push('OPS_STORAGE_MODE=fixture is refused on production');
@@ -274,6 +350,8 @@ export function loadOpsConfig(raw: RawEnv = process.env): OpsConfig {
     },
     intake: { brokerSecret: intakeSecret, orgSlug: intakeOrg },
     pay: { brokerSecret, linkTtlDays: int(raw, 'OPS_PAY_LINK_TTL_DAYS', 30, problems, 1, 120), paused: flag(raw, 'OPS_PAYMENTS_PAUSE') },
+    google: googleSet.length === googleVars.length ? { clientId: opt(raw, 'OPS_GOOGLE_CLIENT_ID'), clientSecret: opt(raw, 'OPS_GOOGLE_CLIENT_SECRET'), tokenKey: googleTokenKey } : {},
+    scheduling,
     docuseal: {
       apiUrl: opt(raw, 'OPS_DOCUSEAL_API_URL'),
       apiKey: opt(raw, 'OPS_DOCUSEAL_API_KEY'),
@@ -351,6 +429,7 @@ export function runManifest(cfg: OpsConfig): Record<string, unknown> {
     storage_mode: cfg.storage.mode,
     stripe_mode: cfg.stripe.mode,
     pay_broker: cfg.pay.brokerSecret ? 'configured' : 'off',
+    google_calendar: cfg.google.clientId ? 'configured' : 'off',
     intake_broker: cfg.intake.brokerSecret ? 'configured' : 'off',
     whatsapp: cfg.providerMode === 'fixture' ? 'fixture' : cfg.whatsapp.token && cfg.whatsapp.phoneNumberId ? 'meta' : 'off',
     payments_paused: cfg.pay.paused,

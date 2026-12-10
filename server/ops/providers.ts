@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import type { OpsConfig } from './config';
 import { hmacHex, safeEqual, sha256hex } from './crypto';
+import { GOOGLE_SCOPES, googleCalendar, type CalendarCredentials } from './google';
 
 // Provider adapters. Every external system sits behind one of these
 // interfaces. `fixtureProviders()` is the default (OPS_PROVIDER_MODE=fixture):
@@ -67,10 +68,43 @@ export interface StripeLikeEvent {
   data: { object: { id: string; amount_total?: number; amount?: number; currency?: string; metadata?: Record<string, string>; payment_intent?: string; status?: string } };
 }
 
+export type ConferenceStatus = 'none' | 'pending' | 'ready' | 'failed';
+
+export interface CalendarEventChange {
+  externalId: string;
+  /** `cancelled` when the event was deleted or declined away. */
+  status: 'confirmed' | 'tentative' | 'cancelled';
+  startsAt: Date | null;
+  endsAt: Date | null;
+  conferenceUrl: string | null;
+  conferenceStatus: ConferenceStatus;
+}
+
+/** Calendar authority (ADR-06). `organizer` is always the team member's
+ *  membership id: each member's calendar is reached with that member's
+ *  own consent. */
 export interface CalendarProvider {
   readonly account: string;
-  reserve(i: { organizer: string; startsAt: Date; endsAt: Date; timezone: string; idempotencyKey: string }): Promise<{ externalId: string; conferenceUrl: string }>;
-  cancel(externalId: string): Promise<void>;
+  readonly kind: 'fixture' | 'google';
+  /** Busy intervals on the organizer's calendar in [from, to). */
+  busy(i: { organizer: string; from: Date; to: Date }): Promise<Array<{ start: Date; end: Date }>>;
+  /** Creates the event (with a Meet link) under a deterministic id derived
+   *  from idempotencyKey, so a retry can't create a second event. */
+  reserve(i: { organizer: string; startsAt: Date; endsAt: Date; timezone: string; idempotencyKey: string; summary?: string; attendees?: string[] }): Promise<{ externalId: string; conferenceUrl: string | null; conferenceStatus: ConferenceStatus }>;
+  /** True if any other busy event overlaps the given one (post-insert check). */
+  overlaps(i: { organizer: string; externalId: string; startsAt: Date; endsAt: Date }): Promise<boolean>;
+  get(i: { organizer: string; externalId: string }): Promise<CalendarEventChange | null>;
+  cancel(externalId: string, organizer?: string): Promise<void>;
+  /** Incremental changes since syncToken (null = start a full sync from
+   *  now). `reset` means the token expired (410) and the caller must
+   *  re-read from scratch. */
+  changes(i: { organizer: string; syncToken: string | null }): Promise<{ events: CalendarEventChange[]; nextSyncToken: string | null; reset?: boolean }>;
+  watch(i: { organizer: string; channelId: string; token: string; address: string }): Promise<{ resourceId: string; expiresAt: Date }>;
+  stopWatch(i: { organizer: string; channelId: string; resourceId: string }): Promise<void>;
+  /** OAuth consent for one team member. */
+  authUrl(i: { state: string; codeChallenge: string; redirectUri: string; loginHint?: string }): string;
+  exchangeCode(i: { code: string; codeVerifier: string; redirectUri: string }): Promise<{ refreshToken: string; email: string | null; scopes: string[] }>;
+  revoke(refreshToken: string): Promise<void>;
 }
 
 /** One outbound WhatsApp message: an approved template, or free-form text
@@ -141,7 +175,16 @@ export interface FixtureState {
   sentEmails: EmailMessage[];
   submissions: Map<string, { templateRef: string; parties: ESignParty[]; cancelled: boolean; roles: Record<string, string> }>;
   checkouts: Map<string, { installmentId: string; amountMinor: number; currency: string; returnUrl: string; status: 'open' | 'complete' | 'expired'; expiresAt: Date }>;
-  reservations: Map<string, { organizer: string; startsAt: Date; cancelled: boolean }>;
+  reservations: Map<string, { organizer: string; startsAt: Date; endsAt: Date; cancelled: boolean; conferenceStatus: ConferenceStatus }>;
+  /** Other events on each organizer's fixture calendar. */
+  busy: Map<string, Array<{ start: Date; end: Date }>>;
+  /** Next reserve() returns a pending Meet link (Google creates it asynchronously). */
+  meetPending: boolean;
+  /** Changes the next changes() call returns, per organizer. */
+  calendarChanges: Map<string, CalendarEventChange[]>;
+  watches: Map<string, { organizer: string; token: string; address: string; stopped: boolean }>;
+  /** Refresh tokens revoked through revoke(). */
+  revoked: string[];
   objects: Map<string, { body: Buffer; mime: string }>;
   whatsappSent: Array<WhatsAppMessage & { messageId: string }>;
   whatsappTemplates: WhatsAppTemplateInfo[];
@@ -173,6 +216,11 @@ export function fixtureProviders(): Providers & { state: FixtureState } {
     submissions: new Map(),
     checkouts: new Map(),
     reservations: new Map(),
+    busy: new Map(),
+    meetPending: false,
+    calendarChanges: new Map(),
+    watches: new Map(),
+    revoked: [],
     objects: new Map(),
     whatsappSent: [],
     whatsappTemplates: [],
@@ -267,19 +315,63 @@ export function fixtureProviders(): Providers & { state: FixtureState } {
     },
     calendar: {
       account: 'fixture-calendar',
+      kind: 'fixture',
+      async busy(i) {
+        down('calendar');
+        const own = [...state.reservations.values()].filter((r) => r.organizer === i.organizer && !r.cancelled).map((r) => ({ start: r.startsAt, end: r.endsAt }));
+        return [...(state.busy.get(i.organizer) ?? []), ...own].filter((b) => b.end > i.from && b.start < i.to);
+      },
       async reserve(i) {
         down('calendar');
         const id = once(`cal:${i.idempotencyKey}`, () => {
           const ext = `fx_evt_${randomUUID()}`;
-          state.reservations.set(ext, { organizer: i.organizer, startsAt: i.startsAt, cancelled: false });
+          state.reservations.set(ext, { organizer: i.organizer, startsAt: i.startsAt, endsAt: i.endsAt, cancelled: false, conferenceStatus: state.meetPending ? 'pending' : 'ready' });
           return ext;
         });
-        return { externalId: id, conferenceUrl: `https://meet.fixture.invalid/${id.slice(-8)}` };
+        const r = state.reservations.get(id)!;
+        return { externalId: id, conferenceUrl: r.conferenceStatus === 'ready' ? `https://meet.fixture.invalid/${id.slice(-8)}` : null, conferenceStatus: r.conferenceStatus };
+      },
+      async overlaps(i) {
+        down('calendar');
+        return (state.busy.get(i.organizer) ?? []).some((b) => b.start < i.endsAt && b.end > i.startsAt)
+          || [...state.reservations.entries()].some(([id, r]) => id !== i.externalId && r.organizer === i.organizer && !r.cancelled && r.startsAt < i.endsAt && r.endsAt > i.startsAt);
+      },
+      async get(i) {
+        down('calendar');
+        const r = state.reservations.get(i.externalId);
+        if (!r) return null;
+        return { externalId: i.externalId, status: r.cancelled ? 'cancelled' : 'confirmed', startsAt: r.startsAt, endsAt: r.endsAt, conferenceStatus: r.conferenceStatus, conferenceUrl: r.conferenceStatus === 'ready' ? `https://meet.fixture.invalid/${i.externalId.slice(-8)}` : null };
       },
       async cancel(ext) {
         down('calendar');
         const r = state.reservations.get(ext);
         if (r) r.cancelled = true;
+      },
+      async changes(i) {
+        down('calendar');
+        const events = state.calendarChanges.get(i.organizer) ?? [];
+        state.calendarChanges.delete(i.organizer);
+        return { events, nextSyncToken: `fx_sync_${randomUUID()}` };
+      },
+      async watch(i) {
+        down('calendar');
+        state.watches.set(i.channelId, { organizer: i.organizer, token: i.token, address: i.address, stopped: false });
+        return { resourceId: `fx_res_${i.channelId.slice(0, 8)}`, expiresAt: new Date(Date.now() + 7 * 86_400_000) };
+      },
+      async stopWatch(i) {
+        const w = state.watches.get(i.channelId);
+        if (w) w.stopped = true;
+      },
+      authUrl(i) {
+        return `https://accounts.fixture.invalid/o/oauth2/auth?state=${encodeURIComponent(i.state)}&code_challenge=${i.codeChallenge}&redirect_uri=${encodeURIComponent(i.redirectUri)}`;
+      },
+      async exchangeCode(i) {
+        down('calendar');
+        if (i.code === 'denied-scopes') return { refreshToken: 'fx-refresh-limited', email: 'organizer@fixture.invalid', scopes: ['openid', 'email'] };
+        return { refreshToken: `fx-refresh-${i.code}`, email: 'organizer@fixture.invalid', scopes: [...GOOGLE_SCOPES] };
+      },
+      async revoke(token) {
+        state.revoked.push(token);
       },
     },
     whatsapp: {
@@ -609,7 +701,9 @@ export function supabaseStorage(cfg: OpsConfig, fetchImpl: typeof fetch): Storag
   };
 }
 
-export function buildProviders(cfg: OpsConfig, fetchImpl: typeof fetch = globalThis.fetch): Providers {
+/** `calendarCreds` reads each member's sealed Google token (see
+ *  scheduling.ts); without it Google Calendar stays on the fixture. */
+export function buildProviders(cfg: OpsConfig, fetchImpl: typeof fetch = globalThis.fetch, calendarCreds?: CalendarCredentials): Providers {
   const fx = fixtureProviders();
   // Storage follows OPS_STORAGE_MODE in every provider mode: files must
   // survive restarts wherever real people use the app.
@@ -623,6 +717,9 @@ export function buildProviders(cfg: OpsConfig, fetchImpl: typeof fetch = globalT
     email: cfg.flags.email && cfg.email.resendApiKey ? resendEmail(cfg, fetchImpl) : fx.email,
     esign: cfg.docuseal.apiKey ? docuseal(cfg, fetchImpl) : fx.esign,
     payments: cfg.flags.payments && cfg.stripe.secretKey ? stripe(cfg, fetchImpl) : fx.payments,
+    // Google is used once its OAuth client is configured, so members can
+    // connect before OPS_FLAG_CALENDAR turns booking through it on.
+    calendar: cfg.google.clientId && calendarCreds ? googleCalendar(cfg, calendarCreds, fetchImpl) : fx.calendar,
     // Always the real adapter outside fixture mode, even with the flag off:
     // the webhook must verify Meta's signature (never the fixture secret,
     // which is public) to record opt-outs, and the send gate checks the

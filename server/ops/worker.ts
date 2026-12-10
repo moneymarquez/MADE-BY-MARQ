@@ -4,6 +4,9 @@ import type { OpsConfig } from './config';
 import type { Providers } from './providers';
 import { runOnce } from './outbox';
 import { handlers } from './jobs';
+import { enqueuePeriodic } from './scheduling';
+
+const PERIODIC_MS = 10 * 60_000;
 
 // Durable worker loop. Safe to run as several processes: leases use
 // FOR UPDATE SKIP LOCKED and expire, so a crashed worker's job is picked
@@ -14,9 +17,16 @@ export function startWorker(db: Db, cfg: OpsConfig, providers: Providers, log: (
   const h = handlers(cfg, providers);
   let stopped = false;
   let timer: NodeJS.Timeout | undefined;
+  let lastPeriodic = 0;
   const tick = async () => {
     if (stopped) return;
     try {
+      // Calendar upkeep (holds, watch channels, daily reconcile). Hourly and
+      // daily dedupe keys keep several workers from doubling it.
+      if (Date.now() - lastPeriodic >= PERIODIC_MS) {
+        lastPeriodic = Date.now();
+        await enqueuePeriodic(db);
+      }
       const r = await runOnce(db, h, owner, 10);
       if (r.done || r.retried || r.dead) log({ level: 'info', msg: 'outbox', ...r });
     } catch (err) {
