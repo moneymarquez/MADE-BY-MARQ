@@ -215,13 +215,35 @@ describeDb('client lifecycle: lead → ongoing service', () => {
 
     const items = ok(await manager.get(`/api/engagements/${engagementId}/commercial`)).onboarding as Array<{ id: string }>;
     expect((await go(manager, 'scaling_project')).status).toBe(409);
+    // DEV-101: New Project lists this engagement with each D-04 step: proposal
+    // accepted, first payment verified (signed webhook above), countersigned,
+    // onboarding still open, so it is not ready and creating is refused.
+    type Cand = { engagement_id: string; proposal_accepted: boolean; payment_verified: boolean; countersigned: boolean; onboarding_complete: boolean; ready: boolean };
+    const cand = (s: Session) => s.get('/api/project-candidates').then((r) => ok(r) as Cand[]);
+    const mine = (await cand(manager)).find((c) => c.engagement_id === engagementId)!;
+    expect(mine).toMatchObject({ proposal_accepted: true, payment_verified: true, countersigned: true, onboarding_complete: false, ready: false });
+    expect((await manager.post(`/api/engagements/${engagementId}/project`, {})).status).toBe(409);
+    // Staff granted this client see it (same fields); staff without access do not; clients cannot use the list.
+    expect((await cand(staff)).find((c) => c.engagement_id === engagementId)).toEqual(mine);
+    const unscoped = await h.user('unscoped@example.test', 'staff');
+    expect((await cand(unscoped)).some((c) => c.engagement_id === engagementId)).toBe(false);
+    expect((await unscoped.post(`/api/engagements/${engagementId}/project`, {})).status).toBe(404);
+    expect((await client.get('/api/project-candidates')).status).toBe(403);
     for (const it of items) ok(await manager.post(`/api/onboarding-items/${it.id}`, { status: 'accepted' }));
+    expect((await cand(manager)).find((c) => c.engagement_id === engagementId)).toMatchObject({ proposal_accepted: true, payment_verified: true, countersigned: true, onboarding_complete: true, ready: true });
+    // An engagement at onboarding with nothing recorded shows every step unmet.
+    const bare = ok(await manager.post(`/api/leads/${ok(await manager.post('/api/leads', { businessName: 'Bare Co', contactEmail: 'b@bare.example' })).id}/convert`, {}));
+    await h.db.query(`update ops.engagements set stage='onboarding' where id=$1`, [bare.engagementId]);
+    expect((await cand(manager)).find((c) => c.engagement_id === bare.engagementId)).toMatchObject({ proposal_accepted: false, payment_verified: false, countersigned: false, onboarding_complete: false, ready: false });
+    expect((await cand(unscoped)).some((c) => c.engagement_id === bare.engagementId)).toBe(false);
     ok(await go(manager, 'scaling_project'));
   });
 
   it('project: plan approval converts milestones to tasks once; evidence and prerequisites enforced', async () => {
     const pr = ok(await manager.post(`/api/engagements/${engagementId}/project`, {}));
     expect(ok(await manager.post(`/api/engagements/${engagementId}/project`, {})).replayed).toBe(true);
+    // Once it has a project, the engagement leaves the New Project list.
+    expect((ok(await manager.get('/api/project-candidates')) as Array<{ engagement_id: string }>).some((c) => c.engagement_id === engagementId)).toBe(false);
     st.projectId = pr.id;
     const plan = ok(await manager.get(`/api/projects/${pr.id}/plan`));
     const latest = plan.versions?.[0]?.version ?? plan.latest?.version ?? 1;

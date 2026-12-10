@@ -104,11 +104,15 @@ export function Loading({ label = 'Loading' }: { label?: string }) {
   );
 }
 
-export function Empty({ title, children }: { title: string; children?: ReactNode }) {
+/** Empty state: what is missing, one sentence on why, and the next step. */
+export function Empty({ title, why, action, icon, children }: { title: string; why?: ReactNode; action?: ReactNode; icon?: ReactNode; children?: ReactNode }) {
   return (
     <div className="state empty">
+      {icon ? <span className="state-icon">{icon}</span> : null}
       <p className="state-title">{title}</p>
+      {why ? <p className="state-why">{why}</p> : null}
       {children}
+      {action ? <div className="row state-action">{action}</div> : null}
     </div>
   );
 }
@@ -267,6 +271,23 @@ export function navigate(to: string, replace = false) {
   window.dispatchEvent(new PopStateEvent('popstate'));
 }
 
+/** Deep links to a section of a page (`/app/…#payment-<id>`): once `ready`,
+ *  opens a surrounding <details> and scrolls the element with that id into
+ *  view. Returns whether the hash names one of `ids`. */
+export function useHashTarget(ids: string[], ready: boolean): boolean {
+  const hash = typeof window === 'undefined' ? '' : window.location.hash.slice(1);
+  const hit = ids.includes(hash);
+  useEffect(() => {
+    if (!hit || !ready) return;
+    const el = document.getElementById(hash);
+    if (!el) return;
+    const d = el.closest('details');
+    if (d) d.open = true;
+    el.scrollIntoView({ block: 'start' });
+  }, [hit, ready, hash]);
+  return hit;
+}
+
 export function usePathRoute(): string {
   const read = () => window.location.pathname;
   const [path, setPath] = useState(read);
@@ -309,8 +330,8 @@ export const day = (iso: string | null | undefined) => (iso ? new Intl.DateTimeF
 export const label = (s: string) => s.replace(/_/g, ' ');
 
 /** Responsive table (cards on phones via data-label) with an explicit empty state. */
-export function Table({ cols, rows, empty }: { cols: Array<[string, (r: any) => ReactNode]>; rows: any[]; empty: string }) {
-  if (!rows.length) return <Empty title={empty} />;
+export function Table({ cols, rows, empty, emptyState }: { cols: Array<[string, (r: any) => ReactNode]>; rows: any[]; empty: string; emptyState?: ReactNode }) {
+  if (!rows.length) return emptyState ? <>{emptyState}</> : <Empty title={empty} />;
   return (
     <div className="table-wrap">
       <table>

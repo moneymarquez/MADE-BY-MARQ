@@ -10,7 +10,7 @@ import { groupOf } from './ui/nav';
 import { BottomBar, ModePill, SideNav, Wordmark } from './ui/shell';
 import { Icon } from './ui/icons';
 import {
-  ApiError, Badge, Dialog, Empty, Failure, Table, Field, Loading, View, day, get, label, money, navigate, onSignedOut, onStepUp, patch, post, useAction, useAsk, usePathRoute, useResource, when,
+  ApiError, Badge, Dialog, Empty, Failure, Table, Field, Loading, View, day, get, label, money, navigate, onSignedOut, onStepUp, patch, post, useAction, useAsk, useHashTarget, usePathRoute, useResource, when,
   type ApiFailure,
 } from './lib';
 import { AgentsPanel, CommercialPanel, MeetingsPanel, PlanRevision, ProjectWork, ServicePanel, StartProject } from './panels';
@@ -233,7 +233,7 @@ function Section({ name, rest, me, go, refresh }: { name: string; rest: string[]
     case 'overview': return <Overview me={me} />;
     case 'outreach': return rest[0] === 'client' && rest[1] ? <ClientDetail id={rest[1]} me={me} go={go} /> : <Crm tab={rest[0] ?? 'pipeline'} me={me} go={go} />;
     case 'onboarding': return <Onboarding />;
-    case 'projects': return rest[0] ? <ProjectDetail id={rest[0]} me={me} /> : <Projects />;
+    case 'projects': return rest[0] ? <ProjectDetail id={rest[0]} me={me} /> : <Projects go={go} role={me.membership!.role} />;
     case 'team': return <Team me={me} refresh={refresh} />;
     case 'analytics': return <Analytics owner={me.membership!.role === 'owner'} />;
     default: return null;
@@ -302,7 +302,7 @@ function Overview({ me }: { me: Me }) {
 function Approvals({ rows, owner, onDone }: { rows: any[]; owner: boolean; onDone: () => void }) {
   const a = useAction();
   const q = useAsk();
-  if (!rows.length) return <Empty title="Nothing is waiting for a decision." />;
+  if (!rows.length) return <Empty title="Nothing is waiting for a decision." why="Proposals, agreement sends, plans and releases that need the owner’s approval show up here." />;
   const decide = (x: any, approve: boolean) => void (async () => {
     let reason: string | null = null;
     if (!approve) {
@@ -402,7 +402,7 @@ function Leads({ go, role }: { go: (r: string) => void; role: string }) {
       <section className="card wide" aria-labelledby="ld-in">
         <h2 id="ld-in">Inbox</h2>
         <View r={r} retry={reload}>
-          {(rows) => <Table empty="No leads yet." rows={rows} cols={[
+          {(rows) => <Table empty="No leads yet." emptyState={<Empty title="No leads yet." why="Leads arrive from the website’s intake form, or you can add one below." />} rows={rows} cols={[
             ['Business', (l) => l.quiz_bottleneck ? <>{l.business_name}<br /><span className="muted">Quiz: {l.quiz_bottleneck}</span></> : l.business_name],
             ['Contact', (l) => l.contact_name ?? l.contact_email ?? '—'],
             ['Source', (l) => SOURCE_LABEL[l.first_source ?? l.source] ?? l.first_source ?? l.source],
@@ -571,9 +571,11 @@ function Engagement({ e, contacts, me, onChange, go }: { e: any; contacts: any[]
 // ── Onboarding ──────────────────────────────────────────────────────────
 function Onboarding() {
   const [r, reload] = useResource<any[]>('/api/pipeline?stage=onboarding');
+  // New Project links to #onboarding-<engagement>.
+  useHashTarget(r.state === 'ready' ? r.data.map((e) => `onboarding-${e.id}`) : [], r.state === 'ready');
   return (
     <View r={r} retry={reload}>
-      {(rows) => rows.length ? rows.map((e) => <OnboardingCard key={e.id} e={e} />) : <Empty title="No clients are onboarding right now." />}
+      {(rows) => rows.length ? rows.map((e) => <OnboardingCard key={e.id} e={e} />) : <Empty title="No clients are onboarding right now." why="A client moves here once payment is verified and the owner countersigns the agreement." action={<a className="button secondary" href="/app/outreach/pipeline">Open the pipeline</a>} />}
     </View>
   );
 }
@@ -583,7 +585,7 @@ function OnboardingCard({ e }: { e: any }) {
   const a = useAction();
   const q = useAsk();
   return (
-    <section className="card" aria-label={`Onboarding ${e.client_name}`}>
+    <section className="card" id={`onboarding-${e.id}`} aria-label={`Onboarding ${e.client_name}`}>
       <h2><a href={`/app/outreach/client/${e.client_id}`}>{e.client_name}</a></h2>
       <View r={r} retry={reload}>
         {(d) => d.onboarding.length ? (
@@ -609,18 +611,112 @@ function OnboardingCard({ e }: { e: any }) {
   );
 }
 
-// ── Projects ────────────────────────────────────────────────────────────
-function Projects() {
+// ── Projects ──────────────────────────────────────────────────────────
+/** The D-04 sequence a client goes through before a project can start. */
+const PROJECT_STEPS = [
+  'The client accepts a proposal.',
+  'The client signs the agreement and pays the first installment (verified by Stripe).',
+  'The owner countersigns the agreement.',
+  'The client and team complete the onboarding checklist.',
+  'Create the project.',
+];
+
+function Projects({ go, role }: { go: (r: string) => void; role: string }) {
   const [r, reload] = useResource<any[]>('/api/projects');
+  const [picking, setPicking] = useState(false);
+  // Owner and manager start projects; staff do not see the button (the
+  // server still checks client access and prerequisites on create).
+  const canCreate = role === 'owner' || role === 'manager';
+  const newButton = canCreate ? <button type="button" onClick={() => setPicking(true)}>New project</button> : null;
   return (
-    <View r={r} retry={reload}>
-      {(rows) => <Table empty="No projects you can see yet." rows={rows} cols={[
-        ['Project', (p) => <a href={`/app/projects/${p.id}`}>{p.name}</a>],
-        ['Company', (p) => p.client_name ?? '—'],
-        ['Status', (p) => <Badge v={p.status} />],
-        ['Open tasks', (p) => p.open_tasks ?? '—'],
-      ]} />}
-    </View>
+    <>
+      <View r={r} retry={reload}>
+        {(rows) => rows.length ? (
+          <>
+            <div className="row between section-actions"><p className="muted">Each project belongs to one client engagement.</p>{newButton}</div>
+            <Table empty="No projects you can see yet." rows={rows} cols={[
+              ['Project', (p) => <a href={`/app/projects/${p.id}`}>{p.name}</a>],
+              ['Company', (p) => p.client_name ?? '—'],
+              ['Status', (p) => <Badge v={p.status} />],
+              ['Open tasks', (p) => p.open_tasks ?? '—'],
+            ]} />
+          </>
+        ) : (
+          <Empty icon={<Icon name="projects" />} title={canCreate ? 'No projects yet.' : 'No projects you can see yet.'}
+            why={canCreate ? 'Each project belongs to one client engagement.' : 'Projects for the clients you work with show up here.'} action={newButton}>
+            <h2 className="state-sub">How projects work</h2>
+            <ol className="state-steps">{PROJECT_STEPS.map((t) => <li key={t}>{t}</li>)}</ol>
+          </Empty>
+        )}
+      </View>
+      {picking ? <NewProject onClose={() => setPicking(false)} go={go} role={role} /> : null}
+    </>
+  );
+}
+
+/** New project from a client: engagements at onboarding or later with no
+ *  project, and each step still missing, linked to where it is done. The
+ *  server re-checks on create. */
+function NewProject({ onClose, go, role }: { onClose: () => void; go: (r: string) => void; role: string }) {
+  const [r, reload] = useResource<any[]>('/api/project-candidates');
+  const a = useAction();
+  const q = useAsk();
+  const creating = useRef(false);
+  const create = (c: any) => {
+    if (creating.current) return;
+    creating.current = true;
+    void a.run(async () => {
+      const p = await post<{ id: string }>(`/api/engagements/${c.engagement_id}/project`, {});
+      onClose(); go(`/projects/${p.id}`);
+    }).finally(() => { creating.current = false; });
+  };
+  const client = (c: any, section: string) => `/app/outreach/client/${c.client_id}#${section}-${c.engagement_id}`;
+  // The server's readiness items (readiness.ts) drive this list: the same
+  // policy decides `ready` here and on create.
+  const REQS: Array<[string, string, (c: any) => string]> = [
+    ['proposal_accepted', 'Accepted proposal', (c) => client(c, 'proposal')],
+    ['payment_verified', 'First payment verified', (c) => client(c, 'payment')],
+    ['countersigned', 'Agreement countersigned', (c) => client(c, 'agreement')],
+    ['onboarding_complete', 'Onboarding complete', (c) => `/app/onboarding#onboarding-${c.engagement_id}`],
+  ];
+  const itemOf = (c: any, k: string) => (c.items as any[] | undefined)?.find((i) => i.key === k) ?? { key: k, met: Boolean(c[k]), waiver: null };
+  const waive = async (c: any, k: string, text: string) => {
+    const v = await q.ask({ title: `Waive: ${text}`, body: `A project for ${c.client_name} may then start without this step. The waiver is recorded in the audit log with your reason, and needs your authenticator code.`, fields: [{ name: 'reason', label: 'Reason (at least 5 characters)', type: 'textarea', required: true }], confirmLabel: 'Record waiver' });
+    if (v) await a.run(async () => { await post(`/api/engagements/${c.engagement_id}/requirement-waivers`, { requirement: k, reason: v.reason }); reload(); }, 'Waiver recorded.');
+  };
+  return (
+    <Dialog open title="New project from a client" onClose={onClose}>
+      <p>Pick a client engagement. A project needs all four steps below; open a step that is not met to finish it. Only the owner can waive payment or countersign, and each waiver is recorded.</p>
+      <View r={r} retry={reload}>
+        {(rows) => rows.length ? (
+          <ul className="candidates" aria-label="Client engagements">
+            {rows.map((c) => (
+              <li key={c.engagement_id}>
+                <strong>{c.client_name}</strong> <span className="muted">· {c.title} · {label(c.stage)}</span>
+                <ul className="reqs" aria-label={`Requirements for ${c.client_name}`}>
+                  {REQS.map(([k, text, href]) => {
+                    const it = itemOf(c, k);
+                    return (
+                      <li key={k}>{it.met
+                        ? <><span className="badge b-ok">Met</span> {text}</>
+                        : it.waiver
+                          ? <><span className="badge b-waived">Waived by owner</span> {text} <span className="muted small">({it.waiver.reason}; {day(it.waiver.decidedAt)})</span></>
+                          : <><span className="badge b-blocked">Not yet</span> <a href={href(c)}>{text}</a>{role === 'owner' && (k === 'payment_verified' || k === 'countersigned')
+                            ? <> <button type="button" className="secondary" disabled={a.busy} aria-label={`Waive ${text} for ${c.client_name}`} onClick={() => void waive(c, k, text)}>Waive…</button></>
+                            : null}</>}</li>
+                    );
+                  })}
+                </ul>
+                <button type="button" disabled={!c.ready || a.busy} onClick={() => create(c)}>Create project for {c.client_name}</button>
+              </li>
+            ))}
+          </ul>
+        ) : <Empty title="No client is ready for a project." why="Clients appear here once they reach onboarding. Move one forward from the pipeline." action={<a className="button secondary" href="/app/outreach/pipeline">Open the pipeline</a>} />}
+      </View>
+      {a.node}
+      {q.node}
+      <div className="row"><button type="button" className="secondary" onClick={onClose}>Close</button></div>
+    </Dialog>
   );
 }
 

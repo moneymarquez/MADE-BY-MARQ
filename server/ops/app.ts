@@ -558,7 +558,15 @@ export async function buildOpsApp(deps: OpsAppDeps): Promise<FastifyInstance> {
   route('POST', '/api/proposals/:id/agreement', { params: idParams, body: z.object({ templateRef: shortText(60), templateVersion: shortText(40), agencySignerName: shortText(), agencySignerEmail: email }) }, (ctx, { params, body }) => com.createAgreementDraft(ctx, params.id, body));
   route('POST', '/api/agreements/:id/countersign', { params: idParams, body: empty.optional() }, (ctx, { params }) => com.countersign(ctx, params.id));
   route('POST', '/api/agreements/:id/cancel', { params: idParams, body: z.object({ reason: shortText(300) }) }, (ctx, { params, body }) => com.cancelAgreement(ctx, params.id, body.reason));
-  route('POST', '/api/engagements/:id/manual-onboarding', { params: idParams, body: z.object({ reason: shortText(500) }) }, (ctx, { params, body }) => com.authorizeManualOnboarding(ctx, params.id, body.reason));
+  // DEV-101: each waived project requirement is named explicitly (owner + step-up, audited).
+  const waivable = z.enum(['payment_verified', 'countersigned']);
+  const waiverReason = z.string().trim().min(5).max(500);
+  route('POST', '/api/engagements/:id/manual-onboarding', { params: idParams, body: z.object({
+    reason: waiverReason,
+    waive: z.array(waivable).min(1).max(2).refine((a) => new Set(a).size === a.length, 'Each requirement can be waived once.'),
+  }).strict() }, (ctx, { params, body }) => com.authorizeManualOnboarding(ctx, params.id, body.reason, body.waive));
+  route('POST', '/api/engagements/:id/requirement-waivers', { params: idParams, body: z.object({ requirement: waivable, reason: waiverReason }).strict() },
+    (ctx, { params, body }) => com.waiveProjectRequirement(ctx, params.id, body.requirement, body.reason));
   route('POST', '/api/engagements/:id/onboarding', { params: idParams, body: empty.optional() }, (ctx, { params }) => com.startOnboarding(ctx, params.id));
   route('GET', '/api/onboarding-items/:id/file', { params: idParams }, async (ctx, { params, reply }) => {
     const f = await sys.onboardingFile(ctx, params.id);
@@ -569,6 +577,7 @@ export async function buildOpsApp(deps: OpsAppDeps): Promise<FastifyInstance> {
 
   // ── Projects, plans, tasks, dispatch, artifacts, service ──────────────
   route('GET', '/api/projects', {}, (ctx) => del.projectsList(ctx));
+  route('GET', '/api/project-candidates', {}, (ctx) => del.projectCandidates(ctx));
   route('POST', '/api/engagements/:id/project', { params: idParams, body: z.object({ name: shortText().optional() }) }, (ctx, { params, body }) => del.createProject(ctx, params.id, body.name));
   route('GET', '/api/projects/:id/plan', { params: idParams }, (ctx, { params }) => del.planView(ctx, params.id));
   route('POST', '/api/projects/:id/plan', { params: idParams, body: z.object({
