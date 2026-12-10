@@ -17,6 +17,7 @@ import { AgentsPanel, CommercialPanel, MeetingsPanel, PlanRevision, ProjectWork,
 import { ConsentCard, ContactsCard, EditCompany, EngagementDetails, FollowUpsCard, NewCompany, OutboundPanel } from './record';
 import { WhatsAppPanel, WhatsAppTemplates } from './whatsapp';
 import { DiagnosticNote, DiagnosticPanel } from './diagnostic';
+import { QuestionModules } from './adaptive';
 
 import { PersonPage } from './person';
 
@@ -836,6 +837,7 @@ function Team({ me, refresh }: { me: Me; refresh: () => void }) {
       <MyCalendar />
       {role !== 'staff' ? <TeamAdmin owner={role === 'owner'} /> : null}
       {role !== 'staff' ? <Academy owner={role === 'owner'} /> : null}
+      {role !== 'staff' ? <QuestionModules /> : null}
       {role === 'owner' ? <AuditLog /> : null}
       {role === 'owner' ? <SystemStatus /> : null}
       <Profile me={me} refresh={refresh} />

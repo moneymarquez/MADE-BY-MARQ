@@ -1,4 +1,5 @@
 import { useState, type FormEvent, type ReactNode } from 'react';
+import { AdaptiveQuestionnaire } from './adaptive';
 import { Badge, Empty, Field, Table, View, del, label, money, patch, post, put, useAction, useAsk, useResource, when } from './lib';
 
 // Business profile and universal business diagnostic (DEV-125). Every
@@ -28,6 +29,7 @@ export function DiagnosticPanel({ clientId, engagements }: { clientId: string; e
       <h2 id="dx-h">Diagnostic</h2>
       <p className="muted small">Diagnose before prescribing: every recommendation names the findings it addresses. The owner approves each version.</p>
       <ProfileForm clientId={clientId} />
+      {engagements.map((e) => <AdaptiveQuestionnaire key={`aq-${e.id}`} clientId={clientId} e={e} />)}
       {engagements.map((e) => <EngagementDiagnostics key={e.id} e={e} />)}
     </section>
   );
