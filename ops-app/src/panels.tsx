@@ -380,6 +380,7 @@ export function AgentsPanel({ d, owner, onDone }: { d: any; owner: boolean; onDo
   const a = useAction();
   const q = useAsk();
   const [f, setF] = useState({ roleKey: d.folders[0]?.role_key ?? '', name: '', budget: '20' });
+  const [readinessFor, setReadinessFor] = useState<string | null>(null);
   const agents = d.folders.flatMap((x: any) => x.agents.map((ag: any) => ({ ...ag, role_key: x.role_key, sops: x.sops })));
   const accepted = (sops: any[]) => d.evaluations.filter((ev: any) => ev.status === 'passed' && ev.review_decision === 'accepted' && sops.some((s) => s.id === ev.sop_version_id && s.status === 'approved'));
   return (
@@ -395,6 +396,7 @@ export function AgentsPanel({ d, owner, onDone }: { d: any; owner: boolean; onDo
         ))],
         ['Action', (ag) => (
           <div className="row wrap">
+            <button type="button" className="secondary" aria-expanded={readinessFor === ag.id} onClick={() => setReadinessFor(readinessFor === ag.id ? null : ag.id)}>Readiness</button>
             {accepted(ag.sops).slice(0, 1).map((ev: any) => (
               <button key={ev.id} type="button" className="secondary" disabled={a.busy} onClick={() => void a.run(async () => { await post(`/api/agents/${ag.id}/capabilities`, { capability: 'draft_task_output', sopVersionId: ev.sop_version_id, evaluationId: ev.id }); onDone(); }, 'Capability requested. The owner decides in the approval queue.')}>Request drafting capability</button>
             ))}
@@ -404,7 +406,9 @@ export function AgentsPanel({ d, owner, onDone }: { d: any; owner: boolean; onDo
           </div>
         )],
       ]} />
-      {d.assignments.length ? <p className="small">Assigned: {d.assignments.map((x: any) => `${x.agent_name} → ${x.project_name}`).join('; ')}</p> : null}
+      {readinessFor ? <Readiness agentId={readinessFor} onClose={() => setReadinessFor(null)} /> : null}
+      <PracticalsPanel agents={agents} onDone={onDone} owner={owner} />
+      {d.assignments.length ? <p className="small">Assigned:{d.assignments.map((x: any) => `${x.agent_name} → ${x.project_name}`).join('; ')}</p> : null}
       {owner ? (
         <form className="row wrap" onSubmit={(ev) => { ev.preventDefault(); void a.run(async () => { await post('/api/agents', { roleKey: f.roleKey, name: f.name, budgetMinor: Math.round(Number(f.budget) * 100) }); setF({ ...f, name: '' }); onDone(); }, 'Agent created (pending until a capability is approved).'); }}>
           <Field label="Role"><select value={f.roleKey} onChange={(x) => setF({ ...f, roleKey: x.target.value })}>{d.folders.map((x: any) => <option key={x.role_key} value={x.role_key}>{x.title}</option>)}</select></Field>
@@ -416,6 +420,141 @@ export function AgentsPanel({ d, owner, onDone }: { d: any; owner: boolean; onDo
       {a.node}
       {q.node}
     </>
+  );
+}
+
+// ── Readiness: which certification requirements are met (owner/manager) ─
+function Readiness({ agentId, onClose }: { agentId: string; onClose: () => void }) {
+  const [r] = useResource<any>(`/api/academy/agents/${agentId}/readiness`);
+  return (
+    <section className="card" aria-labelledby={`rd-${agentId}`}>
+      <div className="row wrap"><h3 id={`rd-${agentId}`}>Readiness</h3><button type="button" className="secondary" onClick={onClose}>Close</button></div>
+      <View r={r}>
+        {(d) => (
+          <>
+            <p className="small">{d.agent.name} · SOP {d.sop ? `v${d.sop.version} approved` : 'not approved yet'}</p>
+            {d.capabilities.length ? d.capabilities.map((c: any) => (
+              <div key={c.capability}>
+                <h4>{label(c.capability)} {c.certified ? <Badge v="certified" /> : <Badge v="not_certified" />}</h4>
+                <ul className="stack">
+                  {c.requirements.map((q: any) => <li key={q.key}>{q.met ? 'Met' : 'Missing'}: {q.label}</li>)}
+                </ul>
+                {c.expiresAt ? <p className="small">Expires {day(c.expiresAt)}</p> : null}
+              </div>
+            )) : <p className="small">No capability or practical to certify yet.</p>}
+            <h4>Profile</h4>
+            <ul className="stack">{d.profileChecklist.map((x: any) => <li key={x.key}>{x.met ? 'Set' : 'Missing'}: {label(x.key)}</li>)}</ul>
+            <h4>Performance</h4>
+            <p className="small">
+              Practicals: {d.performance.practicals.passed} passed, {d.performance.practicals.failed} failed, {d.performance.practicals.open} open.
+              {' '}Evaluations: {d.performance.evaluations.accepted} accepted, {d.performance.evaluations.rejected} rejected.
+              {' '}Cost used: {money(d.performance.costUsedMinor)} of {money(d.performance.budgetMinor)}.
+            </p>
+          </>
+        )}
+      </View>
+    </section>
+  );
+}
+
+// ── Practicals: demonstrated execution in a practice project ───────────
+function PracticalsPanel({ agents, onDone, owner }: { agents: any[]; onDone: () => void; owner: boolean }) {
+  const [r, reload] = useResource<any>('/api/academy/practicals');
+  const [open, setOpen] = useState<string | null>(null);
+  const a = useAction();
+  const live = agents.filter((ag) => ag.status !== 'revoked' && ag.status !== 'paused');
+  return (
+    <>
+      <h3>Practicals</h3>
+      <p className="small">An agent is certified only after it does the work in a practice project (nothing is sent, charged or signed) and a person verifies every criterion.</p>
+      <View r={r} retry={reload}>
+        {(d) => (
+          <>
+            {owner ? (
+              <label className="row">
+                <input type="checkbox" checked={!!d.selfVerifyAllowed} disabled={a.busy}
+                  onChange={(e) => { const allowed = e.currentTarget.checked; void a.run(async () => { await post('/api/academy/settings/self-verify', { allowed }); reload(); }, allowed ? 'Self-verification is on.' : 'Self-verification is off.'); }} />
+                <span>Let me verify my own practice runs while I am the only owner or manager (marked self-verified). Turn off once staff can verify.</span>
+              </label>
+            ) : null}
+            <Table empty="No practicals yet." rows={d.practicals} cols={[
+              ['Practical', (p) => <>{p.title}<br /><span className="muted small">{p.key} v{p.version} · {p.capability ? label(p.capability) : p.catalog_code}</span></>],
+              ['Status', (p) => <Badge v={p.status} />],
+              ['Limit', (p) => `${p.max_attempts} in ${p.window_days} days`],
+              ['Start', (p) => p.status === 'approved' && live.length ? (
+                <form className="row wrap" onSubmit={(ev) => { ev.preventDefault(); const agentId = (ev.currentTarget.elements.namedItem('agent') as HTMLSelectElement).value; void a.run(async () => { const x = await post<{ id: string }>(`/api/academy/practicals/${p.id}/attempts`, { agentId }); setOpen(x.id); reload(); }, 'Attempt started in the practice project.'); }}>
+                  <Field label="Agent"><select name="agent">{live.map((ag) => <option key={ag.id} value={ag.id}>{ag.name}</option>)}</select></Field>
+                  <button type="submit" className="secondary" disabled={a.busy}>Start attempt</button>
+                </form>
+              ) : null],
+            ]} />
+            <h4>Attempts</h4>
+            <Table empty="No attempts yet." rows={d.attempts} cols={[
+              ['Agent', (x) => x.agent_name],
+              ['Practical', (x) => x.title],
+              ['Status', (x) => <Badge v={x.status} />],
+              ['Started', (x) => day(x.started_at)],
+              ['', (x) => <button type="button" className="secondary" aria-expanded={open === x.id} onClick={() => setOpen(open === x.id ? null : x.id)}>{open === x.id ? 'Hide' : 'Open'}</button>],
+            ]} />
+          </>
+        )}
+      </View>
+      {open ? <AttemptView id={open} onDone={() => { reload(); onDone(); }} /> : null}
+      {a.node}
+    </>
+  );
+}
+
+function AttemptView({ id, onDone }: { id: string; onDone: () => void }) {
+  const [r, reload] = useResource<any>(`/api/academy/attempts/${id}`);
+  const a = useAction();
+  const [ev, setEv] = useState<Record<string, string>>({});
+  const [vd, setVd] = useState<Record<string, { passed: boolean; note: string }>>({});
+  const done = () => { reload(); onDone(); };
+  return (
+    <section className="card" aria-labelledby={`at-${id}`}>
+      <View r={r} retry={reload}>
+        {(d) => {
+          const at = d.attempt;
+          return (
+            <>
+              <h3 id={`at-${id}`}>{d.practical.title} — {d.agentName}</h3>
+              <p className="small"><Badge v={at.status} /> {at.result ? `Score ${Math.round(Number(at.score) * 100)}%` : null}</p>
+              <p>{d.practical.scenario.brief}</p>
+              {at.status === 'in_progress' && !at.run_id ? (
+                <button type="button" disabled={a.busy} onClick={() => void a.run(async () => { const x = await post<{ status: string; reason?: string | null }>(`/api/academy/attempts/${id}/run`, {}); done(); return x; }, (x) => (x.status === 'proposed' ? 'The agent did the practice task.' : { ok: false, text: x.reason ?? 'The run was refused.' }))}>Run the practice task</button>
+              ) : null}
+              <h4>Evidence checklist</h4>
+              <form className="stack" onSubmit={(e) => { e.preventDefault(); const items = Object.entries(ev).filter(([, v]) => v.trim()).map(([key, ref]) => ({ key, ref })); if (!items.length) return; void a.run(async () => { const x = await post<{ status: string; missing: string[] }>(`/api/academy/attempts/${id}/evidence`, { items }); done(); return x; }, (x) => (x.status === 'submitted' ? 'Evidence complete; ready to verify.' : { ok: false, text: x.missing.join(' ') })); }}>
+                {d.practical.evidence_checklist.map((x: any) => (
+                  <Field key={x.key} label={x.description} hint={at.evidence[x.key] ? `Recorded: ${at.evidence[x.key].ref}` : 'Not recorded yet'}>
+                    <input value={ev[x.key] ?? ''} disabled={!['in_progress', 'submitted'].includes(at.status)} onChange={(e) => setEv({ ...ev, [x.key]: e.target.value })} />
+                  </Field>
+                ))}
+                {['in_progress', 'submitted'].includes(at.status) ? <button type="submit" className="secondary" disabled={a.busy}>Save evidence</button> : null}
+              </form>
+              {at.auto_checks.length ? <ul className="stack">{at.auto_checks.map((c: any) => <li key={c.key}>{c.passed ? 'Passed' : 'Failed'}: {c.detail}</li>)}</ul> : null}
+              <h4>Verification</h4>
+              {d.canVerify ? (
+                <form className="stack" onSubmit={(e) => { e.preventDefault(); const verdicts = d.practical.pass_criteria.map((c: any) => ({ key: c.key, passed: vd[c.key]?.passed ?? false, note: vd[c.key]?.note || null })); void a.run(async () => { const x = await post<{ result: string }>(`/api/academy/attempts/${id}/verify`, { verdicts }); done(); return x; }, (x) => (x.result === 'pass' ? 'Verified: passed.' : { ok: false, text: 'Verified: not passed.' })); }}>
+                  {d.practical.pass_criteria.map((c: any) => (
+                    <fieldset key={c.key}>
+                      <legend>{c.description}</legend>
+                      <label className="check"><input type="checkbox" checked={vd[c.key]?.passed ?? false} onChange={(e) => setVd({ ...vd, [c.key]: { note: vd[c.key]?.note ?? '', passed: e.target.checked } })} /> Met</label>
+                      <Field label="Note"><input value={vd[c.key]?.note ?? ''} onChange={(e) => setVd({ ...vd, [c.key]: { passed: vd[c.key]?.passed ?? false, note: e.target.value } })} /></Field>
+                    </fieldset>
+                  ))}
+                  <button type="submit" disabled={a.busy}>Record verification</button>
+                </form>
+              ) : at.verdicts.length ? (
+                <ul className="stack">{at.verdicts.map((v: any) => <li key={v.key}>{v.passed ? 'Met' : 'Not met'}: {v.key}{v.note ? ` — ${v.note}` : ''}</li>)}</ul>
+              ) : <p className="small">Run the task and record every piece of evidence first. Someone other than the person who started the attempt verifies it.</p>}
+            </>
+          );
+        }}
+      </View>
+      {a.node}
+    </section>
   );
 }
 

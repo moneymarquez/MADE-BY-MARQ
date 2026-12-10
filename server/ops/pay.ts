@@ -1,3 +1,4 @@
+import { isPractice } from './practice';
 import type { Ctx } from './context';
 import { audit } from './audit';
 import { one, many, tx, type Tx } from './db';
@@ -168,6 +169,8 @@ async function resolve(ctx: Ctx, token: unknown): Promise<{ state: PayState; r?:
   const sched = (await one<Resolved['sched'] & { agreement_version_id: string }>(ctx.db,
     `select total_minor, livemode, status, engagement_id, agreement_version_id from ops.billing_schedules where id=$1`, [inst.schedule_id]))!;
   if (inst.livemode !== link.livemode || sched.livemode !== link.livemode) return { state: 'unavailable' };
+  // Practice (is_demo) clients can never be charged (D-30).
+  if (await isPractice(ctx.db, { engagementId: sched.engagement_id })) return { state: 'unavailable' };
   const agreement = (await one<{ status: string }>(ctx.db, `select status from ops.agreement_versions where id=$1`, [sched.agreement_version_id]))!;
   if (UNSIGNED.includes(agreement.status)) return { state: 'not_signed' };
   if (!SIGNED.includes(agreement.status) || sched.status === 'cancelled') return { state: 'closed' };

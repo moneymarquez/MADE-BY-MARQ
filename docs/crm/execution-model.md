@@ -31,12 +31,14 @@ A manager can prepare a grant; it does nothing until **you** approve it in the a
 
 ## The gate (`authorizeExecution`)
 
+If the request names a **practice client** (`is_demo`), `external_send`, `spend`, `code_change` and `deploy` are always denied, for everyone, including you.
+
 Before anything is performed, the gate answers **allowed**, **needs approval** or **denied**, always with the reason. It refuses when anything is missing or unclear (it "fails closed"). For an agent it checks, in order:
 1. the code exists, is not retired, and has a version you approved that has not changed since;
 2. the agent is active and the item allows `ai_agent`;
 3. there is a grant that is approved, not revoked and not expired;
 4. the action class is in the grant;
-5. the certification is current;
+5. the certification is current: approved SOP, accepted scenario evaluation, a **passed, human-verified practical run in a practice project**, owner approval, not expired (see [academy-certification.md](academy-certification.md)); if the item has its own approved practical, the agent must have passed that too;
 6. for `external_send`, `spend`, `code_change` and `deploy`, the switch `OPS_FLAG_AGENT_ACTIONS` is on;
 7. the budget for the period has room;
 8. the approval policy.

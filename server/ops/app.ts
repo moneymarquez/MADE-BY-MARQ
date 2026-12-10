@@ -26,6 +26,7 @@ import * as dl from './deliveries';
 import * as com from './commercial';
 import * as del from './delivery';
 import * as acad from './academy';
+import * as prac from './practicals';
 import * as appr from './approvals';
 import * as an from './analytics';
 import * as portal from './portal';
@@ -770,7 +771,7 @@ export async function buildOpsApp(deps: OpsAppDeps): Promise<FastifyInstance> {
   }).strict() }, (ctx, { body }) => ex.requestGrant(ctx, body));
   route('POST', '/api/execution/grants/:id/revoke', { params: idParams, body: z.object({ reason: shortText(500) }).strict() }, (ctx, { params, body }) => ex.revokeGrant(ctx, params.id, body.reason));
   route('POST', '/api/execution/authorize', { body: z.object({
-    subject, itemOrModuleCode: code, actionClass: z.string().max(40), estimatedCostMinor: z.number().int().min(0).max(1e12), scope: z.enum(['catalog_item', 'automation_module']).optional(),
+    subject, itemOrModuleCode: code, actionClass: z.string().max(40), estimatedCostMinor: z.number().int().min(0).max(1e12), scope: z.enum(['catalog_item', 'automation_module']).optional(), clientId: uuid.optional(),
   }).strict() }, (ctx, { body }) => ex.checkExecution(ctx, body));
 
   // ── Task Desk: field-guide workflows on the catalog; runs → tasks ──────
@@ -814,10 +815,36 @@ export async function buildOpsApp(deps: OpsAppDeps): Promise<FastifyInstance> {
   route('POST', '/api/academy/sops/:id/evaluate', { params: idParams, body: z.object({ agentId: uuid.nullish() }) }, (ctx, { params, body }) => acad.runEvaluation(ctx, params.id, body.agentId));
   route('POST', '/api/academy/evaluations/:id/review', { params: idParams, body: z.object({ decision: z.enum(['accepted', 'rejected']) }) }, (ctx, { params, body }) => acad.reviewEvaluation(ctx, params.id, body.decision));
   route('POST', '/api/agents', { body: z.object({ roleKey: shortText(40), name: shortText(80), budgetMinor: z.number().int().min(0).max(1_000_000) }) }, (ctx, { body }) => acad.createAgent(ctx, body.roleKey, body.name, body.budgetMinor));
-  route('POST', '/api/agents/:id/capabilities', { params: idParams, body: z.object({ capability: z.enum(['draft_task_output', 'draft_proposal', 'draft_outreach', 'capture_dispatch', 'summarize']), sopVersionId: uuid, evaluationId: uuid }) },
-    (ctx, { params, body }) => acad.requestCapability(ctx, params.id, body.capability, body.sopVersionId, body.evaluationId));
+  route('POST', '/api/agents/:id/capabilities', { params: idParams, body: z.object({ capability: z.enum(['draft_task_output', 'draft_proposal', 'draft_outreach', 'capture_dispatch', 'summarize']), sopVersionId: uuid, evaluationId: uuid, practicalAttemptId: uuid.nullish() }) },
+    (ctx, { params, body }) => acad.requestCapability(ctx, params.id, body.capability, body.sopVersionId, body.evaluationId, body.practicalAttemptId));
   route('POST', '/api/agents/:id/status', { params: idParams, body: z.object({ status: z.enum(['active', 'paused', 'revoked']) }) }, (ctx, { params, body }) => acad.setAgentStatus(ctx, params.id, body.status));
   route('POST', '/api/agents/:id/projects', { params: idParams, body: z.object({ projectId: uuid, assign: z.boolean() }) }, (ctx, { params, body }) => acad.assignAgentToProject(ctx, params.id, body.projectId, body.assign));
+  // Practicals: certification needs demonstrated, human-verified execution in a practice project.
+  const keyed = z.object({ key: z.string().regex(/^[a-z][a-z0-9_-]{0,40}$/), description: shortText(500) }).strict();
+  route('GET', '/api/academy/practicals', {}, (ctx) => prac.listPracticals(ctx));
+  route('POST', '/api/academy/settings/self-verify', { body: z.object({ allowed: z.boolean() }).strict() }, (ctx, { body }) => prac.setSelfVerify(ctx, body.allowed));
+  route('POST', '/api/academy/practicals', { body: z.object({
+    key: z.string().regex(/^[a-z][a-z0-9-]{1,60}$/), title: shortText(200),
+    capability: z.enum(prac.CAPABILITIES).nullish(), catalogCode: code.nullish(),
+    scenario: z.object({ brief: shortText(5000), taskTitle: shortText(200), taskDescription: shortText(5000) }).strict(),
+    evidenceChecklist: z.array(keyed).min(1).max(20), passCriteria: z.array(keyed).min(1).max(20),
+    maxAttempts: z.number().int().min(1).max(20).optional(), windowDays: z.number().int().min(1).max(730).optional(), certificationMonths: z.number().int().min(1).max(36).optional(),
+  }).strict() }, (ctx, { body }) => prac.createPractical(ctx, body));
+  route('POST', '/api/academy/practicals/:id/approve', { params: idParams, body: z.object({ approve: z.boolean().optional(), reason: z.string().max(1000).nullish(), subjectHash: z.string().min(1).max(64) }).strict() },
+    async (ctx, { params, body }) => appr.decide(ctx, await prac.pendingPracticalApproval(ctx, params.id), body.approve ?? true, body.reason ?? null, body.subjectHash));
+  route('POST', '/api/academy/practicals/:id/attempts', { params: idParams, body: z.object({ agentId: uuid, projectId: uuid.nullish() }).strict() },
+    (ctx, { params, body }) => prac.startAttempt(ctx, params.id, body));
+  route('GET', '/api/academy/attempts/:id', { params: idParams }, (ctx, { params }) => prac.getAttempt(ctx, params.id));
+  route('POST', '/api/academy/attempts/:id/run', { params: idParams, body: empty.optional() }, (ctx, { params }) => prac.runPractice(ctx, params.id));
+  route('POST', '/api/academy/attempts/:id/evidence', { params: idParams, body: z.object({ items: z.array(z.object({ key: z.string().max(41), ref: shortText(500), note: z.string().trim().max(2000).nullish() }).strict()).min(1).max(20) }).strict() },
+    (ctx, { params, body }) => prac.submitEvidence(ctx, params.id, body.items));
+  route('POST', '/api/academy/attempts/:id/verify', { params: idParams, body: z.object({ verdicts: z.array(z.object({ key: z.string().max(41), passed: z.boolean(), note: z.string().trim().max(2000).nullish() }).strict()).min(1).max(20) }).strict() },
+    (ctx, { params, body }) => prac.verifyAttempt(ctx, params.id, body.verdicts));
+  route('GET', '/api/academy/agents/:id/readiness', { params: idParams }, (ctx, { params }) => prac.agentReadiness(ctx, params.id));
+  const profileList = z.array(shortText(300)).max(30);
+  route('PATCH', '/api/academy/agents/:id/profile', { params: idParams, body: z.object({
+    responsibilities: profileList, approvedTools: profileList, knowledgeRefs: profileList, sopRefs: profileList, escalationRules: profileList, qualityStandards: profileList,
+  }).partial().strict() }, (ctx, { params, body }) => prac.updateAgentProfile(ctx, params.id, body));
   route('POST', '/api/agent-capabilities/:id/revoke', { params: idParams, body: empty.optional() }, (ctx, { params }) => acad.revokeCapability(ctx, params.id));
   route('POST', '/api/tasks/:id/agent-run', { params: idParams, body: z.object({ agentId: uuid, capability: z.enum(['draft_task_output']).optional(), idempotencyKey: z.string().min(8).max(120).optional() }) },
     (ctx, { params, body }) => acad.runAgentTask(ctx, body.agentId, params.id, body.capability, body.idempotencyKey));
