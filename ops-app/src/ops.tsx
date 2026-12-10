@@ -3,7 +3,12 @@ import { createRoot } from 'react-dom/client';
 import '@fontsource-variable/fraunces/opsz.css';
 import '@fontsource-variable/inter/index.css';
 import './styles.css';
+import './ui/ops.css';
 import { AccountSetup, ResetPassword, SignIn } from './signin';
+import { AuthBrand } from './ui/brand';
+import { groupOf } from './ui/nav';
+import { BottomBar, ModePill, SideNav, Wordmark } from './ui/shell';
+import { Icon } from './ui/icons';
 import {
   ApiError, Badge, Dialog, Empty, Failure, Table, Field, Loading, View, day, get, label, money, navigate, onSignedOut, onStepUp, patch, post, useAction, useAsk, usePathRoute, useResource, when,
   type ApiFailure,
@@ -106,10 +111,10 @@ function Gate({ title, me, children }: { title: string; me: Me; children: ReactN
   );
 }
 
-function SignOut() {
+function SignOut({ className = 'secondary' }: { className?: string }) {
   return (
-    <button type="button" className="secondary" onClick={() => post('/api/auth/logout').finally(() => window.location.assign('/login'))}>
-      Sign out
+    <button type="button" className={className} onClick={() => post('/api/auth/logout').finally(() => window.location.assign('/login'))}>
+      {className.includes('signout') ? <Icon name="signout" /> : null}<span className="t">Sign out</span>
     </button>
   );
 }
@@ -130,35 +135,36 @@ function Claim({ token, onDone }: { token: string; onDone: () => void }) {
 // ── Shell: navigation, step-up dialog, sections ─────────────────────────
 function Shell({ me, route, go, refresh }: { me: Me; route: string; go: (r: string) => void; refresh: () => void }) {
   const role = me.membership!.role;
-  const nav = SECTIONS.filter((s) => s.roles.includes(role));
   const [, section = 'overview', ...rest] = route.split('/');
   const current = SECTIONS.find((s) => s.key === section);
   const [menuOpen, setMenuOpen] = useState(false);
   const heading = useRef<HTMLHeadingElement>(null);
   useEffect(() => { heading.current?.focus(); setMenuOpen(false); }, [section]);
+  useEffect(() => {
+    if (!menuOpen) return;
+    const close = (e: KeyboardEvent) => { if (e.key === 'Escape') setMenuOpen(false); };
+    window.addEventListener('keydown', close);
+    return () => window.removeEventListener('keydown', close);
+  }, [menuOpen]);
+
+  const allowed = (key: string) => SECTIONS.some((s) => s.key === key && s.roles.includes(role));
+  const who = me.membership!.displayName ?? me.email;
+  const group = current ? groupOf(current.key) : null;
 
   return (
-    <div className="shell">
+    <div className={menuOpen ? 'app-shell more-open' : 'app-shell'}>
       <a className="skip" href="#main">Skip to content</a>
-      <header className="topbar">
-        <span className="brand">Made by Marq</span>
-        <button type="button" className="menu-btn secondary" aria-expanded={menuOpen} aria-controls="nav" onClick={() => setMenuOpen((x) => !x)}>Menu</button>
-        <span className="who muted small">{me.membership!.displayName ?? me.email} · {role}{me.providerMode !== 'live' ? ` · ${me.providerMode} providers` : ''}</span>
-        <SignOut />
-      </header>
-      <nav id="nav" aria-label="Sections" className={menuOpen ? 'open' : ''}>
-        <ul>
-          {nav.map((s) => (
-            <li key={s.key}><a href={`/app/${s.key}`} aria-current={s.key === section ? 'page' : undefined}>{s.label}</a></li>
-          ))}
-        </ul>
-      </nav>
-      <main id="main" tabIndex={-1}>
-        <h1 ref={heading} tabIndex={-1}>{current?.label ?? 'Not found'}</h1>
+      <SideNav allowed={allowed} current={section} open={menuOpen} who={who} role={role} mode={me.providerMode} signOut={<SignOut className="secondary sm signout" />} />
+      <main id="main" className="main" tabIndex={-1}>
+        <div className="mtop"><Wordmark /><span className="row"><ModePill mode={me.providerMode} /><SignOut className="secondary sm" /></span></div>
+        <div className="top">
+          <div>{group ? <p className="eyebrow">{group}</p> : null}<h1 ref={heading} tabIndex={-1}>{current?.label ?? 'Not found'}</h1></div>
+        </div>
         {!current ? <Failure failure={{ kind: 'not_found', message: 'That page does not exist.' }} />
           : !current.roles.includes(role) ? <Failure failure={{ kind: 'denied', message: 'This section is for the owner and managers.' }} />
             : <Section name={section} rest={rest} me={me} go={go} refresh={refresh} />}
       </main>
+      <BottomBar allowed={allowed} current={section} moreOpen={menuOpen} onMore={() => setMenuOpen((x) => !x)} />
       <StepUp email={me.email} />
     </div>
   );
@@ -985,4 +991,4 @@ function Analytics({ owner }: { owner: boolean }) {
   );
 }
 
-createRoot(document.getElementById('root')!).render(<StrictMode><App /></StrictMode>);
+createRoot(document.getElementById('root')!).render(<StrictMode><AuthBrand.Provider value={<Wordmark className="auth-brand" />}><App /></AuthBrand.Provider></StrictMode>);

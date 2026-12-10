@@ -89,6 +89,38 @@ All four were found by reading code and were not executed (labelled **confirmed*
 - **OT-CAL-01:** the Google Cloud client, the three variables, and confirming Workspace or Gmail.
 - **DEV-054** offers these holds to leads over WhatsApp. Holds already carry a `lead_id` column for it.
 
+## 2026-12-10: DEV-021 design system and shell
+
+**Branch:** `claude/dev-021-design-system` (draft PR; not merged or deployed). Built after the owner approved OT-DESIGN-01: white page, cream for raised surfaces only, Fraunces for the Overview title, and no changes to the DEV-020 previews.
+
+### Done
+
+- **Design system:** added `ops-app/src/ui/`:
+  - `tokens.css` holds the 03 §0 tokens;
+  - `ops.css` restyles the shared classes (buttons, inputs, chips, notes, states, cards, tables, tabs, stages, dialog) to match the previews;
+  - `nav.ts`, `shell.tsx` and `icons.tsx` hold the navigation;
+  - `brand.ts` holds the sign-in brand slot.
+- **Shell:** desktop (≥1100px) shows the grouped sidebar: Today, Sell, Deliver, Business. The active item is cream with a gold bar. Tablet (700–1099px) shows a 72px icon rail with the mark. Phones (<700px) get a top row with the wordmark, the test-mode pill and Sign out, plus a bottom bar (Overview, Outreach, Projects, More). "More" opens every section in a sheet, and Escape closes it.
+  - Billing and Agents join their groups when those screens ship.
+  - Each section shows its group as an eyebrow above the Fraunces title.
+- **Wordmark:** the ops sidebar, phone top row and sign-in pages use the charcoal wordmark. The sign-in pages are white, with a raised card and a gold top bar.
+- **Portal scope:** only the ops entry imports `ui/ops.css`. The client portal keeps `styles.css` unchanged. Its sign-in gets no brand from `ui/brand.ts`, so it keeps the text brand.
+- **B-14:** the `styles.css` header no longer says "System fonts". It now names the self-hosted Fraunces and Inter.
+- **Browser tests:** updated only where the UI changed. The phone menu button is now "More", and the nav order follows the groups, so Analytics now comes before Team.
+
+### Evidence
+
+- **confirmed:** `tests/ops/browser.test.ts` passes (18 tests), with axe WCAG 2.1 AA checks at phone, tablet and desktop on every section, sign-in, account setup and reset.
+- **confirmed:** the full suite passes (265 tests). `npm run lint`, `tsc -b`, the server `tsc`, `npm run build` and `npm run build:ops` all pass. oxlint adds no new warnings.
+- **confirmed:** the portal has no visual regression.
+  - Its built stylesheet is byte-identical before and after (same hashed file).
+  - Screenshots before and after are pixel-identical for 9 views: the portal sign-in, a portal home with a proposal, and the public questionnaire, each at 390, 820 and 1366px.
+- **confirmed:** text contrast on white ranges from 5.9:1 (gold-ink) to 17.2:1 (ink). The lowest chip is 4.7:1 (OK).
+
+### Outstanding
+
+- The new layouts are later briefs: Overview v2 (DEV-030), the deal board (DEV-031) and Billing (DEV-040). This change restyles the existing screens but does not add those layouts.
+
 ## 2026-12-10: DEV-020 design previews for owner approval
 
 ### Done
