@@ -43,6 +43,9 @@ export class ConnectorError extends ProviderError {
   }
 }
 
+/** Provider answers that mean the action was not performed. */
+const PRE_EXECUTION_CODES: ReadonlySet<string> = new Set(['rate_limited', 'provider_outage', 'auth_expired', 'permission_denied', 'not_configured', 'not_found', 'invalid']);
+
 const FAILURE_TEXT: Record<SimulatedFailure, string> = {
   rate_limited: 'rate limit reached (fixture); retry later',
   provider_outage: 'provider unavailable (fixture outage); retry later',
@@ -205,8 +208,9 @@ export interface AuthorizationStore {
 /** Wraps an adapter so guarded methods need a valid, unused, unexpired
  *  token for this installation, connector, action class and exact payload.
  *  The token is claimed atomically in the database before the call; it is
- *  spent when the call succeeds and released after a failed call, so a
- *  retry (same idempotency key) can reuse it until it expires. */
+ *  spent when the call succeeds, and released only when the provider
+ *  refused before acting (so a retry can reuse it until it expires). An
+ *  ambiguous failure keeps it spent (fail closed). */
 export function guardAdapter<T extends ConnectorAdapterBase>(adapter: T, spec: GuardSpec<T>, scope: ConnectorScope, store: AuthorizationStore): T {
   return new Proxy(adapter, {
     get(target, prop, recv) {
@@ -225,7 +229,12 @@ export function guardAdapter<T extends ConnectorAdapterBase>(adapter: T, spec: G
         try {
           out = await v.call(target, input, ...rest);
         } catch (err) {
-          await claim.release();
+          // Release only when the provider definitively refused BEFORE acting
+          // (rate limit, expired auth, permission, outage answer, not configured).
+          // Any other failure (timeout, network, unknown) may have executed a
+          // spend, publish or DNS change, so the token stays spent: fail closed,
+          // and a retry needs a fresh authorization.
+          if (err instanceof ConnectorError && PRE_EXECUTION_CODES.has(err.code)) await claim.release();
           throw err;
         }
         await claim.complete();
