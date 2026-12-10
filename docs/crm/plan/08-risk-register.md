@@ -41,7 +41,7 @@
 | R-25 | **Invented expertise**: the diagnostic or an agent states regulatory, legal or industry facts it cannot support | 3 | 3 | 9 | Evidence labels on every finding; `unknown` and `specialist_needed` kinds; owner approval of each diagnostic; agents draft only | DEV-125, DEV-151 |
 | R-26 | **Invented prices**: hundreds of catalog rows get confident numbers with no basis | 3 | 3 | 9 | Every row starts `unapproved`; nulls where the source has no number; owner confirms any unapproved price used on a proposal | DEV-130, DEV-132, D-28 |
 | R-27 | **The source catalogs are missing** (not in any repository) | 3 | 2 | 6 | OT-BRIEF-01; schemas ship without seed data; nothing is invented to fill the gap | OT-BRIEF-01 |
-| R-28 | **Navigation change regresses an approved design** (drawer vs. the bottom bar approved Dec 10) | 2 | 2 | 4 | Previews first (DEV-110); DEV-112 behind D-24; the old shell is kept until sign-off | D-24 |
+| R-28 | **Navigation change regresses an approved design** (drawer vs. the bottom bar approved Dec 10) | 2 | 2 | 4 | Owner chose the drawer (D-24, Dec 10). Previews first (DEV-110, PR #40); DEV-112 is built only after the visuals are approved; the old shell is kept until then | D-24 (decided) |
 | R-29 | **Practice data leaks into real analytics, or a practice project sends something** | 2 | 3 | 6 | `is_demo` enforced in `wrapProvider` and `agentGate`, not the UI; analytics exclusion tested | DEV-142 |
 | R-30 | **The Scaling Map shows fabricated progress or readiness** | 2 | 3 | 6 | Server-side figures only, each with a `source`; planned items labelled; list-view equivalent | DEV-120 |
 | R-31 | **Duplicate agent execution** of the same task | 2 | 2 | 4 | Unique idempotency key on dispatch; one in-flight run per task | DEV-151 |

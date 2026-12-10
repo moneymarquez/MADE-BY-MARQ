@@ -209,5 +209,5 @@ The defaults depend on D-13:
 - `wrapProvider` (outbox), the pay and e-sign paths and `agentGate` refuse demo clients outside fixture mode. UI hiding is secondary.
 
 ### ADR-18: Navigation follows the owner's decision, behind previews
-- The drawer (D-24) changes an approved design, so it ships only after DEV-110 previews and a written choice.
+- **Decided Dec 10:** the owner chose the left drawer (D-24), changing the approved bottom bar and icon rail. It ships only after the owner approves the visuals from the DEV-110 previews (PR #40).
 - Until then, DEV-100 repairs the approved shell.

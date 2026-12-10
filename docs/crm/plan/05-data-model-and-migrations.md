@@ -64,6 +64,7 @@ The applied set on main at `361f10a` is 0001–0010 and 0012–0014. **Number 00
 | `0012_intake` | M-0012 | As proposed |
 | `0013_messaging` | M-0013 | Plus delivery columns for WhatsApp |
 | `0014_scheduling` | M-0014 | Calendar connections, OAuth states, holds, sync |
+| `0015_diagnostics` | M-116 (DEV-125 part) | **Draft PR #41, not merged.** Business profiles, diagnostics, findings, recommendations, roadmap; approval kind `diagnostic`. `question_modules` comes with DEV-126. Roadmap column is `window_days`. |
 
 **Renumbering:** the unbuilt Dec 9 proposals (deal fields, people and labels, qualification, discovery, agent usage, KPIs, onboarding requirements, billing extensions, RLS) keep their **names** but lose their numbers. Each takes the next free number when it is built, in build order. The table below uses **M-1xx** labels for the Dec 10 proposals to avoid any clash.
 

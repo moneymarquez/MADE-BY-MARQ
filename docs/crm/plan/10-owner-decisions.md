@@ -2,6 +2,8 @@
 
 Each decision has a recommendation, what it blocks, and its status. **Already decided** items are recorded so they are not reopened silently.
 
+**Dec 10 decisions:** see the [consolidated table](#december-10-brief-consolidated-decision-table-d-24d-37) (ID, question, options, recommendation, why, blocks, changeable later).
+
 **Answering:** reply with the ID and your choice, for example "D-01: white". Your answers get recorded in the matching OT entry and in PROGRESS.md.
 
 ## Already decided
@@ -22,6 +24,7 @@ Each decision has a recommendation, what it blocks, and its status. **Already de
 | D-00e | Calls default to **1 hour**, up to **2 hours**; busy-day heads-up at 3+ calls; weekday hours | Owner, Dec 10 (#35) |
 | D-00f | Duplicate leads (same email or phone) are **flagged for review, never auto-merged** | Owner, Dec 10 (#34) |
 | D-00g | Made by Marq is **industry-agnostic**: playbooks are optional packages, never limits | Dec 10 brief amendment |
+| D-24 | **Left hamburger drawer** replaces the bottom bar and tablet icon rail. The look is Apple-inspired, in white, cream and gold. The visuals are approved from the DEV-110 previews before the redesign is built. | Owner, Dec 10 (chat) |
 
 Rows D-01, D-03, D-09, D-10, D-15, D-16 and D-17 below are kept for history; their status is **decided** as above.
 
@@ -65,33 +68,26 @@ Rows D-01, D-03, D-09, D-10, D-15, D-16 and D-17 below are kept for history; the
 | **D-22** | Allow vendor documentation hosts in this environment's network settings for research? | **Yes, read-only docs hosts only.** It lets DEV-002 verify the facts marked unverified. Optional. | DEV-002 |
 | **D-23** | Which six agent roles go forward | **Orchestrator, Marketing (Made by Marq only), SEO (rules), Design** to review. **Assistant deferred. Backend rejected as an agent.** | DEV-072 |
 
-## December 10 brief: new decisions (D-24…D-37)
+## December 10 brief: consolidated decision table (D-24…D-37)
 
-Recommended defaults are given; **none is decided until the owner answers.** None of them reverses an earlier approval silently. Where a recommendation changes something already approved, the row says so.
+This is the **one place** to answer the Dec 10 decisions; the other plan files link here. Reply with the ID and your choice, for example "D-25: yes". Only **D-24** is decided. The rest are recommendations until you answer. Where a recommendation would change something you already approved, the row says so. "Can change later" means how expensive it is to reverse once built.
 
-### The twelve questions from the redesign brief
-
-| ID | Question | Recommendation | Blocks |
-|---|---|---|---|
-| **D-24** | Left hamburger drawer, or a dropdown menu? | **Left drawer at every width.** It holds six groups without crowding and works one-handed on a phone. **Note: this changes the bottom bar and icon rail you approved on Dec 10 (OT-DESIGN-01).** Decide from the DEV-110 previews. Until then, DEV-100 fixes the current bar. | DEV-112 |
-| **D-25** | Pin the navigation on desktop? | **Yes, pinned on screens ≥1100px**, collapsible; drawer below that. | DEV-112 |
-| **D-26** | Backend builder and future AI roles | **Confirm D-23:** Backend is a builder (Claude Code), not an in-app agent. Add **Sales, Customer Support, Operations, Analytics** as *planned* roles; none enters review until Orchestrator and Design are certified. | DEV-150 |
-| **D-27** | Service phases vs. complexity tiers | **Keep both as separate fields** (the source catalog's six phases, and Basic/Intermediate/Advanced). Proposal options (Essential/Growth/Scale) are a third, separate thing. | DEV-130 |
-| **D-28** | Who owns each service category, and who approves hours, costs and prices? | **Owner approves every price and cost version.** Manager may edit drafts. Every imported row starts unapproved; nothing goes into a proposal unconfirmed. | DEV-130, DEV-132, DEV-160 |
-| **D-29** | Diagnostic before proposal: required or advisory? | **Advisory at first:** a soft "No approved diagnostic" note the owner can override with a reason. Make it required after 5 real diagnostics. | DEV-125 |
-| **D-30** | Practice projects | **Yes**, in a practice client flagged `is_demo`, blocked at the provider layer from any message, payment, signature, spend or model call. Excluded from analytics. | DEV-142 |
-| **D-31** | Where does the Academy live? | **Automation → Agents**; certification inside each agent's page; Team keeps people only. | DEV-150 |
-| **D-32** | Guide depth and content approval | **Eight-answer Explain for every screen; ten Guided workflows.** Drafts show a "not reviewed" badge; the owner approves each guide version. | DEV-121, DEV-122 |
-| **D-33** | Real client names in demo data? | **No.** Synthetic names only, in tests, previews and practice projects. | DEV-110, DEV-142 |
-| **D-34** | Mobile onboarding navigation | **Onboarding inside the drawer** (Delivery group) plus an Overview card when items wait for review; no separate bottom tab. | DEV-112 |
-| **D-35** | Billing navigation and timing | **Show Billing only when DEV-040 ships**, owner-only until D-11 is answered. Build DEV-040 after DEV-113. | DEV-040, DEV-112 |
-
-### Universal scaling engine
-
-| ID | Question | Recommendation | Blocks |
-|---|---|---|---|
-| **D-36** | Industry model | **Free-text industry plus optional NAICS code.** Six starter playbooks as drafts; none required; agents may draft extra question modules for unknown industries, approved by you before use. | DEV-126, DEV-135 |
-| **D-37** | AI receptionist provider | **Undecided until research** (DEV-162). Fixture interface first; no account, number or spend. Counsel review of call recording (OT-LEGAL-02) before any pilot. | DEV-162 |
+| ID | Plain question | Options | Recommendation | Why | Blocks | Can change later? |
+|---|---|---|---|---|---|---|
+| **D-24** | How do you move between sections on phone, tablet and desktop? | A. Left hamburger drawer · B. Keep the bottom bar and icon rail · C. Dropdown menu | **DECIDED (owner, Dec 10): A, a left drawer.** It replaces the bottom bar and the tablet icon rail and changes OT-DESIGN-01 by your choice. Look and feel: Apple-inspired calm in white, cream and gold. You approve the visuals from the DEV-110 previews (PR #40) before DEV-112 builds it. | Six groups don't fit in a bottom bar, and one-handed reach is good from a left edge. | DEV-112 (after you approve the visuals) | Yes. It is UI only; switching back costs about one shell PR. |
+| **D-25** | On a big screen, should the menu stay open (pinned)? | A. Pinned sidebar at 1100 px and wider, collapsible · B. Drawer at every width | **A.** Both are shown in the PR #40 toolbar. | On a desktop the menu is always one glance away; phones and tablets still get the drawer. | DEV-112 | Yes. It is a CSS and layout switch. |
+| **D-26** | Is "Backend" an in-app AI agent, and which other AI roles are planned? | A. Backend is a builder (Claude Code), not an in-app agent · B. Backend is an in-app agent | **A** (confirms D-23). List Sales, Customer Support, Operations and Analytics as **planned** roles. None goes to review until Orchestrator and Design are certified. | An in-app agent that changes code or infrastructure is too much access to give away. | DEV-150 | Yes. Roles are registry rows. |
+| **D-27** | Should service phases and complexity tiers be one field or two? | A. Two separate fields, phase and complexity (proposal options are a third) · B. Merge them | **A.** | They answer different questions: *when* in the journey vs. *how hard*. Merging them loses information. | DEV-130 | Hard. Splitting after data exists needs a migration. |
+| **D-28** | Who approves service hours, costs and prices? | A. Owner approves every price and cost version; managers edit drafts · B. Managers can approve too | **A.** Every imported catalog row starts *unapproved* and can't go into a proposal until approved. | Prices are commitments to clients. Nothing invented should reach one. | DEV-130, DEV-132, DEV-160 | Yes. It is a permission setting. |
+| **D-29** | Must a client have an approved diagnostic before a proposal? | A. Advisory: a soft note you can dismiss · B. Required gate · C. Neither | **A for now.** Make it required after 5 real diagnostics. DEV-125 builds A. | A hard gate before the diagnostic is proven would slow sales. | DEV-125 (built as A), DEV-132 | Yes. Advisory to required is a small change. |
+| **D-30** | Allow practice projects to learn on without risk? | A. Yes, in a practice client flagged `is_demo` that can never send, charge, sign, spend or call a model · B. No | **A.** Practice data is left out of analytics. | Safe training for staff and agents. | DEV-142 | Yes. |
+| **D-31** | Where does agent training (the Academy) live? | A. Automation → Agents, with certification on each agent's page · B. Team · C. A separate Academy section | **A.** Team keeps people only. | Certification belongs with the agent it certifies. | DEV-150 | Yes. It is a navigation change. |
+| **D-32** | How deep should in-app guides go, and who approves them? | A. An eight-answer Explain sheet for every screen, plus ten Guided workflows; you approve each guide version · B. Lighter tooltips only | **A.** Drafts show a "not reviewed" badge until approved. | Staff and clients can see how each step works, and what is live versus planned. | DEV-121, DEV-122 | Yes. It is content. |
+| **D-33** | Can real client names appear in demos, previews or tests? | A. No, synthetic names only · B. Yes | **A.** Already followed in every PR. | Privacy. | DEV-110, DEV-142 | n/a (a rule) |
+| **D-34** | Where does Onboarding go on a phone? | A. In the drawer (Delivery group) plus an Overview card when items wait · B. A separate tab | **A.** | Consistent with D-24, and the Overview card shows when something waits. | DEV-112 | Yes. |
+| **D-35** | When does Billing appear in the menu? | A. Only once DEV-040 ships, owner-only until D-11 · B. Now, as a placeholder | **A.** | No section that does nothing. | DEV-040, DEV-112 | Yes. |
+| **D-36** | How are industries modelled? | A. Free-text industry plus an optional NAICS code, with optional draft playbooks · B. A fixed industry list | **A.** DEV-125 is built this way (no list). | Any business must fit, including industries we haven't seen. | DEV-126, DEV-135 | Hard. Moving to a fixed list later would break existing records. |
+| **D-37** | Which AI receptionist provider? | A. Decide after research; build a fixture interface first · B. Pick a vendor now | **A.** No account, phone number or spend. Counsel reviews call recording first (OT-LEGAL-02). | Prices and capabilities aren't verified (OT-NET-01). | DEV-162 | Yes. It sits behind an adapter. |
 
 ### Still open from December 9 (unchanged recommendations)
 

@@ -4,6 +4,43 @@ Newest first. Each entry records what changed, what was verified and how, what i
 
 Evidence labels: **confirmed** (a test or command in this repository showed it), **inferred** (follows from code that was read, not executed end to end), **unverified** (needs a live service or the owner).
 
+## 2026-12-10 (later): owner direction applied; Phase 0, DEV-110 and DEV-125 in draft PRs
+
+**Branch:** `claude/new-session-y02hvu` (PR #37, docs only, not merged).
+
+### Owner direction recorded (Dec 10, chat)
+- **D-24 decided:** a left hamburger drawer replaces the bottom bar and tablet icon rail. The look is Apple-inspired in white, cream and gold. The visuals are approved from the DEV-110 previews before the redesign is built.
+- **Authorized:** DEV-100, DEV-101, the DEV-110 previews, and the DEV-125 work.
+- **Priority order given** (12 items). It is reconciled with the dependencies and split into parallel lanes in [07 §C.1](plan/07-task-tracker.md#c1-owner-priority-order-reconciled-with-the-real-dependencies).
+- **Catalogs and the redesign brief:** these will be stored as versioned source documents in `madebymarq-workspace`. They are starting points, not limits, and no prices, costs or capabilities will be invented.
+- **`madebymarq-workspace` is the coordination and handoff hub** for every session (Progress and Open Tasks). The **only** owner-task register is `ops/owner-tasks/README.md`; the workspace and the plan link to it.
+
+### Work completed
+| Item | PR | CI |
+|---|---|---|
+| DEV-100 phone shell repairs | #38 (draft) | green |
+| DEV-101 empty states + New Project from a client | #39 (draft) | green |
+| DEV-110 static previews (64 screenshots, axe 0) | #40 (draft) | green |
+| DEV-125 business profile and diagnostic v1 (migration 0015) | #41 (draft) | running at the time of writing |
+
+PR #37 corrections:
+- a consolidated D-24…D-37 decision table: ID, question, options, recommendation, why, blocks, can change later;
+- an owner dashboard plus a full 32-row register index in `ops/owner-tasks/README.md`, including what blocks staging, production and each integration, and short step-by-step sections for the 11 tasks that had none;
+- the duplicate owner list removed from `07`;
+- C-1, R-28 and ADR-18 marked decided;
+- the 0015 migration recorded in `05`.
+
+### Evidence
+- **confirmed:** local full suites, type checks, lint and builds on each branch. CI is listed above.
+- **confirmed:** the owner-task counts (32 total: 19 open, 3 decision needed, 7 blocked, 3 done or closed) come from a script run over the register index.
+
+### Not verified
+Everything runs on fixtures. Nothing is deployed and no integration is active.
+
+### Next
+1. DEV-126 (adaptive questionnaires) on its own branch, after DEV-125.
+2. Owner: review #37–#41, approve the PR #40 visuals, answer D-25…D-37, and send the catalogs (OT-BRIEF-01).
+
 ## 2026-12-10: December 10 master brief reconciled (Business Scaling Engine)
 
 ### Done

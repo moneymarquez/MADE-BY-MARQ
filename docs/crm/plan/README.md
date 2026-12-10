@@ -107,7 +107,7 @@ Prepared from `MADE-BY-MARQ@361f10a` and the same reference revisions as above. 
 | 8 | Dependency-aware task tracker | [07](07-task-tracker.md), graph in [06](06-implementation-briefs.md#dependency-graph-dev-1xx) |
 | 9 | Risk register | [08, R-25…36](08-risk-register.md#december-10-additions-r-25r-36) |
 | 10 | Test plan | [09 §5–6](09-test-plan.md#5-dec-10-end-to-end-synthetic-scenario) |
-| 11 | Owner decision register | [10, D-24…37](10-owner-decisions.md#december-10-brief-new-decisions-d-24d-37) |
+| 11 | Owner decision register | [10, D-24…37](10-owner-decisions.md#december-10-brief-consolidated-decision-table-d-24d-37) |
 | 12 | Design preview requirements | [design-previews README](../design-previews/README.md#next-round-dev-110-preview-requirements-december-10-brief-not-started) |
 | 13 | AI service catalog schema | [12 §3](12-scaling-engine-spec.md#3-universal-service-catalog) |
 | 14 | AI automation registry schema | [12 §4](12-scaling-engine-spec.md#4-ai-automation-module-registry) |
@@ -123,5 +123,6 @@ Prepared from `MADE-BY-MARQ@361f10a` and the same reference revisions as above. 
    - diagnostic, adaptive questions, catalogs, module registry, Scaling Map, Explain, practice projects;
    - all specified as additive tables and screens on top of what exists.
 4. **Three source documents are missing** (OT-BRIEF-01). The catalogs will not be filled with invented services or prices.
-5. **One conflict needs you first:** the drawer navigation (D-24) changes the design you approved on Dec 10. DEV-100 fixes the current shell's mobile bugs meanwhile.
+5. **The navigation conflict is resolved:** you chose the drawer on Dec 10 (D-24). The visuals are approved from the DEV-110 previews (PR #40) first. DEV-100 (PR #38) fixes the current shell meanwhile.
+6. **Answer the open decisions in one place:** the [consolidated D-24…D-37 table](10-owner-decisions.md#december-10-brief-consolidated-decision-table-d-24d-37). **Owner tasks** live only in the [owner dashboard](../../ops/owner-tasks/README.md#owner-dashboard-as-of-2026-12-10).
 
