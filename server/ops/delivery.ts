@@ -15,7 +15,7 @@ import { createDeliveryDraft } from './deliveries';
 // (capture → triage → assign; members may only move status). ecodemarq
 // Projects/BPO structures informed task evidence and review states.
 
-async function projectScope(c: Tx | Ctx['db'], ctx: Ctx, projectId: string) {
+export async function projectScope(c: Tx | Ctx['db'], ctx: Ctx, projectId: string) {
   const p = await one<{ id: string; organization_id: string; client_id: string; engagement_id: string; status: string }>(c, `select * from ops.projects where id=$1`, [projectId]);
   if (!p) throw notFound('project');
   const m = await assertClientAccess(ctx, c, p.client_id);
@@ -150,7 +150,7 @@ export async function createTask(ctx: Ctx, projectId: string, i: { title: string
   });
 }
 
-async function checkAssignee(c: Tx, orgId: string, projectId: string, a: { kind: 'membership' | 'agent'; id: string }, actorRole: string) {
+export async function checkAssignee(c: Tx, orgId: string, projectId: string, a: { kind: 'membership' | 'agent'; id: string }, actorRole: string) {
   if (actorRole === 'staff') throw invalid('Assignments are made by an owner or manager.');
   if (a.kind === 'membership') {
     const mem = await one<{ status: string; role: string }>(c, `select status, role from ops.memberships where id=$1 and organization_id=$2`, [a.id, orgId]);
@@ -183,7 +183,13 @@ const STAFF_MOVES: Record<string, string[]> = {
 /** Members move only status (Dispatch rule); prerequisites and evidence are
  *  enforced; only owner/manager complete a task out of review. */
 export async function moveTask(ctx: Ctx, taskId: string, status: string, expectedVersion: number, evidence?: Array<{ label: string; ref: string }>) {
-  return tx(ctx.db, async (c) => {
+  return tx(ctx.db, (c) => moveTaskIn(c, ctx, taskId, status, expectedVersion, evidence));
+}
+
+/** The task move rules, inside the caller's transaction (workflow runs use
+ *  this so a run and its task change together). */
+export async function moveTaskIn(c: Tx, ctx: Ctx, taskId: string, status: string, expectedVersion: number, evidence?: Array<{ label: string; ref: string }>) {
+  {
     const t = await one<{ id: string; project_id: string; status: string; version: number; assignee_kind: string | null; assignee_id: string | null; evidence_required: boolean; evidence: unknown[] }>(c, `select * from ops.tasks where id=$1 for update`, [taskId]);
     if (!t) throw notFound('task');
     const { m } = await projectScope(c, ctx, t.project_id);
@@ -201,7 +207,7 @@ export async function moveTask(ctx: Ctx, taskId: string, status: string, expecte
     await c.query(`update ops.tasks set status=$2, evidence=$3, version=version+1, updated_at=now() where id=$1`, [taskId, status, JSON.stringify(ev)]);
     await audit(c, ctx, { action: 'task.move', subjectType: 'task', subjectId: taskId, outcome: 'succeeded', metadata: { from: t.status, to: status } });
     return { ok: true };
-  });
+  }
 }
 
 export async function tasksFor(ctx: Ctx, f: { projectId?: string; mine?: boolean; status?: string }) {
