@@ -1,5 +1,6 @@
 import { handleApi } from './router';
 import { handlePay, parsePayConfig, RateLimiter } from './lib/pay';
+import { handleIntake, intakeLimiter, parseIntakeConfig } from './lib/intake';
 import type { Env as ApiEnv } from './lib/supabase';
 
 // Cloudflare Worker entry point for Made by Marq.
@@ -25,11 +26,15 @@ interface Env extends ApiEnv {
   OPS_BROKER_SECRET?: string;
   PAY_PUBLIC_ORIGIN?: string;
   PAY_STRIPE_MODE?: string;
+  INTAKE_OPS_URL?: string;
+  INTAKE_BROKER_SECRET?: string;
+  INTAKE_PUBLIC_ORIGIN?: string;
 }
 
 // Per-isolate only, so weaker than the Node server's limiter; the Worker is
 // the rollback path, and the billing upstream applies its own limits as well.
 const limiter = new RateLimiter();
+const intakeLimits = intakeLimiter();
 
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
@@ -42,6 +47,17 @@ export default {
       return handlePay(request, problems.length ? null : pay, ip, {
         fetch: (input, init) => fetch(input, init),
         limiter,
+        log: (m) => console.log(JSON.stringify(m)),
+      });
+    }
+    if (url.pathname === '/api/intake') {
+      const problems: string[] = [];
+      const intake = parseIntakeConfig(env as unknown as Record<string, string | undefined>, problems);
+      if (problems.length) console.error(JSON.stringify({ msg: 'intake config invalid', problems }));
+      const ip = request.headers.get('cf-connecting-ip') ?? 'unknown';
+      return handleIntake(request, problems.length ? null : intake, ip, {
+        fetch: (input, init) => fetch(input, init),
+        limiter: intakeLimits,
         log: (m) => console.log(JSON.stringify(m)),
       });
     }

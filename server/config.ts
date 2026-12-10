@@ -2,6 +2,7 @@ import { resolve } from 'node:path';
 import type { Env } from '../worker/lib/supabase';
 import { DEFAULT_BOOKING_TIMEZONE } from '../worker/lib/scheduling';
 import { parsePayConfig, type PayConfig } from '../worker/lib/pay';
+import { parseIntakeConfig, type IntakeConfig } from '../worker/lib/intake';
 
 // Runtime configuration for the Node.js server.
 //
@@ -49,6 +50,9 @@ export interface ServerConfig {
    *  configured, which makes /api/pay/* answer 503 and the page show a
    *  contact fallback. Independent of BACKEND_MODE. */
   pay: PayConfig | null;
+  /** Quiz intake broker (worker/lib/intake.ts, D-17). Null when not
+   *  configured, which makes /api/intake answer 503. */
+  intake: IntakeConfig | null;
 }
 
 export class ConfigError extends Error {}
@@ -130,6 +134,7 @@ export function loadConfig(raw: RawEnv = process.env): ServerConfig {
   if (!Number.isInteger(maxBodyBytes) || maxBodyBytes <= 0) problems.push('MAX_BODY_BYTES must be a positive integer');
 
   const pay = parsePayConfig(raw, problems);
+  const intake = parseIntakeConfig(raw, problems);
 
   if (problems.length) {
     throw new ConfigError(`Invalid configuration:\n  - ${problems.join('\n  - ')}`);
@@ -153,5 +158,6 @@ export function loadConfig(raw: RawEnv = process.env): ServerConfig {
       BOOKING_TIMEZONE: bookingTz,
     },
     pay,
+    intake,
   };
 }

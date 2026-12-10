@@ -139,6 +139,7 @@ export function connectorHealth(ctx: Ctx, ops: Awaited<ReturnType<typeof operati
     payments: state(f.payments),
     calendar: state(f.calendar),
     agents: state(f.agentActions),
+    whatsapp: state(f.whatsapp),
     esign: mode === 'fixture' ? 'fixture' : 'configured',
     queue: ops ? (ops.queue.dead > 0 ? 'failed' : (ops.queue.oldest_s ?? 0) > 900 ? 'stale' : 'ok') : 'unknown',
     degraded,

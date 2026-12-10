@@ -8,7 +8,7 @@ import { migrationStatus, one } from './db';
 import * as sys from './system';
 import type { Ctx, Principal } from './context';
 import type { Providers } from './providers';
-import { FIXTURE_DOCUSEAL_SECRET, FIXTURE_STRIPE_SECRET, signStripeLike } from './providers';
+import { FIXTURE_DOCUSEAL_SECRET, FIXTURE_STRIPE_SECRET, signStripeLike, type FixtureState } from './providers';
 import { ApiError, fromPg, unauthenticated } from './errors';
 import { createVerifier, type VerifyAccessToken } from './auth/jwt';
 import { IdpError, type IdentityProvider } from './auth/idp';
@@ -29,6 +29,9 @@ import * as appr from './approvals';
 import * as an from './analytics';
 import * as portal from './portal';
 import * as pay from './pay';
+import * as intake from './intake';
+import * as wa from './messaging';
+import { safeEqual } from './crypto';
 import { transition, blockers, nextStage, STAGES, type EngagementRow } from './lifecycle';
 import { replay } from './outbox';
 import { assertClientAccess, member, requireRole } from './authz';
@@ -129,6 +132,9 @@ export async function buildOpsApp(deps: OpsAppDeps): Promise<FastifyInstance> {
   // and any single link.
   const payBrokerLimiter = new RateLimiter(cfg.environment === 'test' ? 100_000 : 600, 60_000);
   const payTokenLimiter = new RateLimiter(30, 60_000);
+  // All quiz submissions arrive from the website's one server; the
+  // per-visitor limit lives there. This only caps a runaway broker.
+  const intakeLimiter = new RateLimiter(cfg.environment === 'test' ? 100_000 : 120, 60_000);
   const statics = await createStaticHandler(cfg.staticDir);
 
   const app = Fastify({ logger: false, bodyLimit: 8 * 1024 * 1024, trustProxy: true, genReqId: (req) => String(req.headers['x-request-id'] ?? randomUUID()).slice(0, 64) });
@@ -149,7 +155,7 @@ export async function buildOpsApp(deps: OpsAppDeps): Promise<FastifyInstance> {
     const isWebhook = req.url.startsWith('/api/webhooks/');
     // The pay broker is server to server (the website's own server), so it
     // carries no browser Origin; it is authenticated by bearer secret instead.
-    const isPayBroker = req.url.startsWith('/api/pay/');
+    const isPayBroker = req.url.startsWith('/api/pay/') || req.url === '/api/intake/quiz';
     if (req.method !== 'GET' && req.method !== 'HEAD' && req.url.startsWith('/api/') && !isWebhook) {
       const origin = req.headers.origin;
       if (!isPayBroker && origin !== cfg.publicOrigin) throw new ApiError(403, 'bad_origin', 'Cross-site request refused.');
@@ -161,7 +167,7 @@ export async function buildOpsApp(deps: OpsAppDeps): Promise<FastifyInstance> {
   app.decorateRequest('ctx', null as unknown as Ctx);
   app.addHook('preHandler', async (req) => {
     let principal: Principal = { kind: 'guest', organizationId: '', scope: 'anonymous' };
-    if (req.url.startsWith('/api/') && !req.url.startsWith('/api/webhooks/') && !req.url.startsWith('/api/pay/')) {
+    if (req.url.startsWith('/api/') && !req.url.startsWith('/api/webhooks/') && !req.url.startsWith('/api/pay/') && req.url !== '/api/intake/quiz') {
       const p = await resolveSession(db, cfg, readCookie(req, cookieName(cfg)), req.headers['x-ops-org'] as string | undefined);
       if (p) principal = p;
     }
@@ -173,13 +179,13 @@ export async function buildOpsApp(deps: OpsAppDeps): Promise<FastifyInstance> {
     if (api) return reply.status(api.status).send({ error: api.message, code: api.code, ...(api.details ? { details: api.details } : {}), correlation_id: req.id });
     const fe = err as { statusCode?: number; code?: string };
     if (fe.statusCode && fe.statusCode < 500) return reply.status(fe.statusCode).send({ error: 'Request not accepted.', code: fe.code ?? 'bad_request', correlation_id: req.id });
-    log({ level: 'error', msg: 'unhandled', path: req.url.split('?')[0].replace(/[0-9a-f-]{36}/gi, ':id').replace(/\/(q|claim)\/[^/]+/, '/$1/:token'), correlation_id: req.id, error: (err as Error).message });
+    log({ level: 'error', msg: 'unhandled', path: req.url.split('?')[0].replace(/[0-9a-f-]{36}/gi, ':id').replace(/\/(q|claim)\/[^/]+/, '/$1/:token').replace(/(\/webhooks\/docuseal\/[^/]+)\/[^/?]+/, '$1/:secret'), correlation_id: req.id, error: (err as Error).message });
     return reply.status(500).send({ error: 'Something went wrong. Try again; if it keeps happening, share this reference with the owner.', code: 'internal', correlation_id: req.id });
   });
 
   app.addHook('onResponse', async (req, reply) => {
     if (req.url.startsWith('/api/')) {
-      log({ level: 'info', msg: 'request', method: req.method, path: req.url.split('?')[0].replace(/[0-9a-f-]{36}/gi, ':id').replace(/\/(q|claim)\/[^/]+/, '/$1/:token'), status: reply.statusCode, ms: Math.round(reply.elapsedTime), correlation_id: req.id });
+      log({ level: 'info', msg: 'request', method: req.method, path: req.url.split('?')[0].replace(/[0-9a-f-]{36}/gi, ':id').replace(/\/(q|claim)\/[^/]+/, '/$1/:token').replace(/(\/webhooks\/docuseal\/[^/]+)\/[^/?]+/, '$1/:secret'), status: reply.statusCode, ms: Math.round(reply.elapsedTime), correlation_id: req.id });
     }
   });
 
@@ -202,6 +208,19 @@ export async function buildOpsApp(deps: OpsAppDeps): Promise<FastifyInstance> {
 
   // ── Health ────────────────────────────────────────────────────────────
   app.get('/healthz', async () => ({ status: 'ok', version: cfg.version }));
+  // What a payment made right now would be: real money (live), Stripe test
+  // mode, fixture, or nothing (off). Names and booleans only.
+  const paymentsState = () => ({
+    enabled: cfg.flags.payments,
+    paused: cfg.pay.paused,
+    mode: !cfg.flags.payments ? 'off' : providers.mode === 'fixture' ? 'fixture' : providers.payments.livemode ? 'live' : 'test',
+    live_approval_ref: cfg.liveApprovalRef ? 'set' : 'unset',
+  });
+  const paymentsBanner = () => {
+    const p = paymentsState();
+    const mode = p.mode === 'live' ? 'LIVE PAYMENTS: real money' : p.mode === 'test' ? 'Test payments (Stripe test mode)' : p.mode === 'fixture' ? 'Fixture payments (no provider)' : 'Payments off';
+    return p.paused && p.mode !== 'off' ? `${mode} · PAUSED: no new pay links or checkouts; webhooks still applied` : mode;
+  };
   app.get('/readyz', async (_req, reply) => {
     let database = 'ok';
     let migrations: { pending: string[]; drift: string[]; applied: number } | null = null;
@@ -213,7 +232,7 @@ export async function buildOpsApp(deps: OpsAppDeps): Promise<FastifyInstance> {
       database = 'unreachable';
     }
     const ok = database === 'ok' && statics.ready;
-    return reply.status(ok ? 200 : 503).send({ status: ok ? 'ok' : 'unavailable', checks: { database, static: statics.ready ? 'ok' : 'missing' }, migrations, manifest: runManifest(cfg) });
+    return reply.status(ok ? 200 : 503).send({ status: ok ? 'ok' : 'unavailable', banner: paymentsBanner(), payments: paymentsState(), checks: { database, static: statics.ready ? 'ok' : 'missing' }, migrations, manifest: runManifest(cfg) });
   });
 
   // ── Auth ──────────────────────────────────────────────────────────────
@@ -460,6 +479,17 @@ export async function buildOpsApp(deps: OpsAppDeps): Promise<FastifyInstance> {
     (ctx, { body }) => crm.createManualLead(ctx, body));
   route('POST', '/api/leads/:id/convert', { params: idParams, body: z.object({ clientId: uuid.optional() }) }, (ctx, { params, body }) => crm.convertLead(ctx, params.id, body));
   route('POST', '/api/leads/:id/disqualify', { params: idParams, body: z.object({ reason: shortText(300) }) }, (ctx, { params, body }) => crm.disqualifyLead(ctx, params.id, body.reason));
+  // WhatsApp (issue #21): owner/manager only; every send is owner-approved.
+  route('GET', '/api/leads/:id/whatsapp', { params: idParams }, (ctx, { params }) => wa.leadConversation(ctx, params.id));
+  route('POST', '/api/leads/:id/whatsapp/drafts', { params: idParams, body: z.object({ templateId: uuid.optional(), params: z.array(z.string().max(200)).max(10).optional(), text: z.string().trim().min(1).max(4096).optional(), idempotencyKey: z.string().min(8).max(120) }) },
+    (ctx, { params, body }) => wa.draftWhatsapp(ctx, params.id, body));
+  route('POST', '/api/leads/:id/whatsapp/timezone', { params: idParams, body: z.object({ timezone: z.string().max(64).nullable() }) }, (ctx, { params, body }) => wa.setThreadTimezone(ctx, params.id, body.timezone));
+  route('POST', '/api/leads/:id/whatsapp/opt-out', { params: idParams, body: z.object({ reason: shortText(300) }) }, (ctx, { params, body }) => wa.optOutLead(ctx, params.id, body.reason));
+  route('GET', '/api/whatsapp/templates', {}, (ctx) => wa.listTemplates(ctx));
+  route('POST', '/api/whatsapp/templates', { body: z.object({ name: z.string().regex(/^[a-z0-9_]{1,512}$/), language: z.string().regex(/^[a-z]{2,3}(_[A-Z]{2})?$/), category: z.enum(['utility', 'marketing', 'authentication']), bodyPreview: shortText(1024), paramCount: z.number().int().min(0).max(10) }) },
+    (ctx, { body }) => wa.saveTemplate(ctx, body));
+  route('POST', '/api/whatsapp/templates/:id/approve', { params: idParams, body: empty.optional() }, (ctx, { params }) => wa.approveTemplate(ctx, params.id));
+  route('POST', '/api/whatsapp/templates/sync', { body: empty.optional() }, (ctx) => wa.syncTemplates(ctx));
   route('POST', '/api/consents', { body: z.object({ email, channel: z.enum(['email', 'sms', 'phone', 'all']), kind: z.enum(['consent', 'suppression']), reason: shortText(300), source: shortText(60) }) }, (ctx, { body }) => crm.recordConsent(ctx, body));
   route('POST', '/api/consents/:id/lift', { params: idParams, body: empty.optional() }, (ctx, { params }) => crm.liftSuppression(ctx, params.id));
   const importRow = z.object({ sourceRef: shortText(100), businessName: z.string().max(200).default(''), contactName: z.string().max(200).nullish(), contactEmail: z.string().max(254).nullish(), contactPhone: z.string().max(40).nullish(), domain: z.string().max(200).nullish(), legacyStatus: z.string().max(30).optional(), receivedAt: iso.optional(), organizationSlug: z.string().max(63).optional() });
@@ -655,6 +685,16 @@ export async function buildOpsApp(deps: OpsAppDeps): Promise<FastifyInstance> {
     });
   }
 
+  // Quiz intake broker (issue #19, D-17): the website's server forwards a
+  // finished quiz. Same rule as the pay broker: any failed check gets the
+  // bare 404 of an unknown route.
+  app.post('/api/intake/quiz', async (req, reply) => {
+    if (!intake.intakeAuthorized(req.ctx, req.headers)) return reply.status(404).send({ error: 'Not found.', code: 'not_found' });
+    if (!intakeLimiter.allow(req.ip)) return reply.status(429).send({ error: 'Too many requests.', code: 'rate_limited' });
+    const r = await intake.quizIntake(req.ctx, req.body);
+    return reply.send({ ok: true, next_step: r.nextStep });
+  });
+
   // ── Provider webhooks (signature-authenticated, raw body) ─────────────
   const orgBySlug = async (slug: string) => {
     const o = await one<{ id: string }>(db, `select id from ops.organizations where slug=$1`, [slug]);
@@ -665,7 +705,11 @@ export async function buildOpsApp(deps: OpsAppDeps): Promise<FastifyInstance> {
     const orgId = await orgBySlug(params.org);
     const ev = providers.payments.verifyWebhook(req.rawBody ?? '', req.headers['stripe-signature'] as string | undefined);
     if (!ev) return reply.status(400).send({ error: 'invalid signature' });
-    if (!cfg.flags.payments) return reply.status(503).send({ error: 'payments disabled' }); // provider retries later
+    // Payments switched off: keep the verified receipt as `rejected` and
+    // answer 200, so Stripe does not queue retries (the receipt is the record
+    // to reconcile from). A pause (OPS_PAYMENTS_PAUSE) is not this: paused
+    // webhooks are applied normally.
+    if (!cfg.flags.payments) return { outcome: await com.rejectPaymentEvent(ctx, orgId, ev, 'payments_disabled') };
     return { outcome: await com.handlePaymentEvent(ctx, orgId, ev) };
   });
   // Google Calendar push notifications: empty body, authenticated by the
@@ -674,10 +718,37 @@ export async function buildOpsApp(deps: OpsAppDeps): Promise<FastifyInstance> {
     const ok = await sched.calendarPush(db, String(req.id), req.headers);
     return ok ? reply.status(200).send({ ok: true }) : reply.status(404).send({ error: 'Not found.', code: 'not_found' });
   });
-  route('POST', '/api/webhooks/docuseal/:org', { params: z.object({ org: z.string().max(63) }) }, async (ctx, { params, req, reply }) => {
+  // WhatsApp (Meta Cloud API). Live whenever the app secret is set (or in
+  // fixture mode), even with sending off, so opt-outs are always recorded.
+  const whatsappWebhookOn = () => cfg.providerMode === 'fixture' || Boolean(cfg.whatsapp.appSecret && cfg.whatsapp.verifyToken);
+  app.get('/api/webhooks/whatsapp/:org', async (req, reply) => {
+    // Meta's subscription handshake: echo hub.challenge when the verify token matches.
+    const q = req.query as Record<string, string | undefined>;
+    const token = cfg.whatsapp.verifyToken;
+    if (!whatsappWebhookOn() || !token) return reply.status(404).send({ error: 'Not found.', code: 'not_found' });
+    await orgBySlug(String((req.params as { org?: string }).org ?? '').slice(0, 63));
+    const challenge = q['hub.challenge'] ?? '';
+    if (q['hub.mode'] !== 'subscribe' || !safeEqual(q['hub.verify_token'] ?? '', token) || !/^[A-Za-z0-9_-]{1,200}$/.test(challenge)) {
+      return reply.status(403).send({ error: 'Verification failed.', code: 'forbidden' });
+    }
+    return reply.type('text/plain').send(challenge);
+  });
+  route('POST', '/api/webhooks/whatsapp/:org', { params: z.object({ org: z.string().max(63) }) }, async (ctx, { params, req, reply }) => {
+    if (!whatsappWebhookOn()) return reply.status(404).send({ error: 'Not found.', code: 'not_found' });
     const orgId = await orgBySlug(params.org);
-    const ev = providers.esign.verifyWebhook(req.rawBody ?? '', req.headers as Record<string, string | undefined>);
-    if (!ev) return reply.status(400).send({ error: 'invalid signature' });
+    if (!providers.whatsapp.verifyWebhook(req.rawBody ?? '', req.headers['x-hub-signature-256'] as string | undefined)) return reply.status(400).send({ error: 'invalid signature' });
+    return wa.handleWhatsappWebhook(db, ctx, orgId, req.rawBody ?? '');
+  });
+  // DocuSeal: the shared secret comes in the x-mbm-webhook-secret header or,
+  // where the plan can't add custom headers, as the URL's last segment. A
+  // state change is applied only after DocuSeal confirms it (commercial.ts).
+  const docusealWebhook = async (ctx: Ctx, params: { org: string; secret?: string }, req: FastifyRequest, reply: FastifyReply) => {
+    const orgId = await orgBySlug(params.org);
+    const ev = providers.esign.verifyWebhook(req.rawBody ?? '', req.headers as Record<string, string | undefined>, params.secret);
+    if (!ev) {
+      await audit(db, { ...ctx, principal: { kind: 'provider', organizationId: orgId, provider: 'docuseal' } }, { action: 'webhook.docuseal', outcome: 'denied', organizationId: orgId, metadata: { reason: 'invalid_secret' } });
+      return reply.status(400).send({ error: 'invalid signature' });
+    }
     const role = (() => {
       try {
         return (JSON.parse(req.rawBody ?? '{}') as { data?: { role?: string } }).data?.role;
@@ -686,7 +757,9 @@ export async function buildOpsApp(deps: OpsAppDeps): Promise<FastifyInstance> {
       }
     })();
     return { outcome: await com.handleSignatureEvent(ctx, orgId, { ...ev, role }) };
-  });
+  };
+  route('POST', '/api/webhooks/docuseal/:org', { params: z.object({ org: z.string().max(63) }) }, (ctx, { params, req, reply }) => docusealWebhook(ctx, params, req, reply));
+  route('POST', '/api/webhooks/docuseal/:org/:secret', { params: z.object({ org: z.string().max(63), secret: z.string().min(1).max(200) }) }, (ctx, { params, req, reply }) => docusealWebhook(ctx, params, req, reply));
 
   // ── Fixture simulation (development/test with fixture providers only) ─
   if (cfg.providerMode === 'fixture' && (cfg.environment === 'development' || cfg.environment === 'test')) {
@@ -694,6 +767,10 @@ export async function buildOpsApp(deps: OpsAppDeps): Promise<FastifyInstance> {
       const m = requireRole(ctx, 'owner', 'manager');
       const a = await one<{ external_id: string | null }>(db, `select external_id from ops.agreement_versions where id=$1 and organization_id=$2`, [body.agreementId, m.organizationId]);
       if (!a?.external_id) throw new ApiError(409, 'not_sent', 'The agreement has not been sent yet (run the worker).');
+      // The fixture DocuSeal records the signer's action first, as the real
+      // one would, so the confirmation re-read agrees with the event.
+      const sub = (providers as Partial<{ state: FixtureState }>).state?.submissions.get(a.external_id);
+      if (sub) sub.roles.Client = body.type === 'form.completed' ? 'completed' : 'declined';
       const raw = JSON.stringify({ event_type: body.type, timestamp: new Date().toISOString(), data: { submission_id: a.external_id, role: 'Client' } });
       const ev = providers.esign.verifyWebhook(raw, { 'x-mbm-webhook-secret': FIXTURE_DOCUSEAL_SECRET })!;
       return { outcome: await com.handleSignatureEvent(ctx, m.organizationId, { ...ev, role: 'Client' }) };

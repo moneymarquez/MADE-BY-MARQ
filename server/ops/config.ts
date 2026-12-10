@@ -32,6 +32,9 @@ export interface OpsFlags {
   calendar: boolean;
   /** Agents may produce side-effecting actions (always approval-bound). */
   agentActions: boolean;
+  /** WhatsApp sends leave the outbox (still owner-approved and gated by
+   *  consent, the 24-hour window and recipient quiet hours). */
+  whatsapp: boolean;
 }
 
 export interface OpsConfig {
@@ -65,13 +68,40 @@ export interface OpsConfig {
   /** Pay links (issue #14): the website's server brokers /api/pay/* here
    *  with this bearer secret and its own origin (siteOrigin) as
    *  X-Embed-Origin. Unset = the pay API answers 404. */
-  pay: { brokerSecret?: string; linkTtlDays: number };
+  pay: {
+    brokerSecret?: string;
+    linkTtlDays: number;
+    /** OPS_PAYMENTS_PAUSE: the owner's stop switch. No new pay links and no
+     *  checkout is handed out, but Stripe webhooks are still verified and
+     *  applied, so payments already made are never lost or backed up. */
+    paused: boolean;
+  };
   /** Google Calendar + Meet (issue #20, D-09). Each team member connects
    *  their own Google account by OAuth consent. All three or none. */
   google: { clientId?: string; clientSecret?: string; tokenKey?: Buffer };
   /** Availability rules for offered times (ADR-06). */
   scheduling: SchedulingRules;
-  docuseal: { apiUrl?: string; apiKey?: string; webhookSecret?: string; account?: string };
+  /** Quiz intake (issue #19, D-17): the website's server brokers its
+   *  /api/intake here with this bearer secret and siteOrigin as
+   *  X-Embed-Origin. Leads land in the organization with this slug.
+   *  Unset = POST /api/intake/quiz answers 404. */
+  intake: { brokerSecret?: string; orgSlug?: string };
+  /** pauseSends (OPS_DOCUSEAL_PAUSE_SENDS): approved agreements are not
+   *  sent; the send job stops and can be replayed after resuming. */
+  docuseal: { apiUrl?: string; apiKey?: string; webhookSecret?: string; account?: string; pauseSends: boolean };
+  /** WhatsApp through the Meta Cloud API (issue #21, ADR-07). The webhook
+   *  (signed with the app secret) is live whenever appSecret is set, so an
+   *  opt-out is recorded even while sending is off. */
+  whatsapp: {
+    token?: string;
+    phoneNumberId?: string;
+    businessAccountId?: string;
+    appSecret?: string;
+    verifyToken?: string;
+    graphVersion: string;
+    /** Sandbox only: the synthetic numbers (E.164) a send may go to. */
+    allowedRecipients: string[];
+  };
   storage: { mode: 'fixture' | 'supabase'; bucket?: string; serviceRoleKey?: string; supabaseUrl?: string };
   /** Run the outbox worker inside the API process (small deployments). */
   embeddedWorker: boolean;
@@ -185,6 +215,7 @@ export const FLAG_ENV = {
   email: 'OPS_FLAG_EMAIL',
   calendar: 'OPS_FLAG_CALENDAR',
   agentActions: 'OPS_FLAG_AGENT_ACTIONS',
+  whatsapp: 'OPS_FLAG_WHATSAPP',
 } as const satisfies Record<keyof OpsFlags, string>;
 
 export function loadOpsConfig(raw: RawEnv = process.env): OpsConfig {
@@ -243,6 +274,11 @@ export function loadOpsConfig(raw: RawEnv = process.env): OpsConfig {
     problems.push(`OPS_STRIPE_PUBLISHABLE_KEY must be a ${stripeMode}-mode publishable key (${stripeMode === 'live' ? 'pk_live_' : 'pk_test_'}…)`);
   }
   const brokerSecret = opt(raw, 'OPS_PAY_BROKER_SECRET');
+  const intakeSecret = opt(raw, 'OPS_INTAKE_BROKER_SECRET');
+  const intakeOrg = opt(raw, 'OPS_INTAKE_ORG');
+  if (intakeSecret && intakeSecret.length < 32) problems.push('OPS_INTAKE_BROKER_SECRET must be at least 32 characters');
+  if (Boolean(intakeSecret) !== Boolean(intakeOrg)) problems.push('quiz intake needs both OPS_INTAKE_BROKER_SECRET and OPS_INTAKE_ORG (or neither)');
+  if (intakeSecret && brokerSecret && intakeSecret === brokerSecret) problems.push('OPS_INTAKE_BROKER_SECRET must differ from OPS_PAY_BROKER_SECRET');
   if (brokerSecret && brokerSecret.length < 32) problems.push('OPS_PAY_BROKER_SECRET must be at least 32 characters');
 
   const googleVars = ['OPS_GOOGLE_CLIENT_ID', 'OPS_GOOGLE_CLIENT_SECRET', 'OPS_GOOGLE_TOKEN_KEY'];
@@ -265,7 +301,12 @@ export function loadOpsConfig(raw: RawEnv = process.env): OpsConfig {
     email: flag(raw, FLAG_ENV.email),
     calendar: flag(raw, FLAG_ENV.calendar),
     agentActions: flag(raw, FLAG_ENV.agentActions),
+    whatsapp: flag(raw, FLAG_ENV.whatsapp),
   };
+  const graphVersion = opt(raw, 'OPS_WHATSAPP_GRAPH_VERSION') ?? 'v23.0';
+  if (!/^v\d{1,3}\.\d$/.test(graphVersion)) problems.push('OPS_WHATSAPP_GRAPH_VERSION must look like v23.0');
+  const waRecipients = (opt(raw, 'OPS_WHATSAPP_ALLOWED_RECIPIENTS') ?? '').split(',').map((x) => x.trim()).filter(Boolean);
+  if (waRecipients.some((x) => !/^\+[1-9][0-9]{7,14}$/.test(x))) problems.push('OPS_WHATSAPP_ALLOWED_RECIPIENTS must be E.164 numbers like +15555550100, comma separated');
 
   // Hosted sessions use the __Host- cookie prefix, which browsers only
   // accept over https; an http origin there would silently break sign-in.
@@ -307,7 +348,8 @@ export function loadOpsConfig(raw: RawEnv = process.env): OpsConfig {
       publishableKey,
       mode: stripeMode,
     },
-    pay: { brokerSecret, linkTtlDays: int(raw, 'OPS_PAY_LINK_TTL_DAYS', 30, problems, 1, 120) },
+    intake: { brokerSecret: intakeSecret, orgSlug: intakeOrg },
+    pay: { brokerSecret, linkTtlDays: int(raw, 'OPS_PAY_LINK_TTL_DAYS', 30, problems, 1, 120), paused: flag(raw, 'OPS_PAYMENTS_PAUSE') },
     google: googleSet.length === googleVars.length ? { clientId: opt(raw, 'OPS_GOOGLE_CLIENT_ID'), clientSecret: opt(raw, 'OPS_GOOGLE_CLIENT_SECRET'), tokenKey: googleTokenKey } : {},
     scheduling,
     docuseal: {
@@ -315,6 +357,16 @@ export function loadOpsConfig(raw: RawEnv = process.env): OpsConfig {
       apiKey: opt(raw, 'OPS_DOCUSEAL_API_KEY'),
       webhookSecret: opt(raw, 'OPS_DOCUSEAL_WEBHOOK_SECRET'),
       account: opt(raw, 'OPS_DOCUSEAL_ACCOUNT'),
+      pauseSends: flag(raw, 'OPS_DOCUSEAL_PAUSE_SENDS'),
+    },
+    whatsapp: {
+      token: opt(raw, 'OPS_WHATSAPP_TOKEN'),
+      phoneNumberId: opt(raw, 'OPS_WHATSAPP_PHONE_NUMBER_ID'),
+      businessAccountId: opt(raw, 'OPS_WHATSAPP_BUSINESS_ACCOUNT_ID'),
+      appSecret: opt(raw, 'OPS_WHATSAPP_APP_SECRET'),
+      verifyToken: opt(raw, 'OPS_WHATSAPP_VERIFY_TOKEN'),
+      graphVersion,
+      allowedRecipients: waRecipients,
     },
     storage: {
       mode: storageMode,
@@ -337,7 +389,16 @@ export function loadOpsConfig(raw: RawEnv = process.env): OpsConfig {
     if (providerMode === 'sandbox' && flags.email && cfg.email.allowedRecipients.length === 0) {
       problems.push('Sandbox email needs OPS_EMAIL_ALLOWED_RECIPIENTS (synthetic inbox addresses only)');
     }
+    const wa = cfg.whatsapp;
+    if (flags.whatsapp && (!wa.token || !wa.phoneNumberId || !wa.appSecret || !wa.verifyToken)) {
+      problems.push('OPS_FLAG_WHATSAPP with a non-fixture provider needs OPS_WHATSAPP_TOKEN, OPS_WHATSAPP_PHONE_NUMBER_ID, OPS_WHATSAPP_APP_SECRET and OPS_WHATSAPP_VERIFY_TOKEN');
+    }
+    if (providerMode === 'sandbox' && flags.whatsapp && wa.allowedRecipients.length === 0) {
+      problems.push('Sandbox WhatsApp needs OPS_WHATSAPP_ALLOWED_RECIPIENTS (synthetic test numbers only)');
+    }
   }
+  if (cfg.whatsapp.appSecret && !cfg.whatsapp.verifyToken) problems.push('OPS_WHATSAPP_APP_SECRET needs OPS_WHATSAPP_VERIFY_TOKEN for the webhook handshake');
+  if (cfg.whatsapp.verifyToken && cfg.whatsapp.verifyToken.length < 16) problems.push('OPS_WHATSAPP_VERIFY_TOKEN must be at least 16 characters');
   if (storageMode === 'supabase' && (!cfg.storage.bucket || !cfg.storage.serviceRoleKey || !cfg.storage.supabaseUrl)) {
     problems.push('OPS_STORAGE_MODE=supabase needs OPS_STORAGE_BUCKET, OPS_STORAGE_SERVICE_ROLE_KEY and OPS_SUPABASE_URL');
   }
@@ -369,6 +430,9 @@ export function runManifest(cfg: OpsConfig): Record<string, unknown> {
     stripe_mode: cfg.stripe.mode,
     pay_broker: cfg.pay.brokerSecret ? 'configured' : 'off',
     google_calendar: cfg.google.clientId ? 'configured' : 'off',
+    intake_broker: cfg.intake.brokerSecret ? 'configured' : 'off',
+    whatsapp: cfg.providerMode === 'fixture' ? 'fixture' : cfg.whatsapp.token && cfg.whatsapp.phoneNumberId ? 'meta' : 'off',
+    payments_paused: cfg.pay.paused,
     flags: cfg.flags,
     embedded_worker: cfg.embeddedWorker,
     allowable_tools: {

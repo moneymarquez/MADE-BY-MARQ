@@ -20,7 +20,9 @@ async function main(): Promise<void> {
   if (cfg.backendMode === 'disabled') {
     blockOutboundFetch(
       (host) => jsonLogger.error({ msg: 'blocked outbound request (backend disabled)', host }),
-      cfg.pay ? [cfg.pay.upstreamUrl] : [],
+      // D-17: only the pay and intake brokers reach out, and only to ops
+      // (or the billing upstream).
+      [...(cfg.pay ? [cfg.pay.upstreamUrl] : []), ...(cfg.intake ? [cfg.intake.opsUrl] : [])],
     );
     jsonLogger.info({
       msg: 'backend disabled: audit saving, AI diagnosis, email and booking are off; outbound HTTP is blocked',
@@ -41,6 +43,7 @@ async function main(): Promise<void> {
       ai_diagnosis: Boolean(cfg.env.ANTHROPIC_API_KEY),
       email: Boolean(cfg.env.RESEND_API_KEY && cfg.env.RESEND_FROM_EMAIL),
       payments: cfg.pay ? cfg.pay.stripeMode : 'off',
+      intake: cfg.intake ? 'on' : 'off',
     });
   });
 

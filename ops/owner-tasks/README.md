@@ -139,25 +139,31 @@ Only an `https://` URL is accepted (or `http://localhost` for local testing); an
 **Action and reason.** Agreements are created from an owner-approved proposal version and sent through DocuSeal only after a separate owner approval. Use a **Made by Marq** DocuSeal account. Do not use the EcoDeMarq DocuSeal account or its connector.
 
 1. DocuSeal → create or choose the Made by Marq workspace. Create the agreement **template**. Note its numeric template id (entered as the template reference when creating an agreement). The template must have exactly two signer roles named **`Client`** and **`Agency`**: these are the role names the ops app sends (`server/ops/commercial.ts`). **Decision needed:** approve the template text and who signs as `Agency`.
-2. DocuSeal → **Settings → API**: create an API key.
-3. DocuSeal → **Settings → Webhooks**: add the URL `https://<ops-origin>/api/webhooks/docuseal/made-by-marq`. Events: submission/form completed, declined, expired. Add a **custom header** named `x-mbm-webhook-secret` with a long random value; put the same value in `OPS_DOCUSEAL_WEBHOOK_SECRET`. (The header-based check matches DocuSeal's custom webhook headers; UNVERIFIED against a live account.)
-4. For staging, use only synthetic recipients you control (see OT-EMAIL-01).
+2. DocuSeal → **Settings → API**: create an API key. The app uses it to create submissions and to **read a submission back** before it applies any webhook (DEV-011), so the key needs read access to submissions too.
+3. DocuSeal → **Settings → Webhooks**: events submission/form completed, declined, expired. Generate one long random value (40+ characters, letters and digits only) and put it in `OPS_DOCUSEAL_WEBHOOK_SECRET`. Then use **one** of these:
+   - **Custom header (preferred):** URL `https://<ops-origin>/api/webhooks/docuseal/made-by-marq`, with a custom header `x-mbm-webhook-secret` set to the value.
+   - **If your plan can't add headers:** put the value at the end of the URL instead: `https://<ops-origin>/api/webhooks/docuseal/made-by-marq/<value>`. The app never writes that last segment to its logs.
+
+   Either way, a webhook changes an agreement only after the app re-reads the submission from DocuSeal and DocuSeal confirms the signature or decline. A forged webhook is refused (400) and audited. **UNVERIFIED:** whether DocuSeal also offers a signed (HMAC) webhook on your plan. docuseal.com could not be reached from Claude's session (DEV-002), so the app does not rely on one. If you see a "signing secret" option in the webhook settings, tell Claude so it can be added as a third check.
+4. **Redirect after signing (D-03, option C).** Nothing to set up in DocuSeal: each send passes `completed_redirect_url` for the `Client` signer only, pointing at a fresh pay link (`<OPS_SITE_ORIGIN>/#/pay/<token>`). After signing, the client lands on the pay page for payment 1. Until DocuSeal confirms the signature, that page says "please sign first". Sending again (a retry) issues a new link and turns the old one off.
+5. For staging, use only synthetic recipients you control (see OT-EMAIL-01).
 
 | Variable | Value | Secret? |
 |---|---|---|
 | `OPS_DOCUSEAL_API_URL` | `https://api.docuseal.com` (or your self-hosted / EU URL) | no |
 | `OPS_DOCUSEAL_API_KEY` | API key | **yes — can send documents** |
-| `OPS_DOCUSEAL_WEBHOOK_SECRET` | value of the custom header | **yes** |
+| `OPS_DOCUSEAL_WEBHOOK_SECRET` | the webhook secret (custom header value, or the URL's last segment) | **yes** |
+| `OPS_DOCUSEAL_PAUSE_SENDS` | optional, default off. `true` stops agreement sends: an approved agreement stays approved and its send job stops (audited). Replay the job from Analytics → Operations → Dead-lettered jobs after resuming. | no |
 | `OPS_DOCUSEAL_ACCOUNT` | a label for this account, for example `mbm-staging` (receipts are deduplicated per account and environment) | no |
 | `OPS_PROVIDER_MODE` | `sandbox` on staging | no |
 
-**Callback route:** `POST /api/webhooks/docuseal/made-by-marq` (header `x-mbm-webhook-secret`).
+**Callback routes:** `POST /api/webhooks/docuseal/made-by-marq` (header `x-mbm-webhook-secret`) or `POST /api/webhooks/docuseal/made-by-marq/<secret>`.
 
 **Prerequisites:** OT-STAGING-01, OT-EMAIL-01 synthetic inbox. **Blocks:** real signing (C02 sandbox evidence, E04).
 
-**Safe verification.** On staging, with a synthetic client: approve a proposal, record acceptance, create the agreement, approve the send. Sign it as the synthetic client. Then, in DocuSeal, **resend** the same webhook.
+**Safe verification.** On staging (DocuSeal sandbox, Stripe test mode), with a synthetic client: approve a proposal, record acceptance, create the agreement, approve the send. Sign it as the synthetic client. You should land on the Made by Marq pay page; pay with test card `4242 4242 4242 4242`. Then, in DocuSeal, **resend** the same webhook, and countersign in the app.
 
-**Expected result:** the agreement shows `client_signed` on the engagement timeline; the resent webhook is recorded as `ignored_duplicate` and changes nothing. **Evidence / date:** _none yet._
+**Expected result:** the client record's "Contract and first payment" steps go Awaiting signature → Awaiting payment → Paid → Countersigned; the agreement shows `client_signed`, then `countersigned`; payment 1 is `paid`; the resent webhook is recorded as `ignored_duplicate` and changes nothing. Countersign is refused before the payment. **Evidence / date:** _none yet._
 
 ---
 
@@ -224,7 +230,8 @@ The client ID, secret and key are all three or none; `OPS_PROVIDER_MODE` must be
 | `OPS_STRIPE_SECRET_KEY` | restricted key | **yes — can create charges** |
 | `OPS_STRIPE_WEBHOOK_SECRET` | `whsec_…` for this endpoint | **yes** |
 | `OPS_STRIPE_ACCOUNT_ID` | `acct_…`; events that name a different account, or the other mode, are rejected | no |
-| `OPS_FLAG_PAYMENTS` | `true` only when checkout should be created | no |
+| `OPS_FLAG_PAYMENTS` | `true` only when checkout should be created. While off, a verified webhook is stored as `rejected` (`payments_disabled`) and answered 200, so Stripe does not keep retrying. | no |
+| `OPS_PAYMENTS_PAUSE` | optional, default off. `true` stops new pay links and checkouts; webhooks are still applied (see OT-STRIPE-03). | no |
 | `OPS_STRIPE_PUBLISHABLE_KEY` | `pk_test_…` (or `pk_live_…` in live mode); payments stay off without it | no |
 | `OPS_SITE_ORIGIN` | `https://madebymarquez.com`. Pay links (`/#/pay/<token>`) and the Checkout return page live on the website. | no |
 | `OPS_PAY_BROKER_SECRET` | 32+ random characters; the website's `OPS_BROKER_SECRET` holds the same value | **yes** |
@@ -250,6 +257,47 @@ On the **website** for the same environment: `PAY_UPSTREAM=ops`, `OPS_BILLING_UR
 Confirm this order, or say what should differ (for example countersign before payment, or a deposit percentage). Record the decision and date here.
 
 **Blocks:** going live with payments. Fixture flows already prove the proposed order (`tests/ops/lifecycle.test.ts`).
+
+## OT-STRIPE-03 — Live payments: readiness, pause and daily reconciliation
+
+- [ ] **Status:** open (only after OT-STRIPE-01, OT-STRIPE-02 and OT-STAGING-02)
+- **Owner:** owner · **Environment:** production · **Checkpoint:** C03, E04
+
+**Action and reason.** Real money moves only after this checklist is complete and you have written the approval reference. Claude never turns live payments on, never sets live keys and never sends a real pay link (issue #17, DEV-012).
+
+### 1. Pre-flight (every item, in order, before the first live payment)
+
+1. **Account.** Stripe live account activated for Made by Marq: business details, bank account and statement descriptor (Settings → Business; Settings → Public details). The descriptor should read as Made by Marq so clients recognise the charge.
+2. **Production ops app.** A separate production ops app and database (`OPS_ENVIRONMENT=production`), with its own Supabase auth and storage (OT-AUTH-01 and OT-STORAGE-01 on production). Never reuse the staging database.
+3. **Live restricted key.** Live mode → Developers → API keys → create a **restricted key** with write access to Checkout Sessions only (as in OT-STRIPE-01, step 2). It starts with `rk_live_`. The app refuses a test key in live mode and the reverse.
+4. **Separate live webhook.** Live mode → Developers → Webhooks → a **new** endpoint `https://<production-ops-origin>/api/webhooks/stripe/made-by-marq` with the same events as OT-STRIPE-01, step 3. Its signing secret is different from the test one. Events from test mode are rejected (`mode_mismatch`), and so are events that name another account.
+5. **Contract and amounts.** The final DocuSeal contract template is approved (OT-DOCUSEAL-01), and the first real proposal's amounts and payment plan are approved by you in the app.
+6. **Environment (production).** `OPS_PROVIDER_MODE=live`, `OPS_STRIPE_MODE=live`, `OPS_STRIPE_SECRET_KEY` (**secret**), `OPS_STRIPE_WEBHOOK_SECRET` (**secret**), `OPS_STRIPE_ACCOUNT_ID`, `OPS_STRIPE_PUBLISHABLE_KEY` (`pk_live_…`), `OPS_PAY_BROKER_SECRET` (**secret**, new for production), and `OPS_LIVE_APPROVAL_REF` set to a reference for your written approval (for example the PR comment or RUN id). The service refuses `OPS_PROVIDER_MODE=live` without `OPS_ENVIRONMENT=production` and the approval reference.
+7. **Start paused.** Deploy first with `OPS_FLAG_PAYMENTS=true` **and** `OPS_PAYMENTS_PAUSE=true`.
+8. **Check `/readyz`.** `https://<production-ops-origin>/readyz` must show `"banner": "LIVE PAYMENTS: real money · PAUSED: …"`, `payments.mode` `live`, `payments.paused` `true` and `payments.live_approval_ref` `set`. If it says `test`, `fixture` or `off`, stop and fix the variables.
+9. **Website.** On the production website: `PAY_UPSTREAM=ops`, `OPS_BILLING_URL` (production ops origin), `OPS_BROKER_SECRET` (same value as `OPS_PAY_BROKER_SECRET`, **secret**), `PAY_PUBLIC_ORIGIN` and `PAY_STRIPE_MODE=live`.
+10. **Unpause and take one real payment.** Remove `OPS_PAYMENTS_PAUSE` (or set it to `false`) and redeploy. Pay the first, smallest real installment yourself or with a consenting client. Confirm the installment shows `paid`, the receipt is `applied`, and the amount matches the Stripe Dashboard. Then record the evidence below.
+
+### 2. Pausing payments (incident switch)
+
+Set `OPS_PAYMENTS_PAUSE=true` and redeploy. While paused:
+
+- no pay link can be issued (staff and the portal get "Payments are paused") and the pay page shows "temporarily unavailable, nothing charged" instead of a checkout;
+- **Stripe webhooks are still verified and applied**, so a client who already paid is marked paid and the next installment opens. Nothing backs up at Stripe.
+
+Use the pause, **not** `OPS_FLAG_PAYMENTS=false`, to stop payments. With the flag off, webhooks are only stored as `rejected` (`payments_disabled`) and nothing is applied, so a payment made in that window must be reconciled by hand (step 3, last item).
+
+### 3. Daily reconciliation (live)
+
+Once a day while live payments are on, and before any refund or payout question:
+
+1. **Stripe Dashboard → Payments** (yesterday, live mode): every succeeded payment matches exactly one installment marked `paid` in the ops app, with the same amount and currency.
+2. **Ops → Analytics → Operations**: "Needs reconciliation" is `0`, and webhooks "unprocessed / rejected (30 days)" did not grow. Open any item and resolve it with a note.
+3. **Stripe → Developers → Webhooks → the live endpoint**: no failed deliveries. If some failed, fix the cause, then use **Resend**; a resent event is `ignored_duplicate` when it was already applied.
+4. **Refunds and disputes** are made in the Stripe Dashboard only. They arrive by webhook and mark the installment `refunded` or `disputed`; there is no refund button in the app.
+5. **Payments made while `OPS_FLAG_PAYMENTS` was off** (receipts with reason `payments_disabled`): ask Claude for a reconciliation fix before turning payments back on. Do not edit installments in the database by hand.
+
+**Expected result:** `/readyz` shows the live banner, one real payment is recorded once, and reconciliation is clean for a week. **Evidence / date:** _none yet._
 
 ---
 
@@ -318,6 +366,67 @@ Approving a send needs the deliveries panel from DEV-004 (`docs/crm/plan/06-impl
 
 ---
 
+## OT-INTAKE-01 — Quiz intake: connect the website to the lead inbox
+
+- [ ] **Status:** open
+- **Owner:** owner · **Environment:** staging, then production · **Checkpoint:** issue #19 (DEV-051)
+
+**Action and reason.** The quiz at `/#/quiz` (D-16 Candidate A) sends finished quizzes through the website's own `/api/intake` to the ops lead inbox (D-17: the site backend brokers only intake and pay). Nothing is sent to the visitor automatically; you follow up. The quiz still shows its result with intake off, but the page then says nothing was saved, so set this up before the home page's "Get my bottleneck" button goes live.
+
+On the **ops app** for the environment:
+
+| Variable | Value | Secret? |
+|---|---|---|
+| `OPS_INTAKE_BROKER_SECRET` | 32+ random characters, **different** from `OPS_PAY_BROKER_SECRET` | **yes** |
+| `OPS_INTAKE_ORG` | the organization slug quiz leads land in, e.g. `made-by-marq` | no |
+| `OPS_SITE_ORIGIN` | the website origin (already set for pay links) | no |
+
+On the **website** for the same environment: `INTAKE_OPS_URL` (the ops app's origin), `INTAKE_BROKER_SECRET` (same value as `OPS_INTAKE_BROKER_SECRET`, **secret**) and `INTAKE_PUBLIC_ORIGIN` (equal to `OPS_SITE_ORIGIN`). All three or none; a partial set stops the site from starting.
+
+1. Read the WhatsApp consent sentence in `worker/lib/quiz.ts` (`WHATSAPP_CONSENT_TEXT`, version `wa-consent-v1`). Changing the words needs a new version, so earlier consents keep the words people agreed to. Counsel review (OT-LEGAL-01) gates turning WhatsApp **sending** on (DEV-053), not collecting consent.
+2. Set the variables above on staging and redeploy both apps. `/readyz` on the website shows `"intake":"on"`; the ops run manifest shows `intake_broker: configured`.
+3. Optional owner alert: with `OPS_FLAG_EMAIL` on, each quiz lead emails the organization's active owners (business name and bottleneck only, no contact details). With it off, the alert is skipped and audited; the lead is in the inbox either way.
+
+**Safe verification (staging).** Take the quiz with a synthetic business and your own test email, tick the WhatsApp box with a test number, and submit twice (double-click). **Expected:** one lead in **Outreach → Lead inbox** with source "Website quiz", a "Quiz: …" line naming the bottleneck, and a "WhatsApp OK" badge; a second run with the same phone and a different email shows as a duplicate of the first. Untick the box on a third run: no new WhatsApp consent. **Evidence / date:** _none yet._
+
+---
+
+## OT-WA-01 — WhatsApp: connect the Meta Cloud API (staging first)
+
+- [ ] **Status:** open
+- **Owner:** owner · **Environment:** staging, then production · **Checkpoint:** issue #21 (DEV-053)
+
+**Action and reason.** The ops app sends and receives WhatsApp messages through the Meta Cloud API directly (D-10, ADR-07). Every message is drafted on a lead's **WhatsApp** panel (Outreach → Lead inbox) and sent only after **you** approve it (D-15). Right before sending, the server checks again: a current WhatsApp consent (newer than any opt-out), the 24-hour window for free-form text (otherwise only a utility template approved by Meta **and** by you), and 8 AM–9 PM recipient time (otherwise the send waits). STOP, UNSUBSCRIBE, PARAR, BAJA and similar replies, and Meta's `user_preferences` "stop", record an opt-out before anything else. **Counsel review (OT-LEGAL-01) gates turning sending on in production, not this setup.** Facts about Meta below are from the plan's research and are **unverified** against the live dashboard (DEV-002).
+
+**In Meta (Business Manager and the developer app):**
+1. Business verification, a WhatsApp Business Account and a **new dedicated number** (D-10) that is not on the WhatsApp consumer or Business app. Add a payment method.
+2. A system user with a permanent token that has `whatsapp_business_messaging` and `whatsapp_business_management` on that account.
+3. Submit the first template as a **utility** template (marketing templates are not delivered to US numbers). Keep the wording identical to what you register in the ops app.
+4. Webhook: callback URL `https://<ops origin>/api/webhooks/whatsapp/<organization slug>` (for example `https://ops-staging.madebymarquez.com/api/webhooks/whatsapp/made-by-marq`), the verify token below, and subscribe to the **messages** and **user_preferences** fields.
+
+**On the ops app** for the environment:
+
+| Variable | Value | Secret? |
+|---|---|---|
+| `OPS_WHATSAPP_TOKEN` | the system user's token | **yes** |
+| `OPS_WHATSAPP_APP_SECRET` | the developer app's secret (signs webhooks, `X-Hub-Signature-256`) | **yes** |
+| `OPS_WHATSAPP_VERIFY_TOKEN` | 16+ random characters, also typed into Meta's webhook form | **yes** |
+| `OPS_WHATSAPP_PHONE_NUMBER_ID` | the number's id (not the phone number) | no |
+| `OPS_WHATSAPP_BUSINESS_ACCOUNT_ID` | the WhatsApp Business Account id (template status checks) | no |
+| `OPS_WHATSAPP_GRAPH_VERSION` | the Graph API version shown in the dashboard, default `v23.0` | no |
+| `OPS_WHATSAPP_ALLOWED_RECIPIENTS` | **sandbox only:** comma-separated test numbers in `+1…` form | no |
+| `OPS_FLAG_WHATSAPP` | `true` to let approved messages leave; leave **off** until the checks below pass | no |
+
+With the app secret and verify token set, the webhook works even while `OPS_FLAG_WHATSAPP` is off, so opt-outs and replies are recorded from day one. `OPS_PROVIDER_MODE=sandbox` refuses any number outside `OPS_WHATSAPP_ALLOWED_RECIPIENTS`.
+
+1. Set the variables (flag off) and redeploy. The run manifest shows `whatsapp: meta`. Save the webhook in Meta: it must verify.
+2. Outreach → Lead inbox → **WhatsApp templates**: register the template with the same name, language and wording, click **Check status at Meta** until it shows approved, then **Approve wording**.
+3. Turn `OPS_FLAG_WHATSAPP` on in staging only.
+
+**Safe verification (staging, your own test phone on the allow-list).** Take the quiz with the test number and tick the WhatsApp box. On that lead's WhatsApp panel: (a) a free-form reply is refused ("only an approved template"); (b) draft the template, approve it, and it arrives; (c) reply from the phone, and the reply shows on the panel and the window shows open; (d) set the lead's time zone to one where it is after 9 PM, approve a template, and it shows "Waits until …" instead of sending; (e) reply STOP: the panel shows the opt-out, the waiting message is blocked, and a new draft is refused. **Evidence / date:** _none yet._
+
+---
+
 ## OT-STAGING-01 — Staging environment, database and migrations
 
 - [ ] **Status:** open
@@ -356,6 +465,6 @@ Never set `OPS_FIXTURE_AUTH_SECRET` on staging or production; fixture auth is re
 
 **Action.** After OT-AUTH-01 … OT-EMAIL-01 are verified on staging with `OPS_PROVIDER_MODE=sandbox`, run one synthetic lead-to-service flow: lead → questionnaire → meeting → proposal → agreement (DocuSeal sandbox) → payment (Stripe test) → countersign → onboarding → scaling project → one real human task assignment and one fixture agent draft → owner approval → delivery release → first service cycle. Record the evidence in the PR.
 
-**Live activation** additionally requires `OPS_ENVIRONMENT=production`, `OPS_PROVIDER_MODE=live` and `OPS_LIVE_APPROVAL_REF` set to a reference for your written approval (for example the PR comment or RUN id). The service refuses live mode without it. Flags (`OPS_FLAG_*`) are switched on one at a time.
+**Live activation** additionally requires `OPS_ENVIRONMENT=production`, `OPS_PROVIDER_MODE=live` and `OPS_LIVE_APPROVAL_REF` set to a reference for your written approval (for example the PR comment or RUN id). The service refuses live mode without it. Flags (`OPS_FLAG_*`) are switched on one at a time. For payments, follow OT-STRIPE-03.
 
 **Blocks:** the PR leaving draft (E04), any production use. **Evidence / date:** _none yet._

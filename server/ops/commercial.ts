@@ -3,11 +3,12 @@ import { one, many, tx } from './db';
 import type { Ctx } from './context';
 import { assertClientAccess, requireOwnerStepUp } from './authz';
 import { audit, emitEvent } from './audit';
-import { conflict, invalid, notFound } from './errors';
+import { conflict, invalid, notFound, unavailable } from './errors';
 import { contentHash } from './crypto';
 import { enqueue, PermanentJobError } from './outbox';
 import { advanceIfAt } from './lifecycle';
 import { ProviderError, type StripeLikeEvent } from './providers';
+import { mintAgreementLink } from './pay';
 
 // Proposal → Agreement → Payment → Onboarding (C01–C04).
 // Sources: ecodemarq billing transition/recovery (livemode isolation,
@@ -157,9 +158,21 @@ export async function executeAgreementSend(ctx: Ctx, agreementId: string): Promi
     await ctx.db.query(`update ops.agreement_versions set status='cancelled' where id=$1`, [a.id]);
     throw new PermanentJobError('approval no longer matches the agreement or proposal');
   }
-  await ctx.db.query(`update ops.agreement_versions set status='sending' where id=$1 and status='approved'`, [a.id]);
+  if (ctx.cfg.docuseal.pauseSends) {
+    await audit(ctx.db, ctx, { action: 'agreement.send', subjectType: 'agreement_version', subjectId: a.id, outcome: 'denied', organizationId: a.organization_id, metadata: { reason: 'sends_paused' } });
+    throw new PermanentJobError('DocuSeal sends are paused (OPS_DOCUSEAL_PAUSE_SENDS). The agreement stays approved; replay this job after resuming.');
+  }
+  // D-03 option C: after signing, DocuSeal sends the client straight to the
+  // pay page. The link names this agreement and resolves to payment 1 once
+  // the signature is confirmed. Each send attempt issues a fresh link and
+  // revokes the previous one.
+  const link = await tx(ctx.db, async (c) => {
+    await c.query(`update ops.agreement_versions set status='sending' where id=$1 and status='approved'`, [a.id]);
+    return mintAgreementLink(c, ctx, a);
+  });
+  const parties = a.parties.map((p) => (p.role === 'Client' ? { ...p, completedRedirectUrl: link.url } : p));
   try {
-    const res = await ctx.providers.esign.createSubmission({ templateRef: a.template_ref, parties: a.parties, idempotencyKey: `agreement:${a.id}` });
+    const res = await ctx.providers.esign.createSubmission({ templateRef: a.template_ref, parties, idempotencyKey: `agreement:${a.id}` });
     await tx(ctx.db, async (c) => {
       await c.query(`update ops.agreement_versions set status='sent', external_id=$2, sent_at=now() where id=$1`, [a.id, res.externalId]);
       await emitEvent(c, { organizationId: a.organization_id, name: 'agreement.sent', dedupeKey: `agreement.sent:${a.id}` });
@@ -202,9 +215,37 @@ async function finishReceipt(c: Tx, id: string, outcome: string, reason: string 
 
 export type ReceiptOutcome = 'applied' | 'ignored_duplicate' | 'ignored_stale' | 'rejected' | 'needs_reconciliation';
 
+const isClientSigned = (ev: { type: string; role?: string }) => (ev.type === 'form.completed' && (ev.role ?? 'Client') === 'Client') || ev.type === 'submission.completed';
+const isEnded = (ev: { type: string }) => ev.type === 'form.declined' || ev.type === 'submission.declined' || ev.type === 'submission.expired';
+
+/** Before a webhook changes an agreement, re-read the submission from
+ *  DocuSeal: the change is applied only if DocuSeal itself reports it. A
+ *  webhook that would change nothing (stale, duplicate) needs no check.
+ *  Provider unreachable → 503, so DocuSeal delivers the webhook again. */
+async function confirmedByProvider(ctx: Ctx, orgId: string, ev: { type: string; submissionId: string; role?: string }): Promise<boolean | null> {
+  const signed = isClientSigned(ev);
+  if (!signed && !isEnded(ev)) return null;
+  const a = await one<{ status: string }>(ctx.db,
+    `select status from ops.agreement_versions where organization_id=$1 and provider_account=$2 and environment=$3 and external_id=$4`,
+    [orgId, ctx.providers.esign.account, ctx.providers.environment, ev.submissionId]);
+  if (!a) return null;
+  if (signed && a.status !== 'sent' && a.status !== 'ambiguous') return null;
+  if (!signed && ['client_signed', 'countersigned', 'cancelled'].includes(a.status)) return null;
+  let sub;
+  try {
+    sub = await ctx.providers.esign.getSubmission(ev.submissionId);
+  } catch (err) {
+    if (err instanceof ProviderError && err.retryable) throw unavailable('esign_unavailable', 'DocuSeal could not be reached to confirm this event. It will be delivered again.');
+    return false;
+  }
+  if (signed) return sub.roles.Client === 'completed' || sub.status === 'completed';
+  return ev.type === 'submission.expired' ? sub.status === 'expired' : sub.roles.Client === 'declined' || sub.status === 'declined';
+}
+
 /** DocuSeal webhook (already signature-verified by the route). */
 export async function handleSignatureEvent(ctx: Ctx, orgId: string, ev: { id: string; type: string; submissionId: string; role?: string }): Promise<ReceiptOutcome> {
   const sys = { ...ctx, principal: { kind: 'provider' as const, organizationId: orgId, provider: 'docuseal' } };
+  const confirmed = await confirmedByProvider(ctx, orgId, ev);
   return tx(ctx.db, async (c) => {
     const rid = await recordReceipt(c, { organizationId: orgId, provider: ctx.providers.mode === 'fixture' ? 'fixture' : 'docuseal', account: ctx.providers.esign.account, environment: ctx.providers.environment, externalId: ev.id, kind: ev.type, payload: { type: ev.type, submission: ev.submissionId, role: ev.role ?? null } });
     if (!rid) return 'ignored_duplicate';
@@ -213,9 +254,15 @@ export async function handleSignatureEvent(ctx: Ctx, orgId: string, ev: { id: st
       [orgId, ctx.providers.esign.account, ctx.providers.environment, ev.submissionId]);
     if (!a) { await finishReceipt(c, rid, 'needs_reconciliation', 'unknown submission'); return 'needs_reconciliation'; }
     const subject = { type: 'agreement_version', id: a.id };
-    const clientSigned = (ev.type === 'form.completed' && (ev.role ?? 'Client') === 'Client') || ev.type === 'submission.completed';
+    const clientSigned = isClientSigned(ev);
+    const notConfirmed = async () => {
+      await finishReceipt(c, rid, 'rejected', 'not confirmed by DocuSeal', subject);
+      await audit(c, sys, { action: 'webhook.docuseal', subjectType: 'agreement_version', subjectId: a.id, outcome: 'denied', organizationId: orgId, metadata: { reason: 'not_confirmed_by_provider', type: ev.type } });
+      return 'rejected' as const;
+    };
     if (clientSigned) {
       if (a.status !== 'sent' && a.status !== 'ambiguous') { await finishReceipt(c, rid, 'ignored_stale', `agreement is ${a.status}`, subject); return 'ignored_stale'; }
+      if (confirmed !== true) return notConfirmed();
       await c.query(`update ops.agreement_versions set status='client_signed', client_signed_at=now() where id=$1`, [a.id]);
       await emitEvent(c, { organizationId: orgId, name: 'agreement.client_signed', dedupeKey: `agreement.client_signed:${a.id}`, engagementId: a.engagement_id, clientId: a.client_id });
       await advanceIfAt(c, sys, a.engagement_id, 'agreement', 'payment', `auto:payment:${a.id}`);
@@ -223,8 +270,9 @@ export async function handleSignatureEvent(ctx: Ctx, orgId: string, ev: { id: st
       await finishReceipt(c, rid, 'applied', null, subject);
       return 'applied';
     }
-    if (ev.type === 'form.declined' || ev.type === 'submission.declined' || ev.type === 'submission.expired') {
+    if (isEnded(ev)) {
       if (['client_signed', 'countersigned', 'cancelled'].includes(a.status)) { await finishReceipt(c, rid, 'ignored_stale', `agreement is ${a.status}`, subject); return 'ignored_stale'; }
+      if (confirmed !== true) return notConfirmed();
       await c.query(`update ops.agreement_versions set status=$2 where id=$1`, [a.id, ev.type === 'submission.expired' ? 'expired' : 'declined']);
       await finishReceipt(c, rid, 'applied', null, subject);
       return 'applied';
@@ -258,14 +306,30 @@ async function createBillingSchedule(c: Tx, ctx: Ctx, agreementId: string) {
  *  cleanly. Checkout sessions are now created on demand by the pay link. */
 export async function executeCheckout(_ctx: Ctx, _installmentId: string): Promise<void> {}
 
+/** Stores a verified Stripe event once (null when already stored). */
+function recordPaymentReceipt(c: Tx, ctx: Ctx, orgId: string, ev: StripeLikeEvent) {
+  const environment = ev.livemode ? 'live' : ctx.providers.environment === 'fixture' ? 'fixture' : 'sandbox';
+  return recordReceipt(c, { organizationId: orgId, provider: ctx.providers.mode === 'fixture' ? 'fixture' : 'stripe', account: ctx.providers.payments.account, environment, externalId: ev.id, kind: ev.type,
+    payload: { type: ev.type, object: ev.data.object.id, livemode: ev.livemode, amount: ev.data.object.amount_total ?? ev.data.object.amount ?? null, currency: ev.data.object.currency ?? null } });
+}
+
+/** A verified Stripe event that arrived while payments are switched off:
+ *  stored (deduplicated) as `rejected` with the reason, nothing applied. */
+export async function rejectPaymentEvent(ctx: Ctx, orgId: string, ev: StripeLikeEvent, reason: string): Promise<ReceiptOutcome> {
+  return tx(ctx.db, async (c) => {
+    const rid = await recordPaymentReceipt(c, ctx, orgId, ev);
+    if (!rid) return 'ignored_duplicate';
+    await finishReceipt(c, rid, 'rejected', reason);
+    return 'rejected';
+  });
+}
+
 /** Stripe webhook (signature verified by the route on the raw body). */
 export async function handlePaymentEvent(ctx: Ctx, orgId: string, ev: StripeLikeEvent): Promise<ReceiptOutcome> {
   const pay = ctx.providers.payments;
   const sys = { ...ctx, principal: { kind: 'provider' as const, organizationId: orgId, provider: 'stripe' } };
   return tx(ctx.db, async (c) => {
-    const environment = ev.livemode ? 'live' : ctx.providers.environment === 'fixture' ? 'fixture' : 'sandbox';
-    const rid = await recordReceipt(c, { organizationId: orgId, provider: ctx.providers.mode === 'fixture' ? 'fixture' : 'stripe', account: pay.account, environment, externalId: ev.id, kind: ev.type,
-      payload: { type: ev.type, object: ev.data.object.id, livemode: ev.livemode, amount: ev.data.object.amount_total ?? ev.data.object.amount ?? null, currency: ev.data.object.currency ?? null } });
+    const rid = await recordPaymentReceipt(c, ctx, orgId, ev);
     if (!rid) return 'ignored_duplicate';
     // Wrong mode or wrong merchant account: reject without touching state.
     if (ev.livemode !== pay.livemode || (ev.account && ev.account !== pay.account)) {
@@ -430,5 +494,17 @@ export async function commercialFor(ctx: Ctx, engagementId: string) {
     many(ctx.db, `select i.*, s.merchant_account from ops.billing_installments i join ops.billing_schedules s on s.id=i.schedule_id where s.engagement_id=$1 order by i.sequence`, [engagementId]),
     many(ctx.db, `select i.*, ch.completed_at as checklist_completed_at, ch.basis from ops.onboarding_items i join ops.onboarding_checklists ch on ch.id=i.checklist_id where ch.engagement_id=$1 order by i.audience, i.key`, [engagementId]),
   ]);
-  return { proposals, agreements, installments, onboarding };
+  return { proposals, agreements, installments, onboarding, close: closeStatus(agreements as Array<{ status: string }>, installments as Array<{ sequence: number; status: string }>) };
+}
+
+/** Where the contract-to-cash handoff stands (D-03 option C: the client
+ *  signs, is redirected to pay payment 1, then the owner countersigns). */
+export type CloseStatus = 'not_sent' | 'awaiting_signature' | 'awaiting_payment' | 'paid' | 'countersigned';
+export function closeStatus(agreements: Array<{ status: string }>, installments: Array<{ sequence: number; status: string }>): CloseStatus | null {
+  const a = agreements.find((x) => !['cancelled', 'declined', 'expired'].includes(x.status));
+  if (!a) return null;
+  if (a.status === 'countersigned') return 'countersigned';
+  if (a.status === 'client_signed') return installments.find((i) => i.sequence === 1)?.status === 'paid' ? 'paid' : 'awaiting_payment';
+  if (a.status === 'sent' || a.status === 'ambiguous') return 'awaiting_signature';
+  return 'not_sent';
 }

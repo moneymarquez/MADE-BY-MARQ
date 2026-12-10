@@ -76,6 +76,78 @@ All four were found by reading code and were not executed (labelled **confirmed*
 - **UI:** the "Your Google Calendar" card; Meetings → Offered times (offer, book, release) and a Meet column.
 - OT-CAL-01 is rewritten as the setup runbook.
 
+## 2026-12-10: DEV-053 WhatsApp through the Meta Cloud API (issue #21)
+
+**Branch:** `claude/dev-053-whatsapp`, from `main` with the DEV-051 branch (#34) merged in, because the send gate reads its phone-keyed consents. The diff shrinks to DEV-053 alone once #34 merges.
+
+### Done
+
+- **Provider** (`server/ops/providers.ts`): a `MessagingProvider` with a fixture and the real Meta Graph API adapter (`metaWhatsApp`):
+  - It sends templates (with body parameters) and free-form text to `/{phone-number-id}/messages`. In sandbox, it refuses numbers outside `OPS_WHATSAPP_ALLOWED_RECIPIENTS`.
+  - It reads template review status from the WhatsApp Business Account, following only Graph API pagination links.
+  - It verifies webhooks with `X-Hub-Signature-256` (HMAC-SHA256 of the raw body with the app secret).
+  - Error handling: a timeout is ambiguous and never retried automatically, since Meta takes no idempotency key. Rate limits are retried. Everything else is final, so a message is never sent twice.
+  - Outside fixture mode the real adapter is always used, so the public fixture secret can never verify a webhook.
+- **Migration 0013** (M-0013):
+  - `message_threads`: one per number, linked to the lead and company, holding the 24-hour window and an optional time zone.
+  - `inbound_messages`: deduplicated on Meta's message id.
+  - `message_templates`: Meta status plus owner approval.
+  - `deliveries`: can target a lead with no company (WhatsApp only), and gains `deferred_until`, `read_at` and `provider_error`.
+  - `provider_receipts`: adds `whatsapp`.
+- **Send gate** (`server/ops/messaging.ts`), checked at approval and again in the outbox job:
+  - a current consent, meaning newer than any opt-out;
+  - `OPS_FLAG_WHATSAPP` is on;
+  - free-form text only inside the 24-hour window, otherwise a utility template approved by Meta and the owner;
+  - 8 AM–9 PM recipient time, otherwise the send is deferred to the next allowed minute. With no time zone set, every zone of the number's country code must be inside those hours; unknown country codes are refused.
+- **Approvals:** every WhatsApp message is approved by the owner (D-15). The flag off leaves an approved message unsent with a note.
+- **Webhook** `GET|POST /api/webhooks/whatsapp/:org`:
+  - The verify-token handshake echoes only a plain challenge.
+  - Messages are stored on the thread (and so on the lead and company timeline), and each one opens the window.
+  - STOP, UNSUBSCRIBE, PARAR, BAJA and similar (English and Spanish, any case, accents ignored, ordinary sentences excluded) and `user_preferences` "stop" write the suppression **first**. They then block every unsent message to that number and cancel its jobs. "resume" is not consent.
+  - Status webhooks: delivered and read confirm the delivery; failed records Meta's error code.
+  - Every item is deduplicated by a provider receipt in the same transaction as its effect.
+  - The webhook is live whenever the app secret is set, even with sending off.
+- **UI:**
+  - A **WhatsApp** button on leads with a phone (owner and manager). It opens a panel with the conversation, the gate's current answers (consent, window, recipient time, flag), template and reply drafting, approve and cancel, time zone, and "Record opt-out".
+  - An owner-only **WhatsApp templates** card: register the wording, check status at Meta, approve the wording. Editing the wording withdraws the approval.
+- Owner task OT-WA-01. The unhandled-error log now drops query strings (the handshake carries the verify token there).
+
+### Evidence
+
+- **confirmed:**
+  - `tests/ops/whatsapp.test.ts` (24 tests): opt-out keywords; quiet hours, including a 10 PM send deferred to 8 AM and multi-zone countries; and the Meta adapter against a stubbed fetch (request shape, sandbox allow-list, error classes, signature, template paging, config refusals).
+  - On fixtures: the handshake, the template registry, the template send with delivered/read, signature refusals, other numbers ignored, a reply stored and deduplicated, a free-form reply inside the window, the timeline after conversion, free-form refused after the window (at drafting and at sending), the quiet-hours deferral, STOP blocking a queued send, `user_preferences`, no consent and owner opt-out, flag off, and a failed status.
+  - A browser test of the panel at phone and desktop sizes with axe.
+  - The full suite passes: 316 tests.
+- **unverified:** the real Meta API (no network or account here), the Graph API version and Meta's payload details beyond the plan's research (DEV-002). End to end on staging is OT-WA-01.
+
+### Outstanding
+
+- OT-WA-01 (Meta setup, env keys, template approval), then OT-LEGAL-01 before sending in production.
+- DEV-054 (#22): the qualification script and automatic sends for the fixed script after the first 20 leads (D-15).
+
+## 2026-12-10: DEV-051 quiz intake and WhatsApp consent (issue #19)
+
+### Done
+
+- **Quiz page** `/#/quiz`: the four Candidate A questions (D-16), then a result built only from the visitor's answers (no statistics, no "businesses like yours", no guarantees). One shared definition, `worker/lib/quiz.ts`, drives the page and ops. The home hero button is now "Get my bottleneck"; the full audit stays as the deeper step (the closer button and a link on the result).
+- **Contact and consent:** name, email, business and an optional phone, with a **separate, unticked** WhatsApp box. Its exact text is versioned (`wa-consent-v1`), and ticking it without a phone is refused.
+- **Site broker** `POST /api/intake` (`worker/lib/intake.ts`, both runtimes): same-origin, JSON only, a per-visitor rate limit, a honeypot and strict validation. It forwards to ops with a bearer secret and `X-Embed-Origin`. Consent evidence is a keyed hash of the client IP plus the user agent, and no personal data goes in logs. It works with `BACKEND_MODE=disabled`: the outbound guard lets through only the ops origin (D-17).
+- **Ops** `POST /api/intake/quiz` (`server/ops/intake.ts`):
+  - It answers a bare 404 unless intake is configured and both broker headers match.
+  - It recomputes the segment and bottleneck server-side.
+  - It creates the lead with source `website_quiz`, idempotent per quiz run. A live lead with the same email **or phone** turns the new one into a duplicate. A lead is never merged into a client automatically.
+  - Records: an `intake_sessions` row, `quiz.started` and `quiz.completed` events, and a phone-keyed WhatsApp consent (only when ticked) with the text version and evidence.
+  - An `intake.notify_owner` outbox job emails active owners when `OPS_FLAG_EMAIL` is on, and is skipped and audited when it is off.
+- **Migration 0012** (M-0012):
+  - Leads: `leads.source` adds `website_quiz`.
+  - Consents: the `whatsapp` channel, `phone_e164`, `text_version` and `evidence`. Email is now optional for phone-keyed rows. At most one active WhatsApp consent per phone (scoped to WhatsApp, so existing email rows are untouched).
+  - `intake_sessions`.
+  - `deliveries.channel` adds `whatsapp`.
+  - The down migration keeps every lead (quiz leads are relabelled `manual`).
+- The lead inbox shows "Website quiz", the bottleneck and a "WhatsApp OK" badge.
+- Owner task OT-INTAKE-01. `.env.example` and `DEPLOYMENT.md` list the three website variables.
+
 ### Evidence
 
 - **confirmed:**
@@ -99,6 +171,72 @@ All four were found by reading code and were not executed (labelled **confirmed*
   - It sends one email per host and day to the active owners when `OPS_FLAG_EMAIL` is on, queued when the booking that reaches the threshold is made. With email off, the alert is skipped and audited. Nothing goes to clients.
 - **Working hours:** weekdays stay the default.
 - **confirmed:** `tests/ops/scheduling.test.ts` adds two tests (1-hour default, 2-hour offers and the limits; the busy day on Overview, a single email, email off, calendar off).
+  - `tests/intake.test.ts` (17 tests): the quiz scoring and copy rule, E.164, the all-or-none config, the broker's headers, IP hash, refusals, honeypot, rate limit and logs, and the Node server with the backend disabled.
+  - `tests/ops/intake.test.ts` (8 tests): the 404s, lead, session, events, idempotency, consent and evidence, refusals, the phone duplicate, and the owner email with and without the email flag.
+  - The migrations test applies and rolls back 0012.
+  - The full suite passes: 291 tests.
+- **confirmed:** screenshots of the quiz and result at 1280 and 390 px (local preview; not committed).
+- **unverified:** end to end on staging (OT-INTAKE-01).
+
+### Outstanding
+
+- OT-INTAKE-01: secrets on both apps, and a review of the consent wording.
+- DEV-052 (calendar slots) and DEV-054 (qualification) replace the manual follow-up. DEV-053 adds the WhatsApp send gate, which reads these consents.
+
+## 2026-12-10: DEV-011 DocuSeal send redirects to the pay link (issue #15)
+
+**Branch:** `claude/dev-011-docuseal-redirect` (draft PR; not merged or deployed). This is an owner-approved RUN that implements decision D-03, option C: the client signs and is redirected to our pay link. It was built against the fixture DocuSeal. OT-DOCUSEAL-01 account setup stays owner-only.
+
+### Done
+
+- **Redirect:** each agreement send issues an agreement-bound pay link (migration 0010: `pay_links.agreement_version_id`, a link names exactly one installment or one agreement). The link is passed to DocuSeal as `completed_redirect_url` for the `Client` signer only. It resolves to payment 1 once the signature is confirmed, and says `not_signed` before that. A retry issues a new link and revokes the old one.
+- **Webhook hardening:**
+  - The secret is accepted from the `x-mbm-webhook-secret` header or as the URL's last segment (`/api/webhooks/docuseal/:org/:secret`, redacted from logs).
+  - A forged webhook gets 400 and is audited (`webhook.docuseal`, denied).
+  - Before a webhook changes an agreement (signed, declined or expired), the app re-reads the submission from DocuSeal (`GET /submissions/{id}`). An event that DocuSeal doesn't confirm is stored as `rejected` and audited. DocuSeal unreachable → 503, so DocuSeal redelivers.
+- **`OPS_DOCUSEAL_PAUSE_SENDS`:** an approved agreement is not sent. The job stops (audited) and can be replayed after resuming.
+- **Status:** the client record's commercial panel shows "Contract and first payment": Awaiting signature → Awaiting payment → Paid → Countersigned.
+
+### Evidence
+
+- **confirmed:** `tests/ops/docuseal-redirect.test.ts`:
+  - the redirect is present for the client only;
+  - before signing, the link shows `not_signed`;
+  - forged webhooks (header and path) are refused and audited;
+  - an unconfirmed webhook is rejected, and a provider outage gives 503;
+  - the full order runs: signed (path secret) → duplicate ignored → countersign refused while unpaid → paid by Stripe event → countersigned;
+  - a retry rotates the link, and a pause stops the send.
+- **unverified:** DocuSeal's own webhook signing method and the exact `GET /submissions` response fields. docuseal.com is blocked from this session (DEV-002), so the parser accepts `completed_at` or `status` per submitter.
+
+### Outstanding
+
+- Owner: OT-DOCUSEAL-01 (account, API key with submission read access, webhook with the header or path secret, template). Confirm whether the plan offers HMAC webhook signing.
+
+## 2026-12-10: DEV-012 payments pause that keeps webhooks (issue #17)
+
+**Branch:** `claude/dev-012-payments-pause` (draft PR; not merged or deployed). This is an owner-approved RUN. Turning live payments on stays owner-only.
+
+### Done
+
+- **Pause switch:** `OPS_PAYMENTS_PAUSE` (default off) stops new pay links (503 `payments_paused` for staff and the portal) and stops handing out checkouts (the pay page shows `unavailable`, "nothing has been charged"). Stripe webhooks are still verified and applied while paused. It is listed in the run manifest as `payments_paused`.
+- **Payments off:** with `OPS_FLAG_PAYMENTS` off, a verified Stripe webhook is now stored as `rejected` (reason `payments_disabled`) and answered 200. It used to answer 503, which made Stripe retry and back up. A forged signature is still answered 400.
+- **`/readyz` banner:** adds `banner` (for example "LIVE PAYMENTS: real money", "Test payments (Stripe test mode)", "Payments off", plus "PAUSED" when paused) and `payments` (`enabled`, `paused`, `mode`, `live_approval_ref` set/unset). Names and booleans only, no secrets.
+- **Runbook:** OT-STRIPE-03 in `ops/owner-tasks/README.md` covers the live pre-flight checklist (start paused, check the banner, then unpause), how to pause during an incident, and daily reconciliation.
+
+### Evidence
+
+- **confirmed:** `tests/ops/payments-pause.test.ts`:
+  - a paid webhook during a pause is applied and opens the next installment;
+  - pay links and sessions are refused while paused and work again after resume;
+  - with payments off, a webhook is stored as `rejected`, its redelivery is a duplicate, and a forged signature gets 400;
+  - the `/readyz` banner and fields are checked.
+- **confirmed:** live config is still refused without `OPS_LIVE_APPROVAL_REF` (existing test in `tests/ops/outbox-crm.test.ts`, unchanged).
+
+### Outstanding
+
+- Owner: OT-STRIPE-03 (live account, live restricted key, separate live webhook, production app, approval reference).
+- DEV-013 (daily reconciliation job, disputes, partial refunds) is still to do. Until then, receipts rejected while payments were off are reconciled by hand.
+
 ## 2026-12-10: DEV-021 design system and shell
 
 **Branch:** `claude/dev-021-design-system` (draft PR; not merged or deployed). Built after the owner approved OT-DESIGN-01: white page, cream for raised surfaces only, Fraunces for the Overview title, and no changes to the DEV-020 previews.
