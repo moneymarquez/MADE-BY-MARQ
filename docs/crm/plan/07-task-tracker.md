@@ -98,6 +98,19 @@ New owner tasks get permanent `MBM-TASK-####` IDs **when their issue is created*
 - **Agents lane:** 150/151 after 111.
 - **End:** 171.
 
+**Owner direction, Dec 10 (second message):**
+- D-19 and D-25…D-37 are decided (option A).
+- Start the catalog and module-registry **database foundations** now, and move Scaling Map v1 forward.
+- Every service and automation must be executable three ways: by the owner manually, delegated to a human, or by a certified AI agent under a grant. Autonomy grows through certification, scoped permissions, budgets, approval policies and audit logs.
+- Integrations are reusable connectors shared across clients.
+- **D-29 checkpoint:** after **five real approved diagnostics**, present the evidence and ask the owner whether to make the diagnostic mandatory. It is never switched automatically.
+
+**In progress (agents, Dec 10):**
+- DEV-126 on `claude/dev-126-adaptive-questions` (migration 0016);
+- catalog, registry and execution foundations on `claude/catalog-foundations` (migration 0017);
+- DEV-120 Scaling Map v1 on `claude/dev-120-scaling-map` (no migration);
+- D-37 voice research.
+
 **Next authorized-ready step:** DEV-126 (adaptive questionnaires). It follows DEV-125 in your item 4, so it is covered by your Dec 10 authorization of the diagnostic and adaptive discovery work.
 
 ### C.2 All DEV-1xx briefs

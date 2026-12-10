@@ -13,7 +13,7 @@ Environments: `staging` = the authorized staging ops app with `OPS_ENVIRONMENT=s
 
 ## Owner dashboard (as of 2026-12-10)
 
-**This file is the one canonical owner-task register** (ADR-10). The plan tracker (`docs/crm/plan/07-task-tracker.md`) and the coordination workspace (`madebymarq-workspace/open-tasks/`) link here and don't keep their own copy.
+**This file is the one canonical owner-task register** (ADR-10, confirmed by the owner as D-19 on Dec 10). GitHub Issues may mirror an entry where useful, and each mirrored issue links back here. If the two disagree, this file wins and the issue is corrected. The plan tracker (`docs/crm/plan/07-task-tracker.md`) and the coordination workspace (`madebymarq-workspace/open-tasks/`) link here and don't keep their own copy.
 
 | Total | Completed or closed | Remaining | Open (can do now) | Decision needed | Blocked by another task |
 |---|---|---|---|---|---|
@@ -49,9 +49,7 @@ OT-STAGING-02 (rollout decision), OT-STRIPE-02 (payment order), OT-STRIPE-03 (li
 | Service and automation catalogs | OT-BRIEF-01 | tables stay empty, nothing is invented |
 
 ### Needs you now (no setup required)
-- **OT-REVIEW-02**:
-  - review the draft PRs: #37 (plan), #38 (DEV-100), #39 (DEV-101), #40 (DEV-110 previews), and the DEV-125 PR once opened;
-  - answer D-25…D-37 in the [consolidated table](../../docs/crm/plan/10-owner-decisions.md#december-10-brief-consolidated-decision-table-d-24d-37).
+- **OT-REVIEW-02:** review the draft PRs #37–#41 (and the new ones as they open). Decisions D-19 and D-24…D-37 were all answered on Dec 10.
 - **OT-DESIGN-02**: approve or adjust the visuals in PR #40.
 - **OT-BRIEF-01**: send the three source documents.
 
@@ -60,9 +58,9 @@ OT-STAGING-02 (rollout decision), OT-STRIPE-02 (payment order), OT-STRIPE-03 (li
 
 | ID | Task | Status | Blocks | Steps |
 |---|---|---|---|---|
-| OT-REVIEW-02 | Review Dec 10 plan and PRs; answer D-25…D-37 | open (Phase 0 authorized and D-24 decided, Dec 10) | DEV-111 onward | [section](#ot-review-02--review-the-december-10-reconciliation-and-authorize-the-first-work) |
+| OT-REVIEW-02 | Review the Dec 10 draft PRs | open (all Dec 10 decisions answered; PR review remains) | merging | [section](#ot-review-02--review-the-december-10-reconciliation-and-authorize-the-first-work) |
 | OT-BRIEF-01 | Provide the redesign brief and the two catalogs | open | DEV-130 seed, DEV-160 seed | [section](#ot-brief-01--provide-the-three-source-documents-the-brief-refers-to) |
-| OT-DESIGN-02 | Approve the DEV-110 visual design | open (PR #40 ready) | DEV-111, DEV-112 | [section](#ot-design-02--choose-the-navigation-and-new-screen-designs) |
+| OT-DESIGN-02 | Approve the DEV-110 visual design | open (PR #40; live preview link in the section) | DEV-111, DEV-112 | [section](#ot-design-02--choose-the-navigation-and-new-screen-designs) |
 | OT-LEGAL-02 | Counsel: receptionist call recording | open | any voice pilot | [section](#ot-legal-02--counsel-review-ai-receptionist-call-recording) |
 | OT-WORKSPACE-02 | Move Made by Marq notes out of EcoDeMarq's workspace? | open | none | [section](#ot-workspace-02--made-by-marq-notes-stored-in-ecodemarqs-workspace) |
 | OT-STAGING-01 | Staging app, DB, migrations | open | staging | [section](#ot-staging-01--staging-environment-database-and-migrations) |
@@ -568,7 +566,7 @@ Never set `OPS_FIXTURE_AUTH_SECRET` on staging or production; fixture auth is re
    - **#39**: DEV-101 empty states and New Project;
    - **#40**: DEV-110 previews;
    - the DEV-125 diagnostic PR, once opened.
-3. Answer D-25…D-37 in the consolidated table in `docs/crm/plan/10-owner-decisions.md`, for example "D-25: yes".
+3. **Done Dec 10:** D-19 and D-25…D-37 answered (option A, with clarifications on D-26, D-29 and D-37).
 4. Say which PRs to merge, and in what order. Recommended: #38, then #39 (keep both PROGRESS entries), then #37, then #40 after you approve the visuals.
 
 **Evidence / date:** _none yet._
@@ -595,9 +593,9 @@ Never set `OPS_FIXTURE_AUTH_SECRET` on staging or production; fixture auth is re
 - **Owner:** owner · **Environment:** none · **Checkpoint:** DEV-111, DEV-112
 
 **Action and reason.** You approved the left drawer (D-24, Dec 10) and asked to approve the actual visuals before the redesign is built.
-1. Open PR #40 → Files, or check out the branch `claude/dev-110-design-previews`, and open `docs/crm/design-previews/dev110/index.html` in a browser. Screenshots are in `dev110/screenshots/`.
+1. Open the private preview page at https://claude.ai/artifact/QXi6Zgs3QctxsfehubLGv1 (only you can see it). You can also use PR #40 → Files → `docs/crm/design-previews/dev110/screenshots/`, or open `dev110/index.html` from the branch `claude/dev-110-design-previews` in a browser.
 2. Use the toolbar to switch views and widths, and to compare **drawer everywhere**, **pinned sidebar on desktop** (D-25) and the current bar.
-3. Reply with "approved", or with the changes you want, plus your answers to D-25, D-31 and D-34.
+3. Reply with "approved", or with the changes you want. (D-25, D-31 and D-34 were answered on Dec 10: pinned sidebar on desktop, Academy under Agents, Onboarding in the drawer.)
 
 **Evidence / date:** _none yet._
 
