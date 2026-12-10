@@ -43,6 +43,26 @@ All four were found by reading code and were not executed (labelled **confirmed*
 - The owner authorizes Phase 0 (DEV-001…009), DEV-010 and DEV-020 (OT-REVIEW-01).
 - Issue #12 (domain docs) is `claude-ready` and is not yet done.
 
+## 2026-12-10: DEV-020 design previews for owner approval
+
+### Done
+
+- Static, clickable previews in `docs/crm/design-previews/` (no data, no network, no deploy; the live app is unchanged): Overview, the Outreach board (with list and forecast views), a client record and Billing.
+- Two surface variants for D-01 (white and cream), plus a toggle for the Overview title face (Fraunces or MBM Headline).
+- The shell follows 03 §0 and §1: a sidebar on desktop, an icon rail on tablet and a bottom bar on phones. It uses the real wordmark and mark.
+- The Outreach board follows the Pipedrive-style description in the brief and 03 §3.1. The Pipedrive screenshots themselves were not available in this session.
+- Delivered as screenshots (27 images) plus `index.html`, and published as a private Claude artifact for the owner.
+
+### Evidence
+
+- `capture.mjs` renders 4 screens × 2 surfaces × 3 widths (390, 820, 1440), plus list, forecast and headline extras. axe WCAG 2.1 AA, including colour contrast, finds **no violations in any of the 27 views** (`axe-report.json`).
+- Every text token pair is listed with its contrast ratio in the previews README. The lowest is 4.7:1 (OK chip), and gold is never used as text.
+
+### Outstanding
+
+- **Owner approval (OT-DESIGN-01):** choose white or cream (D-01) and the Overview title face, or request changes. DEV-021 starts only after approval.
+- Match the board's spacing to the owner's Pipedrive screenshots once they are attached.
+
 ## 2026-12-09: DEV-004 Outbound panel and DEV-005 client-record editing
 
 ### Done
