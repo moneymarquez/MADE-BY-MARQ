@@ -105,7 +105,7 @@ const VIEWPORTS = [
       const ctx = await browser.newContext({ bypassCSP: true, viewport: { width: vp.width, height: vp.height } });
       const page = await ctx.newPage();
       await signIn(page, 'owner@ui.test');
-      await expect.poll(() => navNames(page)).toEqual(['Overview', 'Outreach', 'Onboarding', 'Projects', 'Analytics', 'Team']);
+      await expect.poll(() => navNames(page)).toEqual(['Overview', 'Scaling Map', 'Outreach', 'Onboarding', 'Projects', 'Analytics', 'Team']);
       for (const s of ['overview', 'outreach/pipeline', 'outreach/leads', 'onboarding', 'projects', 'team', 'analytics']) {
         await page.goto(`${ORIGIN}/app/${s}`);
         await page.locator('main [role=status]').first().waitFor({ state: 'detached', timeout: 5000 }).catch(() => {});
@@ -121,13 +121,52 @@ const VIEWPORTS = [
       const ctx = await browser.newContext({ bypassCSP: true, viewport: { width: vp.width, height: vp.height } });
       const page = await ctx.newPage();
       await signIn(page, 'staff@ui.test');
-      await expect.poll(() => navNames(page)).toEqual(['Overview', 'Outreach', 'Onboarding', 'Projects', 'Team']);
+      await expect.poll(() => navNames(page)).toEqual(['Overview', 'Scaling Map', 'Outreach', 'Onboarding', 'Projects', 'Team']);
       await page.goto(`${ORIGIN}/app/analytics`);
       await shown(page.getByText('You don’t have access to this'));
       await axe(page, `staff denied (${vp.name})`);
       await ctx.close();
     }, 60_000);
   }
+
+  it('Scaling Map: a manager sees phases, bottlenecks and the list view, and opens a company map (phone and desktop)', async () => {
+    // A new manager: the owner's sign-ins in this file are near the rate limit.
+    const email = `map-mgr-${randomUUID().slice(0, 8)}@ui.test`;
+    await h.user(email, 'manager');
+    const ctx = await browser.newContext({ bypassCSP: true, viewport: { width: 390, height: 844 } });
+    const page = await ctx.newPage();
+    await signIn(page, email);
+    for (const vp of [VIEWPORTS[0], VIEWPORTS[2]]) {
+      await page.setViewportSize({ width: vp.width, height: vp.height });
+      await page.goto(`${ORIGIN}/app/scaling-map`);
+      await shown(page.getByRole('heading', { name: 'Scaling Map', level: 1 }));
+      await shown(page.getByRole('heading', { name: /Attract/, level: 3 }));
+      // The questionnaire-stage company from beforeAll, with the lifecycle's own blocker text.
+      await shown(page.getByText('No submitted questionnaire yet', { exact: false }));
+      await shown(page.getByRole('heading', { name: 'Integrations not live' }));
+      await shown(page.getByText('planned', { exact: true }));
+      expect(await page.locator('main .state.failure').count()).toBe(0);
+      await axe(page, `scaling map (${vp.name})`);
+      const toggle = page.getByRole('button', { name: 'List view' });
+      await toggle.click();
+      expect(await toggle.getAttribute('aria-pressed')).toBe('true');
+      await shown(page.getByRole('columnheader', { name: 'Open engagements' }));
+      expect(await page.locator('.phases').count()).toBe(0);
+      await axe(page, `scaling map list view (${vp.name})`);
+      await toggle.click();
+      await shown(page.locator('.phases'));
+      await page.screenshot({ path: join(process.cwd(), 'test-results', `scaling-map-${vp.name}.png`), fullPage: true }).catch(() => {});
+    }
+    await page.getByRole('link', { name: 'Form Co' }).first().click();
+    await shown(page.getByRole('heading', { name: 'Form Co', level: 2 }));
+    await shown(page.getByText('Current stage:'));
+    await shown(page.locator('.stepper [aria-current=step]', { hasText: 'Current' }));
+    await shown(page.getByText('Proposal accepted'));
+    await axe(page, 'client scaling map (desktop)');
+    await page.setViewportSize({ width: 390, height: 844 });
+    await axe(page, 'client scaling map (phone)');
+    await ctx.close();
+  }, 60_000);
 
   it('phone shell: safe-area viewport, 16px fields, pinned bar, modal More sheet (phone)', async () => {
     const ctx = await browser.newContext({ bypassCSP: true, viewport: { width: 390, height: 844 } });
@@ -218,8 +257,8 @@ const VIEWPORTS = [
       })).toBe(true);
       // B-R10, recorded as it is now: the phone sheet lists every section the role may open, Onboarding included.
       expect(await page.getByRole('navigation', { name: 'Sections' }).getByRole('link').allInnerTexts()).toEqual(role === 'owner'
-        ? ['Overview', 'Outreach', 'Onboarding', 'Projects', 'Analytics', 'Team']
-        : ['Overview', 'Outreach', 'Onboarding', 'Projects', 'Team']);
+        ? ['Overview', 'Scaling Map', 'Outreach', 'Onboarding', 'Projects', 'Analytics', 'Team']
+        : ['Overview', 'Scaling Map', 'Outreach', 'Onboarding', 'Projects', 'Team']);
       if (process.env.OPS_UI_SHOTS) await page.screenshot({ path: join(process.env.OPS_UI_SHOTS, `more-sheet-${role}.png`) });
       await ctx.close();
     }, 60_000);

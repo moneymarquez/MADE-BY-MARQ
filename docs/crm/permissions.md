@@ -78,6 +78,8 @@ Human and agent identities are separate tables and separate principal kinds; aud
 | | Activate or revoke an agent | step-up | — | — | academy |
 | | Assign an agent to a project, revoke a capability | ✓ | — | — | academy |
 | | Run an agent on its assigned task | ✓ | ✓ | — | academy |
+| Scaling Map | Company map (`GET /api/scaling-map`): phase and stage counts, bottlenecks, pending approvals, integrations not live (read-only) | ✓ | ✓ | scoped (only their companies; approvals without a company hidden) | scalingmap, browser |
+| | Client map (`GET /api/clients/:id/scaling-map`): journey, gates, blockers, milestones, approvals (read-only) | ✓ | ✓ | scoped (404 otherwise) | scalingmap, browser |
 | Analytics | Funnel, sources, latency, billing, agents, operations | ✓ | ✓ | — | lifecycle (E02), browser |
 | | Replay a dead-lettered job | ✓ | — | — | outbox-crm |
 
