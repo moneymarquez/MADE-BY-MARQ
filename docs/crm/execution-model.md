@@ -45,6 +45,16 @@ Before anything is performed, the gate answers **allowed**, **needs approval** o
 
 Every decision, including every refusal, writes a row to the audit log (who asked, for whom, which code and action, the estimate, the decision and why).
 
+## Connector actions: spend, publish and DNS need your approval of the exact action (N-02)
+
+When a client connector would spend money (an ad change), publish (a scheduled post) or change DNS, the gate is only the first step:
+1. The request records exactly what will happen: which client, which ad account or channel or DNS zone, the audience or target, the most it may spend, and the content (post text, DNS diff, campaign settings). It is reduced to a fingerprint (a sha-256 hash).
+2. If the gate does not refuse, you get an approval of kind **ad change**, **publish** or **DNS change** in the approval queue. It shows that summary and an expiry (one day by default, at most seven). You approve with your authenticator code. These action classes always come to you, and so does anything a grant marks `every_action`, or `above_threshold` when the amount is above the threshold.
+3. Only then is a one-time pass issued to the executor. It lasts 15 minutes at most and never longer than your approval. The database keeps only a fingerprint of the pass. The pass works once, even if two workers try at the same moment.
+4. The action must match what you approved. A different budget, audience, account, text or DNS change is refused and needs a new approval. Spend is recorded against the grant's budget when the action succeeds.
+
+Revoking the grant, suspending the person or agent, or letting the approval expire stops the action before the pass is issued. Code: `server/ops/connectors/authorizations.ts`; details in [connector-framework.md](integrations/connector-framework.md).
+
 ## How autonomy grows over time
 
 Nothing is hard-coded as "agents may only draft". Autonomy grows one grant at a time, as an agent earns trust:
@@ -58,6 +68,7 @@ At every step you can narrow, pause the agent, revoke the grant, or turn off the
 
 ## What is not built yet
 
-- Nothing calls the gate to execute real work; there is no executor, dispatch queue or budget reservation yet (DEV-151, DEV-070).
-- The Task Desk ([task-desk.md](task-desk.md)) is the first caller. When a workflow run gets "needs approval", it creates an owner approval of kind `workflow_run`, bound to the exact run. Approving starts the run; rejecting cancels it and its task. Other callers do not create approval requests yet.
+- Nothing calls the gate to execute real work; there is no executor, dispatch queue or budget reservation yet (DEV-151, DEV-070). Connector actions have the approval and one-time pass described above, but no executor uses them yet.
+- The Task Desk ([task-desk.md](task-desk.md)) is the first caller. When a workflow run gets "needs approval", it creates an owner approval of kind `workflow_run`, bound to the exact run. Approving starts the run; rejecting cancels it and its task.
+- For anything other than connector actions and Task Desk runs, when the gate says "needs approval", no approval request is created automatically yet.
 - The catalog and module tables are empty until you provide the real catalogs; no prices, costs or hours were invented.

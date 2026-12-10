@@ -152,6 +152,53 @@ Evidence labels: **confirmed** (a test or command in this repository showed it),
 - Practice runs need the fixture agent model (D-30: practice never calls a live model); certifying against a real model needs an owner decision.
 - The coordinator merges the approvals kind list with 0018's `workflow_run`.
 
+## 2026-12-10: N-02 connector approvals and the durable authorization store (FG-109)
+
+**Branch:** `claude/connector-approvals`, cut from `claude/client-connectors` (draft PR #45, on #44). Migration **`0021_connector_approvals`** (+ `.down.sql`). 0018 and 0019 are on sibling branches and 0020 is reserved, so the runner skips those gaps. Fixtures and synthetic data only: there were no live providers, accounts, credentials, spend or campaigns. Not merged or deployed.
+
+### Done
+- **Durable, single-use authorization store** (`ops.connector_action_authorizations`, `server/ops/connectors/authorizations.ts`). It replaces the in-process token map.
+  - Each row holds: organization, client, installation, connector, method, action class, who acts, provider account, audience or target, `budget_minor`, content, a sha-256 `payload_hash`, approval id and expiry, grant, gate decision, `token_hash` (sha-256; the raw token is never stored), `expires_at`, `consumed_at` and `completed_at`.
+  - A token is consumed with an atomic `update … where consumed_at is null and expires_at > now() returning`. It is safe across processes. It is released after a failed call so that a retry can reuse it, as before.
+- **N-02 approval kinds** `ad_change`, `publish` and `dns_change`, decided in `approvals.ts`.
+  - `authorizeConnectorAction` now takes the guarded `method` and its `input`, and computes the payload with the same guard rule the adapter enforces: account, audience or target, budget ceiling, and content (DNS diff read back through the new `site.getDnsProposal`).
+  - External classes (and `every_action` / `above_threshold` grants) open an owner approval bound to the payload hash, who acts, and the approval expiry (default 24 hours, at most 7 days).
+  - `issueConnectorAuthorization` (server-side only) issues one token after approval. It re-checks the gate, the approval and the hash. The token lasts at most 15 minutes and never outlives the approval.
+  - The guard refuses any call whose payload hash differs.
+  - Successful spend is written to `execution_usage` against the grant.
+- **Per-client credentials** (`ops.installation_credentials`, `connectors/credentials.ts`): token blobs are sealed with `sealSecret` under `OPS_GOOGLE_TOKEN_KEY` and row-bound AAD. Rows hold scopes, expiry and `revoked_at`, and revoking erases the value. The store and open helpers have no endpoint and are unused live.
+- **API** (owner/manager, strict zod; clients and staff never):
+  - `POST` and `GET /api/module-installations/:id/connector-actions`;
+  - `GET /api/connector-authorizations/:id`;
+  - `GET /api/module-installations/:id/credentials`;
+  - `POST /api/module-installations/:id/credentials/revoke`.
+
+  No route performs an action or returns a token.
+- **Migration 0021:** the approvals kind check is the union of 0017's list, `workflow_run` (0018), `academy_practical` (0019) and the three new kinds. The down migration restores the 0019 list.
+- **Docs:** `connector-framework.md`, `execution-model.md`, and `permissions.md` rows.
+
+### Evidence
+- **confirmed:** `tests/ops/connector-approvals.test.ts` (9 tests) covers:
+  - the full request → approve → issue → consume flow;
+  - single use across two app instances sharing one database, where 10 concurrent consumes give exactly 1 success;
+  - a changed budget (lower or higher), audience, account, settings, post text or DNS diff is refused;
+  - a tampered row is invalidated;
+  - a rejected action gets no token;
+  - an expired approval (before the decision and before issue) and an expired token are refused;
+  - step-up is required;
+  - manager, staff and client cannot approve;
+  - grant policy: over budget is denied, `above_threshold` needs approval, usage is recorded, a suspended subject is denied at issue;
+  - per-client and per-organization isolation;
+  - credentials are sealed and row-bound, never appear in responses, audit rows or logs, and revoke works;
+  - rollback and re-apply;
+  - the kind list contains every kind.
+- **confirmed:** `tests/ops/connectors.test.ts` was moved onto the approval flow, and forged, altered, other-installation, expired and reused tokens are still refused. `catalog.test.ts` rollback assertions now use `toContain`. Full suite: 33 files, 427 tests passed. `tsc -b`, `tsc -p tsconfig.server.json`, lint (no new warnings), `build` and `build:ops` all pass.
+
+### Open
+- An OAuth connect flow that writes `installation_credentials`, and live adapters that read it.
+- A Task Desk executor that requests, waits for approval, issues and uses tokens.
+- A UI for connector approvals beyond the generic queue.
+
 ## 2026-12-10: Client-delivery connector framework (interfaces + fixtures)
 
 **Branch:** `claude/client-connectors`, cut from `claude/catalog-foundations` (draft PR #44). There is **no migration**. Fixtures only: there were no live calls, accounts, credentials or spend, and **every vendor capability is unverified**.

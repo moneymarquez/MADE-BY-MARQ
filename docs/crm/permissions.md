@@ -27,7 +27,7 @@ Human and agent identities are separate tables and separate principal kinds; aud
 
 ## Action matrix
 
-`✓` allowed · `step-up` owner with fresh step-up · `scoped` staff only within their company scope · `—` denied · `gate` only with a decision token from the execution gate (`authorizeExecution` → `allowed`)
+`✓` allowed · `step-up` owner with fresh step-up · `scoped` staff only within their company scope · `—` denied · `gate` only with a decision token from the execution gate (`authorizeExecution` not denied; for connector spend, publish and DNS actions also an owner approval of the exact payload)
 
 | Area | Action | Owner | Manager | Staff | Tests |
 |---|---|---|---|---|---|
@@ -80,7 +80,14 @@ Human and agent identities are separate tables and separate principal kinds; aud
 | | Run a connector check on an installation (fixture test connection; recorded through the installation test path) | ✓ | ✓ | — | connectors |
 | | Seed the connector catalog (helper only, no endpoint; inserts missing rows at `fixture`, never `live_ready`) | ✓ | ✓ | — | connectors |
 | | Resolve a connector adapter for an installation (server code; also system/agent principals of the organization) | ✓ | ✓ | — | connectors |
-| | Ads create-paused/pause, scheduled social posts, DNS apply: only with a token from `authorizeConnectorAction` after `authorizeExecution` answered `allowed` (`spend`, `external_send`, `deploy`/`code_change`); no endpoint | gate | gate | — | connectors |
+| | Ads create-paused/pause, scheduled social posts, DNS apply: only with a single-use token from the durable store (`connector_action_authorizations`), issued after the gate did not deny and the owner approved the exact payload hash; the call must match that payload; no endpoint performs them | gate | gate | — | connectors, connector-approvals |
+| | Request a connector action authorization (`POST /api/module-installations/:id/connector-actions`; opens an `ad_change`, `publish` or `dns_change` approval; never returns a token) | ✓ | ✓ | — | connector-approvals |
+| | Read connector action authorizations and their status (never the token or its hash) | ✓ | ✓ | — | connector-approvals |
+| | Approve or reject a connector action (`ad_change`, `publish`, `dns_change`; approval queue, bound to client, provider account, audience/target, budget ceiling, content and expiry) | step-up | — | — | connector-approvals |
+| | Issue the token for an approved action (server code only; also system/agent principals of the organization) | ✓ | ✓ | — | connector-approvals |
+| | View per-client connector credential metadata (scopes, expiry, revoked; never a value) | ✓ | ✓ | — | connector-approvals |
+| | Revoke an installation's connector credentials (immediate; erases the sealed value) | ✓ | ✓ | — | connector-approvals |
+| | Store a per-client connector credential (server helper only, sealed with `OPS_GOOGLE_TOKEN_KEY`; no endpoint, unused live) | ✓ | ✓ | — | connector-approvals |
 | Modules | Install a module for a client (approved version only), checklist, record a test, pause, fail, retire, move to configured or tested | ✓ | ✓ | — | catalog |
 | | Move an installation to `approved` or `live` | step-up | — | — | catalog |
 | Execution | View grants; check a decision with the gate | ✓ | ✓ | — | execution |

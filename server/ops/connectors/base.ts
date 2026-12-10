@@ -1,4 +1,5 @@
-import { createHash, randomUUID } from 'node:crypto';
+import { createHash } from 'node:crypto';
+import { contentHash } from '../crypto';
 import { ProviderError } from '../providers';
 import type { ActionClass } from '../execution';
 
@@ -12,9 +13,10 @@ import type { ActionClass } from '../execution';
 //   LIVE placeholder that throws ConnectorError('not_configured'). No HTTP
 //   code exists for any of these vendors: their APIs are unverified here.
 // - Spend, publish and DNS-apply methods are wrapped by `guardAdapter`,
-//   which refuses the call without a decision token minted by
-//   `authorizeConnectorAction` (server/ops/connectors/index.ts) after
-//   `authorizeExecution` answered `allowed` for the right action class.
+//   which refuses the call without a single-use token from the durable
+//   store (connectors/authorizations.ts). A token is issued only after
+//   `authorizeExecution` did not deny the action AND the owner approved the
+//   exact payload (approval kinds ad_change, publish, dns_change; N-02).
 
 export const FAMILIES = ['search', 'analytics', 'listings', 'ads', 'social', 'site', 'commerce', 'accounting', 'voice'] as const;
 export type Family = (typeof FAMILIES)[number];
@@ -40,6 +42,9 @@ export class ConnectorError extends ProviderError {
     this.retryAfterMs = retryAfterMs;
   }
 }
+
+/** Provider answers that mean the action was not performed. */
+const PRE_EXECUTION_CODES: ReadonlySet<string> = new Set(['rate_limited', 'provider_outage', 'auth_expired', 'permission_denied', 'not_configured', 'not_found', 'invalid']);
 
 const FAILURE_TEXT: Record<SimulatedFailure, string> = {
   rate_limited: 'rate limit reached (fixture); retry later',
@@ -133,83 +138,107 @@ export function notConfiguredAdapter<T extends ConnectorAdapterBase>(family: Fam
 }
 
 // ── Authorization tokens ───────────────────────────────────────────────
-/** Proof that `authorizeExecution` answered `allowed` for this action.
- *  Minted only by `mintAuthorization` (called by authorizeConnectorAction);
- *  a look-alike object is refused because its decision id is not registered. */
+/** Proof that the owner approved (or the gate allowed) ONE exact connector
+ *  action. Issued only by `issueConnectorAuthorization`
+ *  (server/ops/connectors/authorizations.ts) and stored durably in
+ *  ops.connector_action_authorizations as a sha-256 hash of `token`. A
+ *  look-alike object is refused because its token hash is not stored; an
+ *  altered one because its fields no longer match the stored row. */
 export interface ConnectorAuthorization {
+  /** The authorization row id (kept as `decisionId` for callers). */
   readonly decisionId: string;
+  /** The bearer secret. Only its sha-256 hash is stored. */
+  readonly token: string;
   readonly organizationId: string;
   readonly installationId: string;
+  readonly connectorKey: string;
   readonly actionClass: ActionClass;
-  /** The most this action may commit, in minor units. */
+  /** The budget ceiling the owner approved, in minor units. */
   readonly budgetMinor: number;
+  /** sha-256 over the exact action payload (see actionPayloadHash). */
+  readonly payloadHash: string;
   readonly grantId: string | null;
   readonly expiresAt: string;
 }
-
-interface TokenRecord { token: ConnectorAuthorization; state: 'ready' | 'in_use' | 'used' }
-const tokens = new Map<string, TokenRecord>();
 export const AUTHORIZATION_TTL_MS = 15 * 60_000;
 
-export function mintAuthorization(i: Omit<ConnectorAuthorization, 'decisionId' | 'expiresAt'>, now: Date): ConnectorAuthorization {
-  const token: ConnectorAuthorization = Object.freeze({ ...i, decisionId: randomUUID(), expiresAt: new Date(now.getTime() + AUTHORIZATION_TTL_MS).toISOString() });
-  tokens.set(token.decisionId, { token, state: 'ready' });
-  return token;
+/** The reviewable part of one guarded call: which provider account, which
+ *  audience or target, the budget ceiling and the content (post text, DNS
+ *  diff, campaign settings). Computed by the guard rule from the call
+ *  input, both when the authorization is requested and when it is used. */
+export interface ActionPayload { accountRef: string; target: string | null; budgetMinor: number; content: unknown }
+
+/** The hash an approval and a token are bound to. Any change to the
+ *  client, installation, connector, method, class, account, target,
+ *  budget or content changes it. */
+export function actionPayloadHash(b: { organizationId: string; clientId: string; installationId: string; connectorKey: string; method: string; actionClass: string; payload: ActionPayload }): string {
+  return contentHash({
+    v: 1, organization_id: b.organizationId, client_id: b.clientId, installation_id: b.installationId, connector_key: b.connectorKey,
+    method: b.method, action_class: b.actionClass, account: b.payload.accountRef, target: b.payload.target, budget_minor: b.payload.budgetMinor,
+    content: b.payload.content ?? null,
+  });
 }
 
-/** Which action classes a guarded call needs, and whether a budget is part of it. */
-export interface GuardRule { classes: ActionClass[]; budget: boolean }
+/** Which action classes a guarded call needs, whether a budget is part of
+ *  it, and how to read its payload from the call input (the adapter is
+ *  passed for payloads that live with the provider, such as a DNS diff). */
+export interface GuardRule {
+  method: string;
+  classes: ActionClass[];
+  budget: boolean;
+  payload: (input: Record<string, unknown>, adapter: ConnectorAdapterBase) => ActionPayload | Promise<ActionPayload>;
+}
 export type GuardSpec<T> = Partial<Record<keyof T & string, GuardRule | ((input: Record<string, unknown>) => GuardRule | null)>>;
+export const ruleFor = <T>(spec: GuardSpec<T>, method: string, input: Record<string, unknown>): GuardRule | null => {
+  const r = (spec as Record<string, GuardRule | ((i: Record<string, unknown>) => GuardRule | null) | undefined>)[method];
+  if (!r) return null;
+  return typeof r === 'function' ? r(input) : r;
+};
 
-function refuse(provider: string, why: string): never {
-  throw new ConnectorError(provider, 'not_authorized', `Refused: ${why} Spend, publish and DNS changes run only after the execution gate answers "allowed" (Task Desk run + authorization).`);
+export function refuse(provider: string, why: string): never {
+  throw new ConnectorError(provider, 'not_authorized', `Refused: ${why} Spend, publish and DNS changes run only with a single-use token issued after the owner approved this exact action.`);
 }
 
-function claim(provider: string, scope: ConnectorScope, rule: GuardRule, input: Record<string, unknown> | undefined, now: Date): TokenRecord {
-  const auth = input?.authorization as ConnectorAuthorization | undefined;
-  if (!auth || typeof auth !== 'object') refuse(provider, 'no authorization was given.');
-  if (typeof auth.decisionId !== 'string' || !auth.decisionId) refuse(provider, 'the authorization has no decision id.');
-  const rec = tokens.get(auth.decisionId);
-  if (!rec) refuse(provider, 'the authorization was not issued by the execution gate.');
-  const t = rec.token;
-  if (t !== auth && JSON.stringify(t) !== JSON.stringify(auth)) refuse(provider, 'the authorization was altered.');
-  if (rec.state === 'used') refuse(provider, 'the authorization was already used.');
-  if (rec.state === 'in_use') refuse(provider, 'the authorization is being used by another call.');
-  if (new Date(t.expiresAt).getTime() <= now.getTime()) refuse(provider, 'the authorization expired.');
-  if (t.organizationId !== scope.organizationId || t.installationId !== scope.installationId) refuse(provider, 'the authorization is for a different installation.');
-  if (!rule.classes.includes(t.actionClass)) refuse(provider, `this needs a ${rule.classes.join(' or ')} authorization, not ${t.actionClass}.`);
-  if (rule.budget) {
-    const b = input?.budgetMinor;
-    if (typeof b !== 'number' || !Number.isInteger(b) || b < 0) refuse(provider, 'budgetMinor (a whole, non-negative amount) is required.');
-    if (b > t.budgetMinor) refuse(provider, `budgetMinor ${b} is above the authorized ${t.budgetMinor}.`);
-  }
-  return rec;
+/** The durable store the guard claims tokens from (authorizations.ts). */
+export interface AuthorizationClaim { complete(): Promise<void>; release(): Promise<void> }
+export interface AuthorizationStore {
+  claim(i: { provider: string; scope: ConnectorScope; connectorKey: string; rule: GuardRule; input: Record<string, unknown>; payload: ActionPayload }): Promise<AuthorizationClaim>;
 }
 
 /** Wraps an adapter so guarded methods need a valid, unused, unexpired
- *  decision token for this installation and action class. A token is
- *  spent only when the call succeeds, so a retry after a retryable
- *  failure can reuse it (with the same idempotency key) until it expires. */
-export function guardAdapter<T extends ConnectorAdapterBase>(adapter: T, spec: GuardSpec<T>, scope: ConnectorScope, now: () => Date): T {
+ *  token for this installation, connector, action class and exact payload.
+ *  The token is claimed atomically in the database before the call; it is
+ *  spent when the call succeeds, and released only when the provider
+ *  refused before acting (so a retry can reuse it until it expires). An
+ *  ambiguous failure keeps it spent (fail closed). */
+export function guardAdapter<T extends ConnectorAdapterBase>(adapter: T, spec: GuardSpec<T>, scope: ConnectorScope, store: AuthorizationStore): T {
   return new Proxy(adapter, {
     get(target, prop, recv) {
       const v = Reflect.get(target, prop, recv);
       if (typeof prop !== 'string' || typeof v !== 'function') return v;
-      const r = spec[prop as keyof T & string];
-      if (!r) return v.bind(target);
+      if (!spec[prop as keyof T & string]) return v.bind(target);
       return async (input: Record<string, unknown>, ...rest: unknown[]) => {
-        const rule: GuardRule | null = typeof r === 'function' ? (r as (i: Record<string, unknown>) => GuardRule | null)(input ?? {}) : (r as GuardRule);
+        const rule = ruleFor(spec, prop, input ?? {});
         if (!rule) return v.call(target, input, ...rest);
-        const rec = claim(target.connectorKey, scope, rule, input, now());
-        rec.state = 'in_use';
+        const auth = input?.authorization as ConnectorAuthorization | undefined;
+        if (!auth || typeof auth !== 'object') refuse(target.connectorKey, 'no authorization was given.');
+        if (typeof auth.decisionId !== 'string' || !auth.decisionId || typeof auth.token !== 'string' || !auth.token) refuse(target.connectorKey, 'the authorization was not issued by the execution gate.');
+        const payload = await rule.payload(input, target);
+        const claim = await store.claim({ provider: target.connectorKey, scope, connectorKey: target.connectorKey, rule, input, payload });
+        let out: unknown;
         try {
-          const out = await v.call(target, input, ...rest);
-          rec.state = 'used';
-          return out;
+          out = await v.call(target, input, ...rest);
         } catch (err) {
-          rec.state = 'ready';
+          // Release only when the provider definitively refused BEFORE acting
+          // (rate limit, expired auth, permission, outage answer, not configured).
+          // Any other failure (timeout, network, unknown) may have executed a
+          // spend, publish or DNS change, so the token stays spent: fail closed,
+          // and a retry needs a fresh authorization.
+          if (err instanceof ConnectorError && PRE_EXECUTION_CODES.has(err.code)) await claim.release();
           throw err;
         }
+        await claim.complete();
+        return out;
       };
     },
   });
