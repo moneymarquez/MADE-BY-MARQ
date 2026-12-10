@@ -130,6 +130,60 @@ All four were found by reading code and were not executed (labelled **confirmed*
 - OT-INTAKE-01: secrets on both apps, and a review of the consent wording.
 - DEV-052 (calendar slots) and DEV-054 (qualification) replace the manual follow-up. DEV-053 adds the WhatsApp send gate, which reads these consents.
 
+## 2026-12-10: DEV-011 DocuSeal send redirects to the pay link (issue #15)
+
+**Branch:** `claude/dev-011-docuseal-redirect` (draft PR; not merged or deployed). This is an owner-approved RUN that implements decision D-03, option C: the client signs and is redirected to our pay link. It was built against the fixture DocuSeal. OT-DOCUSEAL-01 account setup stays owner-only.
+
+### Done
+
+- **Redirect:** each agreement send issues an agreement-bound pay link (migration 0010: `pay_links.agreement_version_id`, a link names exactly one installment or one agreement). The link is passed to DocuSeal as `completed_redirect_url` for the `Client` signer only. It resolves to payment 1 once the signature is confirmed, and says `not_signed` before that. A retry issues a new link and revokes the old one.
+- **Webhook hardening:**
+  - The secret is accepted from the `x-mbm-webhook-secret` header or as the URL's last segment (`/api/webhooks/docuseal/:org/:secret`, redacted from logs).
+  - A forged webhook gets 400 and is audited (`webhook.docuseal`, denied).
+  - Before a webhook changes an agreement (signed, declined or expired), the app re-reads the submission from DocuSeal (`GET /submissions/{id}`). An event that DocuSeal doesn't confirm is stored as `rejected` and audited. DocuSeal unreachable → 503, so DocuSeal redelivers.
+- **`OPS_DOCUSEAL_PAUSE_SENDS`:** an approved agreement is not sent. The job stops (audited) and can be replayed after resuming.
+- **Status:** the client record's commercial panel shows "Contract and first payment": Awaiting signature → Awaiting payment → Paid → Countersigned.
+
+### Evidence
+
+- **confirmed:** `tests/ops/docuseal-redirect.test.ts`:
+  - the redirect is present for the client only;
+  - before signing, the link shows `not_signed`;
+  - forged webhooks (header and path) are refused and audited;
+  - an unconfirmed webhook is rejected, and a provider outage gives 503;
+  - the full order runs: signed (path secret) → duplicate ignored → countersign refused while unpaid → paid by Stripe event → countersigned;
+  - a retry rotates the link, and a pause stops the send.
+- **unverified:** DocuSeal's own webhook signing method and the exact `GET /submissions` response fields. docuseal.com is blocked from this session (DEV-002), so the parser accepts `completed_at` or `status` per submitter.
+
+### Outstanding
+
+- Owner: OT-DOCUSEAL-01 (account, API key with submission read access, webhook with the header or path secret, template). Confirm whether the plan offers HMAC webhook signing.
+
+## 2026-12-10: DEV-012 payments pause that keeps webhooks (issue #17)
+
+**Branch:** `claude/dev-012-payments-pause` (draft PR; not merged or deployed). This is an owner-approved RUN. Turning live payments on stays owner-only.
+
+### Done
+
+- **Pause switch:** `OPS_PAYMENTS_PAUSE` (default off) stops new pay links (503 `payments_paused` for staff and the portal) and stops handing out checkouts (the pay page shows `unavailable`, "nothing has been charged"). Stripe webhooks are still verified and applied while paused. It is listed in the run manifest as `payments_paused`.
+- **Payments off:** with `OPS_FLAG_PAYMENTS` off, a verified Stripe webhook is now stored as `rejected` (reason `payments_disabled`) and answered 200. It used to answer 503, which made Stripe retry and back up. A forged signature is still answered 400.
+- **`/readyz` banner:** adds `banner` (for example "LIVE PAYMENTS: real money", "Test payments (Stripe test mode)", "Payments off", plus "PAUSED" when paused) and `payments` (`enabled`, `paused`, `mode`, `live_approval_ref` set/unset). Names and booleans only, no secrets.
+- **Runbook:** OT-STRIPE-03 in `ops/owner-tasks/README.md` covers the live pre-flight checklist (start paused, check the banner, then unpause), how to pause during an incident, and daily reconciliation.
+
+### Evidence
+
+- **confirmed:** `tests/ops/payments-pause.test.ts`:
+  - a paid webhook during a pause is applied and opens the next installment;
+  - pay links and sessions are refused while paused and work again after resume;
+  - with payments off, a webhook is stored as `rejected`, its redelivery is a duplicate, and a forged signature gets 400;
+  - the `/readyz` banner and fields are checked.
+- **confirmed:** live config is still refused without `OPS_LIVE_APPROVAL_REF` (existing test in `tests/ops/outbox-crm.test.ts`, unchanged).
+
+### Outstanding
+
+- Owner: OT-STRIPE-03 (live account, live restricted key, separate live webhook, production app, approval reference).
+- DEV-013 (daily reconciliation job, disputes, partial refunds) is still to do. Until then, receipts rejected while payments were off are reconciled by hand.
+
 ## 2026-12-10: DEV-021 design system and shell
 
 **Branch:** `claude/dev-021-design-system` (draft PR; not merged or deployed). Built after the owner approved OT-DESIGN-01: white page, cream for raised surfaces only, Fraunces for the Overview title, and no changes to the DEV-020 previews.

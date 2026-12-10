@@ -23,12 +23,22 @@ export class ProviderError extends Error {
 export interface EmailMessage { to: string; subject: string; text: string; idempotencyKey: string; replyTo?: string }
 export interface EmailProvider { readonly account: string; send(m: EmailMessage): Promise<{ messageId: string }> }
 
+export interface ESignParty { role: string; name: string; email: string; /** Where DocuSeal sends this signer after they sign. */ completedRedirectUrl?: string }
+/** A submission as the provider reports it now: each signer role's status
+ *  (`completed`, `declined`, or anything else for not yet). */
+export interface ESignSubmission { status: string; roles: Record<string, string> }
 export interface ESignProvider {
   readonly account: string;
-  createSubmission(i: { templateRef: string; parties: Array<{ role: string; name: string; email: string }>; idempotencyKey: string }): Promise<{ externalId: string }>;
+  createSubmission(i: { templateRef: string; parties: ESignParty[]; idempotencyKey: string }): Promise<{ externalId: string }>;
+  /** Re-reads a submission from the provider, so a webhook is applied only
+   *  when the provider itself confirms it (DEV-011). */
+  getSubmission(externalId: string): Promise<ESignSubmission>;
   cancel(externalId: string): Promise<void>;
-  /** Returns the parsed event if the webhook is authentic, else null. */
-  verifyWebhook(rawBody: string, headers: Record<string, string | undefined>): { id: string; type: string; submissionId: string; occurredAt: string } | null;
+  /** Returns the parsed event if the webhook is authentic, else null. The
+   *  shared secret arrives in the `x-mbm-webhook-secret` header or, when the
+   *  provider plan can't add headers, as the last segment of the webhook URL
+   *  (`pathSecret`). */
+  verifyWebhook(rawBody: string, headers: Record<string, string | undefined>, pathSecret?: string): { id: string; type: string; submissionId: string; occurredAt: string } | null;
 }
 
 /** An embedded Checkout Session as the pay page needs it. The client secret
@@ -129,7 +139,7 @@ export function verifyStripeLike(secret: string, raw: string, header: string | u
 export interface FixtureState {
   outages: Set<string>;
   sentEmails: EmailMessage[];
-  submissions: Map<string, { templateRef: string; parties: unknown; cancelled: boolean }>;
+  submissions: Map<string, { templateRef: string; parties: ESignParty[]; cancelled: boolean; roles: Record<string, string> }>;
   checkouts: Map<string, { installmentId: string; amountMinor: number; currency: string; returnUrl: string; status: 'open' | 'complete' | 'expired'; expiresAt: Date }>;
   reservations: Map<string, { organizer: string; startsAt: Date; cancelled: boolean }>;
   objects: Map<string, { body: Buffer; mime: string }>;
@@ -202,19 +212,24 @@ export function fixtureProviders(): Providers & { state: FixtureState } {
         down('esign');
         const id = once(`esign:${i.idempotencyKey}`, () => {
           const ext = `fx_sub_${randomUUID()}`;
-          state.submissions.set(ext, { templateRef: i.templateRef, parties: i.parties, cancelled: false });
+          state.submissions.set(ext, { templateRef: i.templateRef, parties: i.parties, cancelled: false, roles: Object.fromEntries(i.parties.map((p) => [p.role, 'pending'])) });
           return ext;
         });
         return { externalId: id };
+      },
+      async getSubmission(ext) {
+        down('esign');
+        const s = state.submissions.get(ext);
+        if (!s) throw new ProviderError('esign', false, 'no such submission');
+        return { status: s.cancelled ? 'archived' : Object.values(s.roles).every((r) => r === 'completed') ? 'completed' : 'pending', roles: { ...s.roles } };
       },
       async cancel(ext) {
         down('esign');
         const s = state.submissions.get(ext);
         if (s) s.cancelled = true;
       },
-      verifyWebhook(raw, headers) {
-        const got = headers['x-mbm-webhook-secret'];
-        if (!got || !safeEqual(got, FIXTURE_DOCUSEAL_SECRET)) return null;
+      verifyWebhook(raw, headers, pathSecret) {
+        if (!webhookSecretMatches(FIXTURE_DOCUSEAL_SECRET, headers['x-mbm-webhook-secret'], pathSecret)) return null;
         return parseDocusealEvent(raw);
       },
     },
@@ -329,6 +344,24 @@ export function parseDocusealEvent(raw: string): { id: string; type: string; sub
   }
 }
 
+/** The shared webhook secret, from the custom header or the URL's last
+ *  segment. Compared in constant time; either one must match. */
+function webhookSecretMatches(secret: string, header: string | undefined, pathSecret: string | undefined): boolean {
+  return Boolean((header && safeEqual(header, secret)) || (pathSecret && safeEqual(pathSecret, secret)));
+}
+
+/** GET /submissions/{id}: the submission status and each submitter's status
+ *  by role. A submitter with `completed_at` counts as completed. */
+export function parseDocusealSubmission(body: unknown): ESignSubmission {
+  const o = (body ?? {}) as { status?: string; submitters?: Array<{ role?: string; status?: string; completed_at?: string | null; declined_at?: string | null }> };
+  const roles: Record<string, string> = {};
+  for (const sub of o.submitters ?? []) {
+    if (!sub.role) continue;
+    roles[sub.role] = sub.completed_at ? 'completed' : sub.declined_at ? 'declined' : (sub.status ?? 'pending');
+  }
+  return { status: o.status ?? 'pending', roles };
+}
+
 // ── Real adapters (sandbox/live only) ───────────────────────────────────
 // Evidence label: UNVERIFIED against live services in this PR. They are
 // exercised only after the owner completes the matching owner task.
@@ -370,7 +403,11 @@ function docuseal(cfg: OpsConfig, fetchImpl: typeof fetch): ESignProvider {
         res = await fetchImpl(`${base}/submissions`, {
           method: 'POST',
           headers,
-          body: JSON.stringify({ template_id: Number(i.templateRef), send_email: true, submitters: i.parties.map((p) => ({ role: p.role, name: p.name, email: p.email, external_id: i.idempotencyKey })) }),
+          body: JSON.stringify({
+            template_id: Number(i.templateRef),
+            send_email: true,
+            submitters: i.parties.map((p) => ({ role: p.role, name: p.name, email: p.email, external_id: i.idempotencyKey, ...(p.completedRedirectUrl ? { completed_redirect_url: p.completedRedirectUrl } : {}) })),
+          }),
           signal: AbortSignal.timeout(15_000),
         });
       } catch {
@@ -382,13 +419,18 @@ function docuseal(cfg: OpsConfig, fetchImpl: typeof fetch): ESignProvider {
       const d = (await res.json()) as Array<{ submission_id: number }>;
       return { externalId: String(d[0]?.submission_id) };
     },
+    async getSubmission(ext) {
+      const res = await fetchImpl(`${base}/submissions/${encodeURIComponent(ext)}`, { headers, signal: AbortSignal.timeout(15_000) }).catch(() => null);
+      if (!res) throw new ProviderError('esign', true, 'DocuSeal unreachable');
+      if (!res.ok) throw new ProviderError('esign', res.status >= 500 || res.status === 429, `DocuSeal ${res.status}`);
+      return parseDocusealSubmission(await res.json());
+    },
     async cancel(ext) {
       const res = await fetchImpl(`${base}/submissions/${encodeURIComponent(ext)}`, { method: 'DELETE', headers }).catch(() => null);
       if (!res || !res.ok) throw new ProviderError('esign', true, 'DocuSeal cancel failed');
     },
-    verifyWebhook(raw, h) {
-      const got = h['x-mbm-webhook-secret'];
-      if (!cfg.docuseal.webhookSecret || !got || !safeEqual(got, cfg.docuseal.webhookSecret)) return null;
+    verifyWebhook(raw, h, pathSecret) {
+      if (!cfg.docuseal.webhookSecret || !webhookSecretMatches(cfg.docuseal.webhookSecret, h['x-mbm-webhook-secret'], pathSecret)) return null;
       return parseDocusealEvent(raw);
     },
   };
