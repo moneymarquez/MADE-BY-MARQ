@@ -84,6 +84,9 @@ Set these on **each** Dokploy application (Application → **Environment**). The
 | `PAY_UPSTREAM` | no | `ecodemarq` (default) or `ops`. With `ops`, set the two variables below instead of the two `ECODEMARQ_` ones. |
 | `OPS_BILLING_URL` | `PAY_UPSTREAM=ops` only | The ops app's origin for this environment. |
 | `OPS_BROKER_SECRET` | `PAY_UPSTREAM=ops` only | Secret, 32+ characters. Same value as the ops app's `OPS_PAY_BROKER_SECRET`. |
+| `INTAKE_OPS_URL` | quiz intake only | The ops app's origin for this environment. All three intake variables or none (D-17). |
+| `INTAKE_BROKER_SECRET` | quiz intake only | Secret, 32+ characters. Same value as the ops app's `OPS_INTAKE_BROKER_SECRET`; different from the pay secret. |
+| `INTAKE_PUBLIC_ORIGIN` | quiz intake only | This site's origin; equal to the ops app's `OPS_SITE_ORIGIN`. |
 
 `PORT` (3000), `HOST`, `STATIC_DIR` and `APP_VERSION` are set by the image. Leave them unset.
 

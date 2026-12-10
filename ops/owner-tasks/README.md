@@ -341,6 +341,31 @@ Approving a send needs the deliveries panel from DEV-004 (`docs/crm/plan/06-impl
 
 ---
 
+## OT-INTAKE-01 — Quiz intake: connect the website to the lead inbox
+
+- [ ] **Status:** open
+- **Owner:** owner · **Environment:** staging, then production · **Checkpoint:** issue #19 (DEV-051)
+
+**Action and reason.** The quiz at `/#/quiz` (D-16 Candidate A) sends finished quizzes through the website's own `/api/intake` to the ops lead inbox (D-17: the site backend brokers only intake and pay). Nothing is sent to the visitor automatically; you follow up. The quiz still shows its result with intake off, but the page then says nothing was saved, so set this up before the home page's "Get my bottleneck" button goes live.
+
+On the **ops app** for the environment:
+
+| Variable | Value | Secret? |
+|---|---|---|
+| `OPS_INTAKE_BROKER_SECRET` | 32+ random characters, **different** from `OPS_PAY_BROKER_SECRET` | **yes** |
+| `OPS_INTAKE_ORG` | the organization slug quiz leads land in, e.g. `made-by-marq` | no |
+| `OPS_SITE_ORIGIN` | the website origin (already set for pay links) | no |
+
+On the **website** for the same environment: `INTAKE_OPS_URL` (the ops app's origin), `INTAKE_BROKER_SECRET` (same value as `OPS_INTAKE_BROKER_SECRET`, **secret**) and `INTAKE_PUBLIC_ORIGIN` (equal to `OPS_SITE_ORIGIN`). All three or none; a partial set stops the site from starting.
+
+1. Read the WhatsApp consent sentence in `worker/lib/quiz.ts` (`WHATSAPP_CONSENT_TEXT`, version `wa-consent-v1`). Changing the words needs a new version, so earlier consents keep the words people agreed to. Counsel review (OT-LEGAL-01) gates turning WhatsApp **sending** on (DEV-053), not collecting consent.
+2. Set the variables above on staging and redeploy both apps. `/readyz` on the website shows `"intake":"on"`; the ops run manifest shows `intake_broker: configured`.
+3. Optional owner alert: with `OPS_FLAG_EMAIL` on, each quiz lead emails the organization's active owners (business name and bottleneck only, no contact details). With it off, the alert is skipped and audited; the lead is in the inbox either way.
+
+**Safe verification (staging).** Take the quiz with a synthetic business and your own test email, tick the WhatsApp box with a test number, and submit twice (double-click). **Expected:** one lead in **Outreach → Lead inbox** with source "Website quiz", a "Quiz: …" line naming the bottleneck, and a "WhatsApp OK" badge; a second run with the same phone and a different email shows as a duplicate of the first. Untick the box on a third run: no new WhatsApp consent. **Evidence / date:** _none yet._
+
+---
+
 ## OT-STAGING-01 — Staging environment, database and migrations
 
 - [ ] **Status:** open

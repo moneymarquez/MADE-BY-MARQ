@@ -347,6 +347,8 @@ function Pipeline() {
   );
 }
 
+const SOURCE_LABEL: Record<string, string> = { website_quiz: 'Website quiz', website_audit: 'Website audit', website_booking: 'Website booking' };
+
 function Leads({ go }: { go: (r: string) => void }) {
   const [r, reload] = useResource<any[]>('/api/leads');
   const a = useAction();
@@ -367,10 +369,10 @@ function Leads({ go }: { go: (r: string) => void }) {
         <h2 id="ld-in">Inbox</h2>
         <View r={r} retry={reload}>
           {(rows) => <Table empty="No leads yet." rows={rows} cols={[
-            ['Business', (l) => l.business_name],
+            ['Business', (l) => l.quiz_bottleneck ? <>{l.business_name}<br /><span className="muted">Quiz: {l.quiz_bottleneck}</span></> : l.business_name],
             ['Contact', (l) => l.contact_name ?? l.contact_email ?? '—'],
-            ['Source', (l) => l.first_source ?? l.source],
-            ['Status', (l) => <><Badge v={l.status} />{l.suppressed ? <> <Badge v="suppressed" /></> : null}</>],
+            ['Source', (l) => SOURCE_LABEL[l.first_source ?? l.source] ?? l.first_source ?? l.source],
+            ['Status', (l) => <><Badge v={l.status} />{l.suppressed ? <> <Badge v="suppressed" /></> : null}{l.whatsapp_consent ? <> <span className="badge" title="Ticked the WhatsApp consent box">WhatsApp OK</span></> : null}</>],
             ['Received', (l) => day(l.received_at)],
             ['Action', (l) => l.status === 'new' || l.status === 'reviewing' ? (
               <div className="row">

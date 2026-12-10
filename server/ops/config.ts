@@ -73,6 +73,11 @@ export interface OpsConfig {
      *  applied, so payments already made are never lost or backed up. */
     paused: boolean;
   };
+  /** Quiz intake (issue #19, D-17): the website's server brokers its
+   *  /api/intake here with this bearer secret and siteOrigin as
+   *  X-Embed-Origin. Leads land in the organization with this slug.
+   *  Unset = POST /api/intake/quiz answers 404. */
+  intake: { brokerSecret?: string; orgSlug?: string };
   /** pauseSends (OPS_DOCUSEAL_PAUSE_SENDS): approved agreements are not
    *  sent; the send job stops and can be replayed after resuming. */
   docuseal: { apiUrl?: string; apiKey?: string; webhookSecret?: string; account?: string; pauseSends: boolean };
@@ -186,6 +191,11 @@ export function loadOpsConfig(raw: RawEnv = process.env): OpsConfig {
     problems.push(`OPS_STRIPE_PUBLISHABLE_KEY must be a ${stripeMode}-mode publishable key (${stripeMode === 'live' ? 'pk_live_' : 'pk_test_'}…)`);
   }
   const brokerSecret = opt(raw, 'OPS_PAY_BROKER_SECRET');
+  const intakeSecret = opt(raw, 'OPS_INTAKE_BROKER_SECRET');
+  const intakeOrg = opt(raw, 'OPS_INTAKE_ORG');
+  if (intakeSecret && intakeSecret.length < 32) problems.push('OPS_INTAKE_BROKER_SECRET must be at least 32 characters');
+  if (Boolean(intakeSecret) !== Boolean(intakeOrg)) problems.push('quiz intake needs both OPS_INTAKE_BROKER_SECRET and OPS_INTAKE_ORG (or neither)');
+  if (intakeSecret && brokerSecret && intakeSecret === brokerSecret) problems.push('OPS_INTAKE_BROKER_SECRET must differ from OPS_PAY_BROKER_SECRET');
   if (brokerSecret && brokerSecret.length < 32) problems.push('OPS_PAY_BROKER_SECRET must be at least 32 characters');
 
   const storageMode = (opt(raw, 'OPS_STORAGE_MODE') ?? 'fixture') as 'fixture' | 'supabase';
@@ -240,6 +250,7 @@ export function loadOpsConfig(raw: RawEnv = process.env): OpsConfig {
       publishableKey,
       mode: stripeMode,
     },
+    intake: { brokerSecret: intakeSecret, orgSlug: intakeOrg },
     pay: { brokerSecret, linkTtlDays: int(raw, 'OPS_PAY_LINK_TTL_DAYS', 30, problems, 1, 120), paused: flag(raw, 'OPS_PAYMENTS_PAUSE') },
     docuseal: {
       apiUrl: opt(raw, 'OPS_DOCUSEAL_API_URL'),
@@ -300,6 +311,7 @@ export function runManifest(cfg: OpsConfig): Record<string, unknown> {
     storage_mode: cfg.storage.mode,
     stripe_mode: cfg.stripe.mode,
     pay_broker: cfg.pay.brokerSecret ? 'configured' : 'off',
+    intake_broker: cfg.intake.brokerSecret ? 'configured' : 'off',
     payments_paused: cfg.pay.paused,
     flags: cfg.flags,
     embedded_worker: cfg.embeddedWorker,

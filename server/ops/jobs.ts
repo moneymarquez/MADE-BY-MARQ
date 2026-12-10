@@ -8,6 +8,7 @@ import { PermanentJobError, type JobHandler, type OutboxJob } from './outbox';
 import { executeDelivery, markDeliveryFailed } from './deliveries';
 import { executeReserve, markReserveFailed } from './appointments';
 import { executeAgreementSend, executeCheckout } from './commercial';
+import { notifyOwnerOfQuizLead } from './intake';
 
 // Outbox job handlers. Each handler is idempotent: it re-reads state, does
 // nothing if the effect already happened, and passes a stable idempotency
@@ -57,6 +58,11 @@ export function handlers(cfg: OpsConfig, providers: Providers): Record<string, J
     },
     'billing.checkout': async (job, { db }) => {
       await wrapProvider(job, () => executeCheckout(systemCtx(db, cfg, providers, job), String(job.payload.installmentId)));
+    },
+    'intake.notify_owner': async (job, { db }) => {
+      await wrapProvider(job, async () => {
+        await notifyOwnerOfQuizLead(db, cfg, providers, job.organization_id, String(job.payload.sessionId), job.correlation_id);
+      });
     },
     'questionnaire.analyze': async (job, { db }) => {
       const id = String(job.payload.submissionId);

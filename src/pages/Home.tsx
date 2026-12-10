@@ -52,8 +52,10 @@ export default function Home() {
               <span>Good design.</span> <span>Better business.</span>
             </h1>
             <p className="ref-hero__sub">Websites, marketing, and automation for businesses ready to grow.</p>
-            <a href="#/audit" className="ref-cta">
-              <span className="ref-cta__label">Start a project</span>
+            {/* D-16: the quiz is the front door; the full audit stays as
+                the deeper step (the closer below and the quiz result). */}
+            <a href="#/quiz" className="ref-cta">
+              <span className="ref-cta__label">Get my bottleneck</span>
               <span className="ref-cta__arrow" aria-hidden="true">
                 <svg viewBox="0 0 28 18" fill="none">
                   <path d="M1 9h25M18 1.5L26 9l-8 7.5" stroke="currentColor" strokeWidth="2.2" />

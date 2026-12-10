@@ -11,6 +11,7 @@ import Contact from './pages/Contact';
 import Audit from './pages/Audit';
 import Results from './pages/Results';
 import PartnerLogin from './pages/PartnerLogin';
+import Quiz from './pages/Quiz';
 
 // Lazy so Stripe.js and the payment page stay out of the marketing bundle.
 const Pay = lazy(() => import('./pages/Pay'));
@@ -24,6 +25,7 @@ const ROUTES: Record<string, () => React.JSX.Element | null> = {
   '/about': About,
   '/contact': Contact,
   '/audit': Audit,
+  '/quiz': Quiz,
   '/results': Results,
   '/partner-login': PartnerLogin,
 };
