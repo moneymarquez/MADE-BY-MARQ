@@ -44,6 +44,25 @@ Evidence labels: **confirmed** (a test or command in this repository showed it),
   - granted staff seeing the same row as the manager;
   - an engagement with nothing recorded showing every step unmet and staying hidden from unscoped staff.
 
+### Server readiness policy (review follow-up 2)
+This replaces the earlier note that `createProject` only checked the proposal and onboarding: the server and the UI now apply one policy.
+- `server/ops/readiness.ts` exports `projectReadiness(q, orgId, engagementId)` (and a batched `projectReadinessMany`). It returns `{ items: [{ key, met, waiver }], ready, missing }` for the four requirements:
+  - `proposal_accepted`: the strict lifecycle rule, `status='accepted'` with `accepted_hash = content_hash = approved_hash` (the `agreement` gate's definition);
+  - `payment_verified`: installment `sequence=1` is `paid` with `livemode` matching its schedule;
+  - `countersigned`: `agreement_versions.status='countersigned'`;
+  - `onboarding_complete`: `onboarding_checklists.completed_at` is set.
+  `ready` means every item is met or has a valid waiver. Only `payment_verified` and `countersigned` can be waived.
+- `createProject` calls it inside its transaction after locking the engagement; if not ready it returns the 409 `not_ready` with `details.missing`. Creating is owner/manager only (staff get 403; unscoped staff still get 404 from `assertClientAccess`). The duplicate guard still replays the existing id with `replayed: true`.
+- `GET /api/project-candidates` calls the same function, so `ready` there is exactly what create accepts. Each candidate also carries `items` (with waiver reason, decider and date) and `missing`; the four booleans stay.
+- **Waivers reuse approvals, no migration.** Each waiver is its own approved `ops.approvals` row: kind `manual_onboarding`, `subject_type 'project_requirement:payment_verified'` or `'project_requirement:countersigned'`, `subject_id` the engagement, `subject_hash = contentHash({ engagement_id, requirement })`, a reason of at least 5 characters, decided by the owner with fresh step-up, audited as `project.requirement_waived` with the requirement and reason. A row whose hash does not match its engagement and requirement is ignored.
+  - New `POST /api/engagements/:id/requirement-waivers` with strict body `{ requirement, reason }`; owner + step-up only (manager, staff and client get 403); idempotent (re-waiving returns the existing approval with `replayed: true`).
+  - `POST /api/engagements/:id/manual-onboarding` now takes strict `{ reason, waive }`, where `waive` names at least one of the two requirements, each once. The waivers are written in the same transaction.
+- **Legacy rows fail closed.** The engagement-level approval manual onboarding wrote before this change (`subject_type 'engagement'`) is still written as a history record but is NOT a waiver: an engagement with only that row and no payment or countersign cannot start a project until the owner records explicit waivers.
+- The lifecycle `onboarding` gate reads the same items. Payment-gate path: payment and countersign must be met (payment now also requires matching `livemode`, as countersign already did). Manual path: an owner reason, and each unmet payment/countersign item needs its waiver. So onboarding entry and project creation agree.
+- UI: New Project shows a waived item as "Waived by owner" with the reason and date; Create is enabled when the server says `ready`. The owner gets a **Waive…** action on an unmet payment or countersign item (step-up through the usual dialog). The manual-onboarding dialog has a checkbox per waivable requirement (at least one required) and explains that each waiver is recorded.
+- **confirmed:** `tests/ops/project-readiness.test.ts` (9 tests): standard creation; direct API with missing payment or countersign refused even with completed manual onboarding and a legacy approval; owner waivers allow creation, are audited and show in candidates; a waiver moved to another engagement does not count; manager/staff/client 403, owner without step-up `step_up_required`, empty/short reason and waiving the proposal or onboarding 400; staff 403 on create, unscoped staff 404, client 403; concurrent creates make one row and a replay returns the same id; a 14-state matrix where `candidates.ready` equals create succeeding; manual onboarding naming its waivers, with the onboarding gate and creation agreeing.
+- **confirmed:** browser test (desktop): a candidate with an owner-waived payment shows "Waived by owner First payment verified (reason; date)", no Waive action for the manager, axe clean, and Create makes the project.
+
 ### Next
 - Template and practice project paths (DEV-142, after the owner approves the DEV-110 previews and decision D-30).
 

@@ -399,6 +399,48 @@ const VIEWPORTS = [
     await ctx.close();
   }, 60_000);
 
+  it('New Project shows an owner-waived payment as "Waived by owner" with its reason, and creates the project (desktop)', async () => {
+    const o = await h.user('pm-waived@ui.test', 'manager');
+    const own = await h.user('owner-waiver@ui.test', 'owner');
+    const lead = (await o.post('/api/leads', { businessName: 'Waived Windows', contactEmail: 'ww@windows.example' })).body;
+    const conv = (await o.post(`/api/leads/${lead.id}/convert`, {})).body;
+    // Fixture: accepted proposal, countersigned agreement, onboarding complete; first payment NOT paid.
+    const q = async (sql: string, p: unknown[]) => (await h.db.query(sql, p)).rows[0]?.id as string;
+    const base = [h.orgId, conv.clientId, conv.engagementId];
+    const pv = await q(`insert into ops.proposal_versions (organization_id, client_id, engagement_id, version, status, currency, line_items, total_minor, scope, content_hash, approved_hash, accepted_hash, accepted_at, created_by)
+                        values ($1,$2,$3,1,'accepted','usd','[]',100000,'Windows','h1','h1','h1',now(),$4) returning id`, [...base, own.membershipId]);
+    const ag = await q(`insert into ops.agreement_versions (organization_id, client_id, engagement_id, proposal_version_id, version, status, template_ref, template_version, parties, content_hash, provider, provider_account, environment, client_signed_at, countersigned_at, countersigned_by, created_by)
+                        values ($1,$2,$3,$4,1,'countersigned','tpl','1','[]','h2','fixture','fixture','fixture',now(),now(),$5,$5) returning id`, [...base, pv, own.membershipId]);
+    const sc = await q(`insert into ops.billing_schedules (organization_id, client_id, engagement_id, agreement_version_id, currency, total_minor, merchant_account, livemode)
+                        values ($1,$2,$3,$4,'usd',100000,'acct_fixture',false) returning id`, [...base, ag]);
+    await q(`insert into ops.billing_installments (organization_id, schedule_id, sequence, amount_minor, currency, due_at, status, livemode) values ($1,$2,1,100000,'usd',now(),'open',false) returning id`, [h.orgId, sc]);
+    await q(`insert into ops.onboarding_checklists (organization_id, client_id, engagement_id, basis, completed_at) values ($1,$2,$3,'manual_authorized',now()) returning id`, base);
+    await h.db.query(`update ops.engagements set stage='onboarding' where id=$1`, [conv.engagementId]);
+    // The owner (fresh step-up from sign-in) records the explicit waiver.
+    expect((await own.post(`/api/engagements/${conv.engagementId}/requirement-waivers`, { requirement: 'payment_verified', reason: 'Paid by bank transfer' })).status).toBe(200);
+    const ctx = await browser.newContext({ bypassCSP: true, viewport: { width: 1366, height: 900 } });
+    const page = await ctx.newPage();
+    await signIn(page, 'pm-waived@ui.test');
+    await page.goto(`${ORIGIN}/app/projects`);
+    await page.getByRole('button', { name: 'New project' }).click();
+    const dlg = page.getByRole('dialog', { name: 'New project from a client' });
+    const reqs = dlg.getByRole('list', { name: 'Requirements for Waived Windows' });
+    await expect.poll(() => reqs.getByRole('listitem').allInnerTexts()).toHaveLength(4);
+    const texts = await reqs.getByRole('listitem').allInnerTexts();
+    expect(texts[0]).toBe('Met Accepted proposal');
+    expect(texts[1]).toMatch(/^Waived by owner First payment verified \(Paid by bank transfer; .+\)$/);
+    expect(texts.slice(2)).toEqual(['Met Agreement countersigned', 'Met Onboarding complete']);
+    // A manager sees no Waive action.
+    expect(await dlg.getByRole('button', { name: /^Waive / }).count()).toBe(0);
+    await axe(page, 'New Project sheet with a waiver (desktop)');
+    const create = dlg.getByRole('button', { name: 'Create project for Waived Windows' });
+    expect(await create.isEnabled()).toBe(true);
+    await create.click();
+    await page.waitForURL(/\/app\/projects\/[0-9a-f-]{36}$/);
+    expect((await h.db.query(`select count(*)::int n from ops.projects where engagement_id=$1`, [conv.engagementId])).rows[0].n).toBe(1);
+    await ctx.close();
+  }, 60_000);
+
   it('staff do not see the New project button; the empty state explains how projects work (tablet)', async () => {
     await h.user('staff-np@ui.test', 'staff');
     const ctx = await browser.newContext({ bypassCSP: true, viewport: { width: 820, height: 1180 } });

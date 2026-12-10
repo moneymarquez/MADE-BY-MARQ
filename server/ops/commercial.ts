@@ -1,6 +1,6 @@
 import type { Tx } from './db';
 import { one, many, tx } from './db';
-import type { Ctx } from './context';
+import type { Ctx, MembershipRef } from './context';
 import { assertClientAccess, requireOwnerStepUp } from './authz';
 import { audit, emitEvent } from './audit';
 import { conflict, invalid, notFound, unavailable } from './errors';
@@ -9,6 +9,7 @@ import { enqueue, PermanentJobError } from './outbox';
 import { advanceIfAt } from './lifecycle';
 import { ProviderError, type StripeLikeEvent } from './providers';
 import { mintAgreementLink } from './pay';
+import { WAIVABLE, waiverHash, waiverSubjectType, type WaivableRequirement } from './readiness';
 
 // Proposal → Agreement → Payment → Onboarding (C01–C04).
 // Sources: ecodemarq billing transition/recovery (livemode isolation,
@@ -443,18 +444,62 @@ export async function ensureOnboarding(c: Tx, engagementId: string, basis: 'paym
   return true;
 }
 
-/** Authorized manual onboarding path (no payment gate): owner + reason. */
-export async function authorizeManualOnboarding(ctx: Ctx, engagementId: string, reason: string) {
+/** One explicit, owner-authorized, audited waiver of a waivable project
+ *  requirement (DEV-101). Idempotent: an existing waiver for the same
+ *  engagement + requirement is returned. Caller holds the engagement lock. */
+async function recordWaiver(c: Tx, ctx: Ctx, m: MembershipRef, engagementId: string, requirement: WaivableRequirement, reason: string) {
+  const hash = waiverHash(engagementId, requirement);
+  const existing = await one<{ id: string }>(c, `select id from ops.approvals where organization_id=$1 and kind='manual_onboarding' and subject_type=$2 and subject_id=$3 and subject_hash=$4 and status='approved' order by decided_at limit 1`,
+    [m.organizationId, waiverSubjectType(requirement), engagementId, hash]);
+  if (existing) return { approvalId: existing.id, requirement, replayed: true };
+  const row = (await one<{ id: string }>(c, `insert into ops.approvals (organization_id, kind, subject_type, subject_id, subject_hash, status, requested_by, decided_by, decided_at, reason)
+                   values ($1,'manual_onboarding',$2,$3,$4,'approved',$5,$5,now(),$6) returning id`, [m.organizationId, waiverSubjectType(requirement), engagementId, hash, m.id, reason]))!;
+  await audit(c, ctx, { action: 'project.requirement_waived', subjectType: 'engagement', subjectId: engagementId, outcome: 'succeeded', metadata: { requirement, reason, approval_id: row.id } });
+  return { approvalId: row.id, requirement, replayed: false };
+}
+
+const checkWaiverReason = (reason: string) => {
+  if (reason.trim().length < 5) throw invalid('Give the reason for the waiver (at least 5 characters).');
+};
+const checkWaive = (waive: string[]) => {
+  if (!waive.length) throw invalid('Choose at least one requirement to waive.');
+  if (new Set(waive).size !== waive.length) throw invalid('Each requirement can be waived once.');
+  for (const w of waive) if (!(WAIVABLE as readonly string[]).includes(w)) throw invalid('Only the payment and countersign requirements can be waived.');
+};
+
+/** Owner + step-up waiver of one project requirement (payment_verified or
+ *  countersigned), stored as its own approved manual_onboarding approval. */
+export async function waiveProjectRequirement(ctx: Ctx, engagementId: string, requirement: WaivableRequirement, reason: string) {
+  checkWaive([requirement]);
+  checkWaiverReason(reason);
+  return tx(ctx.db, async (c) => {
+    const m = await requireOwnerStepUp(ctx, c, 'project.requirement_waived');
+    const e = await one(c, `select id from ops.engagements where id=$1 and organization_id=$2 for update`, [engagementId, m.organizationId]);
+    if (!e) throw notFound('engagement');
+    return recordWaiver(c, ctx, m, engagementId, requirement, reason.trim());
+  });
+}
+
+/** Authorized manual onboarding path (no payment gate): owner + step-up +
+ *  reason, and an explicit waiver for each requirement it excuses. Onboarding
+ *  entry and project creation both require every unmet payment/countersign
+ *  requirement to carry its own waiver. */
+export async function authorizeManualOnboarding(ctx: Ctx, engagementId: string, reason: string, waive: WaivableRequirement[]) {
   if (reason.trim().length < 5) throw invalid('Give the reason for skipping the payment gate.');
+  checkWaive(waive);
   return tx(ctx.db, async (c) => {
     const m = await requireOwnerStepUp(ctx, c, 'onboarding.manual');
     const e = await one<{ stage: string; version: number; organization_id: string }>(c, `select stage, version, organization_id from ops.engagements where id=$1 and organization_id=$2 for update`, [engagementId, m.organizationId]);
     if (!e) throw notFound('engagement');
     await c.query(`update ops.engagements set payment_gate=false, manual_onboarding_reason=$2, manual_onboarding_by=$3 where id=$1`, [engagementId, reason, m.id]);
+    // The engagement-level record of the decision (kept for history; NOT a
+    // project-requirement waiver: see readiness.ts).
     await c.query(`insert into ops.approvals (organization_id, kind, subject_type, subject_id, subject_hash, status, requested_by, decided_by, decided_at, reason)
                    values ($1,'manual_onboarding','engagement',$2,$3,'approved',$4,$4,now(),$5)`, [m.organizationId, engagementId, String(e.version), m.id, reason]);
-    await audit(c, ctx, { action: 'onboarding.manual', subjectType: 'engagement', subjectId: engagementId, outcome: 'succeeded', metadata: { reason } });
-    return { ok: true };
+    const waivers = [];
+    for (const r of waive) waivers.push(await recordWaiver(c, ctx, m, engagementId, r, reason.trim()));
+    await audit(c, ctx, { action: 'onboarding.manual', subjectType: 'engagement', subjectId: engagementId, outcome: 'succeeded', metadata: { reason, waive } });
+    return { ok: true, waivers };
   });
 }
 

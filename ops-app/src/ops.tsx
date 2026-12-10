@@ -627,7 +627,7 @@ function Projects({ go, role }: { go: (r: string) => void; role: string }) {
           </Empty>
         )}
       </View>
-      {picking ? <NewProject onClose={() => setPicking(false)} go={go} /> : null}
+      {picking ? <NewProject onClose={() => setPicking(false)} go={go} role={role} /> : null}
     </>
   );
 }
@@ -635,9 +635,10 @@ function Projects({ go, role }: { go: (r: string) => void; role: string }) {
 /** New project from a client: engagements at onboarding or later with no
  *  project, and each step still missing, linked to where it is done. The
  *  server re-checks on create. */
-function NewProject({ onClose, go }: { onClose: () => void; go: (r: string) => void }) {
+function NewProject({ onClose, go, role }: { onClose: () => void; go: (r: string) => void; role: string }) {
   const [r, reload] = useResource<any[]>('/api/project-candidates');
   const a = useAction();
+  const q = useAsk();
   const creating = useRef(false);
   const create = (c: any) => {
     if (creating.current) return;
@@ -648,15 +649,22 @@ function NewProject({ onClose, go }: { onClose: () => void; go: (r: string) => v
     }).finally(() => { creating.current = false; });
   };
   const client = (c: any, section: string) => `/app/outreach/client/${c.client_id}#${section}-${c.engagement_id}`;
-  const reqs = (c: any): Array<[boolean, string, string]> => [
-    [c.proposal_accepted, 'Accepted proposal', client(c, 'proposal')],
-    [c.payment_verified, 'First payment verified', client(c, 'payment')],
-    [c.countersigned, 'Agreement countersigned', client(c, 'agreement')],
-    [c.onboarding_complete, 'Onboarding complete', `/app/onboarding#onboarding-${c.engagement_id}`],
+  // The server's readiness items (readiness.ts) drive this list: the same
+  // policy decides `ready` here and on create.
+  const REQS: Array<[string, string, (c: any) => string]> = [
+    ['proposal_accepted', 'Accepted proposal', (c) => client(c, 'proposal')],
+    ['payment_verified', 'First payment verified', (c) => client(c, 'payment')],
+    ['countersigned', 'Agreement countersigned', (c) => client(c, 'agreement')],
+    ['onboarding_complete', 'Onboarding complete', (c) => `/app/onboarding#onboarding-${c.engagement_id}`],
   ];
+  const itemOf = (c: any, k: string) => (c.items as any[] | undefined)?.find((i) => i.key === k) ?? { key: k, met: Boolean(c[k]), waiver: null };
+  const waive = async (c: any, k: string, text: string) => {
+    const v = await q.ask({ title: `Waive: ${text}`, body: `A project for ${c.client_name} may then start without this step. The waiver is recorded in the audit log with your reason, and needs your authenticator code.`, fields: [{ name: 'reason', label: 'Reason (at least 5 characters)', type: 'textarea', required: true }], confirmLabel: 'Record waiver' });
+    if (v) await a.run(async () => { await post(`/api/engagements/${c.engagement_id}/requirement-waivers`, { requirement: k, reason: v.reason }); reload(); }, 'Waiver recorded.');
+  };
   return (
     <Dialog open title="New project from a client" onClose={onClose}>
-      <p>Pick a client engagement. A project needs all four steps below; open a step that is not met to finish it.</p>
+      <p>Pick a client engagement. A project needs all four steps below; open a step that is not met to finish it. Only the owner can waive payment or countersign, and each waiver is recorded.</p>
       <View r={r} retry={reload}>
         {(rows) => rows.length ? (
           <ul className="candidates" aria-label="Client engagements">
@@ -664,11 +672,18 @@ function NewProject({ onClose, go }: { onClose: () => void; go: (r: string) => v
               <li key={c.engagement_id}>
                 <strong>{c.client_name}</strong> <span className="muted">· {c.title} · {label(c.stage)}</span>
                 <ul className="reqs" aria-label={`Requirements for ${c.client_name}`}>
-                  {reqs(c).map(([ok, text, href]) => (
-                    <li key={text}>{ok
-                      ? <><span className="badge b-ok">Met</span> {text}</>
-                      : <><span className="badge b-blocked">Not yet</span> <a href={href}>{text}</a></>}</li>
-                  ))}
+                  {REQS.map(([k, text, href]) => {
+                    const it = itemOf(c, k);
+                    return (
+                      <li key={k}>{it.met
+                        ? <><span className="badge b-ok">Met</span> {text}</>
+                        : it.waiver
+                          ? <><span className="badge b-waived">Waived by owner</span> {text} <span className="muted small">({it.waiver.reason}; {day(it.waiver.decidedAt)})</span></>
+                          : <><span className="badge b-blocked">Not yet</span> <a href={href(c)}>{text}</a>{role === 'owner' && (k === 'payment_verified' || k === 'countersigned')
+                            ? <> <button type="button" className="secondary" disabled={a.busy} aria-label={`Waive ${text} for ${c.client_name}`} onClick={() => void waive(c, k, text)}>Waive…</button></>
+                            : null}</>}</li>
+                    );
+                  })}
                 </ul>
                 <button type="button" disabled={!c.ready || a.busy} onClick={() => create(c)}>Create project for {c.client_name}</button>
               </li>
@@ -677,6 +692,7 @@ function NewProject({ onClose, go }: { onClose: () => void; go: (r: string) => v
         ) : <Empty title="No client is ready for a project." why="Clients appear here once they reach onboarding. Move one forward from the pipeline." action={<a className="button secondary" href="/app/outreach/pipeline">Open the pipeline</a>} />}
       </View>
       {a.node}
+      {q.node}
       <div className="row"><button type="button" className="secondary" onClick={onClose}>Close</button></div>
     </Dialog>
   );

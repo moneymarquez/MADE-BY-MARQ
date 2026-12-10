@@ -134,7 +134,24 @@ export function CommercialPanel({ e, contacts, role, onChange }: { e: any; conta
             ) : null}
             <p className="muted small">Payments are marked paid only by a signed provider event. A client returning from checkout changes nothing.</p>
             {role === 'owner' && !d.onboarding.length ? (
-              <button type="button" className="secondary" disabled={a.busy} onClick={() => void (async () => { const v = await q.ask({ title: 'Onboard without the payment gate', body: 'Onboarding will start without a verified payment. Your reason is recorded in the audit log.', fields: [{ name: 'reason', label: 'Reason', type: 'textarea', required: true }], confirmLabel: 'Authorize' }); if (v) await a.run(async () => { await post(`/api/engagements/${e.id}/manual-onboarding`, { reason: v.reason }); done(); }, 'Manual onboarding authorized.'); })()}>Authorize manual onboarding</button>
+              <button type="button" className="secondary" disabled={a.busy} onClick={() => void (async () => {
+                const paid = d.installments.some((i: any) => i.sequence === 1 && i.status === 'paid');
+                const signed = d.agreements.some((x: any) => x.status === 'countersigned');
+                const v = await q.ask({
+                  title: 'Onboard without the payment gate',
+                  body: 'Onboarding will start without the standard checks. Choose each requirement you are waiving: every waiver is recorded separately in the audit log with your reason, and a project can only start when each unmet requirement has one. The accepted proposal and completed onboarding can never be waived.',
+                  fields: [
+                    { name: 'payment_verified', label: 'Waive: first payment verified', type: 'checkbox', initial: !paid },
+                    { name: 'countersigned', label: 'Waive: agreement countersigned', type: 'checkbox', initial: !signed },
+                    { name: 'reason', label: 'Reason (at least 5 characters)', type: 'textarea', required: true },
+                  ],
+                  confirmLabel: 'Authorize',
+                });
+                if (!v) return;
+                const waive = (['payment_verified', 'countersigned'] as const).filter((k) => v[k]);
+                if (!waive.length) { a.setMsg({ ok: false, text: 'Choose at least one requirement to waive.' }); return; }
+                await a.run(async () => { await post(`/api/engagements/${e.id}/manual-onboarding`, { reason: v.reason, waive }); done(); }, 'Manual onboarding authorized; each waiver was recorded.');
+              })()}>Authorize manual onboarding</button>
             ) : null}
           </>
         )}

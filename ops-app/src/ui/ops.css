@@ -43,7 +43,7 @@ input:hover, select:hover, textarea:hover { border-color: var(--ink-4); }
 .badge::before { content: ''; width: 7px; height: 7px; border-radius: 50%; background: currentColor; flex: none; }
 .b-paid, .b-accepted, .b-active, .b-done, .b-passed, .b-ok, .b-confirmed, .b-completed, .b-approved, .b-released, .b-claimed { background: var(--ok-bg); color: var(--ok-fg); }
 .b-failed, .b-dead, .b-suspended, .b-rejected, .b-suppressed, .b-offboarded, .b-expired, .b-needs_reconciliation { background: var(--err-bg); color: var(--err-fg); }
-.b-blocked, .b-review_requested, .b-returned, .b-stale, .b-fixture, .b-off { background: var(--warn-bg); color: var(--warn-fg); }
+.b-blocked, .b-review_requested, .b-returned, .b-stale, .b-fixture, .b-off, .b-waived { background: var(--warn-bg); color: var(--warn-fg); }
 
 /* Notices and loading/empty/error states */
 .note { padding: var(--s3) var(--s4); border-radius: var(--r); border: 1px solid var(--line); background: var(--info-bg); color: var(--ink); font-size: 14px; }

@@ -5,6 +5,7 @@ import { actorOf } from './context';
 import { conflict, denied, invalid, notFound, fromPg } from './errors';
 import { audit, emitEvent } from './audit';
 import { assertClientAccess, member } from './authz';
+import { projectReadiness } from './readiness';
 
 // The agency's single transition engine:
 // Lead → Questionnaire → Meeting → Proposal → Agreement → Payment →
@@ -64,17 +65,23 @@ export async function blockers(q: Queryable, e: EngagementRow, to: Stage): Promi
       if (!(await has(`select 1 from ops.agreement_versions where organization_id=$1 and engagement_id=$2 and status in ('client_signed','countersigned')`)))
         b.push('Waiting for the client signature (verified provider receipt).');
       break;
-    case 'onboarding':
+    case 'onboarding': {
+      // Same facts and waivers as project creation (readiness.ts).
+      const r = await projectReadiness(q, e.organization_id, e.id);
+      const item = (k: string) => r.items.find((i) => i.key === k)!;
+      const pay = item('payment_verified');
+      const cs = item('countersigned');
       if (e.payment_gate) {
-        if (!(await has(`select 1 from ops.billing_installments i join ops.billing_schedules s on s.id=i.schedule_id
-                         where s.organization_id=$1 and s.engagement_id=$2 and i.sequence=1 and i.status='paid'`)))
-          b.push('First installment is not verified as paid.');
-        if (!(await has(`select 1 from ops.agreement_versions where organization_id=$1 and engagement_id=$2 and status='countersigned'`)))
-          b.push('Owner countersign is not complete.');
-      } else if (!e.manual_onboarding_reason) {
-        b.push('Manual onboarding needs an owner-recorded reason.');
+        if (!pay.met) b.push('First installment is not verified as paid.');
+        if (!cs.met) b.push('Owner countersign is not complete.');
+      } else {
+        if (!e.manual_onboarding_reason) b.push('Manual onboarding needs an owner-recorded reason.');
+        // Manual path: every unmet requirement needs its own owner waiver.
+        if (!pay.met && !pay.waiver) b.push('First installment is not verified as paid, and the owner has not waived it.');
+        if (!cs.met && !cs.waiver) b.push('Owner countersign is not complete, and the owner has not waived it.');
       }
       break;
+    }
     case 'scaling_project':
       if (!(await has(`select 1 from ops.onboarding_checklists where organization_id=$1 and engagement_id=$2 and completed_at is not null`)))
         b.push('Client onboarding checklist is not complete.');

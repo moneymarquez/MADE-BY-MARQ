@@ -4,7 +4,8 @@ import type { Ctx } from './context';
 import { assertClientAccess, clientScope, internal } from './authz';
 import { STAGES } from './lifecycle';
 import { audit, emitEvent } from './audit';
-import { conflict, fromPg, invalid, notFound } from './errors';
+import { conflict, denied, fromPg, invalid, notFound } from './errors';
+import { projectReadiness, projectReadinessMany, type Requirement } from './readiness';
 import { contentHash, sha256hex } from './crypto';
 import { requestApproval } from './commercial';
 import { createDeliveryDraft } from './deliveries';
@@ -23,19 +24,30 @@ async function projectScope(c: Tx | Ctx['db'], ctx: Ctx, projectId: string) {
   return { p, m };
 }
 
-/** A qualified engagement (onboarding complete) creates exactly one project
- *  and its first plan version seeded from intake + the accepted proposal. */
+/** A qualified engagement creates exactly one project and its first plan
+ *  version seeded from intake + the accepted proposal. Readiness is the one
+ *  policy in readiness.ts (all four requirements, or an owner waiver for
+ *  payment/countersign), checked under the engagement lock. Owner/manager
+ *  only; staff never start projects. */
 export async function createProject(ctx: Ctx, engagementId: string, name?: string) {
   try {
     return await tx(ctx.db, async (c) => {
       const e = await one<{ id: string; organization_id: string; client_id: string; title: string; stage: string }>(c, `select * from ops.engagements where id=$1 for update`, [engagementId]);
       if (!e) throw notFound('engagement');
       const m = await assertClientAccess(ctx, c, e.client_id);
+      if (m.role !== 'owner' && m.role !== 'manager') {
+        await audit(ctx.db, ctx, { action: 'project.create', subjectType: 'engagement', subjectId: engagementId, outcome: 'denied', metadata: { reason: 'role', role: m.role } });
+        throw denied('Only an owner or manager can start a project.');
+      }
       const existing = await one<{ id: string }>(c, `select id from ops.projects where engagement_id=$1`, [engagementId]);
       if (existing) return { id: existing.id, replayed: true };
-      const ready = await one(c, `select 1 from ops.onboarding_checklists where engagement_id=$1 and completed_at is not null`, [engagementId]);
-      const accepted = await one<{ id: string; scope: string; total_minor: string; currency: string }>(c, `select id, scope, total_minor, currency from ops.proposal_versions where engagement_id=$1 and status='accepted'`, [engagementId]);
-      if (!ready || !accepted) throw conflict('not_ready', 'A project starts after an accepted proposal and completed onboarding.');
+      const r = await projectReadiness(c, m.organizationId, engagementId);
+      if (!r.ready) {
+        await audit(ctx.db, ctx, { action: 'project.create', subjectType: 'engagement', subjectId: engagementId, outcome: 'denied', metadata: { reason: 'not_ready', missing: r.missing } });
+        throw conflict('not_ready', 'A project starts after an accepted proposal, a verified first payment, a countersigned agreement and completed onboarding (payment and countersign can be waived only by the owner).', { missing: r.missing });
+      }
+      const accepted = (await one<{ id: string; scope: string; total_minor: string; currency: string }>(c, `select id, scope, total_minor, currency from ops.proposal_versions
+                                 where engagement_id=$1 and status='accepted' and accepted_hash = content_hash and approved_hash = content_hash order by version desc limit 1`, [engagementId]))!;
       const p = (await one<{ id: string }>(c, `insert into ops.projects (organization_id, client_id, engagement_id, name, created_by) values ($1,$2,$3,$4,$5) returning id`,
         [m.organizationId, e.client_id, engagementId, name ?? e.title, m.id]))!;
       const intake = await one<{ id: string; answers: Record<string, string> }>(c, `select id, answers from ops.questionnaire_submissions where engagement_id=$1 and status='submitted' order by submitted_at desc limit 1`, [engagementId]);
@@ -446,23 +458,24 @@ export async function openIssue(ctx: Ctx, servicePlanId: string, title: string, 
  *  Creating still goes through `createProject`, which re-checks the
  *  proposal and onboarding (owner-authorized manual onboarding can skip the
  *  payment gate, so the server does not require the other two). */
+/** Engagements at onboarding or later without a project, with the SAME
+ *  readiness createProject enforces (readiness.ts), waivers included. */
 export async function projectCandidates(ctx: Ctx) {
   const m = internal(ctx);
   const scope = clientScope(m, 'e.client_id', 3);
   const stages = STAGES.slice(STAGES.indexOf('onboarding'));
-  const rows = await many<{ engagement_id: string; client_id: string; client_name: string; title: string; stage: string;
-    proposal_accepted: boolean; payment_verified: boolean; countersigned: boolean; onboarding_complete: boolean }>(ctx.db,
-    `select e.id as engagement_id, e.client_id, c.name as client_name, e.title, e.stage,
-            exists (select 1 from ops.proposal_versions pv where pv.engagement_id=e.id and pv.status='accepted') as proposal_accepted,
-            exists (select 1 from ops.billing_installments i join ops.billing_schedules s on s.id=i.schedule_id
-                     where s.engagement_id=e.id and i.sequence=1 and i.status='paid' and i.livemode = s.livemode) as payment_verified,
-            exists (select 1 from ops.agreement_versions a where a.engagement_id=e.id and a.status='countersigned') as countersigned,
-            exists (select 1 from ops.onboarding_checklists oc where oc.engagement_id=e.id and oc.completed_at is not null) as onboarding_complete
+  const rows = await many<{ engagement_id: string; client_id: string; client_name: string; title: string; stage: string }>(ctx.db,
+    `select e.id as engagement_id, e.client_id, c.name as client_name, e.title, e.stage
        from ops.engagements e join ops.clients c on c.id=e.client_id
       where e.organization_id=$1 and e.stage = any($2::text[]) and ${scope.sql}
         and not exists (select 1 from ops.projects p where p.engagement_id=e.id)
       order by c.name, e.created_at`, [m.organizationId, stages, ...scope.params]);
-  return rows.map((r) => ({ ...r, ready: r.proposal_accepted && r.payment_verified && r.countersigned && r.onboarding_complete }));
+  const rd = await projectReadinessMany(ctx.db, m.organizationId, rows.map((r) => r.engagement_id));
+  return rows.map((r) => {
+    const x = rd.get(r.engagement_id)!;
+    const met = Object.fromEntries(x.items.map((i) => [i.key, i.met])) as Record<Requirement, boolean>;
+    return { ...r, ...met, items: x.items, missing: x.missing, ready: x.ready };
+  });
 }
 
 export async function projectsList(ctx: Ctx) {
