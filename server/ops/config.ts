@@ -66,6 +66,11 @@ export interface OpsConfig {
    *  with this bearer secret and its own origin (siteOrigin) as
    *  X-Embed-Origin. Unset = the pay API answers 404. */
   pay: { brokerSecret?: string; linkTtlDays: number };
+  /** Quiz intake (issue #19, D-17): the website's server brokers its
+   *  /api/intake here with this bearer secret and siteOrigin as
+   *  X-Embed-Origin. Leads land in the organization with this slug.
+   *  Unset = POST /api/intake/quiz answers 404. */
+  intake: { brokerSecret?: string; orgSlug?: string };
   docuseal: { apiUrl?: string; apiKey?: string; webhookSecret?: string; account?: string };
   storage: { mode: 'fixture' | 'supabase'; bucket?: string; serviceRoleKey?: string; supabaseUrl?: string };
   /** Run the outbox worker inside the API process (small deployments). */
@@ -177,6 +182,11 @@ export function loadOpsConfig(raw: RawEnv = process.env): OpsConfig {
     problems.push(`OPS_STRIPE_PUBLISHABLE_KEY must be a ${stripeMode}-mode publishable key (${stripeMode === 'live' ? 'pk_live_' : 'pk_test_'}…)`);
   }
   const brokerSecret = opt(raw, 'OPS_PAY_BROKER_SECRET');
+  const intakeSecret = opt(raw, 'OPS_INTAKE_BROKER_SECRET');
+  const intakeOrg = opt(raw, 'OPS_INTAKE_ORG');
+  if (intakeSecret && intakeSecret.length < 32) problems.push('OPS_INTAKE_BROKER_SECRET must be at least 32 characters');
+  if (Boolean(intakeSecret) !== Boolean(intakeOrg)) problems.push('quiz intake needs both OPS_INTAKE_BROKER_SECRET and OPS_INTAKE_ORG (or neither)');
+  if (intakeSecret && brokerSecret && intakeSecret === brokerSecret) problems.push('OPS_INTAKE_BROKER_SECRET must differ from OPS_PAY_BROKER_SECRET');
   if (brokerSecret && brokerSecret.length < 32) problems.push('OPS_PAY_BROKER_SECRET must be at least 32 characters');
 
   const storageMode = (opt(raw, 'OPS_STORAGE_MODE') ?? 'fixture') as 'fixture' | 'supabase';
@@ -231,6 +241,7 @@ export function loadOpsConfig(raw: RawEnv = process.env): OpsConfig {
       publishableKey,
       mode: stripeMode,
     },
+    intake: { brokerSecret: intakeSecret, orgSlug: intakeOrg },
     pay: { brokerSecret, linkTtlDays: int(raw, 'OPS_PAY_LINK_TTL_DAYS', 30, problems, 1, 120) },
     docuseal: {
       apiUrl: opt(raw, 'OPS_DOCUSEAL_API_URL'),
@@ -290,6 +301,7 @@ export function runManifest(cfg: OpsConfig): Record<string, unknown> {
     storage_mode: cfg.storage.mode,
     stripe_mode: cfg.stripe.mode,
     pay_broker: cfg.pay.brokerSecret ? 'configured' : 'off',
+    intake_broker: cfg.intake.brokerSecret ? 'configured' : 'off',
     flags: cfg.flags,
     embedded_worker: cfg.embeddedWorker,
     allowable_tools: {

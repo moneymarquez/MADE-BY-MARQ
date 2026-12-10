@@ -43,6 +43,43 @@ All four were found by reading code and were not executed (labelled **confirmed*
 - The owner authorizes Phase 0 (DEV-001…009), DEV-010 and DEV-020 (OT-REVIEW-01).
 - Issue #12 (domain docs) is `claude-ready` and is not yet done.
 
+## 2026-12-10: DEV-051 quiz intake and WhatsApp consent (issue #19)
+
+### Done
+
+- **Quiz page** `/#/quiz`: the four Candidate A questions (D-16), then a result built only from the visitor's answers (no statistics, no "businesses like yours", no guarantees). One shared definition, `worker/lib/quiz.ts`, drives the page and ops. The home hero button is now "Get my bottleneck"; the full audit stays as the deeper step (the closer button and a link on the result).
+- **Contact and consent:** name, email, business and an optional phone, with a **separate, unticked** WhatsApp box. Its exact text is versioned (`wa-consent-v1`), and ticking it without a phone is refused.
+- **Site broker** `POST /api/intake` (`worker/lib/intake.ts`, both runtimes): same-origin, JSON only, a per-visitor rate limit, a honeypot and strict validation. It forwards to ops with a bearer secret and `X-Embed-Origin`. Consent evidence is a keyed hash of the client IP plus the user agent, and no personal data goes in logs. It works with `BACKEND_MODE=disabled`: the outbound guard lets through only the ops origin (D-17).
+- **Ops** `POST /api/intake/quiz` (`server/ops/intake.ts`):
+  - It answers a bare 404 unless intake is configured and both broker headers match.
+  - It recomputes the segment and bottleneck server-side.
+  - It creates the lead with source `website_quiz`, idempotent per quiz run. A live lead with the same email **or phone** turns the new one into a duplicate. A lead is never merged into a client automatically.
+  - Records: an `intake_sessions` row, `quiz.started` and `quiz.completed` events, and a phone-keyed WhatsApp consent (only when ticked) with the text version and evidence.
+  - An `intake.notify_owner` outbox job emails active owners when `OPS_FLAG_EMAIL` is on, and is skipped and audited when it is off.
+- **Migration 0012** (M-0012):
+  - Leads: `leads.source` adds `website_quiz`.
+  - Consents: the `whatsapp` channel, `phone_e164`, `text_version` and `evidence`. Email is now optional for phone-keyed rows. At most one active WhatsApp consent per phone (scoped to WhatsApp, so existing email rows are untouched).
+  - `intake_sessions`.
+  - `deliveries.channel` adds `whatsapp`.
+  - The down migration keeps every lead (quiz leads are relabelled `manual`).
+- The lead inbox shows "Website quiz", the bottleneck and a "WhatsApp OK" badge.
+- Owner task OT-INTAKE-01. `.env.example` and `DEPLOYMENT.md` list the three website variables.
+
+### Evidence
+
+- **confirmed:**
+  - `tests/intake.test.ts` (17 tests): the quiz scoring and copy rule, E.164, the all-or-none config, the broker's headers, IP hash, refusals, honeypot, rate limit and logs, and the Node server with the backend disabled.
+  - `tests/ops/intake.test.ts` (8 tests): the 404s, lead, session, events, idempotency, consent and evidence, refusals, the phone duplicate, and the owner email with and without the email flag.
+  - The migrations test applies and rolls back 0012.
+  - The full suite passes: 291 tests.
+- **confirmed:** screenshots of the quiz and result at 1280 and 390 px (local preview; not committed).
+- **unverified:** end to end on staging (OT-INTAKE-01).
+
+### Outstanding
+
+- OT-INTAKE-01: secrets on both apps, and a review of the consent wording.
+- DEV-052 (calendar slots) and DEV-054 (qualification) replace the manual follow-up. DEV-053 adds the WhatsApp send gate, which reads these consents.
+
 ## 2026-12-10: DEV-020 design previews for owner approval
 
 ### Done

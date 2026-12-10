@@ -48,6 +48,10 @@ export const PAGE_META: Record<string, PageMeta> = {
     title: 'Start a project — Made by Marq',
     description: 'Tell me about your business in a short questionnaire. Your answers save as you go.',
   },
+  '/quiz': {
+    title: 'Find your bottleneck — Made by Marq',
+    description: 'Four quick questions about how new customers find you and what happens next. See what is most likely holding the business back.',
+  },
   '/results': {
     title: 'Your next step — Made by Marq',
     description: 'Your questionnaire summary and a time to talk.',

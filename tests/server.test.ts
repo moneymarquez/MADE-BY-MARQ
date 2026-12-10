@@ -111,7 +111,7 @@ describe('health checks', () => {
     const text = await (await fetch(`${base}/readyz`)).text();
     expect(text).not.toContain('secret');
     expect(text).not.toContain(SERVICE_KEY);
-    expect(JSON.parse(text).features).toEqual({ ai_diagnosis: true, email: true, payments: 'off' });
+    expect(JSON.parse(text).features).toEqual({ ai_diagnosis: true, email: true, payments: 'off', intake: 'off' });
   });
 });
 

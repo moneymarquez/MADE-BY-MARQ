@@ -4,6 +4,7 @@ import type { ServerConfig } from './config';
 import { createStaticHandler } from './static';
 import { disabledApiHandler } from './disabled';
 import { handlePay, RateLimiter, type PayDeps } from '../worker/lib/pay';
+import { handleIntake, intakeLimiter, type IntakeDeps } from '../worker/lib/intake';
 
 // The Node.js HTTP server: one process serves the compiled frontend and the
 // /api/* routes from the same origin, exactly as the Cloudflare Worker did.
@@ -122,6 +123,8 @@ export interface AppOptions {
   version?: string;
   /** Injected in tests: the fetch the payment broker uses. */
   payFetch?: typeof fetch;
+  /** Injected in tests: the fetch the quiz intake broker uses. */
+  intakeFetch?: typeof fetch;
 }
 
 export async function createApp(cfg: ServerConfig, opts: AppOptions = {}): Promise<Server> {
@@ -137,6 +140,11 @@ export async function createApp(cfg: ServerConfig, opts: AppOptions = {}): Promi
     // lets only the EcoDeMarq origin through) applies.
     fetch: opts.payFetch ?? ((input, init) => globalThis.fetch(input, init)),
     limiter: new RateLimiter(),
+    log: (m) => logger.info(m),
+  };
+  const intakeDeps: IntakeDeps = {
+    fetch: opts.intakeFetch ?? ((input, init) => globalThis.fetch(input, init)),
+    limiter: intakeLimiter(),
     log: (m) => logger.info(m),
   };
 
@@ -165,6 +173,7 @@ export async function createApp(cfg: ServerConfig, opts: AppOptions = {}): Promi
           ai_diagnosis: Boolean(cfg.env.ANTHROPIC_API_KEY),
           email: Boolean(cfg.env.RESEND_API_KEY && cfg.env.RESEND_FROM_EMAIL),
           payments: cfg.pay ? cfg.pay.stripeMode : 'off',
+          intake: cfg.intake ? 'on' : 'off',
         },
       });
     }
@@ -191,7 +200,9 @@ export async function createApp(cfg: ServerConfig, opts: AppOptions = {}): Promi
       });
       const response = path.startsWith('/api/pay/')
         ? await handlePay(request, cfg.pay, clientKey(req), payDeps)
-        : await apiHandler(request, cfg.env);
+        : path === '/api/intake'
+          ? await handleIntake(request, cfg.intake, clientKey(req), intakeDeps)
+          : await apiHandler(request, cfg.env);
       return writeResponse(res, response, method);
     }
 

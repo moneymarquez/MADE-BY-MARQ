@@ -28,6 +28,7 @@ import * as appr from './approvals';
 import * as an from './analytics';
 import * as portal from './portal';
 import * as pay from './pay';
+import * as intake from './intake';
 import { transition, blockers, nextStage, STAGES, type EngagementRow } from './lifecycle';
 import { replay } from './outbox';
 import { assertClientAccess, member, requireRole } from './authz';
@@ -128,6 +129,9 @@ export async function buildOpsApp(deps: OpsAppDeps): Promise<FastifyInstance> {
   // and any single link.
   const payBrokerLimiter = new RateLimiter(cfg.environment === 'test' ? 100_000 : 600, 60_000);
   const payTokenLimiter = new RateLimiter(30, 60_000);
+  // All quiz submissions arrive from the website's one server; the
+  // per-visitor limit lives there. This only caps a runaway broker.
+  const intakeLimiter = new RateLimiter(cfg.environment === 'test' ? 100_000 : 120, 60_000);
   const statics = await createStaticHandler(cfg.staticDir);
 
   const app = Fastify({ logger: false, bodyLimit: 8 * 1024 * 1024, trustProxy: true, genReqId: (req) => String(req.headers['x-request-id'] ?? randomUUID()).slice(0, 64) });
@@ -148,7 +152,7 @@ export async function buildOpsApp(deps: OpsAppDeps): Promise<FastifyInstance> {
     const isWebhook = req.url.startsWith('/api/webhooks/');
     // The pay broker is server to server (the website's own server), so it
     // carries no browser Origin; it is authenticated by bearer secret instead.
-    const isPayBroker = req.url.startsWith('/api/pay/');
+    const isPayBroker = req.url.startsWith('/api/pay/') || req.url === '/api/intake/quiz';
     if (req.method !== 'GET' && req.method !== 'HEAD' && req.url.startsWith('/api/') && !isWebhook) {
       const origin = req.headers.origin;
       if (!isPayBroker && origin !== cfg.publicOrigin) throw new ApiError(403, 'bad_origin', 'Cross-site request refused.');
@@ -160,7 +164,7 @@ export async function buildOpsApp(deps: OpsAppDeps): Promise<FastifyInstance> {
   app.decorateRequest('ctx', null as unknown as Ctx);
   app.addHook('preHandler', async (req) => {
     let principal: Principal = { kind: 'guest', organizationId: '', scope: 'anonymous' };
-    if (req.url.startsWith('/api/') && !req.url.startsWith('/api/webhooks/') && !req.url.startsWith('/api/pay/')) {
+    if (req.url.startsWith('/api/') && !req.url.startsWith('/api/webhooks/') && !req.url.startsWith('/api/pay/') && req.url !== '/api/intake/quiz') {
       const p = await resolveSession(db, cfg, readCookie(req, cookieName(cfg)), req.headers['x-ops-org'] as string | undefined);
       if (p) principal = p;
     }
@@ -636,6 +640,16 @@ export async function buildOpsApp(deps: OpsAppDeps): Promise<FastifyInstance> {
       return reply.send(action === 'summary' ? await pay.paySummary(req.ctx, token) : await pay.paySession(req.ctx, token));
     });
   }
+
+  // Quiz intake broker (issue #19, D-17): the website's server forwards a
+  // finished quiz. Same rule as the pay broker: any failed check gets the
+  // bare 404 of an unknown route.
+  app.post('/api/intake/quiz', async (req, reply) => {
+    if (!intake.intakeAuthorized(req.ctx, req.headers)) return reply.status(404).send({ error: 'Not found.', code: 'not_found' });
+    if (!intakeLimiter.allow(req.ip)) return reply.status(429).send({ error: 'Too many requests.', code: 'rate_limited' });
+    const r = await intake.quizIntake(req.ctx, req.body);
+    return reply.send({ ok: true, next_step: r.nextStep });
+  });
 
   // ── Provider webhooks (signature-authenticated, raw body) ─────────────
   const orgBySlug = async (slug: string) => {
