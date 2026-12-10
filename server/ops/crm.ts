@@ -266,13 +266,18 @@ export async function timeline(ctx: Ctx, clientId: string, limit = 200) {
        select n.created_at as at, 'note' as kind, n.body as summary, m.display_name as actor, n.engagement_id from ops.notes n join ops.memberships m on m.id=n.author_membership_id where n.client_id=$1
        union all select t.created_at, 'stage', t.from_stage || ' → ' || t.to_stage || coalesce(' (' || t.reason || ')', ''), t.actor_kind, t.engagement_id
          from ops.stage_transitions t join ops.engagements e on e.id=t.engagement_id where e.client_id=$1
-       union all select coalesce(d.confirmed_at, d.sent_at, d.queued_at, d.created_at), 'delivery', d.kind || ': ' || d.status, d.created_by_kind, d.engagement_id from ops.deliveries d where d.client_id=$1
+       union all select coalesce(d.confirmed_at, d.sent_at, d.queued_at, d.created_at), 'delivery', d.kind || case when d.channel='whatsapp' then ' (WhatsApp)' else '' end || ': ' || d.status, d.created_by_kind, d.engagement_id
+         from ops.deliveries d where d.client_id=$1
+            or (d.client_id is null and d.thread_id in (select th.id from ops.message_threads th where th.client_id=$1 or th.lead_id in (select id from ops.leads where client_id=$1)))
+       union all select i.sent_at, 'whatsapp', case when i.intent='opt_out' then 'Opted out on WhatsApp: ' else 'WhatsApp from them: ' end || coalesce(left(i.body, 300), '[' || i.message_type || ']'), 'contact', null
+         from ops.inbound_messages i join ops.message_threads th on th.id=i.thread_id where th.client_id=$1 or th.lead_id in (select id from ops.leads where client_id=$1)
        union all select a.created_at, 'appointment', a.status || coalesce(' ' || to_char(a.starts_at at time zone a.timezone, 'YYYY-MM-DD HH24:MI') || ' ' || a.timezone, ''), 'system', a.engagement_id from ops.appointments a where a.client_id=$1
        union all select f.created_at, 'follow_up', f.title || case when f.done_at is not null then ' (done)' else '' end, null, f.engagement_id from ops.follow_ups f where f.client_id=$1
        union all select l.received_at, 'lead', 'Lead from ' || l.source || case when l.status='duplicate' then ' (merged duplicate)' else '' end, 'system', l.engagement_id from ops.leads l where l.client_id=$1
        union all select s.submitted_at, 'questionnaire', 'Questionnaire submitted', 'client', s.engagement_id from ops.questionnaire_submissions s where s.client_id=$1 and s.status='submitted'
        union all select k.created_at, 'consent', k.kind || ' (' || k.channel || '): ' || k.reason, 'system', null from ops.consents k
          where k.email in (select email from ops.contacts where client_id=$1 and email is not null)
+            or (k.email is null and k.phone_e164 in (select th.phone_e164 from ops.message_threads th where th.client_id=$1 or th.lead_id in (select id from ops.leads where client_id=$1)))
      ) t order by at desc limit $2`,
     [clientId, limit],
   );
@@ -394,7 +399,7 @@ export async function leadInbox(ctx: Ctx, f: { status?: string; source?: string;
   if (f.source) { params.push(f.source); where.push(`l.source=$${params.length}`); }
   params.push(Math.min(f.limit ?? 200, 500));
   return many(ctx.db,
-    `select l.id, l.source, l.source_ref, l.status, l.business_name, l.contact_name, l.contact_email, l.received_at, l.client_id, l.engagement_id, l.duplicate_of, l.is_demo,
+    `select l.id, l.source, l.source_ref, l.status, l.business_name, l.contact_name, l.contact_email, l.contact_phone, l.received_at, l.client_id, l.engagement_id, l.duplicate_of, l.is_demo,
             (select channel from ops.attributions a where a.lead_id = coalesce(l.duplicate_of, l.id) and a.first_touch) as first_source,
             exists (select 1 from ops.consents k where k.organization_id=l.organization_id and k.email=l.contact_email and k.kind='suppression' and k.lifted_at is null) as suppressed,
             (select s.bottleneck from ops.intake_sessions s where s.lead_id=l.id order by s.completed_at desc limit 1) as quiz_bottleneck,

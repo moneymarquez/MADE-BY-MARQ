@@ -37,6 +37,7 @@ export function testConfig(over: Record<string, string> = {}): OpsConfig {
     OPS_FLAG_PAYMENTS: '1',
     OPS_FLAG_CALENDAR: '1',
     OPS_FLAG_AGENT_ACTIONS: '1',
+    OPS_FLAG_WHATSAPP: '1',
     OPS_STATIC_DIR: '/nonexistent',
     OPS_SITE_ORIGIN: SITE_ORIGIN,
     OPS_PAY_BROKER_SECRET: PAY_BROKER_SECRET,

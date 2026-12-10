@@ -15,6 +15,7 @@ import {
 } from './lib';
 import { AgentsPanel, CommercialPanel, MeetingsPanel, PlanRevision, ProjectWork, ServicePanel, StartProject } from './panels';
 import { ConsentCard, ContactsCard, EditCompany, EngagementDetails, FollowUpsCard, NewCompany, OutboundPanel } from './record';
+import { WhatsAppPanel, WhatsAppTemplates } from './whatsapp';
 
 // Internal operations app. Six sections; the nav and every screen are
 // filtered by role here for clarity, and enforced again by the server on
@@ -315,7 +316,7 @@ function Crm({ tab, me, go }: { tab: string; me: Me; go: (r: string) => void }) 
       <div className="tabs" role="navigation" aria-label="Outreach views">
         {visible.map(([k, l]) => <a key={k} href={`/app/outreach/${k}`} aria-current={tab === k ? 'page' : undefined}>{l}</a>)}
       </div>
-      {tab === 'leads' ? <><Leads go={go} />{me.membership!.role === 'owner' ? <LegacyImport /> : null}</> : tab === 'companies' ? <Companies /> : <Pipeline />}
+      {tab === 'leads' ? <><Leads go={go} role={me.membership!.role} />{me.membership!.role === 'owner' ? <><WhatsAppTemplates /><LegacyImport /></> : null}</> : tab === 'companies' ? <Companies /> : <Pipeline />}
     </>
   );
 }
@@ -349,10 +350,15 @@ function Pipeline() {
 
 const SOURCE_LABEL: Record<string, string> = { website_quiz: 'Website quiz', website_audit: 'Website audit', website_booking: 'Website booking' };
 
-function Leads({ go }: { go: (r: string) => void }) {
+function Leads({ go, role }: { go: (r: string) => void; role: string }) {
   const [r, reload] = useResource<any[]>('/api/leads');
   const a = useAction();
   const q = useAsk();
+  const [chat, setChat] = useState<{ id: string; name: string } | null>(null);
+  const canMessage = role === 'owner' || role === 'manager';
+  const waButton = (l: any) => canMessage && l.contact_phone
+    ? <button type="button" className="secondary" aria-pressed={chat?.id === l.id} onClick={() => setChat(chat?.id === l.id ? null : { id: l.id, name: l.business_name })}>WhatsApp</button>
+    : null;
   const [f, setF] = useState({ businessName: '', contactName: '', contactEmail: '', channel: 'referral' });
   const add = (e: FormEvent) => {
     e.preventDefault();
@@ -378,13 +384,15 @@ function Leads({ go }: { go: (r: string) => void }) {
               <div className="row">
                 <button type="button" disabled={a.busy} onClick={() => void a.run(async () => { const c = await post(`/api/leads/${l.id}/convert`, {}); go(`/outreach/client/${c.clientId}`); })}>Convert</button>
                 <button type="button" className="secondary" disabled={a.busy} onClick={() => void (async () => { const v = await q.ask({ title: 'Disqualify lead', fields: [{ name: 'reason', label: 'Why disqualify?', type: 'textarea', required: true }], confirmLabel: 'Disqualify', danger: true }); if (v) await a.run(async () => { await post(`/api/leads/${l.id}/disqualify`, { reason: v.reason }); reload(); }, 'Lead disqualified.'); })()}>Disqualify</button>
+                {waButton(l)}
               </div>
-            ) : l.client_id ? <a href={`/app/outreach/client/${l.client_id}`}>Open company</a> : '—'],
+            ) : l.client_id ? <div className="row"><a href={`/app/outreach/client/${l.client_id}`}>Open company</a>{waButton(l)}</div> : waButton(l) ?? '—'],
           ]} />}
         </View>
         {a.node}
         {q.node}
       </section>
+      {chat ? <WhatsAppPanel key={chat.id} leadId={chat.id} name={chat.name} owner={role === 'owner'} onClose={() => setChat(null)} /> : null}
       <section className="card" aria-labelledby="ld-new">
         <h2 id="ld-new">Add a lead</h2>
         <form onSubmit={add} className="stack">
