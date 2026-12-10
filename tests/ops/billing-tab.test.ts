@@ -67,7 +67,7 @@ describeDb('Billing tab (DEV-040)', () => {
     await h.work();
     ok(await manager.post('/api/dev/simulate/signature', { agreementId: a.id }), 'sign');
     const inst = (await h.db.query(`select i.id from ops.billing_installments i join ops.billing_schedules s on s.id=i.schedule_id where s.engagement_id=$1`, [conv.engagementId])).rows[0].id as string;
-    const l = ok(await manager.post(`/api/installments/${inst}/pay-link`, {}), 'pay-link');
+    const l = ok(await owner.post(`/api/installments/${inst}/pay-link`, {}), 'pay-link');
     const token = tokenOf(l.url);
     expect((await broker(h, 'session', { token })).body.state).toBe('payable');
     const checkout = (await h.db.query(`select checkout_ref from ops.billing_installments where id=$1`, [inst])).rows[0].checkout_ref as string;

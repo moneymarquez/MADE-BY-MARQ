@@ -158,7 +158,7 @@ describeDb('client lifecycle: lead → ongoing service', () => {
     // Staff cannot issue a pay link; the manager can. The client opens it and
     // the checkout session is minted on demand.
     expect((await staff.post(`/api/installments/${com.installments[0].id}/pay-link`, {})).status).toBe(403);
-    const link = ok(await manager.post(`/api/installments/${com.installments[0].id}/pay-link`, {}));
+    const link = ok(await owner.post(`/api/installments/${com.installments[0].id}/pay-link`, {}));
     expect((await broker(h, 'session', { token: tokenOf(link.url) })).body.state).toBe('payable');
     com = ok(await manager.get(`/api/engagements/${engagementId}/commercial`));
     const inst1 = com.installments[0];

@@ -56,7 +56,7 @@ describeDb('reconciliation, disputes and partial refunds (DEV-013)', () => {
     await h.work();
     ok(await manager.post('/api/dev/simulate/signature', { agreementId: a.id }), 'sign');
     const inst = (await h.db.query(`select i.id from ops.billing_installments i join ops.billing_schedules s on s.id=i.schedule_id where s.engagement_id=$1`, [conv.engagementId])).rows[0].id as string;
-    const l = ok(await manager.post(`/api/installments/${inst}/pay-link`, {}), 'pay-link');
+    const l = ok(await owner.post(`/api/installments/${inst}/pay-link`, {}), 'pay-link');
     expect((await broker(h, 'session', { token: tokenOf(l.url) })).body.state).toBe('payable');
     const d = { inst, amount, pi: `pi_${tag}`, checkout: (await instRow(inst)).checkout_ref!, ch: `ch_${tag}` };
     deals[tag] = d;
@@ -175,7 +175,7 @@ describeDb('reconciliation, disputes and partial refunds (DEV-013)', () => {
     expect(await send('evt_as_c', 'checkout.session.completed', session(d, { payment_status: 'unpaid' }))).toBe('applied');
     expect(await instRow(d.inst)).toMatchObject({ status: 'open', last_reason: 'payment processing (async method)' });
     expect(await ledgerOf(d.inst)).toEqual([]);
-    const tok = tokenOf(ok(await manager.post(`/api/installments/${d.inst}/pay-link`, {})).url);
+    const tok = tokenOf(ok(await owner.post(`/api/installments/${d.inst}/pay-link`, {})).url);
     h.providers.state.checkouts.get(d.checkout)!.status = 'complete';
     expect((await broker(h, 'session', { token: tok })).body.state).toBe('processing');
     expect(await send('evt_as_ok', 'checkout.session.async_payment_succeeded', session(d))).toBe('applied');

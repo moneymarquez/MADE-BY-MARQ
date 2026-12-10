@@ -36,7 +36,7 @@ describeDb('pay links (issue #14)', () => {
     const list = ok(await owner.get('/api/approvals')) as Array<{ id: string; kind: string; subject_hash: string }>;
     for (const a of list.filter((x) => x.kind === kind)) ok(await owner.post(`/api/approvals/${a.id}/decide`, { approve: true, subjectHash: a.subject_hash, reason: null }), `decide ${kind}`);
   };
-  const link = async (installmentId: string, as: Session = manager) => ok(await as.post(`/api/installments/${installmentId}/pay-link`, {}), 'pay-link') as { url: string; expiresAt: string; rotated: boolean };
+  const link = async (installmentId: string, as: Session = owner) => ok(await as.post(`/api/installments/${installmentId}/pay-link`, {}), 'pay-link') as { url: string; expiresAt: string; rotated: boolean };
 
   beforeAll(async () => {
     h = await harness();
@@ -114,8 +114,11 @@ describeDb('pay links (issue #14)', () => {
     }
   });
 
-  it('mint: owner/manager only, hash stored, URL shown once, audited', async () => {
+  it('mint: owner only (D-42), hash stored, URL shown once, audited', async () => {
     expect((await staff.post(`/api/installments/${inst[0].id}/pay-link`, {})).status).toBe(403);
+    // D-42: managers can no longer issue or revoke pay links (owner only, as in the Billing tab).
+    expect((await manager.post(`/api/installments/${inst[0].id}/pay-link`, {})).status).toBe(403);
+    expect((await manager.post(`/api/installments/${inst[0].id}/pay-link/revoke`, { reason: 'manager attempt' })).status).toBe(403);
     const l = await link(inst[0].id, owner);
     expect(l.url.startsWith(`${SITE_ORIGIN}/#/pay/`)).toBe(true);
     const tok = tokenOf(l.url);
@@ -126,7 +129,7 @@ describeDb('pay links (issue #14)', () => {
     expect(JSON.stringify(stored)).not.toContain(tok);
     expect(stored[0].issued_via).toBe('staff');
     // Not payable yet: installment 2 is pending.
-    expect((await manager.post(`/api/installments/${inst[1].id}/pay-link`, {})).body.code).toBe('not_payable');
+    expect((await owner.post(`/api/installments/${inst[1].id}/pay-link`, {})).body.code).toBe('not_payable');
     const audits = (await h.db.query(`select metadata from ops.audit_events where action='pay_link.issued' and subject_id=$1 and outcome='succeeded'`, [inst[0].id])).rows;
     expect(audits.length).toBeGreaterThanOrEqual(2);
     expect(JSON.stringify(audits)).not.toContain(tok);
@@ -208,7 +211,7 @@ describeDb('pay links (issue #14)', () => {
     expect((await h.db.query(`select count(*)::int n from ops.pay_links where installment_id=$1 and revoked_at is null`, [inst[0].id])).rows[0].n).toBe(1);
     // Revoke.
     expect((await staff.post(`/api/installments/${inst[0].id}/pay-link/revoke`, { reason: 'x' })).status).toBe(403);
-    expect(ok(await manager.post(`/api/installments/${inst[0].id}/pay-link/revoke`, { reason: 'sent to wrong person' })).revoked).toBe(true);
+    expect(ok(await owner.post(`/api/installments/${inst[0].id}/pay-link/revoke`, { reason: 'sent to wrong person' })).revoked).toBe(true);
     expect((await broker(h, 'summary', { token: tokenOf(second.url) })).body).toEqual({ state: 'closed' });
     // Expiry (the link TTL, default 30 days).
     const third = await link(inst[0].id);
@@ -227,7 +230,7 @@ describeDb('pay links (issue #14)', () => {
     try {
       expect((await broker(h, 'summary', { token: tok })).body).toEqual({ state: 'unavailable' });
       expect((await broker(h, 'session', { token: tok })).body).toEqual({ state: 'unavailable' });
-      expect((await manager.post(`/api/installments/${inst[0].id}/pay-link`, {})).body.code).toBe('mode_mismatch');
+      expect((await owner.post(`/api/installments/${inst[0].id}/pay-link`, {})).body.code).toBe('mode_mismatch');
     } finally { payments.livemode = false; }
     h.cfg.flags.payments = false;
     try {
@@ -247,7 +250,7 @@ describeDb('pay links (issue #14)', () => {
     expect((await row(inst[0].id)).status).toBe('paid');
     expect((await broker(h, 'summary', { token: tok })).body.state).toBe('paid');
     expect((await broker(h, 'session', { token: tok })).body).toEqual({ state: 'paid' });
-    expect((await manager.post(`/api/installments/${inst[0].id}/pay-link`, {})).body.code).toBe('not_payable');
+    expect((await owner.post(`/api/installments/${inst[0].id}/pay-link`, {})).body.code).toBe('not_payable');
     // Installment 2 opened; its own link and session work.
     expect((await row(inst[1].id)).status).toBe('open');
     const tok2 = tokenOf((await link(inst[1].id)).url);

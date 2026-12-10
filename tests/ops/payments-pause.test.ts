@@ -67,7 +67,7 @@ describeDb('payments pause (issue #17)', () => {
 
   it('pausing blocks new pay links and checkouts, but a paid webhook is still applied', async () => {
     // Before the pause: a link and an open checkout exist for payment 1.
-    const l = ok(await manager.post(`/api/installments/${inst[0].id}/pay-link`, {}), 'link');
+    const l = ok(await owner.post(`/api/installments/${inst[0].id}/pay-link`, {}), 'link');
     const token = tokenOf(l.url);
     expect((await broker(h, 'session', { token })).body.state).toBe('payable');
     expect((await installment(inst[0].id)).checkout_ref).toBeTruthy();
@@ -79,7 +79,7 @@ describeDb('payments pause (issue #17)', () => {
       expect(r.banner).toBe('Fixture payments (no provider) · PAUSED: no new pay links or checkouts; webhooks still applied');
 
       // No new link (staff route), and the pay page shows "unavailable".
-      const refused = await manager.post(`/api/installments/${inst[0].id}/pay-link`, {});
+      const refused = await owner.post(`/api/installments/${inst[0].id}/pay-link`, {});
       expect(refused.status).toBe(503);
       expect(refused.body.code).toBe('payments_paused');
       expect((await broker(h, 'summary', { token })).body).toEqual({ state: 'unavailable' });
@@ -99,7 +99,7 @@ describeDb('payments pause (issue #17)', () => {
       h.cfg.pay.paused = false;
     }
     // Resumed: payment 2 can be linked again.
-    ok(await manager.post(`/api/installments/${inst[1].id}/pay-link`, {}), 'link after resume');
+    ok(await owner.post(`/api/installments/${inst[1].id}/pay-link`, {}), 'link after resume');
   });
 
   it('payments switched off: a verified webhook is stored as rejected and answered 200 (never 503); nothing is applied', async () => {

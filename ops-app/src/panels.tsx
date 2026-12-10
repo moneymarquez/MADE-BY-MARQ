@@ -268,7 +268,7 @@ export function CommercialPanel({ e, contacts, role, onChange }: { e: any; conta
               ['Due', (i) => day(i.due_at)],
               ['Status', (i) => <><Badge v={i.status} />{i.livemode ? null : <> <span className="muted small">test</span></>}</>],
               ['Note', (i) => i.last_reason ?? '—'],
-              ['Pay link', (i) => role !== 'staff' && ['open', 'expired', 'failed'].includes(i.status) ? (
+              ['Pay link', (i) => role === 'owner' && ['open', 'expired', 'failed'].includes(i.status) ? (
                 <button type="button" className="secondary" disabled={a.busy} onClick={() => void a.run(async () => {
                   const r = await post<{ url: string; expiresAt: string; rotated: boolean }>(`/api/installments/${i.id}/pay-link`, {});
                   let copied = false;
