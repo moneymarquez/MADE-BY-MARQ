@@ -17,7 +17,7 @@ Environments: `staging` = the authorized staging ops app with `OPS_ENVIRONMENT=s
 
 | Total | Completed or closed | Remaining | Open (can do now) | Decision needed | Blocked by another task |
 |---|---|---|---|---|---|
-| 32 | 3 | 29 | 19 | 3 | 7 |
+| 33 | 3 | 30 | 19 | 3 | 8 |
 
 ### Blocking a working staging app (do in this order)
 1. **OT-STAGING-01**: staging app, database and migrations on Dokploy.
@@ -87,6 +87,7 @@ OT-STAGING-02 (rollout decision), OT-STRIPE-02 (payment order), OT-STRIPE-03 (li
 | OT-WORKSPACE-01 | Review `madebymarq-workspace` PR #1 | open | workspace becomes the hub | [section](#ot-workspace-01--review-the-workspace-governance-pr) |
 | OT-ECO-01 | Confirm no real client got an EcoDeMarq pay link | open | production | [section](#ot-eco-01--confirm-no-stray-ecodemarq-pay-links) |
 | OT-FUNNEL-DECIDE | Remaining items in #18 | open | none | [section](#ot-funnel-decide--close-out-issue-18) |
+| OT-QMOD-01 | Approve the generic question modules (at least the core) | blocked (PR #43 must merge first) | adaptive questionnaires | [section](#ot-qmod-01--approve-the-generic-question-modules) |
 | OT-DESIGN-01 | Approve DEV-020 previews | **done** (Dec 10, PR #30) | n/a | n/a |
 | OT-REVIEW-01 | Review the Dec 9 plan | **done** (per-issue authorizations) | n/a | n/a |
 | OT-GOOGLE-01 | Google choice | **closed** (merged into OT-CAL-01) | n/a | n/a |
@@ -730,5 +731,21 @@ Never set `OPS_FIXTURE_AUTH_SECRET` on staging or production; fixture auth is re
 - **Owner:** owner · **Environment:** GitHub · **Checkpoint:** none
 
 **Action and reason.** Most of #18 is decided (D-09, D-10, D-15, D-16, D-17). Read the remaining unchecked items on issue #18, answer them in a comment, and close the issue.
+
+**Evidence / date:** _none yet._
+
+---
+
+## OT-QMOD-01 — Approve the generic question modules
+
+- [ ] **Status:** blocked (until PR #41 and PR #43 are merged and running somewhere you can sign in, either staging or locally)
+- **Owner:** owner · **Environment:** staging · **Checkpoint:** DEV-126
+
+**Action and reason.** Adaptive questionnaires use only question modules that you have approved. The system ships 15 generic modules as **drafts**: the universal core, six situations and eight business models. They contain no prices and no client names. Until at least the core is approved, starting a questionnaire returns "modules not approved". Nothing else is affected.
+1. Sign in as the owner and open **Question modules** (in the client record's Diagnostic area, or the modules list).
+2. Read the **core** module and press **Submit for approval**. Then open **Overview → Approvals** and approve it (this needs step-up).
+3. Repeat for any situation or business-model modules you want active. Unapproved ones are simply left out.
+
+**Unlocks:** adaptive questionnaires and prefilling a diagnostic from answers. **Verify:** start a questionnaire on a synthetic client; it shows the core questions.
 
 **Evidence / date:** _none yet._
