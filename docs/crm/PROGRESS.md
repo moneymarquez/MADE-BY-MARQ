@@ -4,6 +4,21 @@ Newest first. Each entry records what changed, what was verified and how, what i
 
 Evidence labels: **confirmed** (a test or command in this repository showed it), **inferred** (follows from code that was read, not executed end to end), **unverified** (needs a live service or the owner).
 
+## 2026-12-10: D-42 owner-only pay links from the client record
+
+**Branch:** `claude/d42-owner-pay-links`, from main after the #37–#56 merge. Owner decision D-42 = YES (A).
+
+### Done
+- `issuePayLink` and `revokePayLink` (`server/ops/pay.ts`) require the owner, as the Billing tab already did. A manager gets 403 on `POST /api/installments/:id/pay-link` and `…/pay-link/revoke`.
+- The client record shows the Pay link button only to the owner (`ops-app/src/panels.tsx`).
+- Tests that issued pay links as a manager now do it as the owner; `pay-links.test.ts` checks the manager's 403 on both routes.
+
+### Evidence
+- **confirmed:** `tsc -b`, `tsc -p tsconfig.server.json`, `lint`, `build`, `build:ops`, and the full suite with the browser file: 46 files, 590 tests passing.
+
+### Next
+- Nothing to switch on: payments stay off (`OPS_FLAG_PAYMENTS`).
+
 ## 2026-12-10: all twenty draft PRs (#37–#56) merged to main, test-only
 
 **Owner approval:** Cristopher approved merging #37–#56, including payments, sending and database changes, with the review addendum (D-40 no, stack order, #49/#53/#55 fixes). Everything stays test-only: no flag turned on, no env value or secret added or changed, nothing deployed.

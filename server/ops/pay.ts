@@ -94,7 +94,7 @@ export async function mintAgreementLink(c: Tx, ctx: Ctx, agreement: { id: string
  *  URL is returned once; it can't be shown again because only its hash is
  *  kept. Issuing again revokes the previous link. */
 export async function issuePayLink(ctx: Ctx, installmentId: string) {
-  const m = requireRole(ctx, 'owner', 'manager');
+  const m = requireRole(ctx, 'owner'); // D-42: owner only (same as the Billing tab)
   return tx(ctx.db, async (c) => {
     const inst = await lockInstallment(c, installmentId);
     if (!inst || inst.organization_id !== m.organizationId) throw notFound('payment');
@@ -104,7 +104,7 @@ export async function issuePayLink(ctx: Ctx, installmentId: string) {
 }
 
 export async function revokePayLink(ctx: Ctx, installmentId: string, reason: string) {
-  const m = requireRole(ctx, 'owner', 'manager');
+  const m = requireRole(ctx, 'owner'); // D-42: owner only
   return tx(ctx.db, async (c) => {
     const inst = await lockInstallment(c, installmentId);
     if (!inst || inst.organization_id !== m.organizationId) throw notFound('payment');

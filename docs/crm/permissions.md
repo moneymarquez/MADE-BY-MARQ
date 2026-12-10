@@ -149,6 +149,7 @@ Human and agent identities are separate tables and separate principal kinds; aud
 | | Billing tab: balances by engagement, payment states, refunds, disputes, pay-link and checkout status (`GET /api/billing`; D-11) | ✓ | ✓ (read-only) | — | billing-tab, browser |
 | | Billing tab: checkout, refund and dispute history (signed provider events) | ✓ | — | — | billing-tab |
 | | Rotate or revoke a pay link from Billing (`/api/billing/installments/:id/pay-link/rotate`, `…/revoke`; reuses the pay-link functions; audited) | step-up | — | — | billing-tab, browser |
+| | Issue or revoke a pay link from the client record (`POST /api/installments/:id/pay-link`, `…/pay-link/revoke`; D-42: owner only, the same as the Billing tab; the button shows only for the owner) | ✓ | — (403) | — | pay-links |
 | | Export ledger or payments CSV (`POST /api/billing/export`; integers of minor units plus currency; formula cells escaped; audited) | step-up | — | — | billing-tab |
 
 
