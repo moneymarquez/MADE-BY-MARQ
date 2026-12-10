@@ -25,9 +25,9 @@ New owner tasks get permanent `MBM-TASK-####` IDs **when their issue is created*
 
 | | Total | Open | Decision needed | Blocked | In draft PR | Merged (unverified) | Verified |
 |---|---|---|---|---|---|---|---|
-| Owner tasks | 33 | 19 | 3 | 8 | n/a | n/a | 0 (3 done or closed without evidence) |
+| Owner tasks | 36 | 19 | 3 | 11 | n/a | n/a | 0 (3 done or closed without evidence) |
 | Development tasks (Dec 9 set) | 37 | n/a | n/a | n/a | 0 | 15 | 0 |
-| Development tasks (Dec 10 set, DEV-1xx) | 21 | n/a | n/a | n/a | 7 in draft PRs (DEV-100, 101, 110, 120, 125, 126; DEV-130/160 schema parts) | 0 | 0 |
+| Development tasks (Dec 10 set, DEV-1xx) | 21 | n/a | n/a | n/a | 7 briefs in draft PRs (DEV-100, 101, 110, 120, 125, 126; DEV-130/160 schema parts), plus Task Desk, client connectors and Academy practicals (#45–#47) | 0 | 0 |
 
 ## A. Owner tasks
 
@@ -78,13 +78,13 @@ New owner tasks get permanent `MBM-TASK-####` IDs **when their issue is created*
 | 2 | Empty states + New Project from client | DEV-101 | **draft PR #39**, CI green | none (merge after #38; only PROGRESS conflicts) | UI |
 | 3 | Design previews → redesign | DEV-110, then DEV-111 → DEV-112 → DEV-113/114 | **DEV-110 draft PR #40**, CI green. DEV-111 onward waits for your visual approval (OT-DESIGN-02). | DEV-112 needs D-24 (decided) and D-25 | UI |
 | 4 | Universal diagnostic + adaptive discovery | DEV-125, then DEV-126 | **DEV-125 draft PR #41; DEV-126 draft PR #43** (stacked on #41) | DEV-126 needs DEV-125's tables; D-36 (built as the recommendation) | Data |
-| 5 | Service Catalog | DEV-130 schema, DEV-131 UI | **Schema and API in draft PR #44** (stacked on #43); UI comes with the Task Desk | The **schema** can start now; the **seed** needs OT-BRIEF-01; prices need D-28. DEV-131 also needs DEV-111. | Data |
-| 6 | AI Automation Module Registry | DEV-160, DEV-161 | **Schema, API, connectors and installations in draft PR #44** | Schema can start now; seed needs OT-BRIEF-01 | Data |
+| 5 | Service Catalog | DEV-130 schema, DEV-131 UI | **Schema and API in draft PR #44** (stacked on #43). **Task Desk in draft PR #46**: 137 field-guide workflows importable as drafts, plus one run model for all three modes | The **schema** can start now; the **seed** needs OT-BRIEF-01; prices need D-28. DEV-131 also needs DEV-111. | Data |
+| 6 | AI Automation Module Registry | DEV-160, DEV-161 | **Schema, API, connectors and installations in draft PR #44**; **reusable client connectors (fixtures, gated spend/DNS) in draft PR #45** | Schema can start now; seed needs OT-BRIEF-01 | Data |
 | 7 | Catalog-driven proposals | DEV-132 | proposed | DEV-130 (with approved rows) | Data |
 | 8 | Scaling Map | DEV-120 (v1), DEV-170 (v2) | **v1 in draft PR #42** | **v1 uses only existing data**, so it could be pulled earlier; it looks best after DEV-111. v2 needs 125, 132, 151, 161 and DEV-060. | UI |
 | 9 | Plan generation | DEV-140, 141, 142 | proposed | DEV-132; DEV-142 also needs DEV-101 and D-30 | Data |
-| 10 | Agent execution infrastructure | DEV-150, 151, DEV-070 | **Execution grants and the `authorizeExecution` gate are in draft PR #44**; the rest is proposed | DEV-150 needs DEV-111; live runs need D-13 and OT-AGENT-01 | Agents |
-| 11 | Academy + Guided Mode | DEV-121, 122 (plus the Academy inside DEV-150) | proposed | DEV-111; D-31, D-32 | UI |
+| 10 | Agent execution infrastructure | DEV-150, 151, DEV-070 | **Execution grants and the `authorizeExecution` gate are in draft PR #44**; Task Desk runs use it (#46); the rest is proposed | DEV-150 needs DEV-111; live runs need D-13 and OT-AGENT-01 | Agents |
+| 11 | Academy + Guided Mode | DEV-121, 122 (plus the Academy inside DEV-150) | **Certification by verified practice runs in draft PR #47**; Guided Mode proposed | DEV-111; D-31, D-32 | UI |
 | 12 | Integration verification + acceptance | DEV-171 + the staging owner tasks | proposed | Everything above; OT-STAGING-01 onward | All |
 
 **Where the dependencies differ from your order:**
@@ -105,11 +105,16 @@ New owner tasks get permanent `MBM-TASK-####` IDs **when their issue is created*
 - Integrations are reusable connectors shared across clients.
 - **D-29 checkpoint:** after **five real approved diagnostics**, present the evidence and ask the owner whether to make the diagnostic mandatory. It is never switched automatically.
 
-**In progress (agents, Dec 10):**
-- DEV-126 on `claude/dev-126-adaptive-questions` (migration 0016);
-- catalog, registry and execution foundations on `claude/catalog-foundations` (migration 0017);
-- DEV-120 Scaling Map v1 on `claude/dev-120-scaling-map` (no migration);
-- D-37 voice research.
+**Field guide (owner directive, Dec 10 night):** reconciled in [13](13-field-guide-reconciliation.md). PR stack, review in this order:
+- #41 (diagnostic, migration 0015)
+- → #43 (adaptive questionnaires, 0016)
+- → #44 (catalog, registry and execution, 0017)
+- → #46 (Task Desk, 0018)
+- → #47 (Academy practicals, 0019).
+
+#45 (client connectors, no migration) sits on #44. #42 (Scaling Map v1) is on main.
+
+New owner tasks: OT-FG-01, OT-ACAD-01 and OT-CONN-01. New decisions: D-40 and D-41.
 
 **Next authorized-ready step:** DEV-126 (adaptive questionnaires). It follows DEV-125 in your item 4, so it is covered by your Dec 10 authorization of the diagnostic and adaptive discovery work.
 

@@ -4,6 +4,25 @@ Newest first. Each entry records what changed, what was verified and how, what i
 
 Evidence labels: **confirmed** (a test or command in this repository showed it), **inferred** (follows from code that was read, not executed end to end), **unverified** (needs a live service or the owner).
 
+## 2026-12-10 (overnight): Task Desk, client connectors, Academy practicals
+
+### Draft PRs added (none merged; nothing deployed; no live provider, account or spend)
+| PR | What | Base | Migration |
+|---|---|---|---|
+| #45 | Reusable client connector framework: fixture adapters for 9 capability families; spend, scheduled-post and DNS actions need a single-use authorization token | #44 | none |
+| #46 | Task Desk: 137 field-guide workflows importable as drafts; `workflow_runs` tied to one project task; owner, delegate and agent modes all go through `authorizeExecution` | #44 | 0018 |
+| #47 | Academy: certification needs a passed, human-verified practice run plus owner approval, and expires; practice clients are blocked from external actions at every layer | #46 | 0019 |
+
+### Verified
+- **confirmed:** on the combined #46 + #47 branch, the full suite including browser tests passed: 33 files, 440 tests. `tsc` (both), lint and both builds passed.
+- **confirmed:** #45 passed CI (Workers Builds, image, test, ops).
+- **Merge fixes on #47:** the 0019 approval-kind list keeps `workflow_run`. Task Desk runs pass the client to the gate, so practice clients are refused external actions. The Task Desk test certifies its agent through a verified practice run rather than loosening the rule.
+
+### Open
+- **Owner tasks:** OT-FG-01 (import and approve workflows), OT-ACAD-01 (first exam and certification), OT-CONN-01 (connectors, one at a time).
+- **Decisions:** D-40 (whether practice runs may call the approved model) and D-41 (self-verification).
+- **Not built:** live connector adapters; per-client OAuth token storage (needs a migration); a shared store for the single-use tokens; the Scaling Map follow-up showing diagnostics and workflow runs (needs #42 and the stack merged).
+
 ## 2026-12-10 (night): Scaling Map, adaptive questionnaires, catalog and execution foundations; field guide received
 
 **Owner direction:**

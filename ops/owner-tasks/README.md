@@ -17,7 +17,7 @@ Environments: `staging` = the authorized staging ops app with `OPS_ENVIRONMENT=s
 
 | Total | Completed or closed | Remaining | Open (can do now) | Decision needed | Blocked by another task |
 |---|---|---|---|---|---|
-| 33 | 3 | 30 | 19 | 3 | 8 |
+| 36 | 3 | 33 | 19 | 3 | 11 |
 
 ### Blocking a working staging app (do in this order)
 1. **OT-STAGING-01**: staging app, database and migrations on Dokploy.
@@ -88,6 +88,9 @@ OT-STAGING-02 (rollout decision), OT-STRIPE-02 (payment order), OT-STRIPE-03 (li
 | OT-ECO-01 | Confirm no real client got an EcoDeMarq pay link | open | production | [section](#ot-eco-01--confirm-no-stray-ecodemarq-pay-links) |
 | OT-FUNNEL-DECIDE | Remaining items in #18 | open | none | [section](#ot-funnel-decide--close-out-issue-18) |
 | OT-QMOD-01 | Approve the generic question modules (at least the core) | blocked (PR #43 must merge first) | adaptive questionnaires | [section](#ot-qmod-01--approve-the-generic-question-modules) |
+| OT-FG-01 | Import the 137 field-guide workflows and approve the first ones | blocked (PRs #44 and #46 must merge and run where you can sign in) | Task Desk workflows usable for runs and proposals | [section](#ot-fg-01--import-and-approve-the-field-guide-workflows) |
+| OT-ACAD-01 | Approve the first practice exam and certify the first agent | blocked (PR #47 must merge; decisions D-40, D-41, D-13) | any AI agent execution | [section](#ot-acad-01--approve-the-first-practice-exam-and-certify-an-agent) |
+| OT-CONN-01 | Set up one client connector at a time (Google, Meta Ads, Buffer, Cloudflare and others) | blocked (PR #45 must merge; live adapter code not written yet) | real client integrations | [section](#ot-conn-01--set-up-client-connectors-one-at-a-time) |
 | OT-DESIGN-01 | Approve DEV-020 previews | **done** (Dec 10, PR #30) | n/a | n/a |
 | OT-REVIEW-01 | Review the Dec 9 plan | **done** (per-issue authorizations) | n/a | n/a |
 | OT-GOOGLE-01 | Google choice | **closed** (merged into OT-CAL-01) | n/a | n/a |
@@ -747,5 +750,53 @@ Never set `OPS_FIXTURE_AUTH_SECRET` on staging or production; fixture auth is re
 3. Repeat for any situation or business-model modules you want active. Unapproved ones are simply left out.
 
 **Unlocks:** adaptive questionnaires and prefilling a diagnostic from answers. **Verify:** start a questionnaire on a synthetic client; it shows the core questions.
+
+**Evidence / date:** _none yet._
+
+---
+## OT-FG-01 — Import and approve the field-guide workflows
+
+- [ ] **Status:** blocked (until PRs #44 and #46 are merged and running on staging or locally)
+- **Owner:** owner · **Environment:** staging first · **Checkpoint:** Task Desk
+
+**Action and reason.** The 137 workflows from the automation field guide become catalog items, but only as **drafts**. A draft can't be run by anyone else, offered in a proposal, or given to an agent. Prices, costs and times are blank, and every provider is marked unverified. Nothing is invented.
+1. Sign in as the owner and open **Delivery → Task Desk**.
+2. Press **Import field guide** and read the dry-run summary: it should say 137 rows, 88 client services and 49 internal builds, with nothing written yet.
+3. Press **Apply**. Running it again changes nothing.
+4. Open the workflows you want first. Fill in or correct the steps, prices and times, then press **Submit for approval** and approve in **Overview → Approvals** (this needs step-up).
+
+**Unlocks:** delegated and agent runs of those workflows, and offering them in proposals. You can do any workflow yourself ("Do it myself") as soon as it's imported. **Verify:** start a run on a synthetic client; a task appears on the project and asks for completion evidence.
+
+**Evidence / date:** _none yet._
+
+---
+## OT-ACAD-01 — Approve the first practice exam and certify an agent
+
+- [ ] **Status:** blocked (until PR #47 is merged; decide D-40, D-41 and D-13 first)
+- **Owner:** owner · **Environment:** staging · **Checkpoint:** Academy
+
+**Action and reason.** An AI agent can act only after it has shown it can do the job: a passed practice run in a practice client, checked by a person, plus your approval. Certification expires (12 months by default).
+1. Open **Team → Agents → Practicals**, read the exam and approve it (this needs step-up).
+2. Press **Start attempt** for the agent and let it run in the practice client.
+3. Check the evidence against each pass criterion and record your verdicts.
+4. Open **Readiness**: when every item is ticked, approve the capability in **Overview → Approvals**.
+
+**Unlocks:** execution grants for that agent and capability. **Verify:** Readiness shows "certified" with an expiry date.
+
+**Evidence / date:** _none yet._
+
+---
+## OT-CONN-01 — Set up client connectors one at a time
+
+- [ ] **Status:** blocked (until PR #45 is merged; each provider also needs its live adapter written and staging-verified)
+- **Owner:** owner · **Environment:** staging, then production · **Checkpoint:** per connector
+
+**Action and reason.** One connector serves every client: you set up the developer account once, and each client grants access to their own account. Everything runs on test data until you do this. Credential **names** are listed in `docs/crm/integrations/connector-framework.md`. Put the values in Dokploy's environment settings, **never in chat**.
+1. Pick a provider (Google comes first, because Search Console, GA4 and Business Profile share one setup).
+2. Create the developer or app account the doc names. Note any cost before you create it, and don't create a paid account without deciding to.
+3. Put the credentials into staging, then turn on that connector's `OPS_FLAG_CONNECTOR_<KEY>` flag on staging only.
+4. Run **Check connection** on a synthetic installation.
+
+**Unlocks:** real reads for that provider. Spend and publishing still need a budgeted execution grant and approval. **Verify:** the check passes on staging and no value appears in any log or response.
 
 **Evidence / date:** _none yet._

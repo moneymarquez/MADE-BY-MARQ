@@ -46,6 +46,11 @@ The machine-readable version, with evidence and gaps for every row, is `reconcil
 - **SEO, paid ads, social, e-commerce and finance services for clients** have no software at all: 14 of 14 SEO rows and 18 of 21 Marketing rows are `build`. Each one needs a connector to an outside provider that the repository does not have.
 - The **diagnostic** (PR #41) already covers the Strategy & research workflows as findings, but it records text. It does not calculate break-even, capacity, demand or funnels.
 
+### Build status after the overnight run (Dec 10)
+- **#46 Task Desk:** all 137 workflows can be imported as **draft** catalog items, keeping their source IDs (FG-001…FG-137). An import is a **description, not an automation**. The reconciliation statuses below describe working functionality and are unchanged by it.
+- **#45 Client connectors:** reusable fixture adapters for search, analytics, listings, ads, social, site/DNS, commerce, accounting and voice. Every vendor capability is unverified, and there are no live adapters yet.
+- **#47 Academy practicals:** certification now needs a passed practice run that a person verified.
+
 ## 2. How the field guide fits what you already have (no second system)
 
 The guide should become **content inside the systems already planned**, not a new section, table set or tracker. Each part of a guide row has an existing home:
