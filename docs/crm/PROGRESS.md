@@ -4,6 +4,46 @@ Newest first. Each entry records what changed, what was verified and how, what i
 
 Evidence labels: **confirmed** (a test or command in this repository showed it), **inferred** (follows from code that was read, not executed end to end), **unverified** (needs a live service or the owner).
 
+## 2026-12-10: N-04 off-host backups, timed restore drill and PITR plan (FG-104, FG-105)
+
+**Branch:** `claude/backups-restore` (from `main`; no app migration, no infrastructure, nothing scheduled).
+
+### Work completed
+- `scripts/ops-backup.sh`: an encrypted logical backup of schema `ops` plus the migration ledger.
+  - It reads one exported snapshot, so the dumps and the integrity counts describe the same moment.
+  - Encryption is age (public key) or openssl (passphrase). It refuses to run without one.
+  - It writes a sha-256 manifest with the file, size, hash, migration level, timestamp, per-dump hashes and an integrity fingerprint.
+  - Upload targets: a local directory, plus an S3-compatible upload that runs only when its variables are set.
+  - Local retention with `prune --dry-run`; the newest backup is always kept.
+- `scripts/ops-restore-drill.sh`: restores into an empty scratch database and prints a timed JSON report.
+  - It refuses the source as target (exit 2): the same URL, the same database identity as the manifest or the live source, or any target that already has schema `ops`.
+  - It verifies the archive and per-dump hashes.
+  - It runs the app's `migrate:status`, or the same check in shell.
+  - It compares counts of organizations, clients, engagements and approvals, ledger sums, per-table row counts and schema object counts with the manifest. Any mismatch exits 1.
+- `scripts/ops-backup-stats.sql`: the shared integrity fingerprint (counts and sums only).
+- Runbook [`runbooks/backup-and-restore.md`](runbooks/backup-and-restore.md): what's built, Dokploy scheduling, RPO/RTO, PITR options (WAL-G, pgBackRest, managed), the quarterly drill and the evidence to keep.
+- Owner task **OT-BACKUP-01** (blocked by OT-STAGING-01). `ops/README.md` points to the runbook.
+
+### Verified
+- **confirmed:** `tests/ops/backup-restore.test.ts` (8 tests, local Postgres 16) covers:
+  - a backup, restore and drill round trip with matching counts and ledger sums, checked directly in both databases;
+  - the openssl mode and a wrong passphrase;
+  - a tampered archive failing `verify_hash` with nothing restored;
+  - manifest counts that disagree failing `integrity`;
+  - refusal of the source (same URL, a respelled URL, a non-empty target);
+  - refusal without encryption;
+  - a retention dry run that deletes nothing;
+  - no password, passphrase, age key or URL in any output, log or manifest.
+- The synthetic restore took about 1 to 2 s locally. That's tiny data, not an RTO.
+
+### Not verified
+- Dokploy scheduling, alerting and built-in backups; the S3 and R2 upload; R2 lifecycle rules; every PITR tool claim. There's no instance, bucket or account.
+- In CI, the tests need `psql` on the runner (pg_dump and pg_restore come from the existing docker-exec wrappers). The age path is used only where `age` is installed; otherwise the round trip uses openssl.
+
+### Still open
+- The owner dashboard counts on `claude/new-session-y02hvu` (not on `main`) need OT-BACKUP-01 added when the two branches meet: Total +1, Remaining +1, Blocked +1.
+- Storage-bucket files (FG-104's "sample assets") are not covered by these scripts.
+
 ## 2026-12-10: DEV-062 + FG-133 — team person page, onboarding checklist and access removal
 
 **Branch:** `claude/dev-062-team-person` (from `main`). Not merged, not deployed. No migration. Synthetic data only; no invitation or email is sent and every sending flag stays off.
