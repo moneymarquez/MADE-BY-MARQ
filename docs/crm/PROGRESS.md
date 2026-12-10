@@ -4,6 +4,69 @@ Newest first. Each entry records what changed, what was verified and how, what i
 
 Evidence labels: **confirmed** (a test or command in this repository showed it), **inferred** (follows from code that was read, not executed end to end), **unverified** (needs a live service or the owner).
 
+## 2026-12-10: DEV-132 catalog-driven proposal builder (proposal options)
+
+**Branch:** `claude/dev-132-proposal-builder`, from `claude/academy-practicals` (the top of the stack #41 → #43 → #44 → #46 → #47; not merged or deployed). Fixtures and synthetic data only. No provider was called and nothing was sent, signed or charged. Payment flags are unchanged. **No price was invented**: every line price comes from an owner-approved catalog version. Plain-language guide: [proposal-options.md](proposal-options.md).
+
+### Done
+- **Migration 0020** (`0020_proposal_options.sql` + `.down.sql`, additive): `proposal_versions` gains:
+  - `options` (jsonb, 1 to 3 server-priced options, or null);
+  - `accepted_option` (a check requires it to be in `options` and the status to be `accepted`);
+  - `price_confirmations` (the owner's per-line confirmations).
+  The approvals kind list is unchanged (proposals keep the `proposal` kind). The down file drops the three columns and their checks.
+- **Builder** (`server/ops/proposals.ts`):
+  - A line names a catalog version (or a diagnostic recommendation that names a catalog service), a quantity and an optional price point (`min`/`max` of the approved range). Nothing else.
+  - Lines are refused with 422 when the item:
+    - is not `client_service`;
+    - is not usable (`isUsable`);
+    - is unpriced;
+    - is priced by `pct_ad_spend`;
+    - is in another currency;
+    - is a duplicate in the same option;
+    - comes from an excluded or foreign recommendation.
+  - Totals and installments are computed per option with `priceProposal`. Each line snapshots the version id, number and content hash, the code, the unit and its catalog prerequisites. The content hash covers all of it.
+- **Gates:** submit (and again at approval) is blocked (409) by:
+  - an unresolved diagnostic blocker (the engagement's latest non-superseded diagnostic, else the client's approved one);
+  - a prerequisite missing from the same option;
+  - a zero option total.
+- **Approval:** owner plus step-up, as before. Every line's price is re-checked against the catalog. A price the catalog no longer approves → 409 `unapproved_price` (denial audited) unless the owner sends `confirmPriceLines` for each such line. The confirmations are stored with the owner and time, and audited.
+- **Acceptance:**
+  - Options versions need `option`. A missing or unknown option → 422, and so does an option on a version without options.
+  - `accepted_hash = hash({proposal: content_hash, option})`. `total_minor` becomes the picked total.
+  - The agreement hash uses the accepted hash, which for legacy versions equals the content hash, so legacy hashes are unchanged.
+  - The billing schedule is built only from the picked option, after re-checking its hash.
+- **API:**
+  - `GET /api/engagements/:id/proposal-builder`
+  - `POST /api/engagements/:id/proposal-options/preview`
+  - `POST /api/engagements/:id/proposal-options` (zod `.strict()`: a sent price or total is a 400)
+  - `option` on `record-acceptance` and portal accept
+  - `confirmPriceLines` on approval decide
+  - `GET …/commercial` adds live `price_flags` for open options versions
+- **UI:**
+  - The proposal panel has a builder: add or remove options (up to 3) and catalog or recommended lines, set quantity and price point, "Reprice on the server", and save.
+  - Unusable services are listed with an **unapproved** badge and the reason; blockers and gate problems are shown before saving.
+  - Each options version can be expanded, with flagged lines. "Record acceptance" is offered per option.
+  - The owner's approval queue asks for per-line confirmation when the server reports `unapproved_price`.
+  - In the portal, each option shows its lines, total and payments, and the client picks one with a radio group.
+
+### Evidence
+- **confirmed:**
+  - `tests/ops/proposal-options.test.ts` (10 tests) covers: no-options parity, per-option server totals, forged prices and totals refused with nothing stored, refused items, zero total and missing prerequisite, blocker plus recommendations, staff and managers 403 on approval, other client and other organization isolation, 422 for unknown options, the hash covering the option, agreement and schedule from the picked option, unapproved-price refusal and confirmation, and 0020 rollback and re-apply.
+  - Browser: "client portal shows proposal options with server totals; the client picks one to accept (phone and desktop)", axe-clean.
+  - Full suite: 34 files, 451 tests, all passing, browser included. `tsc -b`, `tsc -p tsconfig.server.json`, `lint` (no errors), `build` and `build:ops` all pass.
+- **unverified:** any live provider (none was used).
+
+### Deviations and notes
+- The brief names M-0018; it is **0020** here, because 0018 and 0019 are taken and 0021 is reserved for another agent.
+- "Unapproved catalog price" in practice means a price that **stopped** being approved after the proposal was built (a newer version was approved, or the item was retired or changed). Lines can only be built from approved, priced, usable versions, so an unapproved price can never enter a new proposal.
+- A range price is chosen by price point (`min`/`max`), never by an amount from the browser.
+- The submit gates apply to options versions only. Free-form versions behave exactly as before.
+- One payment plan per version, applied to each option.
+
+### Next
+- DEV-140: generate the draft plan from the accepted option's services.
+- Per-option payment plans and setup/recurring/third-party fee fields (spec 12 §7) if the owner wants them.
+
 ## 2026-12-10: Task Desk (the Automation Field Guide on the Service Catalog)
 
 **Branch:** `claude/task-desk`, from `claude/catalog-foundations` (draft PR #44, stacked on #43 and #41; not merged or deployed). Fixtures and synthetic data only. No provider was called and nothing was spent or sent. **No price, cost or time was invented**: all 137 workflows import with them blank. Plain-language guide: [task-desk.md](task-desk.md).

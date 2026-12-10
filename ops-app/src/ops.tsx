@@ -294,7 +294,25 @@ function Approvals({ rows, owner, onDone }: { rows: any[]; owner: boolean; onDon
       reason = String(v.reason);
     }
     await a.run(async () => {
-      const r = await post<{ status?: string; reason?: string | null }>(`/api/approvals/${x.id}/decide`, { approve, subjectHash: x.subject_hash, reason });
+      const body = { approve, subjectHash: x.subject_hash, reason };
+      let r: { status?: string; reason?: string | null };
+      try {
+        r = await post(`/api/approvals/${x.id}/decide`, body);
+      } catch (err) {
+        // DEV-132: a proposal line whose price the catalog no longer approves
+        // needs the owner's explicit confirmation of that line.
+        const f = err instanceof ApiError ? err.failure : null;
+        if (!(f && f.kind === 'conflict' && f.code === 'unapproved_price')) throw err;
+        const lines = ((f.details as { lines?: Array<{ key: string; reason: string | null }> } | undefined)?.lines ?? []);
+        const v = await q.ask({
+          title: 'Confirm unapproved prices',
+          body: 'These proposal lines carry a price the service catalog no longer approves. Approve only if you confirm each price for this proposal; your confirmation is recorded.',
+          fields: lines.map((l, i) => ({ name: `l${i}`, label: `Confirm the price on ${l.key}${l.reason ? ` (${l.reason})` : ''}`, type: 'checkbox' as const })),
+          confirmLabel: 'Approve with these prices',
+        });
+        if (!v || lines.some((_, i) => !v[`l${i}`])) throw new ApiError({ kind: 'conflict', message: 'Not approved: every flagged price must be confirmed.' });
+        r = await post(`/api/approvals/${x.id}/decide`, { ...body, confirmPriceLines: lines.map((l) => l.key) });
+      }
       onDone();
       return r;
     }, (r) => r?.status === 'invalidated' ? { ok: false, text: `Not applied: ${r.reason ?? 'the request changed since it was made'}.` } : approve ? 'Approved.' : 'Rejected.');

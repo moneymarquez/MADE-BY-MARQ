@@ -3,7 +3,7 @@ import { one, many, tx } from './db';
 import type { Ctx } from './context';
 import { assertClientAccess, requireOwnerStepUp } from './authz';
 import { audit, emitEvent } from './audit';
-import { conflict, invalid, notFound, unavailable } from './errors';
+import { conflict, invalid, notFound, unavailable, unprocessable } from './errors';
 import { contentHash } from './crypto';
 import { enqueue, PermanentJobError } from './outbox';
 import { advanceIfAt } from './lifecycle';
@@ -22,6 +22,40 @@ import { mintAgreementLink } from './pay';
 
 export interface LineItem { description: string; quantity: number; unitMinor: number }
 export interface PlanStep { label: string; percent: number; dueDays: number }
+
+/** One server-priced line of a proposal option (DEV-132). Every field is
+ *  resolved on the server from an approved catalog item version; nothing
+ *  here comes from the browser except the quantity and the price point. */
+export interface OptionLine {
+  key: string;
+  catalogItemId: string;
+  catalogVersionId: string;
+  catalogVersion: number;
+  catalogHash: string;
+  code: string;
+  name: string;
+  unit: string;
+  quantity: number;
+  pricePoint: 'min' | 'max';
+  unitMinor: number;
+  amountMinor: number;
+  requires: string[];
+  recommendationId: string | null;
+}
+export interface ProposalOption {
+  key: string;
+  name: string;
+  summary: string | null;
+  lines: OptionLine[];
+  totalMinor: number;
+  installments: Array<{ sequence: number; label: string; amountMinor: number; dueDays: number }>;
+}
+
+/** The accepted hash of an options version covers the whole version (its
+ *  content hash) plus the picked option. */
+export const optionAcceptedHash = (versionHash: string, option: ProposalOption) => contentHash({ proposal: versionHash, option });
+
+export const optionLineItems = (o: ProposalOption): LineItem[] => o.lines.map((l) => ({ description: `${l.name} (${l.code})`, quantity: l.quantity, unitMinor: l.unitMinor }));
 
 export function priceProposal(lineItems: LineItem[], plan: PlanStep[]) {
   if (!lineItems.length) throw invalid('Add at least one line item.');
@@ -49,23 +83,37 @@ export async function createProposalVersion(ctx: Ctx, engagementId: string, i: {
   if (!/^[a-z]{3}$/.test(currency)) throw invalid('Use a three-letter currency code.');
   const priced = priceProposal(i.lineItems, i.paymentPlan);
   return tx(ctx.db, async (c) => {
-    const e = await one<{ client_id: string; organization_id: string; stage: string }>(c, `select client_id, organization_id, stage from ops.engagements where id=$1 for update`, [engagementId]);
-    if (!e) throw notFound('engagement');
-    const m = await assertClientAccess(ctx, c, e.client_id);
-    if (await one(c, `select 1 from ops.proposal_versions where engagement_id=$1 and status='accepted'`, [engagementId])) throw conflict('accepted', 'A proposal was already accepted for this engagement. Start a new engagement for new work.');
-    const n = (await one<{ n: number }>(c, `select coalesce(max(version),0)+1 n from ops.proposal_versions where engagement_id=$1`, [engagementId]))!.n;
+    const { e, m } = await lockEngagementForProposal(c, ctx, engagementId);
     const content = { currency, lineItems: i.lineItems, paymentPlan: i.paymentPlan, scope: i.scope, totalMinor: priced.totalMinor, expiresAt: i.expiresAt ?? null };
-    // Any earlier draft/approved/sent version is superseded: approval binds one exact version.
-    await c.query(`update ops.proposal_versions set status='superseded' where engagement_id=$1 and status in ('draft','approved','sent')`, [engagementId]);
-    await c.query(`update ops.approvals set status='invalidated', decided_at=now(), reason='superseded by a newer version' where subject_type='proposal_version' and status='pending'
-                    and subject_id in (select id from ops.proposal_versions where engagement_id=$1)`, [engagementId]);
-    const row = (await one<{ id: string }>(c,
-      `insert into ops.proposal_versions (organization_id, client_id, engagement_id, version, currency, line_items, total_minor, scope, internal_notes, content_hash, expires_at, created_by)
-       values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) returning id`,
-      [m.organizationId, e.client_id, engagementId, n, currency, JSON.stringify({ items: i.lineItems, plan: i.paymentPlan }), priced.totalMinor, i.scope, i.internalNotes ?? null, contentHash(content), i.expiresAt ?? null, m.id]))!;
-    await audit(c, ctx, { action: 'proposal.version_create', subjectType: 'proposal_version', subjectId: row.id, outcome: 'succeeded', version: n, metadata: { total_minor: priced.totalMinor, currency } });
-    return { id: row.id, version: n, totalMinor: priced.totalMinor, installments: priced.installments };
+    const row = await storeProposalVersion(c, ctx, { organizationId: m.organizationId, clientId: e.client_id, engagementId, createdBy: m.id, currency, lineItems: { items: i.lineItems, plan: i.paymentPlan }, totalMinor: priced.totalMinor, scope: i.scope, internalNotes: i.internalNotes ?? null, contentHash: contentHash(content), expiresAt: i.expiresAt ?? null, options: null });
+    return { id: row.id, version: row.version, totalMinor: priced.totalMinor, installments: priced.installments };
   });
+}
+
+/** Locks the engagement and checks access and that nothing was accepted yet. */
+export async function lockEngagementForProposal(c: Tx, ctx: Ctx, engagementId: string) {
+  const e = await one<{ client_id: string; organization_id: string; stage: string }>(c, `select client_id, organization_id, stage from ops.engagements where id=$1 for update`, [engagementId]);
+  if (!e) throw notFound('engagement');
+  const m = await assertClientAccess(ctx, c, e.client_id);
+  if (await one(c, `select 1 from ops.proposal_versions where engagement_id=$1 and status='accepted'`, [engagementId])) throw conflict('accepted', 'A proposal was already accepted for this engagement. Start a new engagement for new work.');
+  return { e, m };
+}
+
+/** Inserts the next version, superseding earlier open ones (shared by the
+ *  line-item and the options builders; the caller holds the engagement lock). */
+export async function storeProposalVersion(c: Tx, ctx: Ctx, i: { organizationId: string; clientId: string; engagementId: string; createdBy: string; currency: string; lineItems: { items: LineItem[]; plan: PlanStep[] }; totalMinor: number; scope: string; internalNotes: string | null; contentHash: string; expiresAt: string | null; options: ProposalOption[] | null }) {
+  const n = (await one<{ n: number }>(c, `select coalesce(max(version),0)+1 n from ops.proposal_versions where engagement_id=$1`, [i.engagementId]))!.n;
+  // Any earlier draft/approved/sent version is superseded: approval binds one exact version.
+  await c.query(`update ops.proposal_versions set status='superseded' where engagement_id=$1 and status in ('draft','approved','sent')`, [i.engagementId]);
+  await c.query(`update ops.approvals set status='invalidated', decided_at=now(), reason='superseded by a newer version' where subject_type='proposal_version' and status='pending'
+                  and subject_id in (select id from ops.proposal_versions where engagement_id=$1)`, [i.engagementId]);
+  const row = (await one<{ id: string }>(c,
+    `insert into ops.proposal_versions (organization_id, client_id, engagement_id, version, currency, line_items, total_minor, scope, internal_notes, content_hash, expires_at, created_by, options)
+     values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13) returning id`,
+    [i.organizationId, i.clientId, i.engagementId, n, i.currency, JSON.stringify(i.lineItems), i.totalMinor, i.scope, i.internalNotes, i.contentHash, i.expiresAt, i.createdBy, i.options ? JSON.stringify(i.options) : null]))!;
+  await audit(c, ctx, { action: 'proposal.version_create', subjectType: 'proposal_version', subjectId: row.id, outcome: 'succeeded', version: n,
+    metadata: { total_minor: i.totalMinor, currency: i.currency, ...(i.options ? { options: i.options.map((o) => ({ key: o.key, total_minor: o.totalMinor, lines: o.lines.length })) } : {}) } });
+  return { id: row.id, version: n };
 }
 
 export async function requestApproval(c: Tx, ctx: Ctx, i: { organizationId: string; kind: string; subjectType: string; subjectId: string; subjectHash: string; recipientScope?: Record<string, unknown> }) {
@@ -82,48 +130,74 @@ export async function requestApproval(c: Tx, ctx: Ctx, i: { organizationId: stri
   return { id: row.id, replayed: false };
 }
 
+/** Submit gates for an options version (DEV-132). Installed by
+ *  proposals.ts so this module needs no catalog or diagnostic imports. A
+ *  version without options has no extra gates (unchanged behaviour). */
+type OptionGate = (c: Tx, ctx: Ctx, p: { id: string; engagement_id: string; client_id: string; organization_id: string; options: ProposalOption[] }) => Promise<void>;
+let optionSubmitGate: OptionGate | null = null;
+export function setOptionSubmitGate(g: OptionGate) { optionSubmitGate = g; }
+
 export async function submitProposal(ctx: Ctx, proposalId: string) {
   return tx(ctx.db, async (c) => {
-    const p = await one<{ client_id: string; organization_id: string; status: string; content_hash: string }>(c, `select client_id, organization_id, status, content_hash from ops.proposal_versions where id=$1`, [proposalId]);
+    const p = await one<{ id: string; engagement_id: string; client_id: string; organization_id: string; status: string; content_hash: string; options: ProposalOption[] | null }>(c, `select id, engagement_id, client_id, organization_id, status, content_hash, options from ops.proposal_versions where id=$1`, [proposalId]);
     if (!p) throw notFound('proposal');
     await assertClientAccess(ctx, c, p.client_id);
     if (p.status !== 'draft') throw conflict('bad_state', `This proposal is ${p.status}.`);
+    if (p.options) {
+      if (!optionSubmitGate) throw new Error('option submit gate not installed');
+      await optionSubmitGate(c, ctx, { ...p, options: p.options });
+    }
     return requestApproval(c, ctx, { organizationId: p.organization_id, kind: 'proposal', subjectType: 'proposal_version', subjectId: proposalId, subjectHash: p.content_hash });
   });
 }
 
 /** Client acceptance of ONE approved version (portal or recorded by staff). */
-export async function acceptProposal(c: Tx, ctx: Ctx, proposalId: string, contentHashSeen: string, acceptedByContactId: string | null) {
-  const p = await one<{ id: string; organization_id: string; client_id: string; engagement_id: string; status: string; content_hash: string; approved_hash: string | null; expires_at: Date | null }>(
+/** With options, the client must pick exactly one option of this version
+ *  (422 otherwise); without options, naming one is refused the same way. */
+export async function acceptProposal(c: Tx, ctx: Ctx, proposalId: string, contentHashSeen: string, acceptedByContactId: string | null, optionKey: string | null = null) {
+  const p = await one<{ id: string; organization_id: string; client_id: string; engagement_id: string; status: string; content_hash: string; approved_hash: string | null; expires_at: Date | null; options: ProposalOption[] | null; accepted_option: string | null }>(
     c, `select * from ops.proposal_versions where id=$1 for update`, [proposalId]);
   if (!p) throw notFound('proposal');
+  let picked: ProposalOption | null = null;
+  if (p.options) {
+    if (!optionKey) throw unprocessable('option_required', 'Choose one of the options to accept.');
+    picked = p.options.find((o) => o.key === optionKey) ?? null;
+    if (!picked) throw unprocessable('unknown_option', 'That option is not part of this proposal.');
+  } else if (optionKey) throw unprocessable('unknown_option', 'This proposal has no options to choose from.');
   if (p.status === 'accepted') {
-    if (p.content_hash === contentHashSeen) return { ok: true, replayed: true };
-    throw conflict('changed', 'A different version was accepted.');
+    if (p.content_hash === contentHashSeen && (p.accepted_option ?? null) === (optionKey ?? null)) return { ok: true, replayed: true };
+    throw conflict('changed', p.content_hash === contentHashSeen ? 'A different option was accepted.' : 'A different version was accepted.');
   }
   if (!['approved', 'sent'].includes(p.status) || p.approved_hash !== p.content_hash) throw conflict('not_approved', 'This proposal is not available for acceptance.');
   if (contentHashSeen !== p.content_hash) throw conflict('changed', 'This proposal changed — review the latest version.');
   if (p.expires_at && p.expires_at <= ctx.now()) throw conflict('expired', 'This proposal has expired. Ask us for an updated one.');
-  await c.query(`update ops.proposal_versions set status='accepted', accepted_at=now(), accepted_hash=content_hash, accepted_by_contact_id=$2 where id=$1`, [proposalId, acceptedByContactId]);
+  if (picked) {
+    // The accepted total is the picked option's server total (plans and
+    // billing read it); the hash covers the version plus that option.
+    await c.query(`update ops.proposal_versions set status='accepted', accepted_at=now(), accepted_hash=$3, accepted_by_contact_id=$2, accepted_option=$4, total_minor=$5 where id=$1`,
+      [proposalId, acceptedByContactId, optionAcceptedHash(p.content_hash, picked), picked.key, picked.totalMinor]);
+  } else {
+    await c.query(`update ops.proposal_versions set status='accepted', accepted_at=now(), accepted_hash=content_hash, accepted_by_contact_id=$2 where id=$1`, [proposalId, acceptedByContactId]);
+  }
   await c.query(`update ops.proposal_versions set status='superseded' where engagement_id=$1 and id<>$2 and status in ('draft','approved','sent')`, [p.engagement_id, proposalId]);
-  await audit(c, ctx, { action: 'proposal.accept', subjectType: 'proposal_version', subjectId: proposalId, outcome: 'succeeded', organizationId: p.organization_id });
-  await emitEvent(c, { organizationId: p.organization_id, name: 'proposal.accepted', dedupeKey: `proposal.accepted:${proposalId}`, engagementId: p.engagement_id, clientId: p.client_id });
-  return { ok: true, replayed: false };
+  await audit(c, ctx, { action: 'proposal.accept', subjectType: 'proposal_version', subjectId: proposalId, outcome: 'succeeded', organizationId: p.organization_id, ...(picked ? { metadata: { option: picked.key, total_minor: picked.totalMinor } } : {}) });
+  await emitEvent(c, { organizationId: p.organization_id, name: 'proposal.accepted', dedupeKey: `proposal.accepted:${proposalId}`, engagementId: p.engagement_id, clientId: p.client_id, ...(picked ? { props: { option: picked.key } } : {}) });
+  return { ok: true, replayed: false, ...(picked ? { option: picked.key, totalMinor: picked.totalMinor } : {}) };
 }
 
-export async function recordAcceptance(ctx: Ctx, proposalId: string, contentHashSeen: string, contactId: string) {
+export async function recordAcceptance(ctx: Ctx, proposalId: string, contentHashSeen: string, contactId: string, optionKey: string | null = null) {
   return tx(ctx.db, async (c) => {
     const p = await one<{ client_id: string }>(c, `select client_id from ops.proposal_versions where id=$1`, [proposalId]);
     if (!p) throw notFound('proposal');
     await assertClientAccess(ctx, c, p.client_id);
-    return acceptProposal(c, ctx, proposalId, contentHashSeen, contactId);
+    return acceptProposal(c, ctx, proposalId, contentHashSeen, contactId, optionKey);
   });
 }
 
 // ── Agreements (DocuSeal adapter) ───────────────────────────────────────
 export async function createAgreementDraft(ctx: Ctx, proposalId: string, i: { templateRef: string; templateVersion: string; agencySignerName: string; agencySignerEmail: string }) {
   return tx(ctx.db, async (c) => {
-    const p = await one<{ id: string; organization_id: string; client_id: string; engagement_id: string; status: string; content_hash: string }>(c, `select * from ops.proposal_versions where id=$1`, [proposalId]);
+    const p = await one<{ id: string; organization_id: string; client_id: string; engagement_id: string; status: string; content_hash: string; accepted_hash: string | null }>(c, `select * from ops.proposal_versions where id=$1`, [proposalId]);
     if (!p) throw notFound('proposal');
     const m = await assertClientAccess(ctx, c, p.client_id);
     if (p.status !== 'accepted') throw conflict('not_accepted', 'An agreement is created from an accepted proposal only.');
@@ -134,7 +208,8 @@ export async function createAgreementDraft(ctx: Ctx, proposalId: string, i: { te
     const live = await one(c, `select 1 from ops.agreement_versions where engagement_id=$1 and status not in ('cancelled','declined','expired')`, [p.engagement_id]);
     if (live) throw conflict('agreement_exists', 'This engagement already has an active agreement.');
     const n = (await one<{ n: number }>(c, `select coalesce(max(version),0)+1 n from ops.agreement_versions where engagement_id=$1`, [p.engagement_id]))!.n;
-    const hash = contentHash({ proposal: p.content_hash, templateRef: i.templateRef, templateVersion: i.templateVersion, parties });
+    // The accepted hash: the version itself, or the version plus the picked option.
+    const hash = contentHash({ proposal: p.accepted_hash ?? p.content_hash, templateRef: i.templateRef, templateVersion: i.templateVersion, parties });
     const row = (await one<{ id: string }>(c,
       `insert into ops.agreement_versions (organization_id, client_id, engagement_id, proposal_version_id, version, template_ref, template_version, parties, content_hash, provider, provider_account, environment, created_by)
        values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13) returning id`,
@@ -285,8 +360,17 @@ export async function handleSignatureEvent(ctx: Ctx, orgId: string, ev: { id: st
 // ── Billing ─────────────────────────────────────────────────────────────
 async function createBillingSchedule(c: Tx, ctx: Ctx, agreementId: string) {
   const a = (await one<{ organization_id: string; client_id: string; engagement_id: string; proposal_version_id: string }>(c, `select organization_id, client_id, engagement_id, proposal_version_id from ops.agreement_versions where id=$1`, [agreementId]))!;
-  const p = (await one<{ currency: string; total_minor: string; line_items: { items: LineItem[]; plan: PlanStep[] } }>(c, `select currency, total_minor, line_items from ops.proposal_versions where id=$1`, [a.proposal_version_id]))!;
-  const priced = priceProposal(p.line_items.items, p.line_items.plan);
+  const p = (await one<{ currency: string; total_minor: string; line_items: { items: LineItem[]; plan: PlanStep[] }; options: ProposalOption[] | null; accepted_option: string | null; content_hash: string; accepted_hash: string | null }>(c,
+    `select currency, total_minor, line_items, options, accepted_option, content_hash, accepted_hash from ops.proposal_versions where id=$1`, [a.proposal_version_id]))!;
+  let items = p.line_items.items;
+  if (p.options) {
+    // Built from the picked option only, and only if it is still exactly
+    // what the client accepted.
+    const picked = p.options.find((o) => o.key === p.accepted_option);
+    if (!picked || optionAcceptedHash(p.content_hash, picked) !== p.accepted_hash) throw new Error('accepted option does not match the accepted hash');
+    items = optionLineItems(picked);
+  }
+  const priced = priceProposal(items, p.line_items.plan);
   const s = await one<{ id: string }>(c,
     `insert into ops.billing_schedules (organization_id, client_id, engagement_id, agreement_version_id, currency, total_minor, merchant_account, livemode)
      values ($1,$2,$3,$4,$5,$6,$7,$8) on conflict (organization_id, agreement_version_id) do nothing returning id`,
