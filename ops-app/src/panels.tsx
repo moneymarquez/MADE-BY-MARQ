@@ -174,6 +174,21 @@ export function CommercialPanel({ e, contacts, role, onChange }: { e: any; conta
 }
 
 // ── Meetings ────────────────────────────────────────────────────────────
+const REMINDER_LABEL: Record<string, string> = {
+  scheduled: 'Scheduled', drafted: 'Drafted, awaiting approval', queued: 'Queued to send', cancelled: 'Cancelled',
+  skipped_flag_off: 'Skipped: reminders are off', skipped_no_consent: 'Skipped: opted out of email', skipped_no_contact: 'Skipped: no contact email',
+  skipped_demo: 'Skipped: practice client', skipped_stale: 'Skipped: meeting changed', skipped_late: 'Skipped: too late',
+};
+/** Read-only list of a meeting's reminders (FG-065). */
+function Reminders({ rows }: { rows: Array<{ offset_minutes: number; starts_at: string; status: string }> }) {
+  if (!rows.length) return <>—</>;
+  return (
+    <ul className="reminders small" aria-label="Reminders">
+      {rows.map((r) => <li key={`${r.starts_at}:${r.offset_minutes}`}>{r.offset_minutes >= 60 ? `${r.offset_minutes / 60} h` : `${r.offset_minutes} min`} before: {REMINDER_LABEL[r.status] ?? r.status}</li>)}
+    </ul>
+  );
+}
+
 export function MeetingsPanel({ e, clientId, contacts, onChange }: { e: any; clientId: string; contacts: any[]; onChange: () => void }) {
   const [r, reload] = useResource<any[]>(`/api/clients/${clientId}/appointments`);
   const a = useAction();
@@ -201,6 +216,7 @@ export function MeetingsPanel({ e, clientId, contacts, onChange }: { e: any; cli
           ['Status', (x) => <><Badge v={x.status} />{x.status === 'failed' && x.last_error ? <><br /><span className="muted">{x.last_error}</span></> : null}</>],
           ['Meet', (x) => x.conference_url ? <a href={x.conference_url} target="_blank" rel="noreferrer noopener">Join link</a> : x.conference_status === 'pending' ? 'Creating…' : x.conference_status === 'failed' ? 'Add one by hand' : '—'],
           ['Outcome', (x) => x.outcome ?? '—'],
+          ['Reminders', (x) => <Reminders rows={x.reminders ?? []} />],
           ['Action', (x) => ['requested', 'reserved', 'confirmed'].includes(x.status) ? (
             <div className="row wrap">
               <button type="button" className="secondary" disabled={a.busy} onClick={() => void a.run(async () => { await post(`/api/appointments/${x.id}/calendar-link`, {}); done(); }, 'Calendar link drafted. It is not sent until someone approves it.')}>Draft calendar link</button>

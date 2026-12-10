@@ -281,6 +281,8 @@ Only an `https://` URL is accepted (or `http://localhost` for local testing); an
 | `OPS_SCHEDULE_HOURS` / `OPS_SCHEDULE_DAYS` | default `09:00-17:00` / `1-5` (Mon–Fri) | no |
 | `OPS_SCHEDULE_MEETING_MINUTES` | default `60` (1 hour), 15–120. Each offer can pick 30 minutes to 2 hours on the Meetings panel ("Call length"). | no |
 | `OPS_SCHEDULE_BUFFER_MINUTES`, `OPS_SCHEDULE_NOTICE_HOURS`, `OPS_SCHEDULE_HORIZON_DAYS`, `OPS_SCHEDULE_HOLD_HOURS` | defaults 15, 24, 14, 24 | no |
+| `OPS_FLAG_REMINDERS` | default **off**. Appointment reminders (FG-065): each booked call gets a reminder 24 h and 2 h before. Off, every due reminder is recorded "Skipped: reminders are off" and nothing is sent. Needs `OPS_FLAG_EMAIL` on as well. | no |
+| `OPS_FLAG_REMINDERS_AUTO` | default **off** (D-15). Off, each reminder is drafted from the fixed script and waits for approval on the client record. On, the fixed script is queued without a per-message approval. Refused on staging. Turn it on only after approving reminders in staging and for the first 20 real leads. | no |
 | `OPS_SCHEDULE_BUSY_DAY_CALLS` | default `3`. With `OPS_FLAG_CALENDAR` on, a day on which one host has this many calls booked shows a "Busy day" heads-up on Overview, and active owners get one email for that day when `OPS_FLAG_EMAIL` is on. | no |
 
 The client ID, secret and key are all three or none; `OPS_PROVIDER_MODE` must be `sandbox` or `live` for Google to be used. With the Google variables set and `OPS_FLAG_CALENDAR` off, members can connect and times are offered from their real busy times, but booking records the call in the CRM only: no event and no invite.

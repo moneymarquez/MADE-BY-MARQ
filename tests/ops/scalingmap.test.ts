@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, expect, it } from 'vitest';
+import { FLAG_ENV } from '../../server/ops/config';
 import { describeDb, harness, INTAKE_BROKER_SECRET, PAY_BROKER_SECRET, type Harness, type Session } from './harness';
 
 // DEV-120 Scaling Map v1: counts per phase from fixture engagements, the
@@ -101,7 +102,8 @@ describeDb('Scaling Map v1', () => {
     expect(m.approvals.byKind).toEqual([expect.objectContaining({ kind: 'plan', count: 1, data: 'live' })]);
     const email = m.integrations.notLive.find((x: any) => x.key === 'email');
     expect(email).toMatchObject({ state: 'fixture', control: 'OPS_FLAG_EMAIL' });
-    expect(m.integrations.notLive).toHaveLength(8);
+    // Every flag plus the two non-flag rows; grows as integrations are added (reminders, reconciliation...).
+    expect(m.integrations.notLive).toHaveLength(Object.keys(FLAG_ENV).length + 2);
     expect(m.planned.length).toBeGreaterThan(0);
     expect(m.planned.every((p: any) => p.data === 'planned' && !('source' in p))).toBe(true);
     expect(m.planned.map((p: any) => p.key)).toEqual(expect.arrayContaining(['service_catalog', 'modules', 'diagnostic']));

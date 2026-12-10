@@ -49,6 +49,8 @@ const FLAG_LABELS: Record<keyof OpsFlags, string> = {
   calendar: 'Calendar (Google)',
   agentActions: 'Agent actions',
   whatsapp: 'WhatsApp',
+  reminders: 'Appointment reminders',
+  remindersAuto: 'Automatic reminders (no per-message approval)',
 };
 
 /** Which integrations are live. Names, flag names and states only, never a
