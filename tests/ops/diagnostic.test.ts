@@ -276,11 +276,12 @@ describeDb('business profile and diagnostic', () => {
     expect(def).toMatch(/diagnostic/);
     expect(def).toMatch(/document_send/);
     // Down with live data (diagnostic approvals exist), then up again.
-    expect(await rollbackTo(h.db, '0014_scheduling')).toEqual(['0015_diagnostics']);
+    // Later migrations (0016+) roll back first; 0015 must be among them.
+    expect(await rollbackTo(h.db, '0014_scheduling')).toContain('0015_diagnostics');
     const back = (await h.db.query(`select pg_get_constraintdef(oid) d from pg_constraint where conname='approvals_kind_check'`)).rows[0].d as string;
     expect(back).not.toMatch(/diagnostic/);
     expect((await h.db.query(`select to_regclass('ops.diagnostics') t`)).rows[0].t).toBeNull();
-    expect(await migrate(h.db)).toEqual(['0015_diagnostics']);
+    expect(await migrate(h.db)).toContain('0015_diagnostics');
     expect((await h.db.query(`select to_regclass('ops.diagnostics') t`)).rows[0].t).not.toBeNull();
   });
 });

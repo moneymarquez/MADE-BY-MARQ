@@ -63,6 +63,10 @@ export interface OpsConfig {
   providerMode: ProviderMode;
   liveApprovalRef?: string;
   flags: OpsFlags;
+  /** Every OPS_FLAG_* variable by name, default off (the same `flag()`
+   *  parsing). Module and connector rows name their switch here
+   *  (automation_modules.feature_flag, integration_connectors.flag_name). */
+  namedFlags: Record<string, boolean>;
   email: { from?: string; replyTo?: string; allowedRecipients: string[]; resendApiKey?: string };
   stripe: { secretKey?: string; webhookSecret?: string; accountId?: string; publishableKey?: string; mode: 'test' | 'live' };
   /** Pay links (issue #14): the website's server brokers /api/pay/* here
@@ -176,6 +180,11 @@ function parseScheduling(raw: RawEnv, problems: string[]): SchedulingRules {
 function opt(raw: RawEnv, name: string): string | undefined {
   const v = raw[name]?.trim();
   return v ? v : undefined;
+}
+
+/** Is a named OPS_FLAG_* switch on? Unknown or unset names are off. */
+export function namedFlagOn(cfg: Pick<OpsConfig, 'namedFlags'>, name: string | null | undefined): boolean {
+  return !!name && cfg.namedFlags?.[name] === true;
 }
 
 function flag(raw: RawEnv, name: string): boolean {
@@ -332,6 +341,7 @@ export function loadOpsConfig(raw: RawEnv = process.env): OpsConfig {
     providerMode,
     liveApprovalRef,
     flags,
+    namedFlags: Object.fromEntries(Object.keys(raw).filter((k) => /^OPS_FLAG_[A-Z0-9_]{1,60}$/.test(k)).map((k) => [k, flag(raw, k)])),
     email: {
       from: opt(raw, 'OPS_EMAIL_FROM'),
       replyTo: opt(raw, 'OPS_EMAIL_REPLY_TO'),
