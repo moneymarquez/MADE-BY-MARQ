@@ -1,12 +1,14 @@
 import type { Tx } from './db';
 import { one, many, tx } from './db';
 import type { Ctx } from './context';
-import { assertClientAccess, member } from './authz';
+import { assertClientAccess, member, requireRole } from './authz';
+import type { MembershipRef } from './context';
 import { audit, emitEvent } from './audit';
 import { conflict, invalid, notFound } from './errors';
 import { contentHash } from './crypto';
 import { enqueue } from './outbox';
 import { isSuppressed } from './crm';
+import { executeWhatsapp, whatsappPermission } from './messaging';
 
 // Sends from the client record: draft → approved → queued → sent →
 // provider_confirmed | failed (plus blocked/cancelled). The payload is
@@ -52,19 +54,37 @@ export async function draftDelivery(ctx: Ctx, clientId: string, i: { engagementI
   });
 }
 
-/** Approve and queue. Outreach needs the owner; other kinds are reviewed
- *  by the sender (any team member with access to the company). */
+/** Who may act on a delivery: anyone with access to its company, or for a
+ *  WhatsApp message to a lead with no company yet, the owner or a manager
+ *  (the people who triage leads). */
+async function deliveryAccess(ctx: Ctx, c: Tx, d: { client_id: string | null; organization_id: string }): Promise<MembershipRef> {
+  if (d.client_id) return assertClientAccess(ctx, c, d.client_id);
+  const m = requireRole(ctx, 'owner', 'manager');
+  if (m.organizationId !== d.organization_id) throw notFound('message');
+  return m;
+}
+
+/** Approve and queue. Outreach (every WhatsApp message included, D-15)
+ *  needs the owner; other kinds are reviewed by the sender (any team
+ *  member with access to the company). */
 export async function approveDelivery(ctx: Ctx, id: string, payloadHash: string) {
   return tx(ctx.db, async (c) => {
-    const d = await one<{ id: string; organization_id: string; client_id: string; kind: DeliveryKind; status: string; payload_hash: string; engagement_id: string | null }>(c, `select * from ops.deliveries where id=$1 for update`, [id]);
+    const d = await one<{ id: string; organization_id: string; client_id: string | null; kind: DeliveryKind; channel: 'email' | 'whatsapp'; thread_id: string | null; status: string; payload_hash: string; engagement_id: string | null }>(c, `select * from ops.deliveries where id=$1 for update`, [id]);
     if (!d) throw notFound('message');
-    const m = await assertClientAccess(ctx, c, d.client_id);
-    if (d.kind === 'outreach' && m.role !== 'owner') throw invalid('Outreach drafts are approved by the owner.');
+    const m = await deliveryAccess(ctx, c, d);
+    if ((d.kind === 'outreach' || d.channel === 'whatsapp') && m.role !== 'owner') throw invalid('Outreach drafts are approved by the owner.');
     if (d.status === 'queued' || d.status === 'sent' || d.status === 'provider_confirmed') return { id, status: d.status, replayed: true };
     if (d.status !== 'draft' && d.status !== 'approved') throw conflict('bad_state', `This message is ${d.status}.`);
     if (payloadHash !== d.payload_hash) throw conflict('changed', 'The message changed since you reviewed it — review it again.');
+    if (d.channel === 'whatsapp') {
+      const t = await one<{ phone_e164: string }>(c, `select phone_e164 from ops.message_threads where id=$1`, [d.thread_id]);
+      const perm = t ? await whatsappPermission(c, d.organization_id, t.phone_e164) : null;
+      if (!perm?.allowed) throw conflict('no_consent', perm?.reason ?? 'No WhatsApp consent.');
+    }
     const flags = ctx.cfg.flags;
-    const blockedBy = !flags.email ? 'Email sending is off (OPS_FLAG_EMAIL).' : d.kind === 'outreach' && !flags.outreach ? 'Outreach is off (OPS_FLAG_OUTREACH).' : null;
+    const blockedBy = d.channel === 'whatsapp'
+      ? (!flags.whatsapp ? 'WhatsApp sending is off (OPS_FLAG_WHATSAPP).' : null)
+      : !flags.email ? 'Email sending is off (OPS_FLAG_EMAIL).' : d.kind === 'outreach' && !flags.outreach ? 'Outreach is off (OPS_FLAG_OUTREACH).' : null;
     const appr = (await one<{ id: string }>(c,
       `insert into ops.approvals (organization_id, kind, subject_type, subject_id, subject_hash, status, requested_by, decided_by, decided_at)
        values ($1,$2,'delivery',$3,$4,'approved',$5,$5,now()) returning id`,
@@ -72,19 +92,19 @@ export async function approveDelivery(ctx: Ctx, id: string, payloadHash: string)
     await c.query(`update ops.deliveries set status=$2, approval_id=$3, queued_at=case when $2='queued' then now() end, last_error=$4, version=version+1 where id=$1`,
       [id, blockedBy ? 'approved' : 'queued', appr.id, blockedBy]);
     if (!blockedBy) await enqueue(c, { organizationId: d.organization_id, kind: 'delivery.send', dedupeKey: `delivery:${id}`, payload: { deliveryId: id }, correlationId: ctx.correlationId });
-    await audit(c, ctx, { action: 'delivery.approve', subjectType: 'delivery', subjectId: id, outcome: 'succeeded', metadata: { kind: d.kind, queued: !blockedBy } });
+    await audit(c, ctx, { action: 'delivery.approve', subjectType: 'delivery', subjectId: id, outcome: 'succeeded', metadata: { kind: d.kind, channel: d.channel, queued: !blockedBy } });
     return { id, status: blockedBy ? 'approved' : 'queued', note: blockedBy, replayed: false };
   });
 }
 
 export async function cancelDelivery(ctx: Ctx, id: string) {
   return tx(ctx.db, async (c) => {
-    const d = await one<{ client_id: string; status: string }>(c, `select client_id, status from ops.deliveries where id=$1 for update`, [id]);
+    const d = await one<{ client_id: string | null; organization_id: string; status: string }>(c, `select client_id, organization_id, status from ops.deliveries where id=$1 for update`, [id]);
     if (!d) throw notFound('message');
-    await assertClientAccess(ctx, c, d.client_id);
+    await deliveryAccess(ctx, c, d);
     if (!['draft', 'approved', 'queued', 'failed'].includes(d.status)) throw conflict('bad_state', `This message is ${d.status}.`);
     await c.query(`update ops.deliveries set status='cancelled' where id=$1`, [id]);
-    await c.query(`update ops.outbox_jobs set status='cancelled' where dedupe_key=$1 and status='pending'`, [`delivery:${id}`]);
+    await c.query(`update ops.outbox_jobs set status='cancelled' where organization_id=$1 and kind='delivery.send' and status='pending' and payload->>'deliveryId'=$2`, [d.organization_id, id]);
     await audit(c, ctx, { action: 'delivery.cancel', subjectType: 'delivery', subjectId: id, outcome: 'succeeded' });
     return { ok: true };
   });
@@ -93,9 +113,10 @@ export async function cancelDelivery(ctx: Ctx, id: string) {
 /** Retry a failed delivery with the SAME idempotency key at the provider. */
 export async function retryDelivery(ctx: Ctx, id: string) {
   return tx(ctx.db, async (c) => {
-    const d = await one<{ client_id: string; status: string; organization_id: string }>(c, `select client_id, status, organization_id from ops.deliveries where id=$1 for update`, [id]);
+    const d = await one<{ client_id: string | null; status: string; organization_id: string; channel: string }>(c, `select client_id, status, organization_id, channel from ops.deliveries where id=$1 for update`, [id]);
     if (!d) throw notFound('message');
-    await assertClientAccess(ctx, c, d.client_id);
+    const m = await deliveryAccess(ctx, c, d);
+    if (d.channel === 'whatsapp' && m.role !== 'owner') throw invalid('WhatsApp messages are retried by the owner.');
     if (d.status !== 'failed') throw conflict('bad_state', 'Only a failed message can be retried.');
     await c.query(`update ops.deliveries set status='queued', last_error=null where id=$1`, [id]);
     await enqueue(c, { organizationId: d.organization_id, kind: 'delivery.send', dedupeKey: `delivery:${id}:retry:${Date.now()}`, payload: { deliveryId: id }, correlationId: ctx.correlationId });
@@ -106,9 +127,13 @@ export async function retryDelivery(ctx: Ctx, id: string) {
 
 /** Outbox handler body. */
 export async function executeDelivery(ctx: Ctx, deliveryId: string): Promise<'sent' | 'blocked' | 'noop'> {
-  const d = await one<{ id: string; organization_id: string; client_id: string; engagement_id: string | null; status: string; kind: DeliveryKind; payload: { subject: string; text: string }; contact_id: string }>(
+  const d = await one<{ id: string; organization_id: string; client_id: string; engagement_id: string | null; status: string; kind: DeliveryKind; channel: 'email' | 'whatsapp'; thread_id: string | null; payload: { subject: string; text: string }; contact_id: string }>(
     ctx.db, `select * from ops.deliveries where id=$1`, [deliveryId]);
   if (!d || d.status !== 'queued') return 'noop';
+  if (d.channel === 'whatsapp') {
+    const r = await executeWhatsapp(ctx, { ...d, thread_id: d.thread_id!, payload: d.payload as unknown as Parameters<typeof executeWhatsapp>[1]['payload'] });
+    return r === 'deferred' ? 'noop' : r;
+  }
   const contact = await one<{ email: string | null; archived_at: Date | null }>(ctx.db, `select email, archived_at from ops.contacts where id=$1`, [d.contact_id]);
   const sys = { ...ctx, principal: { kind: 'system' as const, organizationId: d.organization_id, reason: 'delivery.send' } };
   if (!contact?.email || contact.archived_at || (await isSuppressed(ctx.db, d.organization_id, contact.email, 'email'))) {
@@ -151,6 +176,6 @@ export async function confirmDelivery(db: Ctx['db'], providerMessageId: string):
 export async function deliveriesFor(ctx: Ctx, clientId: string) {
   await assertClientAccess(ctx, ctx.db, clientId);
   member(ctx);
-  return many(ctx.db, `select d.id, d.kind, d.status, d.payload, d.payload_hash, d.attempts, d.last_error, d.created_at, d.sent_at, d.confirmed_at, d.engagement_id, k.full_name as contact_name
-                         from ops.deliveries d join ops.contacts k on k.id=d.contact_id where d.client_id=$1 order by d.created_at desc`, [clientId]);
+  return many(ctx.db, `select d.id, d.kind, d.channel, d.status, d.payload, d.payload_hash, d.attempts, coalesce(d.provider_error, d.last_error) as last_error, d.created_at, d.sent_at, d.confirmed_at, d.read_at, d.deferred_until, d.engagement_id, k.full_name as contact_name
+                         from ops.deliveries d left join ops.contacts k on k.id=d.contact_id where d.client_id=$1 order by d.created_at desc`, [clientId]);
 }

@@ -43,6 +43,56 @@ All four were found by reading code and were not executed (labelled **confirmed*
 - The owner authorizes Phase 0 (DEV-001…009), DEV-010 and DEV-020 (OT-REVIEW-01).
 - Issue #12 (domain docs) is `claude-ready` and is not yet done.
 
+## 2026-12-10: DEV-053 WhatsApp through the Meta Cloud API (issue #21)
+
+**Branch:** `claude/dev-053-whatsapp`, from `main` with the DEV-051 branch (#34) merged in, because the send gate reads its phone-keyed consents. The diff shrinks to DEV-053 alone once #34 merges.
+
+### Done
+
+- **Provider** (`server/ops/providers.ts`): a `MessagingProvider` with a fixture and the real Meta Graph API adapter (`metaWhatsApp`):
+  - It sends templates (with body parameters) and free-form text to `/{phone-number-id}/messages`. In sandbox, it refuses numbers outside `OPS_WHATSAPP_ALLOWED_RECIPIENTS`.
+  - It reads template review status from the WhatsApp Business Account, following only Graph API pagination links.
+  - It verifies webhooks with `X-Hub-Signature-256` (HMAC-SHA256 of the raw body with the app secret).
+  - Error handling: a timeout is ambiguous and never retried automatically, since Meta takes no idempotency key. Rate limits are retried. Everything else is final, so a message is never sent twice.
+  - Outside fixture mode the real adapter is always used, so the public fixture secret can never verify a webhook.
+- **Migration 0013** (M-0013):
+  - `message_threads`: one per number, linked to the lead and company, holding the 24-hour window and an optional time zone.
+  - `inbound_messages`: deduplicated on Meta's message id.
+  - `message_templates`: Meta status plus owner approval.
+  - `deliveries`: can target a lead with no company (WhatsApp only), and gains `deferred_until`, `read_at` and `provider_error`.
+  - `provider_receipts`: adds `whatsapp`.
+- **Send gate** (`server/ops/messaging.ts`), checked at approval and again in the outbox job:
+  - a current consent, meaning newer than any opt-out;
+  - `OPS_FLAG_WHATSAPP` is on;
+  - free-form text only inside the 24-hour window, otherwise a utility template approved by Meta and the owner;
+  - 8 AM–9 PM recipient time, otherwise the send is deferred to the next allowed minute. With no time zone set, every zone of the number's country code must be inside those hours; unknown country codes are refused.
+- **Approvals:** every WhatsApp message is approved by the owner (D-15). The flag off leaves an approved message unsent with a note.
+- **Webhook** `GET|POST /api/webhooks/whatsapp/:org`:
+  - The verify-token handshake echoes only a plain challenge.
+  - Messages are stored on the thread (and so on the lead and company timeline), and each one opens the window.
+  - STOP, UNSUBSCRIBE, PARAR, BAJA and similar (English and Spanish, any case, accents ignored, ordinary sentences excluded) and `user_preferences` "stop" write the suppression **first**. They then block every unsent message to that number and cancel its jobs. "resume" is not consent.
+  - Status webhooks: delivered and read confirm the delivery; failed records Meta's error code.
+  - Every item is deduplicated by a provider receipt in the same transaction as its effect.
+  - The webhook is live whenever the app secret is set, even with sending off.
+- **UI:**
+  - A **WhatsApp** button on leads with a phone (owner and manager). It opens a panel with the conversation, the gate's current answers (consent, window, recipient time, flag), template and reply drafting, approve and cancel, time zone, and "Record opt-out".
+  - An owner-only **WhatsApp templates** card: register the wording, check status at Meta, approve the wording. Editing the wording withdraws the approval.
+- Owner task OT-WA-01. The unhandled-error log now drops query strings (the handshake carries the verify token there).
+
+### Evidence
+
+- **confirmed:**
+  - `tests/ops/whatsapp.test.ts` (24 tests): opt-out keywords; quiet hours, including a 10 PM send deferred to 8 AM and multi-zone countries; and the Meta adapter against a stubbed fetch (request shape, sandbox allow-list, error classes, signature, template paging, config refusals).
+  - On fixtures: the handshake, the template registry, the template send with delivered/read, signature refusals, other numbers ignored, a reply stored and deduplicated, a free-form reply inside the window, the timeline after conversion, free-form refused after the window (at drafting and at sending), the quiet-hours deferral, STOP blocking a queued send, `user_preferences`, no consent and owner opt-out, flag off, and a failed status.
+  - A browser test of the panel at phone and desktop sizes with axe.
+  - The full suite passes: 316 tests.
+- **unverified:** the real Meta API (no network or account here), the Graph API version and Meta's payload details beyond the plan's research (DEV-002). End to end on staging is OT-WA-01.
+
+### Outstanding
+
+- OT-WA-01 (Meta setup, env keys, template approval), then OT-LEGAL-01 before sending in production.
+- DEV-054 (#22): the qualification script and automatic sends for the fixed script after the first 20 leads (D-15).
+
 ## 2026-12-10: DEV-051 quiz intake and WhatsApp consent (issue #19)
 
 ### Done

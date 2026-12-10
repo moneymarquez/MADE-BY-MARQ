@@ -63,6 +63,27 @@ export interface CalendarProvider {
   cancel(externalId: string): Promise<void>;
 }
 
+/** One outbound WhatsApp message: an approved template, or free-form text
+ *  (allowed only inside the 24-hour customer service window). */
+export interface WhatsAppMessage {
+  to: string;
+  idempotencyKey: string;
+  template?: { name: string; language: string; params: string[] };
+  text?: string;
+}
+export interface WhatsAppTemplateInfo { name: string; language: string; status: string; category: string }
+
+export interface MessagingProvider {
+  readonly kind: 'meta' | 'fixture';
+  /** The sending phone number id (webhooks for other numbers are ignored). */
+  readonly account: string;
+  send(m: WhatsAppMessage): Promise<{ messageId: string }>;
+  /** True when X-Hub-Signature-256 is the app secret's HMAC of the raw body. */
+  verifyWebhook(rawBody: string, signatureHeader: string | undefined): boolean;
+  /** Template review status at Meta (needs the WhatsApp Business Account id). */
+  templates(): Promise<WhatsAppTemplateInfo[]>;
+}
+
 export interface StorageProvider {
   put(key: string, body: Buffer, mime: string): Promise<{ key: string; sha256: string; size: number }>;
   get(key: string): Promise<{ body: Buffer; mime: string } | null>;
@@ -82,6 +103,7 @@ export interface Providers {
   esign: ESignProvider;
   payments: PaymentsProvider;
   calendar: CalendarProvider;
+  whatsapp: MessagingProvider;
   storage: StorageProvider;
   analyzer: Analyzer;
   agentModel: AgentModel;
@@ -111,12 +133,26 @@ export interface FixtureState {
   checkouts: Map<string, { installmentId: string; amountMinor: number; currency: string; returnUrl: string; status: 'open' | 'complete' | 'expired'; expiresAt: Date }>;
   reservations: Map<string, { organizer: string; startsAt: Date; cancelled: boolean }>;
   objects: Map<string, { body: Buffer; mime: string }>;
+  whatsappSent: Array<WhatsAppMessage & { messageId: string }>;
+  whatsappTemplates: WhatsAppTemplateInfo[];
   /** Next agent model outputs (FIFO); default is a deterministic draft. */
   agentScript: Array<{ output: string; costMinor: number; proposedActions?: Array<{ type: string; target?: string }> }>;
 }
 
 export const FIXTURE_STRIPE_SECRET = 'whsec_fixture_only';
 export const FIXTURE_DOCUSEAL_SECRET = 'docuseal_fixture_only';
+export const FIXTURE_WHATSAPP_APP_SECRET = 'whatsapp_app_secret_fixture_only';
+export const FIXTURE_WHATSAPP_PHONE_NUMBER_ID = 'fx_phone_number_id';
+
+/** Meta's webhook signature: "sha256=" + hex HMAC-SHA256(app secret, raw body). */
+export function signMetaWebhook(appSecret: string, raw: string): string {
+  return `sha256=${hmacHex(appSecret, raw)}`;
+}
+
+export function verifyMetaSignature(appSecret: string | undefined, raw: string, header: string | undefined): boolean {
+  if (!appSecret || !header || !header.startsWith('sha256=')) return false;
+  return safeEqual(header.slice(7).toLowerCase(), hmacHex(appSecret, raw));
+}
 export const FIXTURE_STRIPE_ACCOUNT = 'acct_fixture_mbm';
 export const FIXTURE_STRIPE_PUBLISHABLE_KEY = 'pk_test_fixture_mbm';
 
@@ -128,6 +164,8 @@ export function fixtureProviders(): Providers & { state: FixtureState } {
     checkouts: new Map(),
     reservations: new Map(),
     objects: new Map(),
+    whatsappSent: [],
+    whatsappTemplates: [],
     agentScript: [],
   };
   const down = (p: string) => {
@@ -227,6 +265,26 @@ export function fixtureProviders(): Providers & { state: FixtureState } {
         down('calendar');
         const r = state.reservations.get(ext);
         if (r) r.cancelled = true;
+      },
+    },
+    whatsapp: {
+      kind: 'fixture',
+      account: FIXTURE_WHATSAPP_PHONE_NUMBER_ID,
+      async send(m) {
+        down('whatsapp');
+        const id = once(`wa:${m.idempotencyKey}`, () => {
+          const messageId = `wamid.fx_${randomUUID().replace(/-/g, '')}`;
+          state.whatsappSent.push({ ...m, messageId });
+          return messageId;
+        });
+        return { messageId: id };
+      },
+      verifyWebhook(raw, header) {
+        return verifyMetaSignature(FIXTURE_WHATSAPP_APP_SECRET, raw, header);
+      },
+      async templates() {
+        down('whatsapp');
+        return state.whatsappTemplates.map((t) => ({ ...t }));
       },
     },
     storage: {
@@ -397,6 +455,86 @@ function stripe(cfg: OpsConfig, fetchImpl: typeof fetch): PaymentsProvider {
   };
 }
 
+/** WhatsApp through the Meta Cloud API (Graph API). Error handling:
+ *  - a timeout or network error may have sent the message, and Meta takes
+ *    no idempotency key, so it is never retried automatically (ambiguous);
+ *    the owner checks the thread before retrying by hand;
+ *  - 429 and Meta's throughput codes were refused before sending: retry;
+ *  - everything else (including 5xx) is final, again so that a message is
+ *    never sent twice. */
+export function metaWhatsApp(cfg: OpsConfig, fetchImpl: typeof fetch): MessagingProvider {
+  const wa = cfg.whatsapp;
+  const graph = `https://graph.facebook.com/${wa.graphVersion}`;
+  const auth = { Authorization: `Bearer ${wa.token ?? ''}` };
+  const RATE_LIMIT_CODES = new Set([4, 80007, 130429, 131056]);
+  return {
+    kind: 'meta',
+    account: wa.phoneNumberId ?? 'unset',
+    async send(m) {
+      if (cfg.providerMode === 'sandbox' && !wa.allowedRecipients.includes(m.to)) {
+        throw new ProviderError('whatsapp', false, 'recipient not in OPS_WHATSAPP_ALLOWED_RECIPIENTS (sandbox)');
+      }
+      const body: Record<string, unknown> = { messaging_product: 'whatsapp', recipient_type: 'individual', to: m.to.replace(/^\+/, '') };
+      if (m.template) {
+        body.type = 'template';
+        body.template = {
+          name: m.template.name,
+          language: { code: m.template.language },
+          ...(m.template.params.length ? { components: [{ type: 'body', parameters: m.template.params.map((text) => ({ type: 'text', text })) }] } : {}),
+        };
+      } else if (m.text) {
+        body.type = 'text';
+        body.text = { preview_url: false, body: m.text };
+      } else {
+        throw new ProviderError('whatsapp', false, 'empty message');
+      }
+      let res: Response;
+      try {
+        res = await fetchImpl(`${graph}/${encodeURIComponent(wa.phoneNumberId ?? '')}/messages`, {
+          method: 'POST',
+          headers: { ...auth, 'Content-Type': 'application/json' },
+          body: JSON.stringify(body),
+          signal: AbortSignal.timeout(15_000),
+        });
+      } catch {
+        throw new ProviderError('whatsapp', false, 'WhatsApp timed out: the message may have been sent. Check the thread before retrying.', true);
+      }
+      const d = (await res.json().catch(() => ({}))) as { messages?: Array<{ id?: string }>; error?: { code?: number; message?: string } };
+      if (!res.ok) {
+        const code = d.error?.code;
+        const retryable = res.status === 429 || (code !== undefined && RATE_LIMIT_CODES.has(code));
+        throw new ProviderError('whatsapp', retryable, `WhatsApp ${res.status}${code ? ` (code ${code})` : ''}`);
+      }
+      const id = d.messages?.[0]?.id;
+      if (!id) throw new ProviderError('whatsapp', false, 'WhatsApp accepted the request but returned no message id', true);
+      return { messageId: id };
+    },
+    verifyWebhook(raw, header) {
+      return verifyMetaSignature(wa.appSecret, raw, header);
+    },
+    async templates() {
+      if (!wa.businessAccountId) throw new ProviderError('whatsapp', false, 'OPS_WHATSAPP_BUSINESS_ACCOUNT_ID is not set');
+      const out: WhatsAppTemplateInfo[] = [];
+      let url: string | undefined = `${graph}/${encodeURIComponent(wa.businessAccountId)}/message_templates?fields=name,language,status,category&limit=100`;
+      for (let page = 0; url && page < 20; page++) {
+        let res: Response;
+        try {
+          res = await fetchImpl(url, { method: 'GET', headers: auth, signal: AbortSignal.timeout(15_000) });
+        } catch {
+          throw new ProviderError('whatsapp', true, 'WhatsApp unreachable');
+        }
+        if (!res.ok) throw new ProviderError('whatsapp', res.status >= 500 || res.status === 429, `WhatsApp templates ${res.status}`);
+        const d = (await res.json()) as { data?: Array<{ name: string; language: string; status: string; category: string }>; paging?: { next?: string } };
+        for (const t of d.data ?? []) out.push({ name: t.name, language: t.language, status: String(t.status).toLowerCase(), category: String(t.category).toLowerCase() });
+        const next = d.paging?.next;
+        // Only follow Meta's own pagination links.
+        url = next && next.startsWith(`${graph}/`) ? next : undefined;
+      }
+      return out;
+    },
+  };
+}
+
 /** Private object storage in the ops Supabase project (UNVERIFIED against a
  *  live bucket; covered by tests/ops/storage.test.ts with a stubbed fetch).
  *  The bucket must be private: objects are only ever read server-side and
@@ -443,5 +581,11 @@ export function buildProviders(cfg: OpsConfig, fetchImpl: typeof fetch = globalT
     email: cfg.flags.email && cfg.email.resendApiKey ? resendEmail(cfg, fetchImpl) : fx.email,
     esign: cfg.docuseal.apiKey ? docuseal(cfg, fetchImpl) : fx.esign,
     payments: cfg.flags.payments && cfg.stripe.secretKey ? stripe(cfg, fetchImpl) : fx.payments,
+    // Always the real adapter outside fixture mode, even with the flag off:
+    // the webhook must verify Meta's signature (never the fixture secret,
+    // which is public) to record opt-outs, and the send gate checks the
+    // flag before any send. Unconfigured, it verifies nothing and sends
+    // nothing.
+    whatsapp: metaWhatsApp(cfg, fetchImpl),
   };
 }

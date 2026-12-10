@@ -29,6 +29,8 @@ import * as an from './analytics';
 import * as portal from './portal';
 import * as pay from './pay';
 import * as intake from './intake';
+import * as wa from './messaging';
+import { safeEqual } from './crypto';
 import { transition, blockers, nextStage, STAGES, type EngagementRow } from './lifecycle';
 import { replay } from './outbox';
 import { assertClientAccess, member, requireRole } from './authz';
@@ -176,7 +178,7 @@ export async function buildOpsApp(deps: OpsAppDeps): Promise<FastifyInstance> {
     if (api) return reply.status(api.status).send({ error: api.message, code: api.code, ...(api.details ? { details: api.details } : {}), correlation_id: req.id });
     const fe = err as { statusCode?: number; code?: string };
     if (fe.statusCode && fe.statusCode < 500) return reply.status(fe.statusCode).send({ error: 'Request not accepted.', code: fe.code ?? 'bad_request', correlation_id: req.id });
-    log({ level: 'error', msg: 'unhandled', path: req.url.replace(/[0-9a-f-]{36}/gi, ':id').replace(/\/(q|claim)\/[^/]+/, '/$1/:token'), correlation_id: req.id, error: (err as Error).message });
+    log({ level: 'error', msg: 'unhandled', path: req.url.split('?')[0].replace(/[0-9a-f-]{36}/gi, ':id').replace(/\/(q|claim)\/[^/]+/, '/$1/:token'), correlation_id: req.id, error: (err as Error).message });
     return reply.status(500).send({ error: 'Something went wrong. Try again; if it keeps happening, share this reference with the owner.', code: 'internal', correlation_id: req.id });
   });
 
@@ -463,6 +465,17 @@ export async function buildOpsApp(deps: OpsAppDeps): Promise<FastifyInstance> {
     (ctx, { body }) => crm.createManualLead(ctx, body));
   route('POST', '/api/leads/:id/convert', { params: idParams, body: z.object({ clientId: uuid.optional() }) }, (ctx, { params, body }) => crm.convertLead(ctx, params.id, body));
   route('POST', '/api/leads/:id/disqualify', { params: idParams, body: z.object({ reason: shortText(300) }) }, (ctx, { params, body }) => crm.disqualifyLead(ctx, params.id, body.reason));
+  // WhatsApp (issue #21): owner/manager only; every send is owner-approved.
+  route('GET', '/api/leads/:id/whatsapp', { params: idParams }, (ctx, { params }) => wa.leadConversation(ctx, params.id));
+  route('POST', '/api/leads/:id/whatsapp/drafts', { params: idParams, body: z.object({ templateId: uuid.optional(), params: z.array(z.string().max(200)).max(10).optional(), text: z.string().trim().min(1).max(4096).optional(), idempotencyKey: z.string().min(8).max(120) }) },
+    (ctx, { params, body }) => wa.draftWhatsapp(ctx, params.id, body));
+  route('POST', '/api/leads/:id/whatsapp/timezone', { params: idParams, body: z.object({ timezone: z.string().max(64).nullable() }) }, (ctx, { params, body }) => wa.setThreadTimezone(ctx, params.id, body.timezone));
+  route('POST', '/api/leads/:id/whatsapp/opt-out', { params: idParams, body: z.object({ reason: shortText(300) }) }, (ctx, { params, body }) => wa.optOutLead(ctx, params.id, body.reason));
+  route('GET', '/api/whatsapp/templates', {}, (ctx) => wa.listTemplates(ctx));
+  route('POST', '/api/whatsapp/templates', { body: z.object({ name: z.string().regex(/^[a-z0-9_]{1,512}$/), language: z.string().regex(/^[a-z]{2,3}(_[A-Z]{2})?$/), category: z.enum(['utility', 'marketing', 'authentication']), bodyPreview: shortText(1024), paramCount: z.number().int().min(0).max(10) }) },
+    (ctx, { body }) => wa.saveTemplate(ctx, body));
+  route('POST', '/api/whatsapp/templates/:id/approve', { params: idParams, body: empty.optional() }, (ctx, { params }) => wa.approveTemplate(ctx, params.id));
+  route('POST', '/api/whatsapp/templates/sync', { body: empty.optional() }, (ctx) => wa.syncTemplates(ctx));
   route('POST', '/api/consents', { body: z.object({ email, channel: z.enum(['email', 'sms', 'phone', 'all']), kind: z.enum(['consent', 'suppression']), reason: shortText(300), source: shortText(60) }) }, (ctx, { body }) => crm.recordConsent(ctx, body));
   route('POST', '/api/consents/:id/lift', { params: idParams, body: empty.optional() }, (ctx, { params }) => crm.liftSuppression(ctx, params.id));
   const importRow = z.object({ sourceRef: shortText(100), businessName: z.string().max(200).default(''), contactName: z.string().max(200).nullish(), contactEmail: z.string().max(254).nullish(), contactPhone: z.string().max(40).nullish(), domain: z.string().max(200).nullish(), legacyStatus: z.string().max(30).optional(), receivedAt: iso.optional(), organizationSlug: z.string().max(63).optional() });
@@ -663,6 +676,27 @@ export async function buildOpsApp(deps: OpsAppDeps): Promise<FastifyInstance> {
     if (!ev) return reply.status(400).send({ error: 'invalid signature' });
     if (!cfg.flags.payments) return reply.status(503).send({ error: 'payments disabled' }); // provider retries later
     return { outcome: await com.handlePaymentEvent(ctx, orgId, ev) };
+  });
+  // WhatsApp (Meta Cloud API). Live whenever the app secret is set (or in
+  // fixture mode), even with sending off, so opt-outs are always recorded.
+  const whatsappWebhookOn = () => cfg.providerMode === 'fixture' || Boolean(cfg.whatsapp.appSecret && cfg.whatsapp.verifyToken);
+  app.get('/api/webhooks/whatsapp/:org', async (req, reply) => {
+    // Meta's subscription handshake: echo hub.challenge when the verify token matches.
+    const q = req.query as Record<string, string | undefined>;
+    const token = cfg.whatsapp.verifyToken;
+    if (!whatsappWebhookOn() || !token) return reply.status(404).send({ error: 'Not found.', code: 'not_found' });
+    await orgBySlug(String((req.params as { org?: string }).org ?? '').slice(0, 63));
+    const challenge = q['hub.challenge'] ?? '';
+    if (q['hub.mode'] !== 'subscribe' || !safeEqual(q['hub.verify_token'] ?? '', token) || !/^[A-Za-z0-9_-]{1,200}$/.test(challenge)) {
+      return reply.status(403).send({ error: 'Verification failed.', code: 'forbidden' });
+    }
+    return reply.type('text/plain').send(challenge);
+  });
+  route('POST', '/api/webhooks/whatsapp/:org', { params: z.object({ org: z.string().max(63) }) }, async (ctx, { params, req, reply }) => {
+    if (!whatsappWebhookOn()) return reply.status(404).send({ error: 'Not found.', code: 'not_found' });
+    const orgId = await orgBySlug(params.org);
+    if (!providers.whatsapp.verifyWebhook(req.rawBody ?? '', req.headers['x-hub-signature-256'] as string | undefined)) return reply.status(400).send({ error: 'invalid signature' });
+    return wa.handleWhatsappWebhook(db, ctx, orgId, req.rawBody ?? '');
   });
   route('POST', '/api/webhooks/docuseal/:org', { params: z.object({ org: z.string().max(63) }) }, async (ctx, { params, req, reply }) => {
     const orgId = await orgBySlug(params.org);

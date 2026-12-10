@@ -146,6 +146,41 @@ const VIEWPORTS = [
     await ctx.close();
   }, 60_000);
 
+  it('owner opens a lead\'s WhatsApp panel, drafts an approved template and sees the send gate (phone and desktop)', async () => {
+    const owner = await h.user(`wa-owner-${randomUUID().slice(0, 8)}@ui.test`, 'owner');
+    const lead = (await owner.post('/api/leads', { businessName: 'Chat Bakery', contactName: 'Cam', contactEmail: 'cam@chat.example', contactPhone: '+18015550123' })).body;
+    await h.db.query(`insert into ops.consents (organization_id, email, phone_e164, channel, kind, reason, source, text_version) values ($1,'cam@chat.example','+18015550123','whatsapp','consent','test','website_quiz','wa-consent-v1')`, [h.orgId]);
+    await h.db.query(`insert into ops.message_templates (organization_id, name, language, category, body_preview, param_count, provider_status, approved_by_owner_at) values ($1,'quiz_follow_up','en_US','utility','Hi {{1}}, thanks for taking the quiz.',1,'approved',now())`, [h.orgId]);
+    await h.db.query(`update ops.leads set status='reviewing' where id=$1`, [lead.id]);
+    // Its own owner and one sign-in: the per-account login limiter is shared across this file.
+    const ctx = await browser.newContext({ bypassCSP: true, viewport: { width: 390, height: 844 } });
+    const page = await ctx.newPage();
+    await signIn(page, owner.email);
+    for (const vp of [VIEWPORTS[0], VIEWPORTS[2]]) {
+      await page.setViewportSize({ width: vp.width, height: vp.height });
+      await page.goto(`${ORIGIN}/app/outreach/leads`);
+      await page.getByRole('row', { name: /Chat Bakery/ }).getByRole('button', { name: 'WhatsApp' }).click();
+      await shown(page.getByRole('heading', { name: 'WhatsApp: Chat Bakery' }));
+      await shown(page.getByText('Closed: only an approved template can be sent'));
+      await shown(page.getByRole('heading', { name: 'WhatsApp templates' }));
+      await axe(page, `whatsapp panel (${vp.name})`);
+      if (vp.name === 'desktop') {
+        await page.getByLabel('Approved template').selectOption({ label: 'quiz_follow_up (en_US)' });
+        await page.getByLabel('Value {{1}}').fill('Cam');
+        await page.getByRole('button', { name: 'Draft template' }).click();
+        await shown(page.getByText('Draft saved. Approve it below to send.'));
+        await shown(page.getByRole('cell', { name: 'Hi Cam, thanks for taking the quiz.' }));
+        await shown(page.getByRole('button', { name: 'Approve and send' }));
+      }
+      if (process.env.OPS_UI_SHOTS) await page.screenshot({ path: join(process.env.OPS_UI_SHOTS, `whatsapp-${vp.name}.png`), fullPage: true });
+    }
+    await ctx.close();
+    // Leave no draft behind: the Overview counts drafts waiting for approval.
+    for (const d of (await h.db.query(`select id from ops.deliveries where lead_id=$1`, [lead.id])).rows) {
+      expect((await owner.post(`/api/deliveries/${d.id}/cancel`, {})).status).toBe(200);
+    }
+  }, 60_000);
+
   it('owner runs a website import dry run from the lead inbox; staff never see it', async () => {
     const ctx = await browser.newContext({ bypassCSP: true, viewport: { width: 820, height: 1180 } });
     const page = await ctx.newPage();

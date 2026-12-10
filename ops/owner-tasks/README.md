@@ -318,6 +318,42 @@ On the **website** for the same environment: `INTAKE_OPS_URL` (the ops app's ori
 
 ---
 
+## OT-WA-01 — WhatsApp: connect the Meta Cloud API (staging first)
+
+- [ ] **Status:** open
+- **Owner:** owner · **Environment:** staging, then production · **Checkpoint:** issue #21 (DEV-053)
+
+**Action and reason.** The ops app sends and receives WhatsApp messages through the Meta Cloud API directly (D-10, ADR-07). Every message is drafted on a lead's **WhatsApp** panel (Outreach → Lead inbox) and sent only after **you** approve it (D-15). Right before sending, the server checks again: a current WhatsApp consent (newer than any opt-out), the 24-hour window for free-form text (otherwise only a utility template approved by Meta **and** by you), and 8 AM–9 PM recipient time (otherwise the send waits). STOP, UNSUBSCRIBE, PARAR, BAJA and similar replies, and Meta's `user_preferences` "stop", record an opt-out before anything else. **Counsel review (OT-LEGAL-01) gates turning sending on in production, not this setup.** Facts about Meta below are from the plan's research and are **unverified** against the live dashboard (DEV-002).
+
+**In Meta (Business Manager and the developer app):**
+1. Business verification, a WhatsApp Business Account and a **new dedicated number** (D-10) that is not on the WhatsApp consumer or Business app. Add a payment method.
+2. A system user with a permanent token that has `whatsapp_business_messaging` and `whatsapp_business_management` on that account.
+3. Submit the first template as a **utility** template (marketing templates are not delivered to US numbers). Keep the wording identical to what you register in the ops app.
+4. Webhook: callback URL `https://<ops origin>/api/webhooks/whatsapp/<organization slug>` (for example `https://ops-staging.madebymarquez.com/api/webhooks/whatsapp/made-by-marq`), the verify token below, and subscribe to the **messages** and **user_preferences** fields.
+
+**On the ops app** for the environment:
+
+| Variable | Value | Secret? |
+|---|---|---|
+| `OPS_WHATSAPP_TOKEN` | the system user's token | **yes** |
+| `OPS_WHATSAPP_APP_SECRET` | the developer app's secret (signs webhooks, `X-Hub-Signature-256`) | **yes** |
+| `OPS_WHATSAPP_VERIFY_TOKEN` | 16+ random characters, also typed into Meta's webhook form | **yes** |
+| `OPS_WHATSAPP_PHONE_NUMBER_ID` | the number's id (not the phone number) | no |
+| `OPS_WHATSAPP_BUSINESS_ACCOUNT_ID` | the WhatsApp Business Account id (template status checks) | no |
+| `OPS_WHATSAPP_GRAPH_VERSION` | the Graph API version shown in the dashboard, default `v23.0` | no |
+| `OPS_WHATSAPP_ALLOWED_RECIPIENTS` | **sandbox only:** comma-separated test numbers in `+1…` form | no |
+| `OPS_FLAG_WHATSAPP` | `true` to let approved messages leave; leave **off** until the checks below pass | no |
+
+With the app secret and verify token set, the webhook works even while `OPS_FLAG_WHATSAPP` is off, so opt-outs and replies are recorded from day one. `OPS_PROVIDER_MODE=sandbox` refuses any number outside `OPS_WHATSAPP_ALLOWED_RECIPIENTS`.
+
+1. Set the variables (flag off) and redeploy. The run manifest shows `whatsapp: meta`. Save the webhook in Meta: it must verify.
+2. Outreach → Lead inbox → **WhatsApp templates**: register the template with the same name, language and wording, click **Check status at Meta** until it shows approved, then **Approve wording**.
+3. Turn `OPS_FLAG_WHATSAPP` on in staging only.
+
+**Safe verification (staging, your own test phone on the allow-list).** Take the quiz with the test number and tick the WhatsApp box. On that lead's WhatsApp panel: (a) a free-form reply is refused ("only an approved template"); (b) draft the template, approve it, and it arrives; (c) reply from the phone, and the reply shows on the panel and the window shows open; (d) set the lead's time zone to one where it is after 9 PM, approve a template, and it shows "Waits until …" instead of sending; (e) reply STOP: the panel shows the opt-out, the waiting message is blocked, and a new draft is refused. **Evidence / date:** _none yet._
+
+---
+
 ## OT-STAGING-01 — Staging environment, database and migrations
 
 - [ ] **Status:** open
