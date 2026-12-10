@@ -1,5 +1,6 @@
-import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
+import { useContext, useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import { Field, get, navigate, post, useAction } from './lib';
+import { AuthBrand } from './ui/brand';
 
 // Partner Login: sign-in, invitation-based account setup and password
 // reset, shared by the ops app and the client portal. Every step runs on
@@ -11,10 +12,11 @@ import { Field, get, navigate, post, useAction } from './lib';
 type Enroll = { pending: string; factorId: string; uri: string; qrSvg: string | null };
 
 function AuthPage({ title, eyebrow = 'Made by Marq', children }: { title: string; eyebrow?: string; children: ReactNode }) {
+  const brand = useContext(AuthBrand);
   return (
     <div className="auth">
       <main id="main" className="auth-card">
-        <p className="brand">{eyebrow}</p>
+        {brand ?? <p className="brand">{eyebrow}</p>}
         <h1>{title}</h1>
         {children}
       </main>
