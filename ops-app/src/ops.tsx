@@ -529,7 +529,7 @@ function OnboardingCard({ e }: { e: any }) {
       <View r={r} retry={reload}>
         {(d) => d.onboarding.length ? (
           <Table empty="" rows={d.onboarding} cols={[
-            ['Item', (i) => i.title],
+            ['Item', (i) => <>{i.title}{i.storage_key ? <><br /><a href={`/api/onboarding-items/${i.id}/file`} download>Download the client’s file</a></> : null}</>],
             ['For', (i) => i.audience],
             ['Status', (i) => <Badge v={i.status} />],
             ['Action', (i) => i.status === 'accepted' || i.status === 'waived' ? '✓' : (
@@ -651,8 +651,85 @@ function Team({ me, refresh }: { me: Me; refresh: () => void }) {
       <MyChecklist />
       {role !== 'staff' ? <TeamAdmin owner={role === 'owner'} /> : null}
       {role !== 'staff' ? <Academy owner={role === 'owner'} /> : null}
+      {role === 'owner' ? <AuditLog /> : null}
+      {role === 'owner' ? <SystemStatus /> : null}
       <Profile me={me} refresh={refresh} />
     </div>
+  );
+}
+
+const AUDIT_OUTCOMES = ['', 'denied', 'succeeded', 'error', 'allowed'] as const;
+
+/** Owner-only audit log (DEV-006). Rows are shown as stored, already redacted. */
+function AuditLog() {
+  const [f, setF] = useState({ outcome: '' as (typeof AUDIT_OUTCOMES)[number], action: '' });
+  const [before, setBefore] = useState<string | null>(null);
+  const qs = new URLSearchParams({ limit: '50', ...(f.outcome ? { outcome: f.outcome } : {}), ...(f.action ? { action: f.action } : {}), ...(before ? { before } : {}) });
+  const [r, reload] = useResource<any>(`/api/audit?${qs.toString()}`);
+  return (
+    <section className="card wide" aria-labelledby="tm-au">
+      <h2 id="tm-au">Audit</h2>
+      <div className="row wrap">
+        <Field label="Outcome">
+          <select value={f.outcome} onChange={(e) => { setBefore(null); setF({ ...f, outcome: e.target.value as (typeof AUDIT_OUTCOMES)[number] }); }}>
+            {AUDIT_OUTCOMES.map((o) => <option key={o} value={o}>{o ? label(o) : 'All outcomes'}</option>)}
+          </select>
+        </Field>
+        <Field label="Action starts with" hint="For example auth., team. or client.">
+          <input value={f.action} onChange={(e) => { setBefore(null); setF({ ...f, action: e.target.value.toLowerCase().replace(/[^a-z0-9_.]/g, '') }); }} />
+        </Field>
+      </div>
+      <View r={r} retry={reload}>
+        {(d) => (
+          <>
+            <Table empty="No audit events match." rows={d.events} cols={[
+              ['When', (x) => when(x.occurred_at)],
+              ['Who', (x) => x.actor_name ?? label(x.actor_kind)],
+              ['Action', (x) => x.action],
+              ['Outcome', (x) => <Badge v={x.outcome} />],
+              ['Subject', (x) => x.subject_type ? label(x.subject_type) : '—'],
+              ['Details', (x) => { const m = x.metadata && Object.keys(x.metadata).length ? JSON.stringify(x.metadata) : ''; return m ? <code className="small break">{m.length > 120 ? `${m.slice(0, 120)}…` : m}</code> : '—'; }],
+            ]} />
+            <div className="row wrap">
+              {before ? <button type="button" className="secondary" onClick={() => setBefore(null)}>Newest</button> : null}
+              {d.nextBefore ? <button type="button" className="secondary" onClick={() => setBefore(new Date(d.nextBefore).toISOString())}>Older</button> : null}
+            </div>
+          </>
+        )}
+      </View>
+    </section>
+  );
+}
+
+/** Owner-only system status (DEV-006): names and states, never secret values. */
+function SystemStatus() {
+  const [r, reload] = useResource<any>('/api/system');
+  return (
+    <section className="card wide" aria-labelledby="tm-sys">
+      <h2 id="tm-sys">System</h2>
+      <View r={r} retry={reload}>
+        {(d) => (
+          <>
+            <ul className="kv">
+              <li><span>Environment</span><span>{d.environment} · version {d.version}</span></li>
+              <li><span>Providers</span><span>{d.providerMode} · Stripe {d.stripeMode} · auth {d.authMode} · storage {d.storageMode}</span></li>
+              <li><span>Migrations</span><span>{'error' in d.migrations ? 'Database unreachable' : `${d.migrations.applied} applied · ${d.migrations.pending.length} pending · ${d.migrations.drift.length} changed since applied`}</span></li>
+              <li><span>Background queue</span><span>{d.queue.pending} waiting · {d.queue.dead} failed{d.queue.oldest_s ? ` · oldest ${Math.round(d.queue.oldest_s / 60)} min` : ''}</span></li>
+            </ul>
+            <h3>Switches</h3>
+            <ul className="kv">{Object.entries(d.flags as Record<string, boolean>).map(([k, v]) => <li key={k}><span>{label(k)}</span><Badge v={v ? 'on' : 'off'} /></li>)}</ul>
+            <h3>Provider webhooks</h3>
+            <Table empty="No signed provider events received yet." rows={d.webhooks} cols={[
+              ['Provider', (w) => w.provider],
+              ['Environment', (w) => w.environment],
+              ['Last received', (w) => when(w.last_received_at)],
+              ['Rejected (30 days)', (w) => w.rejected_30d],
+              ['Need reconciliation (30 days)', (w) => w.reconcile_30d],
+            ]} />
+          </>
+        )}
+      </View>
+    </section>
   );
 }
 
