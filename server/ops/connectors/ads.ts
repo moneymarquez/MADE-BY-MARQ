@@ -8,12 +8,13 @@ import { FixtureBase, seedInt, seedOf, type ConnectorAdapterBase, type Connector
 //   activate or raise the budget of a campaign; that is a later,
 //   separately authorized feature.
 // - Every spend-affecting method (create, pause) takes `budgetMinor` (the
-//   most the action may commit; 0 for pause) and an `authorization` minted
-//   after authorizeExecution answered `allowed` with action class `spend`.
+//   most the action may commit; 0 for pause) and an `authorization` issued
+//   after the owner approved this exact payload (approval kind ad_change:
+//   account, audience, budget ceiling, settings) with action class `spend`.
 //   guardAdapter enforces it before the adapter runs.
 
 export interface AdAccount { id: string; name: string; currency: string; platform: string }
-export interface Campaign { id: string; accountId: string; name: string; objective: string; status: 'paused' | 'active' | 'archived'; dailyBudgetMinor: number; createdBy: 'fixture' | 'connector'; idempotencyKey?: string }
+export interface Campaign { id: string; accountId: string; name: string; objective: string; audience?: string | null; status: 'paused' | 'active' | 'archived'; dailyBudgetMinor: number; createdBy: 'fixture' | 'connector'; idempotencyKey?: string }
 export interface SpendReport { accountId: string; from: string; to: string; currency: string; spendMinor: number; byCampaign: Array<{ campaignId: string; spendMinor: number }> }
 
 export interface SpendInput { budgetMinor: number; authorization: ConnectorAuthorization }
@@ -23,14 +24,26 @@ export interface AdsConnector extends ConnectorAdapterBase {
   listAdAccounts(): Promise<AdAccount[]>;
   listCampaigns(i: { accountId: string }): Promise<Campaign[]>;
   /** Always creates the campaign PAUSED. `dailyBudgetMinor` must be ≤ budgetMinor. */
-  createPausedCampaign(i: SpendInput & { accountId: string; name: string; objective: string; dailyBudgetMinor: number; idempotencyKey: string }): Promise<Campaign>;
+  createPausedCampaign(i: SpendInput & { accountId: string; name: string; objective: string; dailyBudgetMinor: number; idempotencyKey: string; audience?: string | null }): Promise<Campaign>;
   readSpend(i: { accountId: string; from: string; to: string }): Promise<SpendReport>;
   pauseCampaign(i: SpendInput & { accountId: string; campaignId: string }): Promise<Campaign>;
 }
 
+const s = (v: unknown) => (typeof v === 'string' ? v : v == null ? '' : String(v));
 export const ADS_GUARDS: GuardSpec<AdsConnector> = {
-  createPausedCampaign: { classes: ['spend'], budget: true },
-  pauseCampaign: { classes: ['spend'], budget: true },
+  // The payload the owner approves: the ad account, the audience, the
+  // budget ceiling and the campaign settings. Any change needs a new approval.
+  createPausedCampaign: {
+    method: 'ads.createPausedCampaign', classes: ['spend'], budget: true,
+    payload: (i) => ({
+      accountRef: s(i.accountId), target: i.audience == null ? null : s(i.audience), budgetMinor: i.budgetMinor as number,
+      content: { name: i.name ?? null, objective: i.objective ?? null, daily_budget_minor: i.dailyBudgetMinor ?? null, idempotency_key: i.idempotencyKey ?? null },
+    }),
+  },
+  pauseCampaign: {
+    method: 'ads.pauseCampaign', classes: ['spend'], budget: true,
+    payload: (i) => ({ accountRef: s(i.accountId), target: s(i.campaignId), budgetMinor: i.budgetMinor as number, content: null }),
+  },
 };
 
 const OBJECTIVES = ['awareness', 'traffic', 'leads', 'sales'];
@@ -64,7 +77,7 @@ export class FixtureAds extends FixtureBase implements AdsConnector {
     const a = this.acct(i.accountId);
     return this.st.campaigns.filter((c) => c.accountId === a.id).map((c) => ({ ...c }));
   }
-  async createPausedCampaign(i: SpendInput & { accountId: string; name: string; objective: string; dailyBudgetMinor: number; idempotencyKey: string }) {
+  async createPausedCampaign(i: SpendInput & { accountId: string; name: string; objective: string; dailyBudgetMinor: number; idempotencyKey: string; audience?: string | null }) {
     this.enter('ads', 'createPausedCampaign');
     const a = this.acct(i.accountId);
     if (!i.idempotencyKey) this.invalid('An idempotency key is required.');
@@ -73,7 +86,7 @@ export class FixtureAds extends FixtureBase implements AdsConnector {
     if (!i.name?.trim() || i.name.length > 200) this.invalid('A campaign name is 1–200 characters.');
     if (!OBJECTIVES.includes(i.objective)) this.invalid(`Objective must be one of ${OBJECTIVES.join(', ')} (fixture list).`);
     if (!Number.isInteger(i.dailyBudgetMinor) || i.dailyBudgetMinor <= 0 || i.dailyBudgetMinor > i.budgetMinor) this.invalid('The daily budget must be positive and within the authorized budgetMinor.');
-    const c: Campaign = { id: this.world.nextId(`${a.id}_c`), accountId: a.id, name: i.name, objective: i.objective, status: 'paused', dailyBudgetMinor: i.dailyBudgetMinor, createdBy: 'connector', idempotencyKey: i.idempotencyKey };
+    const c: Campaign = { id: this.world.nextId(`${a.id}_c`), accountId: a.id, name: i.name, objective: i.objective, audience: i.audience ?? null, status: 'paused', dailyBudgetMinor: i.dailyBudgetMinor, createdBy: 'connector', idempotencyKey: i.idempotencyKey };
     this.st.campaigns.push(c);
     return { ...c };
   }

@@ -26,25 +26,45 @@ Only owners and managers (or a system or agent principal of the organization, fo
 
 ### Safety guards
 
-| Method | Needs | Enforced by |
-|---|---|---|
-| `ads.createPausedCampaign` (always created **paused**), `ads.pauseCampaign` | `spend` authorization and `budgetMinor` ≤ the authorized amount | `guardAdapter` |
-| `social.createPost` with `mode: 'scheduled'` (it will publish by itself) | `external_send` authorization | `guardAdapter` |
-| `site.applyDnsChange` | `deploy` or `code_change` authorization; **in fixture mode it never applies** | `guardAdapter` + fixture |
-| Everything else (reads, drafts, DNS proposals as a diff) | owner/manager or an executor principal | `resolveConnector` |
+| Method | Needs | Owner approval kind | Enforced by |
+|---|---|---|---|
+| `ads.createPausedCampaign` (always created **paused**), `ads.pauseCampaign` | `spend` token; the call's `budgetMinor` must equal the approved ceiling | `ad_change` | `guardAdapter` + durable store |
+| `social.createPost` with `mode: 'scheduled'` (it will publish by itself) | `external_send` token | `publish` | `guardAdapter` + durable store |
+| `site.applyDnsChange` | `deploy` or `code_change` token; **in fixture mode it never applies** | `dns_change` | `guardAdapter` + durable store + fixture |
+| Everything else (reads, drafts, DNS proposals as a diff, `site.getDnsProposal`) | owner/manager or an executor principal | none | `resolveConnector` |
 
-- An authorization comes only from `authorizeConnectorAction`. It calls `authorizeExecution` (see [execution-model.md](../execution-model.md)) with the installation's module code, and mints a token **only when the decision is `allowed`**. The token is bound to the organization, installation, action class and budget. It expires after 15 minutes and is single-use: it is spent on success and kept after a failed call, so a retry with the same idempotency key can reuse it. A look-alike token, an altered one, one for another installation, an expired one or a used one is refused. Both decisions are audited (`execution.authorize`, `connector.authorize`).
+### Spend-, publish- and DNS-bound approvals (N-02, FG-109)
+
+Code: `server/ops/connectors/authorizations.ts`; table `ops.connector_action_authorizations` (migration `0021_connector_approvals`).
+
+1. **Request.** `authorizeConnectorAction(ctx, { installationId, method, input, actionClass, connectorKey?, subject?, approvalTtlMinutes? })` (or `POST /api/module-installations/:id/connector-actions`). It computes the call's **payload** with the same guard rule the adapter enforces: the provider account reference, the audience or target (ad audience, campaign, scheduled time, DNS proposal), the budget ceiling and the content (campaign settings, post text, DNS diff read back from the provider). It hashes the payload together with the organization, client, installation, connector, method and action class (sha-256, `actionPayloadHash`). Then it calls `authorizeExecution` with the installation's module code.
+   - `denied`: nothing is stored apart from the audit row.
+   - The class is external (`external_send`, `spend`, `deploy`, `code_change`), or the grant's policy is `every_action` or `above_threshold` (the gate answered `needs_approval`): a row is stored as `awaiting_approval` and an owner approval of kind `ad_change`, `publish` or `dns_change` is opened. The approval is bound to the payload hash, who acts, and an approval expiry (default 24 hours, at most 7 days). Its `recipient_scope` shows the client, account, target, budget and expiry in the queue. Every guarded method today is external, so every one needs the owner.
+2. **Approve.** The owner decides in the approval queue (owner only, fresh step-up, the hash they saw must match). `approvals.ts` routes the three kinds to `applyConnectorActionDecision`. That function recomputes both hashes from the stored row, and invalidates the approval if the row changed or the approval expired.
+3. **Issue.** `issueConnectorAuthorization(ctx, id)` runs server-side only; no route returns a token. It checks that the row is approved, the approval is approved with the same hash, the approval has not expired, and the gate does not now deny (for example a revoked grant or a suspended member). Then it issues **one** random token. It stores only `sha256(token)`, and the token expires after 15 minutes, never later than the approval.
+4. **Consume.** The guarded method looks the token up by its hash. It refuses a token that is forged, altered (any field differs from the row), for another installation, client or connector, for the wrong method or class, expired, used or in use. It also refuses a call whose payload no longer hashes to the approved one: any change to the budget, audience, account, target, text or diff needs a new approval. It then claims the token atomically (`update … set consumed_at=now() where consumed_at is null and expires_at > now() returning`), so exactly one caller wins across processes and workers. A failed call releases the claim, so a retry with the same idempotency key can reuse the token until it expires. A successful call marks it completed, records `spend` against the grant in `execution_usage`, and audits `connector.consume`.
+
+Audit actions: `connector.authorize_request`, `connector.action_approve` / `connector.action_reject`, `connector.authorize` (issue), `connector.consume`, plus `execution.authorize` for every gate decision. No audit row holds a token or a credential value.
+
 - No method enables a campaign, raises a budget, publishes immediately or applies DNS for real. Those are later, separately reviewed features.
-- No API endpoint performs a spend, publish or DNS action. Those will come through Task Desk runs plus authorization.
+- No API endpoint performs a spend, publish or DNS action, and none returns a token. In live mode every family is still the `not_configured` placeholder.
+
+### Per-client credentials (prepared, unused live)
+
+Table `ops.installation_credentials` (`connectors/credentials.ts`). There is one active row per (installation, connector). The token blob is sealed with `sealSecret` (AES-256-GCM, with AAD binding it to its row) under `OPS_GOOGLE_TOKEN_KEY`, the same key and helper as the Google Calendar tokens. Development and test use a fixed fixture key; any other environment without the key refuses. Each row also holds the scopes, the token expiry and `revoked_at`. Revoking erases the sealed value. `storeInstallationCredential` and `openInstallationCredential` are server-side helpers with no endpoint, and no live adapter calls them yet. Listings return metadata only (`has_value`), never the value or the sealed blob.
 
 ### Failures
 
 A fixture can simulate `rate_limited`, `provider_outage` (both **retryable**), `auth_expired` and `permission_denied` (both **permanent**: a person must reconnect or the client must grant access). Errors are `ConnectorError`, a subclass of `ProviderError` with a `code`. `withConnectorRetry` retries only retryable errors, with backoff.
 
-### API (read-only)
+### API
 
 - `GET /api/connectors/catalog` (owner, manager): definitions, links, flag state, credential **names** with a present/absent boolean, `verified: false`.
 - `POST /api/module-installations/:id/connectors/:key/check` (owner, manager): runs the fixture "test connection" for each family of a connector bound to the installation. It records the result as `connector:<key>` through the existing installation test path (`recordTest`) when the installation is `configured` or `tested`. A failing check fails the recorded run.
+- `POST /api/module-installations/:id/connector-actions` (owner, manager; strict zod per method): request an authorization. Returns `needs_approval` with the approval id and hashes, or `denied` with the gate's reasons. It never returns a token.
+- `GET /api/module-installations/:id/connector-actions` and `GET /api/connector-authorizations/:id` (owner, manager): status (`awaiting_approval`, `approved`, `rejected`, `invalidated`, `expired`, `issued`, `in_use`, `consumed`) and the reviewed payload. They never return the token or its hash.
+- `GET /api/module-installations/:id/credentials` (owner, manager): credential metadata only.
+- `POST /api/module-installations/:id/credentials/revoke` (owner, manager; `{ connectorKey?, reason }`): revokes and erases at once.
 - The seed helper `seedConnectorCatalog(ctx)` inserts missing catalog rows at status `fixture`. It never changes an existing row and never sets `live_ready`. It has no endpoint yet.
 
 ## 2. Setup the owner will do per provider (later, not now)
@@ -83,6 +103,6 @@ Stripe, DocuSeal, Google Calendar and Meet, WhatsApp (Meta Cloud API) and Resend
 ## 4. What is not built yet
 
 - Live adapters for every family (each throws `not_configured`).
-- Storage for per-client OAuth tokens (sealed, per installation). This needs a migration.
+- An OAuth connect flow that fills `installation_credentials` (the storage, sealing and revoke exist; nothing writes real tokens).
 - An endpoint or UI to run the catalog seed, and an executor that calls `authorizeConnectorAction` from a Task Desk run.
-- Authorization tokens are held in process memory, so they work only when the gate and the call run in the same process. A shared store is needed before the worker runs spend actions.
+- A UI for connector approvals beyond the generic approval queue (the queue shows the kind and `recipient_scope`).

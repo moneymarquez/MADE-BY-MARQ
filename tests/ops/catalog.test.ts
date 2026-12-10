@@ -286,14 +286,14 @@ describeDb('service catalog, module registry and installations', () => {
     const def = (await h.db.query(`select pg_get_constraintdef(oid) d from pg_constraint where conname='approvals_kind_check'`)).rows[0].d as string;
     for (const k of ['diagnostic', 'question_module', 'catalog_version', 'module_version', 'execution_grant']) expect(def).toContain(`'${k}'`);
     const rolled = await rollbackTo(h.db, '0016_question_modules');
-    expect(rolled).toEqual(['0017_catalog_registry']);
+    expect(rolled).toContain('0017_catalog_registry');
     const back = (await h.db.query(`select pg_get_constraintdef(oid) d from pg_constraint where conname='approvals_kind_check'`)).rows[0].d as string;
     expect(back).toContain("'question_module'");
     expect(back).toContain("'diagnostic'");
     expect(back).not.toContain('catalog_version');
     expect((await h.db.query(`select to_regclass('ops.catalog_items') t`)).rows[0].t).toBeNull();
     expect((await h.db.query(`select count(*)::int n from ops.import_batches where source in ('catalog_items','automation_modules')`)).rows[0].n).toBe(0);
-    expect(await migrate(h.db)).toEqual(['0017_catalog_registry']);
+    expect(await migrate(h.db)).toContain('0017_catalog_registry');
     expect((await h.db.query(`select count(*)::int n from ops.catalog_items`)).rows[0].n).toBe(0);
   });
 });

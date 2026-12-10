@@ -11,6 +11,7 @@ import { applyModuleDecision } from './adaptive';
 import { applyVersionDecision, CATALOG } from './catalog';
 import { MODULES } from './modules';
 import { applyGrantDecision } from './execution';
+import { applyConnectorActionDecision } from './connectors/authorizations';
 
 // One owner approval queue. Every decision is owner + fresh step-up, binds
 // the exact subject hash that was requested, and records actor and reason.
@@ -85,6 +86,16 @@ export async function decide(ctx: Ctx, approvalId: string, approve: boolean, rea
       }
       case 'execution_grant': {
         const why = await applyGrantDecision(c, ctx, a, approve, owner.id);
+        if (why) return invalidate(why);
+        break;
+      }
+      // N-02: spend-, publish- and DNS-bound connector actions. The approval
+      // is bound to the payload hash (client, provider account, audience or
+      // target, budget ceiling, content) and the approval expiry.
+      case 'ad_change':
+      case 'publish':
+      case 'dns_change': {
+        const why = await applyConnectorActionDecision(c, ctx, a, approve, owner.id);
         if (why) return invalidate(why);
         break;
       }

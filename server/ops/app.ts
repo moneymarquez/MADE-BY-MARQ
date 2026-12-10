@@ -726,6 +726,31 @@ export async function buildOpsApp(deps: OpsAppDeps): Promise<FastifyInstance> {
   route('POST', '/api/module-installations/:id/connectors/:key/check', { params: z.object({ id: uuid, key: z.string().regex(cat.CONNECTOR_KEY_RE) }).strict(), body: empty.optional() },
     (ctx, { params }) => conn.checkConnector(ctx, params.id, params.key));
 
+  // N-02 connector action authorizations (owner/manager; clients and staff
+  // never). Requesting records the exact payload and, for spend, publish and
+  // DNS actions, opens an owner approval bound to its hash. No route here
+  // performs the action or returns a token: the single-use token is issued
+  // server-side (issueConnectorAuthorization) to the executor.
+  const short = z.string().trim().min(1).max(200);
+  const minor = z.number().int().min(0).max(1e12);
+  const actionCall = z.discriminatedUnion('method', [
+    z.object({ method: z.literal('ads.createPausedCampaign'), input: z.object({ accountId: short, name: short, objective: z.string().max(40), dailyBudgetMinor: minor, idempotencyKey: z.string().min(8).max(200), budgetMinor: minor, audience: z.string().trim().max(500).nullish() }).strict() }).strict(),
+    z.object({ method: z.literal('ads.pauseCampaign'), input: z.object({ accountId: short, campaignId: short, budgetMinor: minor }).strict() }).strict(),
+    z.object({ method: z.literal('social.createPost'), input: z.object({ channelId: short, text: z.string().min(1).max(2200), mode: z.literal('scheduled'), scheduledAt: iso, idempotencyKey: z.string().min(8).max(200) }).strict() }).strict(),
+    z.object({ method: z.literal('site.applyDnsChange'), input: z.object({ proposalId: short }).strict() }).strict(),
+  ]);
+  const actionSubject = z.discriminatedUnion('kind', [z.object({ kind: z.literal('agent'), agentId: uuid }).strict(), z.object({ kind: z.literal('membership'), membershipId: uuid }).strict()]);
+  route('POST', '/api/module-installations/:id/connector-actions', { params: idParams, body: z.object({
+    call: actionCall, actionClass: z.enum(ex.ACTION_CLASSES), connectorKey: z.string().regex(cat.CONNECTOR_KEY_RE).optional(), subject: actionSubject.optional(),
+    approvalTtlMinutes: z.number().int().min(1).max(conn.APPROVAL_TTL_MAX_MINUTES).optional(),
+  }).strict() }, (ctx, { params, body }) => conn.authorizeConnectorAction(ctx, { installationId: params.id, method: body.call.method, input: body.call.input, actionClass: body.actionClass, connectorKey: body.connectorKey, subject: body.subject, approvalTtlMinutes: body.approvalTtlMinutes }));
+  route('GET', '/api/module-installations/:id/connector-actions', { params: idParams }, (ctx, { params }) => conn.listConnectorAuthorizations(ctx, params.id));
+  route('GET', '/api/connector-authorizations/:id', { params: idParams }, (ctx, { params }) => conn.connectorAuthorizationStatus(ctx, params.id));
+  // Per-client OAuth credentials: metadata and revoke only; never a value.
+  route('GET', '/api/module-installations/:id/credentials', { params: idParams }, (ctx, { params }) => conn.listInstallationCredentials(ctx, params.id));
+  route('POST', '/api/module-installations/:id/credentials/revoke', { params: idParams, body: z.object({ connectorKey: z.string().regex(cat.CONNECTOR_KEY_RE).nullish(), reason: shortText(500) }).strict() },
+    (ctx, { params, body }) => conn.revokeInstallationCredentials(ctx, params.id, body));
+
   route('GET', '/api/clients/:id/modules', { params: idParams }, (ctx, { params }) => mods.listInstallations(ctx, params.id));
   route('POST', '/api/clients/:id/modules', { params: idParams, body: z.object({ projectId: uuid.nullish(), moduleVersionId: uuid, config: z.record(z.string().max(80), z.unknown()).optional(), connectorIds: z.array(uuid).max(30).optional() }).strict() },
     (ctx, { params, body }) => mods.createInstallation(ctx, { ...body, clientId: params.id }));

@@ -2,14 +2,18 @@ import type { Ctx } from '../context';
 import { one, many } from '../db';
 import { requireRole } from '../authz';
 import { audit } from '../audit';
-import { ApiError, conflict, denied, notFound } from '../errors';
+import { ApiError, invalid, notFound } from '../errors';
 import { namedFlagOn } from '../config';
-import { authorizeExecution, type ActionClass, type ExecutionDecision, type Subject } from '../execution';
+import { ACTION_CLASSES, type ActionClass, type Subject } from '../execution';
 import { recordTest } from '../modules';
 import {
-  ConnectorError, FAMILIES, fixtureWorld, guardAdapter, mintAuthorization, notConfiguredAdapter,
-  type ConnectorAdapterBase, type ConnectorAuthorization, type ConnectorScope, type Family, type GuardSpec,
+  ConnectorError, FAMILIES, fixtureWorld, guardAdapter, notConfiguredAdapter, ruleFor,
+  type ConnectorAdapterBase, type ConnectorScope, type Family, type GuardSpec,
 } from './base';
+import {
+  APPROVAL_TTL_DEFAULT_MINUTES, APPROVAL_TTL_MAX_MINUTES, CONNECTOR_ACTIONS, connectorOrg, dbAuthorizationStore, defaultSubject, loadInstallation, recordActionRequest,
+  type ConnectorActionMethod,
+} from './authorizations';
 import { CONNECTOR_CATALOG, REUSED_ADAPTERS, connectorDefinition, credentialPresence, type ConnectorDefinition } from './catalog';
 import { FixtureSearch, SEARCH_GUARDS, type SearchConnector } from './search';
 import { FixtureAnalytics, ANALYTICS_GUARDS, type AnalyticsConnector } from './analytics';
@@ -22,6 +26,11 @@ import { FixtureAccounting, ACCOUNTING_GUARDS, type AccountingConnector } from '
 import { FixtureVoice, VOICE_GUARDS, type VoiceConnector } from './voice';
 
 export * from './base';
+export {
+  APPROVAL_TTL_MAX_MINUTES, CONNECTOR_ACTIONS, CONNECTOR_APPROVAL_KINDS, applyConnectorActionDecision, connectorAuthorizationStatus, issueConnectorAuthorization, listConnectorAuthorizations,
+  type ConnectorActionMethod,
+} from './authorizations';
+export { listInstallationCredentials, openInstallationCredential, revokeInstallationCredentials, storeInstallationCredential } from './credentials';
 export { CONNECTOR_CATALOG, REUSED_ADAPTERS, connectorDefinition, seedConnectorCatalog } from './catalog';
 
 export interface FamilyAdapters {
@@ -38,25 +47,6 @@ const GUARDS: Record<Family, GuardSpec<never>> = {
   search: SEARCH_GUARDS, analytics: ANALYTICS_GUARDS, listings: LISTINGS_GUARDS, ads: ADS_GUARDS, social: SOCIAL_GUARDS,
   site: SITE_GUARDS, commerce: COMMERCE_GUARDS, accounting: ACCOUNTING_GUARDS, voice: VOICE_GUARDS,
 } as unknown as Record<Family, GuardSpec<never>>;
-
-/** Who may use connectors: owner/manager people, or a system/agent
- *  principal of the organization (executors). Clients and staff never. */
-function connectorOrg(ctx: Ctx): string {
-  const p = ctx.principal;
-  if (p.kind === 'user') return requireRole(ctx, 'owner', 'manager').organizationId;
-  if ((p.kind === 'system' || p.kind === 'agent') && p.organizationId) return p.organizationId;
-  throw denied();
-}
-
-async function loadInstallation(ctx: Ctx, orgId: string, installationId: string) {
-  const row = await one<{ id: string; client_id: string; status: string; module_code: string }>(ctx.db,
-    `select i.id, i.client_id, i.status, a.code as module_code from ops.client_module_installations i
-       join ops.automation_module_versions v on v.id=i.module_version_id join ops.automation_modules a on a.id=v.module_id
-     where i.id=$1 and i.organization_id=$2`, [installationId, orgId]);
-  if (!row) throw notFound('installation');
-  if (row.status === 'retired') throw conflict('retired', 'This installation is retired.');
-  return row;
-}
 
 /** Pure mode choice: fixture unless the provider mode is non-fixture, the
  *  connector's flag is on and EVERY credential name is set. */
@@ -83,7 +73,7 @@ export interface ResolvedConnector<F extends Family> {
 export async function resolveConnector<F extends Family>(ctx: Ctx, installationId: string, family: F, opts: { connectorKey?: string; env?: Record<string, string | undefined> } = {}): Promise<ResolvedConnector<F>> {
   if (!(FAMILIES as readonly string[]).includes(family)) throw notFound('connector family');
   const orgId = connectorOrg(ctx);
-  const inst = await loadInstallation(ctx, orgId, installationId);
+  const inst = await loadInstallation(ctx.db, orgId, installationId);
   const bound = await many<{ key: string }>(ctx.db, `select c.key from ops.installation_connectors ic join ops.integration_connectors c on c.id=ic.connector_id
      where ic.installation_id=$1 and ic.organization_id=$2 order by c.key`, [installationId, orgId]);
   const candidates = bound.map((b) => connectorDefinition(b.key)).filter((d): d is ConnectorDefinition => !!d && d.families.includes(family) && (!opts.connectorKey || d.key === opts.connectorKey));
@@ -94,21 +84,52 @@ export async function resolveConnector<F extends Family>(ctx: Ctx, installationI
   const raw = mode === 'live'
     ? notConfiguredAdapter<ConnectorAdapterBase>(family, def.key)
     : new FIXTURES[family](fixtureWorld(ctx.providers), scope, def.key, ctx.now);
-  const adapter = guardAdapter(raw, GUARDS[family] as GuardSpec<ConnectorAdapterBase>, scope, ctx.now) as unknown as FamilyAdapters[F];
+  const adapter = guardAdapter(raw, GUARDS[family] as GuardSpec<ConnectorAdapterBase>, scope, dbAuthorizationStore(ctx)) as unknown as FamilyAdapters[F];
   return { adapter, family, connectorKey: def.key, mode, reason, scope };
 }
 
-/** Asks the execution gate for one connector action. Only an `allowed`
- *  decision yields a token; the guarded adapter method refuses without it.
- *  The module code comes from the installation, never from the caller. */
-export async function authorizeConnectorAction(ctx: Ctx, i: { installationId: string; subject: Subject; actionClass: ActionClass; budgetMinor: number }): Promise<{ decision: ExecutionDecision; authorization: ConnectorAuthorization | null }> {
+export interface ConnectorActionRequest {
+  installationId: string;
+  /** Which guarded call, e.g. 'ads.createPausedCampaign'. */
+  method: ConnectorActionMethod;
+  /** The call's input, without `authorization`. Its payload (account,
+   *  audience/target, budget ceiling, content) is what gets approved. */
+  input: Record<string, unknown>;
+  actionClass: ActionClass;
+  connectorKey?: string;
+  /** Who performs it; defaults to the signed-in member or agent principal. */
+  subject?: Subject;
+  /** How long the owner's approval stays usable (default 24 h, max 7 days). */
+  approvalTtlMinutes?: number;
+}
+
+/** Step 1 of a connector action (N-02). Computes the exact payload with
+ *  the same guard rule the adapter enforces, asks authorizeExecution, and
+ *  records the request. External classes (and grants whose policy asks for
+ *  it) open an owner approval of kind ad_change, publish or dns_change
+ *  bound to the payload hash; the token comes later from
+ *  issueConnectorAuthorization. The module code comes from the
+ *  installation, never from the caller. */
+export async function authorizeConnectorAction(ctx: Ctx, i: ConnectorActionRequest) {
   const orgId = connectorOrg(ctx);
-  const inst = await loadInstallation(ctx, orgId, i.installationId);
-  const decision = await authorizeExecution(ctx, orgId, { subject: i.subject, itemOrModuleCode: inst.module_code, actionClass: i.actionClass, estimatedCostMinor: i.budgetMinor, scope: 'automation_module' });
-  if (decision.decision !== 'allowed') return { decision, authorization: null };
-  const authorization = mintAuthorization({ organizationId: orgId, installationId: inst.id, actionClass: i.actionClass, budgetMinor: i.budgetMinor, grantId: decision.grantId }, ctx.now());
-  await audit(ctx.db, ctx, { action: 'connector.authorize', subjectType: 'module_installation', subjectId: inst.id, organizationId: orgId, outcome: 'allowed', scope: { client_id: inst.client_id }, metadata: { decision_id: authorization.decisionId, action_class: i.actionClass, budget_minor: i.budgetMinor, grant_id: decision.grantId } });
-  return { decision, authorization };
+  const spec = (CONNECTOR_ACTIONS as Record<string, { family: Family; kind: string }>)[i.method];
+  if (!spec) throw invalid(`Unknown connector action ${i.method}.`);
+  if (!(ACTION_CLASSES as readonly string[]).includes(i.actionClass)) throw invalid(`Unknown action class ${i.actionClass}.`);
+  const ttl = i.approvalTtlMinutes ?? APPROVAL_TTL_DEFAULT_MINUTES;
+  if (!Number.isInteger(ttl) || ttl < 1 || ttl > APPROVAL_TTL_MAX_MINUTES) throw invalid(`The approval lasts 1 to ${APPROVAL_TTL_MAX_MINUTES} minutes.`);
+  const inst = await loadInstallation(ctx.db, orgId, i.installationId);
+  const r = await resolveConnector(ctx, inst.id, spec.family, { connectorKey: i.connectorKey });
+  const input = { ...i.input };
+  delete input.authorization;
+  const rule = ruleFor(GUARDS[spec.family] as GuardSpec<ConnectorAdapterBase>, i.method.split('.')[1], input);
+  if (!rule) throw invalid('This call needs no authorization.');
+  if (!rule.classes.includes(i.actionClass)) throw invalid(`${i.method} needs a ${rule.classes.join(' or ')} authorization, not ${i.actionClass}.`);
+  if (rule.budget && (typeof input.budgetMinor !== 'number' || !Number.isInteger(input.budgetMinor) || input.budgetMinor < 0)) throw invalid('budgetMinor (a whole, non-negative amount) is required.');
+  const payload = await rule.payload(input, r.adapter as ConnectorAdapterBase);
+  return recordActionRequest(ctx, {
+    orgId, installation: inst, connectorKey: r.connectorKey, method: i.method, actionClass: i.actionClass,
+    subject: i.subject ?? defaultSubject(ctx), payload, approvalTtlMinutes: ttl,
+  });
 }
 
 // ── Read-only API ──────────────────────────────────────────────────────
