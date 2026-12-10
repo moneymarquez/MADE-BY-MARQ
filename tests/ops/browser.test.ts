@@ -665,8 +665,10 @@ const VIEWPORTS = [
     await page.getByRole('button', { name: 'Do this with Task Desk' }).click();
     const dialog = page.getByRole('dialog');
     await shown(dialog.getByRole('heading', { name: 'Do this with Task Desk: UI-LINK' }));
-    expect(await dialog.getByRole('combobox', { name: /^Company/ }).inputValue()).toBe(conv.clientId);
-    expect(await dialog.getByRole('combobox', { name: /^Project/ }).inputValue()).toBe(pid);
+    // Options load asynchronously: wait for the pre-selected value rather than reading once.
+    await expect.poll(() => dialog.getByRole('combobox', { name: /^Company/ }).inputValue(), { timeout: 10_000 }).toBe(conv.clientId);
+    // Options load asynchronously: wait for the pre-selected value rather than reading once.
+    await expect.poll(() => dialog.getByRole('combobox', { name: /^Project/ }).inputValue(), { timeout: 10_000 }).toBe(pid);
     expect(await dialog.getByRole('textbox', { name: 'Task' }).inputValue()).toBe('Set up booking page');
     for (const name of ['Do it myself', 'Delegate', 'Assign to agent']) await shown(dialog.getByRole('radio', { name }));
     expect(await dialog.getByRole('radio', { name: 'Do it myself' }).isChecked()).toBe(true);
