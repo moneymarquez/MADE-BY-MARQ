@@ -19,6 +19,7 @@ import { WhatsAppPanel, WhatsAppTemplates } from './whatsapp';
 import { DiagnosticNote, DiagnosticPanel } from './diagnostic';
 import { QuestionModules } from './adaptive';
 import { ProjectWorkflowRuns, RunWorkflowCard, TaskDesk } from './taskdesk';
+import { ProjectProgress } from './progress';
 
 import { PersonPage } from './person';
 
@@ -795,6 +796,7 @@ function ProjectDetail({ id, me }: { id: string; me: Me }) {
         {a.node}
         {q.node}
       </section>
+      <ProjectProgress key={tasks.state === 'ready' ? tasks.data.map((t) => `${t.id}:${t.version}`).join() : 'loading'} projectId={id} onGenerated={() => { reloadP(); reloadT(); }} />
       <section className="card" aria-labelledby="pj-d">
         <h2 id="pj-d">Dispatch</h2>
         <form className="stack" onSubmit={(e) => { e.preventDefault(); void a.run(async () => { await post(`/api/projects/${id}/captures`, { body: capture }); setCapture(''); reloadC(); }, 'Captured.'); }}>

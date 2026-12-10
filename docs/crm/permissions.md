@@ -113,6 +113,8 @@ Human and agent identities are separate tables and separate principal kinds; aud
 | | Waive an onboarding checklist item | ✓ | ✓ | — | lifecycle |
 | Projects | Create the project (once; all four readiness requirements met or owner-waived) | ✓ | ✓ | — | lifecycle, project-readiness |
 | | Revise or submit the plan | ✓ | ✓ | scoped | lifecycle |
+| | Generate a draft plan from the accepted proposal option (out-of-scope staff get 404, scoped staff and clients 403) | ✓ | ✓ | — | plan-generation |
+| | View progress, dependencies, health and the gate timeline | ✓ | ✓ | scoped | plan-generation |
 | | Create tasks | ✓ | ✓ | scoped | lifecycle |
 | | Assign or reassign tasks | ✓ | ✓ | — | lifecycle |
 | | Move own task (evidence and prerequisites enforced) | ✓ | ✓ | own only | lifecycle |

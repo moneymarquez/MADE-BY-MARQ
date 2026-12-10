@@ -25,6 +25,7 @@ import * as sched from './scheduling';
 import * as dl from './deliveries';
 import * as com from './commercial';
 import * as del from './delivery';
+import * as plangen from './plan-generation';
 import * as acad from './academy';
 import * as prac from './practicals';
 import * as appr from './approvals';
@@ -624,6 +625,9 @@ export async function buildOpsApp(deps: OpsAppDeps): Promise<FastifyInstance> {
     milestones: z.array(z.object({ key: z.string().regex(/^[a-z0-9][a-z0-9-]{0,62}$/), title: shortText(), dueAt: iso.nullish(), ownerMembershipId: uuid.nullish(), budgetMinor: z.number().int().min(0).nullish(), dependsOn: z.array(z.string()).max(20).optional() })).max(50),
     changeSummary: shortText(500),
   }) }, (ctx, { params, body }) => del.revisePlan(ctx, params.id, body));
+  // DEV-140/141: generate a draft plan from the accepted option; progress, health and gates.
+  route('POST', '/api/projects/:id/plan/generate', { params: idParams, body: empty.optional() }, (ctx, { params }) => plangen.generatePlan(ctx, params.id));
+  route('GET', '/api/projects/:id/progress', { params: idParams }, (ctx, { params }) => plangen.projectProgress(ctx, params.id));
   route('POST', '/api/plans/:id/submit', { params: idParams, body: empty.optional() }, (ctx, { params }) => del.submitPlan(ctx, params.id));
   route('GET', '/api/tasks', { query: z.object({ projectId: uuid.optional(), mine: z.enum(['true', 'false']).optional(), status: z.string().max(20).optional() }) }, (ctx, { query }) => del.tasksFor(ctx, { ...query, mine: query.mine === 'true' }));
   const assignee = z.object({ kind: z.enum(['membership', 'agent']), id: uuid }).nullable();

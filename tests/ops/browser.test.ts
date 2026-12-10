@@ -922,6 +922,52 @@ const VIEWPORTS = [
     expect(Number(row.total_minor)).toBe(390_000);
   }, 90_000);
 
+  it('project page: "Generate draft plan", then the dependency list and the blocked reason (desktop)', async () => {
+    // DEV-140/141 (after the Task Desk test, which counts catalog items). Setup through the API with a new owner (sign-ins are rate limited per user).
+    const o = await h.user('owner-plan@ui.test', 'owner');
+    await o.stepUp();
+    const decide = async (kind: string, subjectId: string) => {
+      const a = (await o.get('/api/approvals')).body.find((x: any) => x.kind === kind && x.subject_id === subjectId);
+      expect((await o.post(`/api/approvals/${a.id}/decide`, { approve: true, subjectHash: a.subject_hash })).body.status).toBe('approved');
+    };
+    await o.post('/api/catalog/families', { key: 'plan_ui', title: 'Synthetic plan UI services' });
+    const r = (await o.post('/api/catalog/items', { code: 'UI-PLAN', name: 'Website rebuild', familyKey: 'plan_ui', phase: 'synthetic', complexity: 'basic', unit: 'flat',
+      content: { description: 'Synthetic', priceMinMinor: 100_000, priceMaxMinor: 100_000, workflow: [{ key: 'brief', title: 'Site brief', role: 'manager' }, { key: 'build', title: 'Build site', role: 'web_builder', capabilities: ['web_build'] }] } })).body;
+    await o.post(`/api/catalog/versions/${r.versionId}/submit`, {});
+    await decide('catalog_version', r.versionId);
+    const lead = (await o.post('/api/leads', { businessName: 'Plan Pantry', contactEmail: 'pp@planpantry.example', contactName: 'Pip' })).body;
+    const conv = (await o.post(`/api/leads/${lead.id}/convert`, {})).body;
+    const pr = (await o.post(`/api/engagements/${conv.engagementId}/proposal-options`, { currency: 'usd', scope: 'Synthetic', paymentPlan: [{ label: 'Deposit', percent: 100, dueDays: 0 }], options: [{ name: 'Essential', lines: [{ catalogVersionId: r.versionId, quantity: 1 }] }] })).body;
+    await o.post(`/api/proposals/${pr.id}/submit`, {});
+    await decide('proposal', pr.id);
+    const hash = (await h.db.query(`select content_hash from ops.proposal_versions where id=$1`, [pr.id])).rows[0].content_hash;
+    expect((await o.post(`/api/proposals/${pr.id}/record-acceptance`, { contentHash: hash, contactId: conv.contactId, option: 'option-1' })).status).toBe(200);
+    const pid = (await h.db.query(`insert into ops.projects (organization_id, client_id, engagement_id, name, created_by) values ($1,$2,$3,'Plan Pantry scaling',$4) returning id`,
+      [h.orgId, conv.clientId, conv.engagementId, o.membershipId])).rows[0].id;
+    const ctx = await browser.newContext({ bypassCSP: true, viewport: { width: 1366, height: 900 } });
+    const page = await ctx.newPage();
+    const errors: string[] = [];
+    page.on('pageerror', (e: Error) => errors.push(e.message));
+    await signIn(page, 'owner-plan@ui.test');
+    await page.goto(`${ORIGIN}/app/projects/${pid}`);
+    await page.getByRole('button', { name: 'Generate draft plan' }).click();
+    await shown(page.getByText('Draft plan revision 1 generated with 2 tasks.'));
+    await page.getByRole('button', { name: 'Submit for approval' }).first().click();
+    await shown(page.getByText('Sent to the owner for approval.'));
+    const plan = (await h.db.query(`select id from ops.plan_versions where project_id=$1`, [pid])).rows[0].id;
+    await decide('plan', plan);
+    await page.reload();
+    const deps = page.getByRole('list', { name: 'Task dependencies' });
+    await shown(deps.getByText('Depends on: Site brief (todo)'));
+    await shown(deps.getByText('Blocked: waiting for “Site brief”'));
+    await shown(deps.getByText(/Role: web_builder · Capabilities: web_build/));
+    await shown(page.getByRole('list', { name: 'Timeline' }).getByText(/Approval: Plan revision 1/));
+    await shown(page.getByText('0 of 2 tasks done (0%)'));
+    await axe(page, 'project progress and dependencies (desktop)');
+    expect(errors).toEqual([]);
+    await ctx.close();
+  }, 90_000);
+
   it('public questionnaire autosaves and submits without an account', async () => {
     const ctx = await browser.newContext({ bypassCSP: true, viewport: { width: 820, height: 1180 } });
     const page = await ctx.newPage();
