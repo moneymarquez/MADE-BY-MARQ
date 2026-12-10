@@ -139,25 +139,31 @@ Only an `https://` URL is accepted (or `http://localhost` for local testing); an
 **Action and reason.** Agreements are created from an owner-approved proposal version and sent through DocuSeal only after a separate owner approval. Use a **Made by Marq** DocuSeal account. Do not use the EcoDeMarq DocuSeal account or its connector.
 
 1. DocuSeal → create or choose the Made by Marq workspace. Create the agreement **template**. Note its numeric template id (entered as the template reference when creating an agreement). The template must have exactly two signer roles named **`Client`** and **`Agency`**: these are the role names the ops app sends (`server/ops/commercial.ts`). **Decision needed:** approve the template text and who signs as `Agency`.
-2. DocuSeal → **Settings → API**: create an API key.
-3. DocuSeal → **Settings → Webhooks**: add the URL `https://<ops-origin>/api/webhooks/docuseal/made-by-marq`. Events: submission/form completed, declined, expired. Add a **custom header** named `x-mbm-webhook-secret` with a long random value; put the same value in `OPS_DOCUSEAL_WEBHOOK_SECRET`. (The header-based check matches DocuSeal's custom webhook headers; UNVERIFIED against a live account.)
-4. For staging, use only synthetic recipients you control (see OT-EMAIL-01).
+2. DocuSeal → **Settings → API**: create an API key. The app uses it to create submissions and to **read a submission back** before it applies any webhook (DEV-011), so the key needs read access to submissions too.
+3. DocuSeal → **Settings → Webhooks**: events submission/form completed, declined, expired. Generate one long random value (40+ characters, letters and digits only) and put it in `OPS_DOCUSEAL_WEBHOOK_SECRET`. Then use **one** of these:
+   - **Custom header (preferred):** URL `https://<ops-origin>/api/webhooks/docuseal/made-by-marq`, with a custom header `x-mbm-webhook-secret` set to the value.
+   - **If your plan can't add headers:** put the value at the end of the URL instead: `https://<ops-origin>/api/webhooks/docuseal/made-by-marq/<value>`. The app never writes that last segment to its logs.
+
+   Either way, a webhook changes an agreement only after the app re-reads the submission from DocuSeal and DocuSeal confirms the signature or decline. A forged webhook is refused (400) and audited. **UNVERIFIED:** whether DocuSeal also offers a signed (HMAC) webhook on your plan. docuseal.com could not be reached from Claude's session (DEV-002), so the app does not rely on one. If you see a "signing secret" option in the webhook settings, tell Claude so it can be added as a third check.
+4. **Redirect after signing (D-03, option C).** Nothing to set up in DocuSeal: each send passes `completed_redirect_url` for the `Client` signer only, pointing at a fresh pay link (`<OPS_SITE_ORIGIN>/#/pay/<token>`). After signing, the client lands on the pay page for payment 1. Until DocuSeal confirms the signature, that page says "please sign first". Sending again (a retry) issues a new link and turns the old one off.
+5. For staging, use only synthetic recipients you control (see OT-EMAIL-01).
 
 | Variable | Value | Secret? |
 |---|---|---|
 | `OPS_DOCUSEAL_API_URL` | `https://api.docuseal.com` (or your self-hosted / EU URL) | no |
 | `OPS_DOCUSEAL_API_KEY` | API key | **yes — can send documents** |
-| `OPS_DOCUSEAL_WEBHOOK_SECRET` | value of the custom header | **yes** |
+| `OPS_DOCUSEAL_WEBHOOK_SECRET` | the webhook secret (custom header value, or the URL's last segment) | **yes** |
+| `OPS_DOCUSEAL_PAUSE_SENDS` | optional, default off. `true` stops agreement sends: an approved agreement stays approved and its send job stops (audited). Replay the job from Analytics → Operations → Dead-lettered jobs after resuming. | no |
 | `OPS_DOCUSEAL_ACCOUNT` | a label for this account, for example `mbm-staging` (receipts are deduplicated per account and environment) | no |
 | `OPS_PROVIDER_MODE` | `sandbox` on staging | no |
 
-**Callback route:** `POST /api/webhooks/docuseal/made-by-marq` (header `x-mbm-webhook-secret`).
+**Callback routes:** `POST /api/webhooks/docuseal/made-by-marq` (header `x-mbm-webhook-secret`) or `POST /api/webhooks/docuseal/made-by-marq/<secret>`.
 
 **Prerequisites:** OT-STAGING-01, OT-EMAIL-01 synthetic inbox. **Blocks:** real signing (C02 sandbox evidence, E04).
 
-**Safe verification.** On staging, with a synthetic client: approve a proposal, record acceptance, create the agreement, approve the send. Sign it as the synthetic client. Then, in DocuSeal, **resend** the same webhook.
+**Safe verification.** On staging (DocuSeal sandbox, Stripe test mode), with a synthetic client: approve a proposal, record acceptance, create the agreement, approve the send. Sign it as the synthetic client. You should land on the Made by Marq pay page; pay with test card `4242 4242 4242 4242`. Then, in DocuSeal, **resend** the same webhook, and countersign in the app.
 
-**Expected result:** the agreement shows `client_signed` on the engagement timeline; the resent webhook is recorded as `ignored_duplicate` and changes nothing. **Evidence / date:** _none yet._
+**Expected result:** the client record's "Contract and first payment" steps go Awaiting signature → Awaiting payment → Paid → Countersigned; the agreement shows `client_signed`, then `countersigned`; payment 1 is `paid`; the resent webhook is recorded as `ignored_duplicate` and changes nothing. Countersign is refused before the payment. **Evidence / date:** _none yet._
 
 ---
 

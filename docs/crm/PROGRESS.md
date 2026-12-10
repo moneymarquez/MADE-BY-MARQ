@@ -43,6 +43,35 @@ All four were found by reading code and were not executed (labelled **confirmed*
 - The owner authorizes Phase 0 (DEV-001…009), DEV-010 and DEV-020 (OT-REVIEW-01).
 - Issue #12 (domain docs) is `claude-ready` and is not yet done.
 
+## 2026-12-10: DEV-011 DocuSeal send redirects to the pay link (issue #15)
+
+**Branch:** `claude/dev-011-docuseal-redirect` (draft PR; not merged or deployed). This is an owner-approved RUN that implements decision D-03, option C: the client signs and is redirected to our pay link. It was built against the fixture DocuSeal. OT-DOCUSEAL-01 account setup stays owner-only.
+
+### Done
+
+- **Redirect:** each agreement send issues an agreement-bound pay link (migration 0010: `pay_links.agreement_version_id`, a link names exactly one installment or one agreement). The link is passed to DocuSeal as `completed_redirect_url` for the `Client` signer only. It resolves to payment 1 once the signature is confirmed, and says `not_signed` before that. A retry issues a new link and revokes the old one.
+- **Webhook hardening:**
+  - The secret is accepted from the `x-mbm-webhook-secret` header or as the URL's last segment (`/api/webhooks/docuseal/:org/:secret`, redacted from logs).
+  - A forged webhook gets 400 and is audited (`webhook.docuseal`, denied).
+  - Before a webhook changes an agreement (signed, declined or expired), the app re-reads the submission from DocuSeal (`GET /submissions/{id}`). An event that DocuSeal doesn't confirm is stored as `rejected` and audited. DocuSeal unreachable → 503, so DocuSeal redelivers.
+- **`OPS_DOCUSEAL_PAUSE_SENDS`:** an approved agreement is not sent. The job stops (audited) and can be replayed after resuming.
+- **Status:** the client record's commercial panel shows "Contract and first payment": Awaiting signature → Awaiting payment → Paid → Countersigned.
+
+### Evidence
+
+- **confirmed:** `tests/ops/docuseal-redirect.test.ts`:
+  - the redirect is present for the client only;
+  - before signing, the link shows `not_signed`;
+  - forged webhooks (header and path) are refused and audited;
+  - an unconfirmed webhook is rejected, and a provider outage gives 503;
+  - the full order runs: signed (path secret) → duplicate ignored → countersign refused while unpaid → paid by Stripe event → countersigned;
+  - a retry rotates the link, and a pause stops the send.
+- **unverified:** DocuSeal's own webhook signing method and the exact `GET /submissions` response fields. docuseal.com is blocked from this session (DEV-002), so the parser accepts `completed_at` or `status` per submitter.
+
+### Outstanding
+
+- Owner: OT-DOCUSEAL-01 (account, API key with submission read access, webhook with the header or path secret, template). Confirm whether the plan offers HMAC webhook signing.
+
 ## 2026-12-10: DEV-020 design previews for owner approval
 
 ### Done

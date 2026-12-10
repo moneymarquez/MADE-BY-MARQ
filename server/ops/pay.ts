@@ -29,6 +29,9 @@ export type PayState = 'payable' | 'processing' | 'paid' | 'not_signed' | 'expir
 
 /** Statuses a client can pay from. `expired` and `failed` get a new session. */
 const PAYABLE = ['open', 'expired', 'failed'];
+/** Agreement statuses before and after the client's signature. */
+const UNSIGNED = ['draft', 'approved', 'sending', 'sent', 'ambiguous'];
+const SIGNED = ['client_signed', 'countersigned'];
 /** An open session is reused only if it stays open at least this long. */
 const REUSE_MARGIN_MS = 60_000;
 
@@ -66,6 +69,21 @@ async function mint(c: Tx, ctx: Ctx, inst: InstRow, via: 'staff' | 'portal', by:
     [inst.organization_id, inst.id, sha256hex(token), inst.livemode, by, via, expiresAt]))!;
   await audit(c, ctx, { action: 'pay_link.issued', subjectType: 'billing_installment', subjectId: inst.id, outcome: 'succeeded', organizationId: inst.organization_id, metadata: { link: row.id, via, rotated: (revoked.rowCount ?? 0) > 0 } });
   return { url: `${ctx.cfg.siteOrigin}/#/pay/${token}`, expiresAt: expiresAt.toISOString(), rotated: (revoked.rowCount ?? 0) > 0 };
+}
+
+/** Agreement send (DEV-011, D-03 option C): a link for the agreement itself,
+ *  given to DocuSeal as the client's redirect after signing. It resolves to
+ *  payment 1 once the signature is confirmed. Sending again revokes the
+ *  previous agreement link. Runs inside the send's transaction. */
+export async function mintAgreementLink(c: Tx, ctx: Ctx, agreement: { id: string; organization_id: string }) {
+  const revoked = await c.query(`update ops.pay_links set revoked_at=now(), revoked_reason='replaced' where agreement_version_id=$1 and revoked_at is null`, [agreement.id]);
+  const token = newToken(32);
+  const expiresAt = new Date(ctx.now().getTime() + ctx.cfg.pay.linkTtlDays * 86_400_000);
+  const row = (await one<{ id: string }>(c,
+    `insert into ops.pay_links (organization_id, agreement_version_id, token_hash, livemode, issued_via, expires_at) values ($1,$2,$3,$4,'agreement_send',$5) returning id`,
+    [agreement.organization_id, agreement.id, sha256hex(token), ctx.providers.payments.livemode, expiresAt]))!;
+  await audit(c, ctx, { action: 'pay_link.issued', subjectType: 'agreement_version', subjectId: agreement.id, outcome: 'succeeded', organizationId: agreement.organization_id, metadata: { link: row.id, via: 'agreement_send', rotated: (revoked.rowCount ?? 0) > 0 } });
+  return { url: `${ctx.cfg.siteOrigin}/#/pay/${token}`, rotated: (revoked.rowCount ?? 0) > 0 };
 }
 
 /** Owner or manager: issue (or rotate) the pay link for an installment. The
@@ -122,22 +140,34 @@ interface Resolved {
  *  that shows a summary (payable, processing or paid). */
 async function resolve(ctx: Ctx, token: unknown): Promise<{ state: PayState; r?: Resolved }> {
   if (typeof token !== 'string' || !PAY_TOKEN.test(token)) return { state: 'not_found' };
-  const link = await one<{ id: string; organization_id: string; installment_id: string; livemode: boolean; expires_at: Date; revoked_at: Date | null }>(ctx.db,
-    `select id, organization_id, installment_id, livemode, expires_at, revoked_at from ops.pay_links where token_hash=$1`, [sha256hex(token)]);
+  const link = await one<{ id: string; organization_id: string; installment_id: string | null; agreement_version_id: string | null; livemode: boolean; expires_at: Date; revoked_at: Date | null }>(ctx.db,
+    `select id, organization_id, installment_id, agreement_version_id, livemode, expires_at, revoked_at from ops.pay_links where token_hash=$1`, [sha256hex(token)]);
   if (!link) return { state: 'not_found' };
   if (link.revoked_at) return { state: 'closed' };
   if (link.expires_at.getTime() <= ctx.now().getTime()) return { state: 'expired' };
   // Payments off, or a test link on a live server (or the reverse): show the
   // "temporarily unavailable, nothing charged" state, never a checkout.
   if (!ctx.cfg.flags.payments || link.livemode !== ctx.providers.payments.livemode) return { state: 'unavailable' };
+  // An agreement link (the DocuSeal redirect) stands for payment 1 of that
+  // agreement, which exists only once the client's signature is recorded.
+  let installmentId = link.installment_id;
+  if (!installmentId) {
+    const ag = await one<{ status: string }>(ctx.db, `select status from ops.agreement_versions where id=$1`, [link.agreement_version_id]);
+    if (!ag || UNSIGNED.includes(ag.status)) return { state: 'not_signed' };
+    if (!SIGNED.includes(ag.status)) return { state: 'closed' };
+    const first = await one<{ id: string }>(ctx.db,
+      `select i.id from ops.billing_installments i join ops.billing_schedules s on s.id=i.schedule_id where s.agreement_version_id=$1 and i.sequence=1`, [link.agreement_version_id]);
+    if (!first) return { state: 'unavailable' };
+    installmentId = first.id;
+  }
   const inst = (await one<Resolved['inst']>(ctx.db,
-    `select id, sequence, status, amount_minor, currency, livemode, checkout_ref, checkout_expires_at, checkout_attempt, schedule_id from ops.billing_installments where id=$1`, [link.installment_id]))!;
+    `select id, sequence, status, amount_minor, currency, livemode, checkout_ref, checkout_expires_at, checkout_attempt, schedule_id from ops.billing_installments where id=$1`, [installmentId]))!;
   const sched = (await one<Resolved['sched'] & { agreement_version_id: string }>(ctx.db,
     `select total_minor, livemode, status, engagement_id, agreement_version_id from ops.billing_schedules where id=$1`, [inst.schedule_id]))!;
   if (inst.livemode !== link.livemode || sched.livemode !== link.livemode) return { state: 'unavailable' };
   const agreement = (await one<{ status: string }>(ctx.db, `select status from ops.agreement_versions where id=$1`, [sched.agreement_version_id]))!;
-  if (['draft', 'approved', 'sending', 'sent', 'ambiguous'].includes(agreement.status)) return { state: 'not_signed' };
-  if (!['client_signed', 'countersigned'].includes(agreement.status) || sched.status === 'cancelled') return { state: 'closed' };
+  if (UNSIGNED.includes(agreement.status)) return { state: 'not_signed' };
+  if (!SIGNED.includes(agreement.status) || sched.status === 'cancelled') return { state: 'closed' };
   // The page shows US dollars only; anything else is a configuration problem.
   if (inst.currency !== 'usd') return { state: 'unavailable' };
   const title = (await one<{ title: string }>(ctx.db, `select title from ops.engagements where id=$1`, [sched.engagement_id]))?.title ?? 'Made by Marq project';

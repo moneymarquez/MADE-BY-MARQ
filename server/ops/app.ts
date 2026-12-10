@@ -8,7 +8,7 @@ import { migrationStatus, one } from './db';
 import * as sys from './system';
 import type { Ctx, Principal } from './context';
 import type { Providers } from './providers';
-import { FIXTURE_DOCUSEAL_SECRET, FIXTURE_STRIPE_SECRET, signStripeLike } from './providers';
+import { FIXTURE_DOCUSEAL_SECRET, FIXTURE_STRIPE_SECRET, signStripeLike, type FixtureState } from './providers';
 import { ApiError, fromPg, unauthenticated } from './errors';
 import { createVerifier, type VerifyAccessToken } from './auth/jwt';
 import { IdpError, type IdentityProvider } from './auth/idp';
@@ -172,13 +172,13 @@ export async function buildOpsApp(deps: OpsAppDeps): Promise<FastifyInstance> {
     if (api) return reply.status(api.status).send({ error: api.message, code: api.code, ...(api.details ? { details: api.details } : {}), correlation_id: req.id });
     const fe = err as { statusCode?: number; code?: string };
     if (fe.statusCode && fe.statusCode < 500) return reply.status(fe.statusCode).send({ error: 'Request not accepted.', code: fe.code ?? 'bad_request', correlation_id: req.id });
-    log({ level: 'error', msg: 'unhandled', path: req.url.replace(/[0-9a-f-]{36}/gi, ':id').replace(/\/(q|claim)\/[^/]+/, '/$1/:token'), correlation_id: req.id, error: (err as Error).message });
+    log({ level: 'error', msg: 'unhandled', path: req.url.replace(/[0-9a-f-]{36}/gi, ':id').replace(/\/(q|claim)\/[^/]+/, '/$1/:token').replace(/(\/webhooks\/docuseal\/[^/]+)\/[^/?]+/, '$1/:secret'), correlation_id: req.id, error: (err as Error).message });
     return reply.status(500).send({ error: 'Something went wrong. Try again; if it keeps happening, share this reference with the owner.', code: 'internal', correlation_id: req.id });
   });
 
   app.addHook('onResponse', async (req, reply) => {
     if (req.url.startsWith('/api/')) {
-      log({ level: 'info', msg: 'request', method: req.method, path: req.url.split('?')[0].replace(/[0-9a-f-]{36}/gi, ':id').replace(/\/(q|claim)\/[^/]+/, '/$1/:token'), status: reply.statusCode, ms: Math.round(reply.elapsedTime), correlation_id: req.id });
+      log({ level: 'info', msg: 'request', method: req.method, path: req.url.split('?')[0].replace(/[0-9a-f-]{36}/gi, ':id').replace(/\/(q|claim)\/[^/]+/, '/$1/:token').replace(/(\/webhooks\/docuseal\/[^/]+)\/[^/?]+/, '$1/:secret'), status: reply.statusCode, ms: Math.round(reply.elapsedTime), correlation_id: req.id });
     }
   });
 
@@ -650,10 +650,16 @@ export async function buildOpsApp(deps: OpsAppDeps): Promise<FastifyInstance> {
     if (!cfg.flags.payments) return reply.status(503).send({ error: 'payments disabled' }); // provider retries later
     return { outcome: await com.handlePaymentEvent(ctx, orgId, ev) };
   });
-  route('POST', '/api/webhooks/docuseal/:org', { params: z.object({ org: z.string().max(63) }) }, async (ctx, { params, req, reply }) => {
+  // DocuSeal: the shared secret comes in the x-mbm-webhook-secret header or,
+  // where the plan can't add custom headers, as the URL's last segment. A
+  // state change is applied only after DocuSeal confirms it (commercial.ts).
+  const docusealWebhook = async (ctx: Ctx, params: { org: string; secret?: string }, req: FastifyRequest, reply: FastifyReply) => {
     const orgId = await orgBySlug(params.org);
-    const ev = providers.esign.verifyWebhook(req.rawBody ?? '', req.headers as Record<string, string | undefined>);
-    if (!ev) return reply.status(400).send({ error: 'invalid signature' });
+    const ev = providers.esign.verifyWebhook(req.rawBody ?? '', req.headers as Record<string, string | undefined>, params.secret);
+    if (!ev) {
+      await audit(db, { ...ctx, principal: { kind: 'provider', organizationId: orgId, provider: 'docuseal' } }, { action: 'webhook.docuseal', outcome: 'denied', organizationId: orgId, metadata: { reason: 'invalid_secret' } });
+      return reply.status(400).send({ error: 'invalid signature' });
+    }
     const role = (() => {
       try {
         return (JSON.parse(req.rawBody ?? '{}') as { data?: { role?: string } }).data?.role;
@@ -662,7 +668,9 @@ export async function buildOpsApp(deps: OpsAppDeps): Promise<FastifyInstance> {
       }
     })();
     return { outcome: await com.handleSignatureEvent(ctx, orgId, { ...ev, role }) };
-  });
+  };
+  route('POST', '/api/webhooks/docuseal/:org', { params: z.object({ org: z.string().max(63) }) }, (ctx, { params, req, reply }) => docusealWebhook(ctx, params, req, reply));
+  route('POST', '/api/webhooks/docuseal/:org/:secret', { params: z.object({ org: z.string().max(63), secret: z.string().min(1).max(200) }) }, (ctx, { params, req, reply }) => docusealWebhook(ctx, params, req, reply));
 
   // ── Fixture simulation (development/test with fixture providers only) ─
   if (cfg.providerMode === 'fixture' && (cfg.environment === 'development' || cfg.environment === 'test')) {
@@ -670,6 +678,10 @@ export async function buildOpsApp(deps: OpsAppDeps): Promise<FastifyInstance> {
       const m = requireRole(ctx, 'owner', 'manager');
       const a = await one<{ external_id: string | null }>(db, `select external_id from ops.agreement_versions where id=$1 and organization_id=$2`, [body.agreementId, m.organizationId]);
       if (!a?.external_id) throw new ApiError(409, 'not_sent', 'The agreement has not been sent yet (run the worker).');
+      // The fixture DocuSeal records the signer's action first, as the real
+      // one would, so the confirmation re-read agrees with the event.
+      const sub = (providers as Partial<{ state: FixtureState }>).state?.submissions.get(a.external_id);
+      if (sub) sub.roles.Client = body.type === 'form.completed' ? 'completed' : 'declined';
       const raw = JSON.stringify({ event_type: body.type, timestamp: new Date().toISOString(), data: { submission_id: a.external_id, role: 'Client' } });
       const ev = providers.esign.verifyWebhook(raw, { 'x-mbm-webhook-secret': FIXTURE_DOCUSEAL_SECRET })!;
       return { outcome: await com.handleSignatureEvent(ctx, m.organizationId, { ...ev, role: 'Client' }) };

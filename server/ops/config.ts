@@ -66,7 +66,9 @@ export interface OpsConfig {
    *  with this bearer secret and its own origin (siteOrigin) as
    *  X-Embed-Origin. Unset = the pay API answers 404. */
   pay: { brokerSecret?: string; linkTtlDays: number };
-  docuseal: { apiUrl?: string; apiKey?: string; webhookSecret?: string; account?: string };
+  /** pauseSends (OPS_DOCUSEAL_PAUSE_SENDS): approved agreements are not
+   *  sent; the send job stops and can be replayed after resuming. */
+  docuseal: { apiUrl?: string; apiKey?: string; webhookSecret?: string; account?: string; pauseSends: boolean };
   storage: { mode: 'fixture' | 'supabase'; bucket?: string; serviceRoleKey?: string; supabaseUrl?: string };
   /** Run the outbox worker inside the API process (small deployments). */
   embeddedWorker: boolean;
@@ -237,6 +239,7 @@ export function loadOpsConfig(raw: RawEnv = process.env): OpsConfig {
       apiKey: opt(raw, 'OPS_DOCUSEAL_API_KEY'),
       webhookSecret: opt(raw, 'OPS_DOCUSEAL_WEBHOOK_SECRET'),
       account: opt(raw, 'OPS_DOCUSEAL_ACCOUNT'),
+      pauseSends: flag(raw, 'OPS_DOCUSEAL_PAUSE_SENDS'),
     },
     storage: {
       mode: storageMode,

@@ -27,6 +27,25 @@ function parseItems(text: string) {
 }
 
 // ── Proposals, agreements, payments ─────────────────────────────────────
+const CLOSE_STEPS = [['awaiting_signature', 'Awaiting signature'], ['awaiting_payment', 'Awaiting payment'], ['paid', 'Paid'], ['countersigned', 'Countersigned']] as const;
+/** Contract to cash: the client signs, is sent to the pay page for payment
+ *  1, and the owner countersigns once that payment is verified. */
+function CloseSteps({ status }: { status: string }) {
+  const at = CLOSE_STEPS.findIndex(([k]) => k === status);
+  return (
+    <>
+      <h4>Contract and first payment</h4>
+      {at < 0 ? <p className="muted small">The agreement has not been sent yet.</p> : (
+        <ol className="stages" aria-label="Contract and first payment">
+          {CLOSE_STEPS.map(([k, t], i) => (
+            <li key={k} className={i < at || (i === at && k === 'countersigned') ? 'done' : i === at ? 'now' : undefined} aria-current={i === at ? 'step' : undefined}>{t}</li>
+          ))}
+        </ol>
+      )}
+    </>
+  );
+}
+
 export function CommercialPanel({ e, contacts, role, onChange }: { e: any; contacts: any[]; role: Role; onChange: () => void }) {
   const [r, reload] = useResource<any>(`/api/engagements/${e.id}/commercial`);
   const [payLink, setPayLink] = useState<{ id: string; url: string; expiresAt: string } | null>(null);
@@ -76,6 +95,7 @@ export function CommercialPanel({ e, contacts, role, onChange }: { e: any; conta
                 <button type="submit" disabled={a.busy}>Create agreement draft</button>
               </form>
             ) : null}
+            {d.close ? <CloseSteps status={d.close} /> : null}
             <h4>Agreements</h4>
             <Table empty="No agreement yet." rows={d.agreements} cols={[
               ['Version', (x) => `v${x.version}`],
