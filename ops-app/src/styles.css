@@ -1,6 +1,8 @@
-/* Ops + portal styles. System fonts (no network), light/dark, WCAG AA
-   contrast, visible focus, 44px targets, three layouts: phone (<640px),
-   tablet (640–1023px), desktop (≥1024px). */
+/* Shared base styles: the client portal's whole look, and the base the
+   ops app builds on (the ops app adds ui/ops.css on top). Self-hosted
+   Fraunces and Inter (fontsource, imported by each entry; no font
+   network), one dark theme, WCAG AA contrast, visible focus, 44px targets,
+   three layouts: phone (<640px), tablet (640–1023px), desktop (≥1024px). */
 :root {
   /* Made by Marq black and gold (the site's --gold #f4b63d family), one dark
      theme for the whole internal app. Contrast on --bg: ink 17:1, muted 8:1,

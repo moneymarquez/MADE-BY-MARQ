@@ -1,6 +1,6 @@
 # DEV-020: design previews for owner approval
 
-**Status:** waiting for owner approval (OT-DESIGN-01). **Nothing in the live app changes.** These are static, clickable previews: no data, no API calls, no deploy. Every company, person and amount in them is made-up sample content.
+**Status:** approved by the owner on 2026-12-10 (OT-DESIGN-01): white page background with cream for raised surfaces only, Fraunces for the Overview title, no changes. DEV-021 builds the live app to match. **The previews themselves change nothing in the live app.** These are static, clickable previews: no data, no API calls, no deploy. Every company, person and amount in them is made-up sample content.
 
 They follow [ADR-09](../plan/02-architecture-decisions.md#adr-09-one-design-system-light-by-default) and the design system in [03 §0](../plan/03-functional-spec.md#0-design-system):
 - a light white-and-gold system built on the website's tokens;

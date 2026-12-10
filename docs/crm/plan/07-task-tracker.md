@@ -49,7 +49,7 @@ New owner tasks get permanent `MBM-TASK-####` IDs, per the proposed workspace SO
 | OT-STAGING-02 | Synthetic end-to-end run and rollout decision | P1 | decision needed | D-20 | Decision recorded | `README.md:321` |
 | OT-PAY-E2E | Staging test-mode payment journey (14 steps, [09 §3](09-test-plan.md#3-staging-test-mode)) | P0 | blocked | DEV-010, DEV-011, OT-STRIPE-01, OT-DOCUSEAL-01 | Evidence pack signed by the owner | #16 |
 | OT-FUNNEL-E2E | Staging intake run with the owner's own phone | P1 | blocked | DEV-051…054 | Evidence pack; written go/no-go | #23 |
-| OT-DESIGN-01 | Approve the design previews (white vs cream, logo use) | P1 | blocked | DEV-020 | Written approval of one variant | (new issue) |
+| OT-DESIGN-01 | Approve the design previews (white vs cream, logo use) | P1 | done (2026-12-10: white page, cream for raised surfaces only; Fraunces Overview title; no changes) | DEV-020 | Written approval of one variant | (new issue) |
 | OT-NET-01 | Allow vendor-doc hosts for research, or paste the pages | P2 | open | none | DEV-002 can verify facts | (new issue) |
 | OT-LEGAL-01 | Counsel review: WhatsApp consent text, TCPA/Utah, privacy policy | P0 before any real message | open | none | Written advice on file | (new issue) |
 | OT-TAX-01 | CPA: Utah taxability per line type, registrations, tax codes | P1 before live payments | open | none | Written advice; product/tax-code map | (new issue) |
@@ -62,7 +62,8 @@ New owner tasks get permanent `MBM-TASK-####` IDs, per the proposed workspace SO
 **Counts:**
 - **Open (11):** REVIEW-01, STAGING-01, AUTH-01, STORAGE-01, STRIPE-01, EMAIL-01, NET-01, LEGAL-01, TAX-01, WORKSPACE-01, ECO-01.
 - **Decision needed (6):** STRIPE-02, DOCUSEAL-01, CAL-01, AGENT-01, STAGING-02, WA-01.
-- **Blocked (7):** LOGIN-01, DATA-01, PAY-E2E, FUNNEL-E2E, DESIGN-01, GOOGLE-01, AGENT-02.
+- **Blocked (6):** LOGIN-01, DATA-01, PAY-E2E, FUNNEL-E2E, GOOGLE-01, AGENT-02.
+- **Done (1):** DESIGN-01.
 
 Some "open" tasks can start now but only finish after OT-STAGING-01 (AUTH-01, STORAGE-01, STRIPE-01, EMAIL-01).
 
@@ -83,8 +84,8 @@ Some "open" tasks can start now but only finish after OT-STAGING-01 (AUTH-01, ST
 | DEV-011 | DocuSeal redirect and webhook auth | P0 | proposed | DEV-010, D-03 | 06 | #15 |
 | DEV-012 | Payments pause keeps webhooks | P1 | proposed | DEV-010 | 06 | #17 |
 | DEV-013 | Reconciliation, disputes, partial refunds | P1 | proposed | DEV-010 | 06 | none |
-| DEV-020 | Design previews | P1 | proposed | none | 06 | none |
-| DEV-021 | Design system and shell | P1 | proposed | OT-DESIGN-01 | 06 | none |
+| DEV-020 | Design previews | P1 | done (#30) | none | 06 | none |
+| DEV-021 | Design system and shell | P1 | in review (draft PR) | OT-DESIGN-01 | 06 | none |
 | DEV-030 | Overview v2 | P1 | proposed | DEV-021 (soft) | 06 | none |
 | DEV-031 | Deal board | P1 | proposed | DEV-021 (soft) | 06 | none |
 | DEV-032 | Forecast view | P2 | proposed | D-14, DEV-031 | 06 | none |
