@@ -4,6 +4,34 @@ Newest first. Each entry records what changed, what was verified and how, what i
 
 Evidence labels: **confirmed** (a test or command in this repository showed it), **inferred** (follows from code that was read, not executed end to end), **unverified** (needs a live service or the owner).
 
+## 2026-12-10 (day): owner review of #38/#39; readiness policy; next roadmap batch
+
+### Owner review applied (PRs stay drafts; nothing merged)
+- **#38:** adds phone tests at 390×844 for the empty Projects page and the open More sheet. The bar sits flush at y=844, and every sheet item is visible above it.
+  - 820 and 1440 are pixel-identical to main.
+  - B-R10: Onboarding shows in the phone More sheet for owner and staff.
+  - The portal `color-scheme` change was reverted.
+- **#39:** one authoritative project-readiness policy (`server/ops/readiness.ts`) for the server, the candidate list and the onboarding gate.
+  - All four requirements are needed.
+  - Payment and countersign can be waived only by explicit per-requirement owner waivers (step-up, reason, audited).
+  - Legacy manual-onboarding approvals fail closed.
+  - Staff get 403 on create.
+  - A 14-state loop proves the screen and the server agree. CI is green.
+- **Conflict rule** (owner): #37/#38/#39 clash only in `PROGRESS.md` (keep every entry); #42/#38 clash in `browser.test.ts` (keep both tests).
+
+### New draft PRs
+| PR | What | Base | Migration |
+|---|---|---|---|
+| #48 | Appointment reminders (FG-065): 24 h and 2 h; both flags off; fixed template | main | none |
+| #49 | Connector approvals (N-02, FG-109): payload-bound `ad_change`/`publish`/`dns_change`; durable single-use tokens; encrypted per-client credentials | #45 | 0021 |
+| #50 | DEV-132 catalog-driven proposal options (server-priced; client picks one) | #47 | 0020 |
+
+**Review fix on #49:** a claimed authorization is now released for retry only when the provider refused before acting. A timeout or unknown error keeps it spent (fail closed), and unit tests cover both paths.
+
+### In progress
+- DEV-140/141: plan generation, dependencies, progress and health (on #50).
+- DEV-013: disputes, partial refunds and reconciliation (on main, 0023; job off by default).
+
 ## 2026-12-10 (overnight): Task Desk, client connectors, Academy practicals
 
 ### Draft PRs added (none merged; nothing deployed; no live provider, account or spend)
