@@ -49,6 +49,8 @@ describe('G3 pure rules', () => {
     const lie = s.byChannel.find((g) => g.channel === 'lie_prospecting')!;
     expect(lie).toMatchObject({ leads: 1, contacted: 0, medianSeconds: null, p90Seconds: null });
     expect(lie.within5Minutes.rate).toBeNull();
+    // Bulk-discovered LIE prospects stay out of the headline figures.
+    expect(s.overall).toMatchObject({ leads: 4, contacted: 3, notContacted: 1, medianSeconds: 300 });
     const empty = speedToLead([]);
     expect(empty.overall).toMatchObject({ leads: 0, contacted: 0, medianSeconds: null, p90Seconds: null });
     expect(empty.byChannel).toEqual([]);

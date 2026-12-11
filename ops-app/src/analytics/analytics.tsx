@@ -123,7 +123,7 @@ function duration(sec: number | null): string {
 function SpeedToLead({ s }: { s: any }) {
   const o = s.overall;
   return (
-    <Panel title="Speed to lead" wide support={<>Time from a lead’s creation (website inquiry, intake, manual lead or LIE prospect) to its first recorded contact attempt, for leads created in the period. Leads not contacted yet are counted, not timed. Target: within {s.targetSeconds / 60} minutes.</>}>
+    <Panel title="Speed to lead" wide support={<>Time from a lead’s creation (website inquiry, intake, manual lead or LIE prospect) to its first recorded contact attempt, for leads created in the period. Leads not contacted yet are counted, not timed. LIE prospects from discovery runs are listed by channel but left out of the headline figures. Target: within {s.targetSeconds / 60} minutes.</>}>
       <Facts rows={[
         ['Median', duration(o.medianSeconds), `${o.contacted} of ${o.leads} leads contacted`],
         ['90th percentile', duration(o.p90Seconds), '9 in 10 contacted leads were reached this fast or faster'],

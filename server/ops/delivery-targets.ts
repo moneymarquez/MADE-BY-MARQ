@@ -143,7 +143,7 @@ export async function setDeliveryTarget(ctx: Ctx, projectId: string, i: { milest
       return { ok: true, cleared: true };
     }
     const today = localDay(ctx.now(), ctx.cfg.scheduling.timezone);
-    if (!cur && i.targetOn < addDays(today, -1)) throw unprocessable('past_target', 'A new target cannot be in the past.');
+    if (!cur && i.targetOn < addDays(today, -1)) throw unprocessable('past_target', 'A new target cannot be more than a day in the past (one day allows for time zones).');
     const r = cur
       ? await c.query(`update ops.delivery_targets set target_on=$2, note=$3, version=version+1, set_by=$4, updated_at=now() where id=$1 returning version`, [cur.id, i.targetOn, note, m.id])
       : await c.query(`insert into ops.delivery_targets (organization_id, project_id, milestone_key, target_on, note, set_by) values ($1,$2,$3,$4,$5,$6) returning version`,

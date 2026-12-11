@@ -286,7 +286,9 @@ export function speedToLead(rows: LeadTiming[]) {
   }
   return {
     targetSeconds: SPEED_TARGET_SECONDS,
-    overall: speedGroup('All channels', rows),
+    // LIE prospects arrive in bulk from discovery runs, not as inquiries, so
+    // they appear per channel but stay out of the headline figures.
+    overall: speedGroup('All channels', rows.filter((r) => r.channel !== 'lie_prospecting')),
     byChannel: [...by.entries()].map(([k, v]) => speedGroup(k, v)).sort((a, b) => b.leads - a.leads || a.channel.localeCompare(b.channel)),
   };
 }

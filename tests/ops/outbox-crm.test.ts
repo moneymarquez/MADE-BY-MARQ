@@ -164,6 +164,11 @@ describeDb('outbox, deliveries, consent, imports', () => {
     ok(await owner.post(`/api/imports/${dry2.batchId}/apply`, {}));
     const lead = (await h.db.query(`select id from ops.leads where import_batch_id=$1`, [dry2.batchId])).rows[0];
     ok(await manager.post(`/api/leads/${lead.id}/contact-attempts`, { channel: 'phone', attemptedAt: new Date().toISOString() }));
+    // Another organization's owner, even with a fresh step-up, cannot touch this batch.
+    const otherOwner = await h.user('owner@other-crm.test', 'owner', { orgId: h.org2Id });
+    await otherOwner.stepUp();
+    expect((await otherOwner.post(`/api/imports/${dry2.batchId}/rollback`, {})).status).toBe(404);
+    expect((await h.db.query(`select status from ops.import_batches where id=$1`, [dry2.batchId])).rows[0].status).toBe('applied');
     const refused = await owner.post(`/api/imports/${dry2.batchId}/rollback`, {});
     expect(refused.status).toBe(409);
     expect(refused.body.error).toMatch(/contact attempts/);

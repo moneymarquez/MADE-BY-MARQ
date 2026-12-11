@@ -117,6 +117,7 @@ async function leadTimings(ctx: Ctx, orgId: string, p: Period) {
          (select min(x.attempted_at) from ops.lead_contact_attempts x where x.organization_id=$1 and x.lead_id=k.id and x.attempted_at >= k.created_at),
          (select min(coalesce(d.sent_at, d.queued_at)) from ops.deliveries d
            where k.client_id is not null and d.organization_id=$1 and d.client_id=k.client_id and d.kind in ('document','calendar_link','questionnaire_link','outreach')
+             and d.status in ('queued','sent','provider_confirmed')
              and coalesce(d.sent_at, d.queued_at) >= k.created_at),
          (select min(c.created_at) from ops.lie_call_attempts c join ops.lie_opportunities o on o.id=c.opportunity_id
            where k.client_id is not null and c.organization_id=$1 and o.client_id=k.client_id and c.created_at >= k.created_at)) "firstAttemptAt"
