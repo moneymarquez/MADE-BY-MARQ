@@ -26,6 +26,8 @@ GitHub Actions <https://github.com/moneymarquez/MADE-BY-MARQ/actions>.
 | Outreach and calling (W1) | Outreach home, channel dashboards, Find leads map, Lead Pool, neighborhoods, calling workspace | **0027, 0028** |
 | Analytics and Billing (W3) | four Analytics tabs, five Billing tabs, expenses, price versions, forecast | **0031** |
 | Team, dialing, portal, integrations (W4) | Team tabs, dialing permissions enforced on LIE routes, human onboarding, client portal v2 | **0032, 0033** |
+| Pitch results, portal authoring, staff dialing screens (G2) | pitch stats, portal authoring on the client record | no |
+| Proposal cost and margin, delivery targets, speed to lead (G3) | owner-only option costs, targets on the Scaling Map, speed to lead in Analytics, lead contact attempts | **0035** |
 
 The final list of new migration files is in §3 and is checked by
 `tests/ops/migrations.test.ts` (fresh apply → full rollback → re-apply).
@@ -49,6 +51,7 @@ Pending after this PR (on a database that already has 0001–0025):
 0031_analytics_billing    (W3: expenses, growth scopes/metrics/readings)
 0032_team_dialing         (W4: dialing policies, team onboarding, documents)
 0033_client_portal        (W4: portal reviews, tickets, messages, metrics)
+0035_g3_costs_targets_speed (G3: owner-only option costs, delivery targets, append-only lead contact attempts)
 ```
 
 Gaps in numbering (0026 and 0030 are unused) are fine: the runner
