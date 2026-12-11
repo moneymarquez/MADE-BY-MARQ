@@ -555,7 +555,7 @@ export async function buildOpsApp(deps: OpsAppDeps): Promise<FastifyInstance> {
 
   // ── Questionnaires (staff) ────────────────────────────────────────────
   route('GET', '/api/questionnaires', {}, (ctx) => qn.listTemplates(ctx));
-  route('POST', '/api/questionnaires', { body: z.object({ key: z.string().regex(/^[a-z0-9][a-z0-9-]{1,62}$/), name: shortText(), questions: z.array(z.object({ key: z.string().max(41), prompt: shortText(500), type: z.enum(['text', 'long', 'number', 'choice', 'contact']), category: z.string().max(80).optional(), options: z.array(z.string().max(200)).max(20).optional(), required: z.boolean().optional() })).min(1).max(80) }) },
+  route('POST', '/api/questionnaires', { body: z.object({ key: z.string().regex(/^[a-z0-9][a-z0-9-]{1,62}$/), name: shortText(), questions: z.array(z.object({ key: z.string().max(41), prompt: shortText(500), type: z.enum(['text', 'long', 'number', 'choice', 'contact', 'palette', 'upload']), category: z.string().max(80).optional(), options: z.array(z.string().max(200)).max(20).optional(), required: z.boolean().optional() })).min(1).max(80) }) },
     (ctx, { body }) => qn.createVersion(ctx, body.key, body.name, body.questions));
   route('POST', '/api/questionnaires/versions/:id/publish', { params: idParams, body: empty.optional() }, (ctx, { params }) => qn.publishVersion(ctx, params.id));
   route('POST', '/api/engagements/:id/questionnaire-links', { params: idParams, body: z.object({ contactId: uuid, versionId: uuid.optional() }) }, (ctx, { params, body }) => qn.createLink(ctx, params.id, body.contactId, body.versionId));

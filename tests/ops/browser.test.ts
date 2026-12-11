@@ -1099,24 +1099,15 @@ const VIEWPORTS = [
     await ctx.close();
   }, 120_000);
 
-  it('public questionnaire autosaves and submits without an account', async () => {
+  it('an older questionnaire link opens the one-question-at-a-time page without an account', async () => {
     const ctx = await browser.newContext({ bypassCSP: true, viewport: { width: 820, height: 1180 } });
     const page = await ctx.newPage();
+    // Links sent before the new page point at portal.html#/q/<token>; the same token opens questionnaire.html.
     const resp = await page.goto(`${ORIGIN}/portal.html#/q/${qToken}`);
     expect(resp!.headers()['content-security-policy']).toMatch(/script-src 'self'/);
-    await shown(page.getByRole('heading', { name: 'Business questionnaire' }));
-    await axe(page, 'questionnaire');
-    const inputs = page.locator('form input:not([type=file]), form textarea, form select');
-    const n = await inputs.count();
-    for (let i = 0; i < n; i++) {
-      const el = inputs.nth(i);
-      const tag = await el.evaluate((e: { tagName: string }) => e.tagName);
-      if (tag === 'SELECT') await el.selectOption({ index: 1 });
-      else await el.fill((await el.getAttribute('type')) === 'number' ? '5' : 'answer');
-    }
-    await shown(page.getByText(/last saved/));
-    await page.getByRole('button', { name: 'Submit answers' }).click();
-    await shown(page.getByText('Thank you — your answers are in.'));
+    await page.waitForURL(`${ORIGIN}/questionnaire.html#/q/${qToken}`);
+    await shown(page.getByRole('heading', { name: 'Business questionnaire', level: 1 }));
+    await axe(page, 'questionnaire (older link)');
     await ctx.close();
   }, 60_000);
 

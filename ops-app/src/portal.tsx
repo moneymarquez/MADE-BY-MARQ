@@ -15,7 +15,7 @@ import { ApiError, Failure, Field, Loading, View, day, get, label, money, post, 
 function App() {
   const [route] = useHashRoute();
   const q = /^\/q\/([A-Za-z0-9_-]{20,100})$/.exec(route)?.[1];
-  if (q) return <Questionnaire token={q} />;
+  if (q) return <OldQuestionnaireLink token={q} />;
   const lq = /^\/lq\/([A-Za-z0-9_-]{20,100})$/.exec(route)?.[1];
   if (lq) return <LieQuestionnaire token={lq} />;
   return <Portal route={route} />;
@@ -187,56 +187,12 @@ function OnboardingItem({ it, onDone }: { it: any; onDone: () => void }) {
   );
 }
 
-// ── Questionnaire (public, token-scoped) ────────────────────────────────
-interface Q { key: string; prompt: string; type: 'text' | 'long' | 'number' | 'choice' | 'contact'; options?: string[]; required?: boolean; category?: string }
-
-function Questionnaire({ token }: { token: string }) {
-  const [r, reload] = useResource<{ questions: Q[]; answers: Record<string, string>; status: string; expiresAt: string }>(`/api/q/${token}`);
-  const [answers, setAnswers] = useState<Record<string, string>>({});
-  const [saved, setSaved] = useState<string | null>(null);
-  const [done, setDone] = useState(false);
-  const a = useAction();
-  useEffect(() => { if (r.state === 'ready') setAnswers(r.data.answers ?? {}); }, [r]);
-  // Autosave a moment after typing stops; the server keeps only known questions.
-  useEffect(() => {
-    if (r.state !== 'ready' || r.data.status !== 'draft' || done) return;
-    const t = setTimeout(() => {
-      post(`/api/q/${token}/autosave`, { answers }).then(() => setSaved(new Date().toLocaleTimeString()), () => setSaved(null));
-    }, 1200);
-    return () => clearTimeout(t);
-  }, [answers, r, token, done]);
-  const submit = (e: FormEvent) => {
-    e.preventDefault();
-    void a.run(async () => { await post(`/api/q/${token}/submit`, { answers }); setDone(true); });
-  };
-  return (
-    <main id="main" className="center narrow">
-      <p className="brand">Made by Marq</p>
-      <h1>Business questionnaire</h1>
-      <View r={r} retry={reload} loading="Loading your questionnaire">
-        {(d) => done || d.status === 'submitted' ? (
-          <div className="note ok" role="status"><p className="state-title">Thank you — your answers are in.</p><p>We will review them before we meet. You can close this page.</p></div>
-        ) : (
-          <form onSubmit={submit} className="stack">
-            <p className="muted small">Your answers save automatically{saved ? ` (last saved ${saved})` : ''}. This link expires {day(d.expiresAt)}.</p>
-            {d.questions.map((q) => (
-              <Field key={q.key} label={`${q.prompt}${q.required ? ' (required)' : ''}`}>
-                {q.type === 'long' ? <textarea rows={4} required={q.required} value={answers[q.key] ?? ''} onChange={(e) => setAnswers({ ...answers, [q.key]: e.target.value })} />
-                  : q.type === 'choice' ? (
-                    <select required={q.required} value={answers[q.key] ?? ''} onChange={(e) => setAnswers({ ...answers, [q.key]: e.target.value })}>
-                      <option value="">Choose…</option>
-                      {(q.options ?? []).map((o) => <option key={o}>{o}</option>)}
-                    </select>
-                  ) : <input type={q.type === 'number' ? 'number' : 'text'} required={q.required} value={answers[q.key] ?? ''} onChange={(e) => setAnswers({ ...answers, [q.key]: e.target.value })} />}
-              </Field>
-            ))}
-            <button type="submit" disabled={a.busy}>{a.busy ? 'Sending…' : 'Submit answers'}</button>
-          </form>
-        )}
-      </View>
-      {a.node}
-    </main>
-  );
+// ── Questionnaire links made before the one-question-at-a-time page ─────
+// Older links point at portal.html#/q/<token>; the same token opens the new
+// page (questionnaire.html), so nothing the client already typed is lost.
+function OldQuestionnaireLink({ token }: { token: string }) {
+  useEffect(() => { window.location.replace(`/questionnaire.html#/q/${token}`); }, [token]);
+  return <main className="portal"><p>Opening your questionnaire…</p></main>;
 }
 
 createRoot(document.getElementById('root')!).render(<StrictMode><App /></StrictMode>);

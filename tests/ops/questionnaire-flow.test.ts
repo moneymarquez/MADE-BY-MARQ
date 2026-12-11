@@ -193,6 +193,15 @@ describeDb('questionnaire flow: one at a time, palette, uploads, team entry', ()
     expect((await other.get(`/api/onboarding/profiles/${e}/questionnaire-entries`)).status).toBe(404);
   });
 
+  it('owner-built questionnaires can use palette and upload questions', async () => {
+    const tpl = ok(await owner.post('/api/questionnaires', { key: `brand-${Date.now()}`, name: 'Brand', questions: [
+      { key: 'colors', prompt: 'Which colors feel like your brand?', type: 'palette' },
+      { key: 'logo', prompt: 'Upload your logo', type: 'upload' },
+    ] }));
+    expect(tpl.id).toBeTruthy();
+    expect((await owner.post('/api/questionnaires', { key: `bad-${Date.now()}`, name: 'Bad', questions: [{ key: 'x', prompt: 'X', type: 'video' }] })).status).toBe(400);
+  });
+
   it('team entry refuses unpublished versions and enforces required answers', async () => {
     const { e } = await profileWithLink();
     const tpl = ok(await owner.post('/api/questionnaires', { key: `phone-${n}`, name: 'Phone', questions: [{ key: 'goal', prompt: 'What is your main goal?', type: 'text', required: true }] }));
