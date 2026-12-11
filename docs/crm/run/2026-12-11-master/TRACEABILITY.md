@@ -13,6 +13,11 @@ V) has one row. Status words:
 "Done" never means deployed, live or verified on the owner's device. Nothing
 in this run was deployed, merged, sent, charged or switched on.
 
+**Run 2 (Dec 11, after PR #66 merged)** updates rows in place. Run 2 work is
+on `claude/new-session-y02hvu`; its workstream reports are in
+`docs/crm/run/2026-12-11-run2/` (ws-a … ws-i) and its owner-only actions are
+listed in `docs/crm/run/2026-12-11-run2/HANDOFF.md`.
+
 Workstream files: W0 lead (this folder), W1 `ws-1.md`, W2 `ws-2.md`, W3
 `ws-3.md`, W4 `ws-4.md` hold the per-row file and test detail.
 
@@ -38,7 +43,7 @@ Workstream files: W0 lead (this folder), W1 `ws-1.md`, W2 `ws-2.md`, W3
 | MB-2.1 | Real MBM script wordmark, white, charcoal sans-serif headings, gold accent | MB §2, V brand | W0 | Done | `ui/home.tsx` header uses `assets/wordmark-charcoal.png`; `.mbm-page` headings sans-serif (`home-layout.css`) | — |
 | MB-2.2 | 16px card padding, 8px title/support, 24px section gaps; readable wrapping | MB §2, V spacing | all | Partial | Applied to the new shell and new screens; older screens inside the shell keep their DEV-021 cards (see W1–W4 notes) | — |
 | MB-2.3 | No simulated device frames, status bars, floating orb | MB §2 | W0 | Done | None in the app or preview | — |
-| MB-2.4 | Switches (green/gray) for permissions/settings; no strikethrough | MB §2, V switches | W4, W3 | Partial | Dialing permissions use `role=switch` controls (`ops-app/src/team/ui.tsx`, keyboard-tested in `browser-team.test.ts`); Analytics "Include practice data" is a switch. Older screens (Team → People "My onboarding" checklist, some legacy forms) still use checkboxes | — |
+| MB-2.4 | Switches (green/gray) for permissions/settings; no strikethrough | MB §2, V switches | W4, W3 | Done | Every on/off setting is a green/gray `role=switch`: dialing permissions (`team/ui.tsx`), and in run 2 the shared `ui/switch.tsx` for qualification auto-start, Academy self-verify and evidence-required, Scaling Map practice data, and the call-booking Meet/invitation options. Checklists, multi-select pickers and confirmations stay checkboxes (they are not settings). No strikethrough anywhere (calendar cancelled rows are muted). Tests: `browser-team.test.ts`, `browser-lead2.test.ts` (keyboard toggle + save), `browser-analytics.test.ts` | — |
 | MB-2.5 | Accessible names, focus, contrast, keyboard, reduced motion, honest states | MB §2 | all | Done (shell) | axe at 390/820/1440 in `tests/ops/browser.test.ts`; skip link; focus return on drawer close; focusable wide tables (`lib.tsx` Table) | — |
 | MB-2.6 | Two layouts only: phone and desktop command center (iPad = desktop) | MB §2 | W0 | Done | `useLayout` in `ui/home.tsx` (≥700px = desktop); test "iPad and desktop: command-center sidebar…" | — |
 | MB-2.7 | Installable PWA: manifest, icons, standalone, secure SW + update handling, no private data cached | MB §2 | W0 | Done | `ops-app/public/manifest.webmanifest`, `sw.js` (caches only `/assets/` and icons; never `/api/` or page HTML), `offline.html`, `ui/pwa.tsx` update bar; `server/static.ts` no-cache for sw/manifest; browser test checks manifest, icons, headers | OT-PWA-01: install on the iPad home screen and confirm desktop layout |
@@ -49,7 +54,7 @@ Workstream files: W0 lead (this folder), W1 `ws-1.md`, W2 `ws-2.md`, W3
 | MB-2.12 | Test phone 375/390/430, iPad portrait/landscape/split, desktop 1280/1440/wide | MB §2 | W0 | Done | `tests/ops/browser-screens.test.ts` at 375, 390, 430, 820, 1180, 1440 and 1920 (11 screens each: no sideways scroll, correct layout, axe); iPad split view is covered by the 820/1180 widths and container queries | OT-PWA-01 (real iPad) |
 | MB-2.13 | Global nav: Overview, Outreach, Clients (Onboarding, Studio, Billing), Analytics, Team | MB §2 | W0 | Done | `ui/nav.ts`; test asserts exact order per role | — |
 | MB-2.14 | Hamburger left, centered script logo, black bot icon before profile; no bottom bar | MB §2 | W0 | Done | `HomeShell`; test asserts no bottom bar and nothing pinned at the bottom | — |
-| MB-2.15 | Bot opens AI workspace; profile → settings/integrations; Calendar from Overview | MB §2 | W0/W4 | Partial | Bot and profile done; Integrations page in W4; Calendar is the Overview "Today's schedule" | — |
+| MB-2.15 | Bot opens AI workspace; profile → settings/integrations; Calendar from Overview | MB §2 | W0/W4 | Done | Bot opens the AI workspace; profile menu → Settings and layout, Integrations, Profile and team, Calendar, Approvals. Run 2: team calendar `/app/overview/calendar` (`ops-app/src/ui/calendar.tsx`, `GET /api/calendar` in `server/ops/dashboard.ts`), linked from Overview's empty Today's schedule and the profile menu; managers see everyone's, staff their own. Tests: `calendar.test.ts`, `browser-lead2.test.ts`, `browser.test.ts` | — |
 | MB-2.16 | Scaling Map/Task Desk/Projects nested in Studio; Academy in Team and AI analytics | MB §2 | W0/W2/W4 | Partial | Nav nesting done; Studio landing W2; Academy placement W4/W3 | — |
 | MB-2.17 | Client portal separate four-tab navigation | MB §2, §10 | W4 | Done | `ops-app/src/portal-home.tsx` Home/Progress/Numbers/Help with phone bottom nav; `browser-team.test.ts` (390 and 1280, axe) | — |
 
@@ -220,7 +225,7 @@ Workstream files: W0 lead (this folder), W1 `ws-1.md`, W2 `ws-2.md`, W3
 | MB-13.11 | `SalesHome` + rep-scoped GET | MB §13 | W4 | Done | `ops-app/src/team/SalesHome.tsx`, `/api/team/sales-home`; tests: `team-dialing.test.ts` sales home | Lead/W0: mount `SalesHome` for sales staff |
 | MB-13.12 | Staff Overview is a role-specific workspace, not the owner dashboard | MB §13 | W4 | Done | `ops-app/src/staffhome.tsx` (sales home for sales/no track, own Task Desk work otherwise, welcome walkthrough until saved); `browser-home.test.ts` staff test | — |
 | MB-13.13 | New hire in review completes onboarding inside the review gate | MB §13 | W4 | Done | `ops.tsx` Gate + `MyOnboarding`; `browser-team.test.ts` review gate test; server `team-dialing.test.ts` | — |
-| MB-13.14 | Dialing capabilities enforced on every LIE request | MB §13 | W4 + lead + G2 | Partial | Server: `server/ops/lie-dialing.ts` (8 capabilities with scope) + `tests/ops/lie-dialing.test.ts` (10). UI: staff screens hide or explain what a rep lacks (`ops-app/src/outreach/perm.tsx`, `browser-g2.test.ts`). Left: `offer_discounts` (no route takes a discount); questionnaire-builder buttons in `lie-call.tsx` still show (server refuses) | — |
+| MB-13.14 | Dialing capabilities enforced on every LIE request | MB §13 | W4 + lead + G2 | Done | Server: `server/ops/lie-dialing.ts` (8 capabilities with scope) + `tests/ops/lie-dialing.test.ts`. Run 2: a quoted price below the offer's opening price is a discount and needs `offer_discounts` within the rep's limit (`lie-routes.ts` `discountPercent`); the questionnaire builder is locked without `send_proposals` (`lie-call.tsx`). UI: `ops-app/src/outreach/perm.tsx`, `browser-g2.test.ts` | — |
 | MB-13.15 | Compensation | MB §13 | W4 | Blocked | No compensation table; shows "Not available" | Decide where compensation is recorded |
 
 ## §14 Academy and global AI workspace
