@@ -108,7 +108,7 @@ const VIEWPORTS = [
       const page = await ctx.newPage();
       await signIn(page, 'owner@ui.test');
       await expect.poll(() => navNames(page)).toEqual(['Overview', 'Outreach', 'Onboarding', 'Studio', 'Projects', 'Scaling Map', 'Task Desk', 'Billing', 'Analytics', 'Team']);
-      for (const s of ['overview', 'overview/inbox', 'outreach/pipeline', 'outreach/leads', 'onboarding', 'studio', 'projects', 'scaling-map', 'taskdesk', 'billing', 'team', 'analytics']) {
+      for (const s of ['overview', 'overview/inbox', 'overview/calendar', 'outreach/pipeline', 'outreach/leads', 'onboarding', 'studio', 'projects', 'scaling-map', 'taskdesk', 'billing', 'team', 'analytics']) {
         await page.goto(`${ORIGIN}/app/${s}`);
         await page.locator('main [role=status]').first().waitFor({ state: 'detached', timeout: 5000 }).catch(() => {});
         await page.waitForLoadState('networkidle');

@@ -37,6 +37,7 @@ import { ProjectMap } from './studio/map';
 import { LIE_TABS, LieOrigin, LieTab, isLieTab } from './lie';
 import { OutreachSection, isOutreachRoute } from './outreach';
 import { PortalAuthoring } from './portal-authoring';
+import { CalendarPage } from './ui/calendar';
 
 // Internal operations app. Seven sections; the nav and every screen are
 // filtered by role here for clarity, and enforced again by the server on
@@ -176,8 +177,8 @@ function AppShell({ me, route, go, refresh }: { me: Me; route: string; go: (r: s
   const dashboard = section === 'overview' && !rest[0];
   const navKey = section === 'overview' ? 'overview' : section;
   useEffect(() => { heading.current?.focus(); window.scrollTo(0, 0); }, [section, rest[0]]);
-  const title = section === 'overview' && rest[0] === 'inbox' ? 'Approvals and inbox' : current?.label ?? 'Not found';
-  const eyebrow = section === 'overview' && rest[0] === 'inbox' ? 'Overview' : current ? groupOf(current.key) : null;
+  const title = section === 'overview' && rest[0] === 'inbox' ? 'Approvals and inbox' : section === 'overview' && rest[0] === 'calendar' ? 'Calendar' : current?.label ?? 'Not found';
+  const eyebrow = section === 'overview' && (rest[0] === 'inbox' || rest[0] === 'calendar') ? 'Overview' : current ? groupOf(current.key) : null;
   return (
     <HomeShell user={user} allowed={allowed} current={NAV_INDEX[navKey] ? navKey : ''} initialAgentId={agent && /^[0-9a-f-]{36}$/i.test(agent) ? agent : null}
       signOut={() => { clearOfflineCache(); void post('/api/auth/logout').finally(() => window.location.assign('/login')); }}>
@@ -235,7 +236,7 @@ function StepUp({ email }: { email: string }) {
 
 function Section({ name, rest, me, go, refresh }: { name: string; rest: string[]; me: Me; go: (r: string) => void; refresh: () => void }) {
   switch (name) {
-    case 'overview': return <Overview me={me} />;
+    case 'overview': return rest[0] === 'calendar' ? <CalendarPage /> : <Overview me={me} />;
     case 'studio': return <StudioSection rest={rest} role={me.membership!.role as 'owner' | 'manager' | 'staff'} />;
     case 'scaling-map': return rest[0] === 'project' && rest[1] ? <ProjectMap key={rest[1]} id={rest[1]} view={rest[2]} owner={me.membership!.role === 'owner'} /> : <ScalingMap rest={rest} />;
     case 'outreach': return isOutreachRoute(rest) ? <OutreachSection rest={rest} role={me.membership!.role} /> : rest[0] === 'client' && rest[1] ? <ClientDetail id={rest[1]} me={me} go={go} /> : <Crm tab={rest[0] ?? 'pipeline'} me={me} go={go} />;

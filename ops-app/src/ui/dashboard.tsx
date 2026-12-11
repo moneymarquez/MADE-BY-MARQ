@@ -138,7 +138,7 @@ export function Dashboard({ data, firstName, now = new Date() }: { data: Dashboa
         <ul className="mbm-card mbm-list mbm-tall">
           {data.schedule.length ? data.schedule.map((s) => (
             <Row key={s.id} href={s.href} icon={<HIcon name="calendar" size={26} />} title={s.title} sub={<>{clock(s.startsAt, data.timezone)} · {s.clientName}</>} />
-          )) : <Row href="/app/team#calendar" icon={<HIcon name="calendar" size={26} />} title="Nothing scheduled today" sub="Booked calls and meetings show here." className="mbm-empty" />}
+          )) : <Row href="/app/overview/calendar" icon={<HIcon name="calendar" size={26} />} title="Nothing scheduled today" sub="Booked calls and meetings show here." className="mbm-empty" />}
         </ul>
       </section>
 

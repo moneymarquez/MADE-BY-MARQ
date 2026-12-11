@@ -1,0 +1,14 @@
+.mbm-cal-bar { flex-wrap: wrap; align-items: end; gap: 8px; }
+.mbm-cal-span { display: inline-flex; align-items: center; gap: 8px; margin-left: auto; }
+.mbm-cal-day { margin-top: 8px; }
+.mbm-cal-list { list-style: none; margin: 8px 0 0; padding: 0; }
+.mbm-cal-list li { display: grid; grid-template-columns: minmax(96px, auto) 1fr auto; gap: 12px; align-items: start; padding: 12px 16px; border-top: 1px solid rgba(0, 0, 0, 0.08); }
+.mbm-cal-list li:first-child { border-top: 0; }
+.mbm-cal-time { font-variant-numeric: tabular-nums; font-weight: 600; white-space: nowrap; }
+.mbm-cal-what { display: flex; flex-direction: column; gap: 2px; min-width: 0; overflow-wrap: anywhere; }
+.mbm-cal-off .mbm-cal-what a { text-decoration: line-through; }
+@media (max-width: 480px) {
+  .mbm-cal-span { margin-left: 0; }
+  .mbm-cal-list li { grid-template-columns: 1fr auto; }
+  .mbm-cal-time { grid-column: 1 / -1; }
+}

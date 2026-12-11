@@ -946,6 +946,7 @@ export async function buildOpsApp(deps: OpsAppDeps): Promise<FastifyInstance> {
   route('GET', '/api/overview', {}, (ctx) => an.overview(ctx));
   // Home dashboard (owner-approved design, Dec 11) and its one setting.
   route('GET', '/api/dashboard', {}, (ctx) => dash.dashboard(ctx));
+  route('GET', '/api/calendar', { query: z.object({ from: z.string().max(10).optional(), days: z.coerce.number().int().optional() }).strict() }, (ctx, { query }) => dash.calendar(ctx, query));
   route('PUT', '/api/dashboard/settings', { body: z.object({ dailyCallGoal: z.number().int().min(1).max(200) }).strict() }, (ctx, { body }) => dash.saveDashboardSettings(ctx, body));
   const range = z.object({ from: iso, to: iso, includeDemo: z.enum(['true', 'false']).optional(), currency: z.string().length(3).optional() });
   route('GET', '/api/analytics', { query: range }, async (ctx, { query }) => {
