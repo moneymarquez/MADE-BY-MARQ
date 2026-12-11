@@ -1,4 +1,4 @@
-# Run 2 handoff (Dec 11, 2026) — DRAFT, updated as workstreams land
+# Run 2 handoff (Dec 11, 2026)
 
 Run 2 started from `main` at `346c090` (PR #66 merged) on branch
 `claude/new-session-y02hvu`. Nothing in this run was deployed, merged, sent,
@@ -44,4 +44,46 @@ can do.
 
 ## 3. Workstreams
 
-See `README.md` in this folder and each `ws-*.md` report.
+Thirteen workstreams (A–M) ran in separate worktrees and were merged here.
+See `README.md` for scope and `ws-*.md` for each report. J–M were started
+after the independent review to close the gaps A–I left
+(`REVIEW.md` has every finding and its disposition).
+
+## 4. Verification
+
+- Full suite (`npx vitest run tests/ops`, after `npm run build:ops`): **@@FULL@@**.
+- Both typechecks clean; lint has no errors (existing warnings only).
+- `migrations.test.ts` applies 0001–0046 to an empty database, rolls every one back and applies them again.
+- Backup and restore drill tests pass against local Postgres 16 with every migration.
+- Screenshots: `screens/` (390, 820, 1440; every main screen).
+- Independent review: no blockers; 13 of 14 findings fixed (REVIEW.md).
+
+## 5. What is still not built, and why
+
+| Gap | Why | Who |
+|---|---|---|
+| Live ad launch, live keyword/rank data, Search Console/Analytics/Business Profile sync, GitHub commits in Client development, OAuth callbacks that store connector credentials | Each needs a chosen provider account and a verified live adapter; nothing live may be activated without approval | Owner chooses (OT-ADS-01, OT-CONN-01), then code per provider |
+| Live workflow execution (Automation) | Needs a runtime or deployment target, an owner spend decision | Owner, then code |
+| Rich guided content (videos, per-step screenshots) and the two original catalogs | The source documents were never provided | OT-BRIEF-01 |
+| EcoDeMarq billing history | Import forbidden without approval | OT-FIN-02 |
+| Deleting an uploaded design image; deliverable download links in Client development; SEO screens labelling scheduled runs | Small follow-ups found while building (ws-l, ws-k) | Code, next run |
+| A live Academy evaluation that fails partway does not book the calls already made | Needs the evaluation id before the first call; bounded by the 500-cent ceiling | Code, next run |
+| Backfill of practice runs and workspace reviews decided before workstream J | A one-off data fix, not written | Code, after deploy if wanted |
+| Payouts, push/email/text notifications, interview invitations | Sending and paying stay off by instruction | Owner decision |
+
+## 6. Owner actions, in order
+
+The register (`ops/owner-tasks/README.md`) has the exact steps for each.
+
+1. Review the run-2 draft PR and its screenshots (OT-DESIGN-04). Merge when satisfied.
+2. Deploy: backup, staging first, `migrate` (0036–0046), smoke tests in `DEPLOY.md`, then production (OT-DEPLOY-01). Dokploy and GitHub Actions (<https://github.com/moneymarquez/MADE-BY-MARQ/actions>).
+3. Right after deploying: each rep's dialing permissions and each person's compensation plan; confirm the two commission rules (OT-TEAM-01).
+4. Decisions that unlock built features, in any order:
+   - AI model account, monthly limit and prices (OT-AGENT-01; Anthropic console <https://console.anthropic.com>), then certify agents (OT-ACAD-01).
+   - Speech-to-text provider for voice notes (OT-VOICE-01).
+   - PageSpeed key for real SEO audits (OT-SEO-01; <https://console.cloud.google.com/apis/library/pagespeedonline.googleapis.com>).
+   - Ad and analytics accounts (OT-ADS-01).
+   - Billing history: import or start fresh (OT-FIN-02).
+   - Send the redesign brief and the two catalogs (OT-BRIEF-01).
+5. Production readiness: backups on the host with a real bucket (OT-BACKUP-01).
+

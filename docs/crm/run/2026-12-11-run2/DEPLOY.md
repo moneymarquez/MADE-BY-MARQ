@@ -12,7 +12,7 @@ Dokploy URL) · GitHub Actions <https://github.com/moneymarquez/MADE-BY-MARQ/act
 
 ## 1. Migrations
 
-Pending after this PR, on a database that already has 0001–0035 (run 1):
+Pending after this PR, on a database that already has 0001–0035 (run 1). Workstreams J and M added no migration:
 
 ```
 0036_agent_runtime              (A: run lifecycle, budget caps, knowledge library, evaluations, revocations)
@@ -24,6 +24,8 @@ Pending after this PR, on a database that already has 0001–0035 (run 1):
 0042_seo_studio                 (G: sites, audits, findings, keywords, observations, listings, monitors)
 0043_guided_work                (H: generated questionnaires and plans, guide progress, task authorizations, registry facts)
 0044_outreach_people_money      (I: places, website evidence, lead stages, recruitment, partners, commissions, compensation)
+0045_scheduled_seo_monitors     (K: SEO monitor runs and observations may be recorded by the scheduler; trigger column)
+0046_studio_assets_dev          (L: design image uploads; project repository address)
 ```
 
 Each has a `.down.sql`. `tests/ops/migrations.test.ts` applies all of them to
@@ -58,6 +60,17 @@ Secrets go in Dokploy's environment settings, never in the repository or chat.
 - **Worker tick** (every 10 minutes) now also: queues Growth Manager checks,
   purges voice audio past its retention, and runs the marketing
   underperformance rules (drafts and attention items only).
+- **Worker tick** also runs due SEO monitors (one per organization at a
+  time; real-site PageSpeed only once OT-SEO-01 is done) and clears expired
+  receptionist test transcripts. A failing periodic job is logged and the
+  others still run.
+- **Reviewing an AI draft** in the AI workspace or a War Room now also
+  decides the agent run (and the reverse). Rejecting needs a reason.
+  Verifying a practical moves its practice run to accepted or rejected.
+- **Commissions:** refunds and lost disputes reverse exactly what the
+  payment earned; one payee per client. See ws-m.md.
+- **Live model evaluations** are owner-only, need agent actions on, and
+  stop above 500 cents; their cost is in the ledger.
 - **Taking over a job** now also cancels the agent runs queued on it and asks
   running ones to stop.
 - **Owner approval queue** can decide marketing launch requests; approving
@@ -67,6 +80,8 @@ Secrets go in Dokploy's environment settings, never in the repository or chat.
 
 | Check | Expected |
 |---|---|
+| Studio → a client → Design → Edit → Images | "Upload an image"; a renamed text file is refused |
+| Studio → a client → Backend → Client development | "No repository connected — connect GitHub in Connectors (OT-CONN-01)" until a repository is recorded |
 | Profile → Calendar | agenda of booked calls; staff see only their own |
 | Team → AI workforce | runs, budgets and pause switches; no run starts without a certified agent |
 | Team → Academy | knowledge library, evaluations, rollback, revocations |

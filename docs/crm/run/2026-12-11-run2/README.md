@@ -24,6 +24,10 @@ Each workstream runs in its own worktree. It owns its files, and touches a share
 | G | SEO Studio: audits with evidence, keywords, local SEO, page meta drafts, competitors, performance (MB-7.5 SEO) | 0042 | 3217 |
 | H | Adaptive questionnaire generation, business plan generation, Explain and Guided Mode, Task Desk details, authorization verification and dependency resumption, registry fields (MB-6.4, 7.8, 9.3, 9.5, 9.9, 9.10 app side) | 0043 | 3218 |
 | I | Outreach: city and radius search, speed-to-lead stages and the contact-attempt button, recruitment and CAC analytics, referral commissions and compensation records, "confirmed no website" (MB-4.6, 4.10, 5.5, 8.9, 13.15) | 0044 | 3219 |
+| J | Agent run stage follows AI-workspace review and practical verification (after review) | — | 3221 |
+| K | SEO monitors and receptionist transcript retention on the worker tick; isolated periodic jobs | 0045 | — |
+| L | Design Studio image upload; Backend Studio Client development view | 0046 | 3222 |
+| M | Review fixes: commission claw-back and disputes, one payee per client, model cost accounting | — | — |
 | Lead | Global design corrections, navigation links, dialing UI gaps, docs, integration, review, CI (MB-1.2, 1.3, 2.2, 2.4, 2.15, 2.16, 13.14, 15.x) | — | — |
 
 ## Shared scaffolding (lead, before the workstreams start)
