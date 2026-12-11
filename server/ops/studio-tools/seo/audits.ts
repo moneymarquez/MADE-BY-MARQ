@@ -49,7 +49,9 @@ const forCompare = (r: RunRow): RunForCompare => ({ id: r.id, status: r.status, 
 
 /** Runs one audit of one site and records it, its issues and any attention
  *  items. Used by the Audits tab and by monitors (inside their own lock). */
-export async function executeAudit(ctx: Ctx, m: MembershipRef, p: ProjectRef, site: SiteRow, o: { strategy: Strategy; trigger: 'manual' | 'monitor'; monitorId?: string | null; key: string; contentWatch?: boolean }) {
+/** `m` is the member who started the audit, or `{ organizationId, id: null }`
+ *  for a scheduled monitor run (the worker; allowed for trigger 'monitor' only). */
+export async function executeAudit(ctx: Ctx, m: Pick<MembershipRef, 'organizationId'> & { id: string | null }, p: ProjectRef, site: SiteRow, o: { strategy: Strategy; trigger: 'manual' | 'monitor'; monitorId?: string | null; key: string; contentWatch?: boolean }) {
   const prior = await one<{ id: string; status: string }>(ctx.db, `select id, status from ops.seo_audit_runs where organization_id=$1 and idempotency_key=$2`, [m.organizationId, o.key]);
   if (prior) return { runId: prior.id, status: prior.status, replayed: true, attention: 0 };
   const choice = chooseAuditor(ctx, site.url);

@@ -66,7 +66,7 @@ export async function recordObservation(ctx: Ctx, projectId: string, i: Observat
   return r;
 }
 
-export async function insertObservation(ctx: Ctx, w: { orgId: string; clientId: string; projectId: string; by: string },
+export async function insertObservation(ctx: Ctx, w: { orgId: string; clientId: string; projectId: string; by: string | null },
   i: ObservationInput & { sourceKind: 'provider' | 'owner_entry'; providerMode: 'fixture' | 'live' | null }, q: Queryable = ctx.db) {
   try {
     return (await one<{ id: string }>(q, `insert into ops.seo_observations (organization_id, client_id, project_id, kind, keyword_id, site_id, listing_id, location, period_start, period_end, observed_on, value, source_kind, source, provider_mode, recorded_by)

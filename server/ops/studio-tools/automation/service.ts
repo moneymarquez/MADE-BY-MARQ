@@ -1,5 +1,5 @@
 import type { Ctx, MembershipRef } from '../../context';
-import { many, one, tx, type Queryable, type Tx } from '../../db';
+import { many, one, tx, type Db, type Queryable, type Tx } from '../../db';
 import { audit } from '../../audit';
 import { clientScope, internal, requireOwnerStepUp } from '../../authz';
 import { conflict, denied, invalid, notFound } from '../../errors';
@@ -334,14 +334,45 @@ export async function automationDashboard(ctx: Ctx) {
 }
 
 // ── Receptionist ───────────────────────────────────────────────────────
+/** Clears kept test transcripts older than their configuration's retention
+ *  days, in one organization (optionally one configuration). Idempotent:
+ *  a cleared transcript is null and never matches again. */
+async function clearExpiredTranscripts(q: Queryable, orgId: string, now: Date, configId: string | null = null) {
+  return many<{ id: string; project_id: string }>(q, `update ops.receptionist_tests t set transcript=null from ops.receptionist_configs c
+      where t.organization_id=$1 and c.organization_id=$1 and c.id=t.config_id and ($3::uuid is null or c.id=$3) and t.transcript is not null
+        and t.created_at < $2::timestamptz - make_interval(days => coalesce((c.config->'recording'->>'retentionDays')::int, 30))
+      returning t.id, c.project_id`, [orgId, now.toISOString(), configId]);
+}
+
+/** Scheduled retention from the worker's periodic tick: every organization,
+ *  one at a time, each in its own transaction. Audited as the system, one
+ *  event per project with a count (no transcript content). */
+export async function purgeExpiredReceptionistTranscripts(db: Db, now: Date) {
+  const orgs = await many<{ id: string }>(db, `select id from ops.organizations order by id`);
+  let cleared = 0;
+  for (const o of orgs) {
+    cleared += await tx(db, async (c) => {
+      const rows = await clearExpiredTranscripts(c, o.id, now);
+      const byProject = new Map<string, number>();
+      for (const r of rows) byProject.set(r.project_id, (byProject.get(r.project_id) ?? 0) + 1);
+      for (const [projectId, n] of byProject) {
+        await audit(c, { principal: { kind: 'system', organizationId: o.id, reason: 'receptionist.retention' }, correlationId: `receptionist-retention:${now.toISOString()}` },
+          { action: 'receptionist.transcript_purge', subjectType: 'project', subjectId: projectId, outcome: 'succeeded', organizationId: o.id, metadata: { reason: 'retention', cleared: n } });
+      }
+      return rows.length;
+    });
+  }
+  return { organizations: orgs.length, cleared };
+}
+
 interface RcRow { id: string; organization_id: string; client_id: string; project_id: string; config: ReceptionistConfig; version: number; updated_at: Date }
 
 export async function receptionistView(ctx: Ctx, projectId: string) {
   const { p, m } = await projectScope(ctx.db, ctx, projectId);
   const r = await one<RcRow>(ctx.db, `select * from ops.receptionist_configs where organization_id=$1 and project_id=$2`, [m.organizationId, p.id]);
-  // Retention: a kept transcript is cleared once it is older than the policy's days.
-  if (r) await ctx.db.query(`update ops.receptionist_tests set transcript=null where organization_id=$1 and config_id=$2 and transcript is not null and created_at < $3::timestamptz - make_interval(days => $4)`,
-    [m.organizationId, r.id, ctx.now().toISOString(), r.config.recording.retentionDays]);
+  // Retention: a kept transcript is cleared once it is older than the policy's
+  // days (also cleared on the worker's schedule: purgeExpiredReceptionistTranscripts).
+  if (r) await clearExpiredTranscripts(ctx.db, m.organizationId, ctx.now(), r.id);
   const tests = r ? await many<{ id: string; config_version: number; transcript: unknown[] | null; outcome: unknown; created_at: Date }>(ctx.db,
     `select id, config_version, transcript, outcome, created_at from ops.receptionist_tests where organization_id=$1 and config_id=$2 order by created_at desc limit 10`, [m.organizationId, r.id]) : [];
   return {
