@@ -3,6 +3,7 @@ import { View, day, label, useResource } from '../lib';
 import type { OIconName } from './icons';
 import { OIcon } from './icons';
 import { Crumbs } from './ui';
+import { RecruitmentPanel, ReferralsPanel } from './people-money';
 
 // One full dashboard per lead generation channel (not a dropdown).
 // Performance first: the period filter, then what the channel produced,
@@ -21,7 +22,7 @@ export const CHANNEL_META: Record<string, { title: string; sub: string; icon: OI
 
 const STATE_TEXT: Record<string, string> = {
   not_connected: 'Not connected', not_tracked: 'Not tracked yet', manual: 'Logged by hand', drafts_need_owner_approval: 'Drafts need owner approval',
-  invitations: 'From Team invitations', team: 'In Team',
+  invitations: 'From Team invitations', team: 'In Team', below: 'Below on this page',
 };
 
 // Owners and managers see every channel's numbers. Staff see the two
@@ -112,6 +113,7 @@ export function ChannelDashboard({ channel, role }: { channel: string; role: str
           </div>
         )}
       </View>
+      {channel === 'recruitment' ? <RecruitmentPanel /> : channel === 'referrals' ? <ReferralsPanel owner={role === 'owner'} /> : null}
     </div>
   );
 }

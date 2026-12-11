@@ -175,27 +175,31 @@ export async function channel(ctx: Ctx, key: ChannelKey, days: 7 | 30 | 90) {
     };
   }
   if (key === 'referrals') {
-    const [by, rows] = await Promise.all([
+    const [by, rows, partners] = await Promise.all([
       many<{ label: string; n: number }>(ctx.db, `select status as label, count(*)::int as n from ops.leads where organization_id=$1 and source='referral' and not is_demo and received_at >= $2 and received_at < $3 group by 1 order by 2 desc`, p),
       many(ctx.db, `select id, business_name, source, status, received_at from ops.leads where organization_id=$1 and source='referral' and not is_demo and received_at >= $2 and received_at < $3 order by received_at desc limit 25`, p),
+      one<{ n: number; credited: number }>(ctx.db, `select (select count(*)::int from ops.referral_partners where organization_id=$1 and status='active') as n,
+              (select count(*)::int from ops.referral_attributions where organization_id=$1 and partner_id is not null and voided_at is null and attributed_at >= $2 and attributed_at < $3) as credited`, p),
     ]);
     return {
       key, title: 'Referrals', period, connected: true,
       metrics: [
         { key: 'referrals', label: 'Referral leads', value: by.reduce((a, b) => a + b.n, 0) },
         { key: 'converted', label: 'Converted', value: by.find((b) => b.label === 'converted')?.n ?? 0 },
-        { key: 'partners', label: 'Referral partners', value: null, reason: 'Not tracked yet: there is no partner or referral-link record.' },
-        { key: 'commissions', label: 'Commissions owed', value: null, reason: 'Not tracked yet: commissions need a partner agreement record.' },
+        { key: 'partners', label: 'Active referral partners', value: partners!.n },
+        { key: 'attributed', label: 'Leads and clients credited to a partner', value: partners!.credited },
       ],
-      breakdown: by, rows, sections: [{ label: 'Partners', state: 'not_tracked' }, { label: 'Referral links', state: 'not_tracked' }], setup: [],
-      notes: ['Leads entered with the source "referral" (manual entry or import).'],
+      breakdown: by, rows, sections: [{ label: 'Partners and commissions', state: 'below' }, { label: 'Referral links', state: 'not_tracked' }], setup: [],
+      notes: ['Leads entered with the source "referral" (manual entry or import).', 'Commission rules, earned commission and payout records are owner only (below). Referral links are not tracked: credit a lead or client to a partner instead.'],
     };
   }
   // recruitment
-  const [inv, review] = await Promise.all([
+  const [inv, review, pipe] = await Promise.all([
     one<{ sent: number; open: number; joined: number }>(ctx.db, `select count(*)::int as sent, count(*) filter (where claimed_at is null and revoked_at is null and expires_at > $3)::int as open,
              count(*) filter (where claimed_at is not null)::int as joined from ops.invitations where organization_id=$1 and role<>'client' and created_at >= $2`, [m.organizationId, period.from, period.to]),
     many(ctx.db, `select id, coalesce(display_name, split_part(email,'@',1)) as name, role, status, created_at from ops.memberships where organization_id=$1 and role<>'client' and status='review_requested' order by created_at desc limit 25`, [m.organizationId]),
+    one<{ applied: number; interviews: number }>(ctx.db, `select (select count(*)::int from ops.recruitment_candidates where organization_id=$1 and applied_at >= $2 and applied_at < $3) as applied,
+             (select count(*)::int from ops.recruitment_interviews where organization_id=$1 and scheduled_at >= $2 and scheduled_at < $3 and status <> 'cancelled') as interviews`, [m.organizationId, period.from, period.to]),
   ]);
   return {
     key, title: 'Recruitment', period, connected: true,
@@ -204,9 +208,11 @@ export async function channel(ctx: Ctx, key: ChannelKey, days: 7 | 30 | 90) {
       { key: 'open', label: 'Invitations open', value: inv!.open },
       { key: 'joined', label: 'Joined', value: inv!.joined },
       { key: 'review', label: 'Waiting for owner review', value: review.length },
+      { key: 'applied', label: 'Candidates applied', value: pipe!.applied },
+      { key: 'interviews', label: 'Interviews scheduled', value: pipe!.interviews },
     ],
-    breakdown: [], rows: review, sections: [{ label: 'Applicants', state: 'invitations' }, { label: 'Interviews', state: 'not_tracked' }, { label: 'Hiring into Team', state: 'team' }], setup: [],
-    notes: ['Recruitment is measured apart from client acquisition. Interviews are not tracked yet; new people join through Team invitations.'],
+    breakdown: [], rows: review, sections: [{ label: 'Applicants and interviews', state: 'below' }, { label: 'Hiring into Team', state: 'team' }], setup: [],
+    notes: ['Recruitment is measured apart from client acquisition. Candidates and interviews are recorded below; a hired candidate joins through a Team invitation. No calendar invitation is sent from here.'],
   };
 }
 

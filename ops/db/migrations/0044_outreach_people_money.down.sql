@@ -1,0 +1,15 @@
+set search_path = ops;
+drop table if exists commission_payouts;
+drop table if exists compensation_plans;
+drop table if exists commission_rules;
+drop table if exists referral_attributions;
+drop table if exists referral_partners;
+drop table if exists recruitment_interviews;
+drop table if exists recruitment_stage_events;
+drop table if exists recruitment_candidates;
+drop trigger if exists lead_notifications_on_insert on leads;
+drop function if exists lead_notifications_on_insert();
+drop table if exists lead_notifications;
+drop table if exists lie_website_checks;
+drop function if exists ws_i_append_only();
+alter table lie_campaigns drop column if exists radius;
