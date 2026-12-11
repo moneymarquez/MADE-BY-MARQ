@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import { Badge, Field, Table, View, day, label, money, post, useAction, useAsk, useHashTarget, useResource, when } from './lib';
 import { agentRunMessage, minutesBetween } from './messages';
+import { OptionCosts } from './proposal-costs';
 
 // Record-level panels for the commercial path, meetings, projects, service
 // and agents. Every button maps to one server action that re-checks role,
@@ -151,7 +152,7 @@ function OptionsBuilder({ e, onSaved }: { e: any; onSaved: () => void }) {
 
 /** An options version: each option's lines and server totals, with any line
  *  whose price the catalog no longer approves flagged. */
-function OptionsView({ p }: { p: any }) {
+function OptionsView({ p, owner }: { p: any; owner: boolean }) {
   const flag = (o: string, l: string) => (p.price_flags ?? []).find((x: any) => x.option === o && x.line === l);
   return (
     <details>
@@ -168,6 +169,7 @@ function OptionsView({ p }: { p: any }) {
           </ul>
         </section>
       ))}
+      {owner ? <OptionCosts proposalId={p.id} /> : null}
     </details>
   );
 }
@@ -235,7 +237,7 @@ export function CommercialPanel({ e, contacts, role, onChange }: { e: any; conta
                 </div>
               ) : '—'],
             ]} />
-            {d.proposals.filter((p: any) => p.options && p.status !== 'superseded').map((p: any) => <OptionsView key={p.id} p={p} />)}
+            {d.proposals.filter((p: any) => p.options && p.status !== 'superseded').map((p: any) => <OptionsView key={p.id} p={p} owner={role === 'owner'} />)}
             {d.proposals.some((p: any) => p.status === 'accepted') && !d.agreements.some((x: any) => !['cancelled', 'declined', 'expired'].includes(x.status)) ? (
               <form className="stack" onSubmit={(ev) => { ev.preventDefault(); const p = d.proposals.find((x: any) => x.status === 'accepted'); void a.run(async () => { await post(`/api/proposals/${p.id}/agreement`, agr); done(); }, 'Agreement draft created. The owner approves the send.'); }}>
                 <h4>Create the agreement</h4>

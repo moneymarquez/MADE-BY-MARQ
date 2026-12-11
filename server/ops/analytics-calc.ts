@@ -244,3 +244,49 @@ export const CADENCE_PER_MONTH: Record<string, number> = { weekly: 52 / 12, mont
 export function mrr(plans: Array<{ cadence: string; installmentMinor: number }>): number {
   return Math.round(plans.reduce((s, p) => s + p.installmentMinor * (CADENCE_PER_MONTH[p.cadence] ?? 0), 0));
 }
+
+// ── Speed to lead (MB-8.9; metric dictionary 2026-12-11.2) ──────────────
+/** Percentile of numbers with linear interpolation between closest ranks
+ *  (the same method as Postgres percentile_cont). Empty input → null. */
+export function percentile(values: number[], p: number): number | null {
+  if (!values.length) return null;
+  const s = [...values].sort((a, b) => a - b);
+  const pos = (s.length - 1) * Math.min(1, Math.max(0, p));
+  const lo = Math.floor(pos), hi = Math.ceil(pos);
+  return s[lo] + (s[hi] - s[lo]) * (pos - lo);
+}
+
+export interface LeadTiming { channel: string | null; createdAt: Date | string; firstAttemptAt: Date | string | null }
+export interface SpeedGroup {
+  channel: string; leads: number; contacted: number; notContacted: number;
+  medianSeconds: number | null; p90Seconds: number | null; within5Minutes: Rate;
+}
+const SPEED_TARGET_SECONDS = 300;
+
+function speedGroup(channel: string, rows: LeadTiming[]): SpeedGroup {
+  const secs = rows.filter((r) => r.firstAttemptAt != null)
+    .map((r) => Math.max(0, (+new Date(r.firstAttemptAt!) - +new Date(r.createdAt)) / 1000));
+  const round = (x: number | null) => (x === null ? null : Math.round(x));
+  return {
+    channel, leads: rows.length, contacted: secs.length, notContacted: rows.length - secs.length,
+    medianSeconds: round(percentile(secs, 0.5)), p90Seconds: round(percentile(secs, 0.9)),
+    within5Minutes: rate(secs.filter((x) => x <= SPEED_TARGET_SECONDS).length, secs.length, 'leads contacted'),
+  };
+}
+
+/** Time from a lead's creation to its first recorded contact attempt:
+ *  median and 90th percentile over the leads that were attempted, overall
+ *  and per channel. Leads with no attempt yet are counted as not contacted
+ *  and left out of the times (they have no time to measure). */
+export function speedToLead(rows: LeadTiming[]) {
+  const by = new Map<string, LeadTiming[]>();
+  for (const r of rows) {
+    const k = r.channel?.trim() || 'Not recorded';
+    by.set(k, [...(by.get(k) ?? []), r]);
+  }
+  return {
+    targetSeconds: SPEED_TARGET_SECONDS,
+    overall: speedGroup('All channels', rows),
+    byChannel: [...by.entries()].map(([k, v]) => speedGroup(k, v)).sort((a, b) => b.leads - a.leads || a.channel.localeCompare(b.channel)),
+  };
+}

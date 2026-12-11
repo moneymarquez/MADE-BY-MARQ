@@ -6,7 +6,7 @@ import { conflict, invalid, notFound } from './errors';
 import * as an from './analytics';
 import { periodView, requireRoleAudited, resolvePeriod, type Period, type PeriodQuery } from './analytics-period';
 import {
-  allocateOverhead, figure, funnelBy, funnelCounts, funnelRates, growthScore, metricProgress, rate, recommendations, splitByWeights,
+  allocateOverhead, figure, funnelBy, funnelCounts, funnelRates, growthScore, metricProgress, rate, recommendations, speedToLead, splitByWeights,
   GROWTH_DIMENSIONS, GROWTH_WEIGHTS, type GrowthDimension,
 } from './analytics-calc';
 import { cashCollected, expensesIn, recognizedByClient, reportLivemode, soldByService } from './billing-finance';
@@ -20,7 +20,7 @@ import { cashCollected, expensesIn, recognizedByClient, reportLivemode, soldBySe
 // owner only (D-11: managers see balances, not finance). Staff and clients
 // get 403 from every route.
 
-export const ANALYTICS_VERSION = '2026-12-11.1';
+export const ANALYTICS_VERSION = '2026-12-11.2';
 const num = (x: unknown) => Number(x ?? 0);
 const head = (p: Period) => ({ metricsVersion: ANALYTICS_VERSION, period: periodView(p) });
 
@@ -80,6 +80,7 @@ export async function agency(ctx: Ctx, pq: PeriodQuery) {
     : acquisitionSpend === null ? figure(null, 'No acquisition spend is recorded for this period (Billing → Expenses).')
       : newClients === 0 ? figure(null, 'No new paying client in this period, so there is nothing to divide the spend by.')
         : figure(Math.round(acquisitionSpend / newClients));
+  const speed = speedToLead(await leadTimings(ctx, m.organizationId, p));
   return {
     ...head(p),
     source: raw === null ? 'unavailable' : 'lie',
@@ -93,7 +94,37 @@ export async function agency(ctx: Ctx, pq: PeriodQuery) {
     revenue: { reportedMode: live ? 'live' : 'test', collected: cash, newPayingClients: newClients, acquisitionSpendMinor: owner ? acquisitionSpend : null, cac },
     recommendations: recommendations({ counts, byIndustry, byPitch, acquisitionSpendRecorded: owner ? acquisitionSpend !== null : true }),
     caution: 'Small or mixed cohorts do not show which script, offer or person caused a result.',
+    speedToLead: { ...speed, timezone: p.timezone },
   };
+}
+
+/** Speed to lead (MB-8.9): every lead created in the period with its first
+ *  recorded contact attempt at or after creation, up to now. Leads: website
+ *  inquiries, intake (quiz/booking) and manual leads (`ops.leads`, not
+ *  duplicates, not practice), by first-touch channel else intake source;
+ *  and LIE prospects (`ops.lie_opportunities`) as channel `lie_prospecting`.
+ *  A contact attempt is a recorded attempt (`ops.lead_contact_attempts`), an
+ *  email or WhatsApp delivery released to send to the lead's company
+ *  (document, calendar link, questionnaire link, outreach), or a LIE call
+ *  attempt on the lead's company or on the prospect itself. */
+async function leadTimings(ctx: Ctx, orgId: string, p: Period) {
+  return many<{ channel: string | null; createdAt: Date; firstAttemptAt: Date | null }>(ctx.db,
+    `with k as (
+       select l.id, l.client_id, coalesce(a.channel, l.source) channel, l.received_at created_at
+         from ops.leads l left join ops.attributions a on a.lead_id=l.id and a.first_touch
+        where l.organization_id=$1 and l.status <> 'duplicate' and not l.is_demo and l.received_at >= $2 and l.received_at < $3)
+     select k.channel, k.created_at "createdAt", least(
+         (select min(x.attempted_at) from ops.lead_contact_attempts x where x.organization_id=$1 and x.lead_id=k.id and x.attempted_at >= k.created_at),
+         (select min(coalesce(d.sent_at, d.queued_at)) from ops.deliveries d
+           where k.client_id is not null and d.organization_id=$1 and d.client_id=k.client_id and d.kind in ('document','calendar_link','questionnaire_link','outreach')
+             and coalesce(d.sent_at, d.queued_at) >= k.created_at),
+         (select min(c.created_at) from ops.lie_call_attempts c join ops.lie_opportunities o on o.id=c.opportunity_id
+           where k.client_id is not null and c.organization_id=$1 and o.client_id=k.client_id and c.created_at >= k.created_at)) "firstAttemptAt"
+       from k
+     union all
+     select 'lie_prospecting', o.created_at, (select min(c.created_at) from ops.lie_call_attempts c where c.organization_id=$1 and c.opportunity_id=o.id and c.created_at >= o.created_at)
+       from ops.lie_opportunities o where o.organization_id=$1 and o.created_at >= $2 and o.created_at < $3
+     limit 50000`, [orgId, p.from, p.to]);
 }
 
 // ── Client growth ───────────────────────────────────────────────────────

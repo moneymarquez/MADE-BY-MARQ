@@ -95,6 +95,8 @@ function Agency({ period, owner }: { period: PeriodValue; owner: boolean }) {
               rows={d.channels.map((c: any) => ({ label: label(c.source), value: c.leads, display: String(c.leads), note: `${c.converted} converted (${pct(c.conversion)})` }))} />
           </Panel>
 
+          {d.speedToLead ? <SpeedToLead s={d.speedToLead} /> : null}
+
           <Panel title="Recommendations" support="Only from this period’s data, each with its evidence. Groups need at least 20 businesses dialed before they are compared.">
             {d.recommendations.length ? (
               <ul className="an-list">{d.recommendations.map((x: any) => <li key={x.kind}><strong>{x.text}</strong><span className="an-sub">{x.evidence}</span></li>)}</ul>
@@ -105,6 +107,36 @@ function Agency({ period, owner }: { period: PeriodValue; owner: boolean }) {
         </div>
       )}
     </View>
+  );
+}
+
+/** Seconds as a short duration; null (nothing to measure) is "—". */
+function duration(sec: number | null): string {
+  if (sec === null || sec === undefined) return '—';
+  if (sec < 60) return `${sec}s`;
+  if (sec < 3600) return `${Math.round(sec / 6) / 10} min`;
+  if (sec < 86_400) return `${Math.round(sec / 360) / 10} h`;
+  return `${Math.round(sec / 8640) / 10} days`;
+}
+
+/** Speed to lead (MB-8.9): lead created → first recorded contact attempt. */
+function SpeedToLead({ s }: { s: any }) {
+  const o = s.overall;
+  return (
+    <Panel title="Speed to lead" wide support={<>Time from a lead’s creation (website inquiry, intake, manual lead or LIE prospect) to its first recorded contact attempt, for leads created in the period. Leads not contacted yet are counted, not timed. Target: within {s.targetSeconds / 60} minutes.</>}>
+      <Facts rows={[
+        ['Median', duration(o.medianSeconds), `${o.contacted} of ${o.leads} leads contacted`],
+        ['90th percentile', duration(o.p90Seconds), '9 in 10 contacted leads were reached this fast or faster'],
+        ['Within 5 minutes', pct(o.within5Minutes), ofText(o.within5Minutes)],
+        ['Not contacted yet', String(o.notContacted), 'No recorded attempt'],
+      ]} />
+      <Bars caption="Median time to first contact by channel" columns={['Channel', 'Median']} empty="No leads created in this period."
+        rows={s.byChannel.map((g: any) => ({ label: label(g.channel), value: g.medianSeconds ?? 0, display: duration(g.medianSeconds), note: `${g.contacted} of ${g.leads} contacted` }))} />
+      <Table empty="No leads created in this period." rows={s.byChannel} cols={[
+        ['Channel', (g) => label(g.channel)], ['Leads', (g) => g.leads], ['Contacted', (g) => g.contacted], ['Not contacted yet', (g) => g.notContacted],
+        ['Median', (g) => duration(g.medianSeconds)], ['90th percentile', (g) => duration(g.p90Seconds)], ['Within 5 minutes', (g) => pct(g.within5Minutes)],
+      ]} />
+    </Panel>
   );
 }
 

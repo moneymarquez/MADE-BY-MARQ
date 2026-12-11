@@ -153,7 +153,7 @@ describeDb('Analytics and Billing v2 (W3)', () => {
 
   it('Profitability: recognized revenue vs collected cash, expenses, profit before tax, margins; ad funds kept apart', async () => {
     const p = ok(await owner.get('/api/analytics/profitability?days=30'), 'profit');
-    expect(p.metricsVersion).toBe('2026-12-11.1');
+    expect(p.metricsVersion).toBe('2026-12-11.2');
     expect(p.collectedCash.net_minor).toBe(await ledgerNet(h.orgId));
     // Billed 190,000 in the period less the 30,000 refund.
     const billed = Number((await h.db.query(`select sum(amount_minor)::bigint s from ops.billing_installments where organization_id=$1 and status <> 'void'`, [h.orgId])).rows[0].s);

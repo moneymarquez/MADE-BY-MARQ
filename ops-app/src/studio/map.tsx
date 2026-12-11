@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import { View, navigate, post, useAction, useAsk, useResource } from '../lib';
 import { Bar, Mark, Row, deptLabel, shortDate, statusLabel } from './parts';
+import { DeliveryTargets } from './targets';
 
 // Scaling Map for one project (master brief §8, W2): Roadmap, Live
 // execution, Dependencies and War Room over the same records (approved
@@ -30,6 +31,7 @@ export function ProjectMap({ id, view, owner }: { id: string; view?: string; own
               <Bar percent={d.header.progress.percent} label="Verified progress" />
               <p className="ws-note">{d.header.progress.total ? `${d.header.progress.done} of ${d.header.progress.total} tasks done; ${d.header.progress.verified} with the evidence they require.` : 'No tasks yet: the roadmap fills in once the owner approves the scaling plan.'}</p>
             </div>
+            {current === 'roadmap' && d.header.delivery ? <DeliveryTargets projectId={id} dv={d.header.delivery} reload={reload} /> : null}
             <nav className="ws-tabs" aria-label="Scaling Map views">
               {VIEWS.map((v) => <a key={v.key} href={`/app/scaling-map/project/${id}/${v.key}`} aria-current={v.key === current ? 'page' : undefined}>{v.label}</a>)}
             </nav>
