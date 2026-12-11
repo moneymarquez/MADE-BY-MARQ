@@ -71,3 +71,11 @@
 .ai-composer { position: sticky; bottom: 0; display: flex; gap: 8px; align-items: flex-end; padding: 10px 0 0; background: var(--m-bg); border-top: 1px solid var(--m-line); }
 .ai-composer textarea { flex: 1; resize: none; }
 .ai-sheet .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+/* Desktop: list and conversation side by side (master brief §14). */
+.ai-sheet.wide { width: min(1080px, 94vw); }
+.ai-split { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(300px, 380px) 1fr; }
+.ai-split > .ai-body { min-height: 0; }
+.ai-pane-list { border-right: 1px solid var(--m-line); }
+.ai-pick { margin: 40px auto; max-width: 360px; text-align: center; }
+.ai-sheet button.ai-row { white-space: normal; } /* the old global button rule (ops.css) must not stop row text wrapping */

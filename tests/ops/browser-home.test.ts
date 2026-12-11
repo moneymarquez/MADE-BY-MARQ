@@ -115,6 +115,16 @@ const SHOTS = process.env.HOME_SHOTS ?? join(process.cwd(), 'test-results');
     await noSideways(page);
     await axe(page, 'home (desktop, staff)');
     await page.screenshot({ path: join(SHOTS, 'home-1440.png'), fullPage: true });
+    // The AI workspace on desktop: conversations and the open conversation side by side (brief §14).
+    await page.getByRole('button', { name: 'AI workspace' }).click();
+    const sheet = page.locator('dialog.ai-sheet.wide[open]');
+    await sheet.locator('.ai-pane-list').waitFor();
+    await sheet.getByText('Choose a conversation or an agent on the left').waitFor();
+    const [list, main] = await sheet.locator('.ai-split > .ai-body').evaluateAll((els: any[]) => els.map((e) => e.getBoundingClientRect()));
+    expect(main.left).toBeGreaterThanOrEqual(list.right - 1);
+    expect(main.width).toBeGreaterThan(list.width);
+    await axe(page, 'AI workspace (desktop)');
+    await page.screenshot({ path: join(SHOTS, 'home-ai-1440.png') });
     await page.close();
   }, 90_000);
 });
