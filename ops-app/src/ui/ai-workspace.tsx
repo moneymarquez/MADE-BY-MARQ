@@ -3,6 +3,7 @@ import './ai.css';
 import { Empty, View, get, post, useAction, useResource, when } from '../lib';
 import { WarRoomPanel } from '../studio/war-room';
 import { NotificationsSection, TeamSection, TeamThread, NewTeamGroup } from './team-chat';
+import { VoiceDelegation } from './voice-delegation';
 
 // Global AI workspace (brief §6), opened from the header bot icon. History is
 // persistent on the server (/api/ai/*). Agents never "reply" from here: work
@@ -70,9 +71,9 @@ export function AiWorkspace({ open, onClose, initialAgentId = null }: { open: bo
           <header className="ai-head">
             {!wide && inside ? <button type="button" className="ai-iconbtn" onClick={reset} aria-label="Back to the workspace"><Back /></button> : <span className="ai-iconbtn-gap" />}
             <h2 id="ai-title">{wide ? 'AI workspace' : thread || team ? 'Conversation' : room ? 'War Room' : group ? 'New group conversation' : teamGroup ? 'New team group' : 'AI workspace'}</h2>
-            {/* voice-delegation mount */}
             <button type="button" className="ai-iconbtn" onClick={close} aria-label="Close the AI workspace"><Close /></button>
           </header>
+          <VoiceDelegation wide={wide} />
           {wide ? (
             // Desktop command center: conversations on the left, the open one beside them.
             <div className="ai-split">
