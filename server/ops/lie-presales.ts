@@ -313,7 +313,7 @@ export async function presales(ctx: Ctx, opportunityId: string) {
 /** Projects team view: every presales item being prepared. */
 export async function presalesBoard(ctx: Ctx) {
   const m = internal(ctx);
-  return many(ctx.db, `select p.*, b.name, o.status as opportunity_status, o.engagement_id from ops.lie_presales p join ops.lie_opportunities o on o.id=p.opportunity_id join ops.lie_businesses b on b.id=o.business_id where p.organization_id=$1 order by p.meeting_at nulls last limit 200`, [m.organizationId]);
+  return many(ctx.db, `select p.*, b.name, o.status as opportunity_status, o.engagement_id from ops.lie_presales p join ops.lie_opportunities o on o.id=p.opportunity_id join ops.lie_businesses b on b.id=o.business_id where p.organization_id=$1 and ($2 or o.caller_membership_id is null or o.caller_membership_id=$3) order by p.meeting_at nulls last limit 200`, [m.organizationId, m.role !== 'staff', m.id]);
 }
 
 // ── Meeting outcome and handoff ─────────────────────────────────────────
@@ -371,5 +371,5 @@ export async function originFor(ctx: Ctx, f: { clientId?: string; engagementId?:
                              (select min(created_at) from ops.lie_call_attempts a where a.opportunity_id=o.id) as first_call
                         from ops.lie_opportunities o join ops.lie_campaigns c on c.id=o.campaign_id join ops.lie_businesses b on b.id=o.business_id
                        where o.organization_id=$1 and (o.client_id=$2 or o.engagement_id=$3 or o.appointment_id=$4) order by o.updated_at desc limit 1`,
-    [m.organizationId, f.clientId ?? null, f.engagementId ?? null, f.appointmentId ?? null]);
+    [m.organizationId, f.clientId ?? null, f.engagementId ?? null, f.appointmentId ?? null]).then((r) => r ?? null);
 }

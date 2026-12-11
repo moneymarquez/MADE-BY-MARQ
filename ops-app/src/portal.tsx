@@ -4,6 +4,7 @@ import '@fontsource-variable/fraunces/opsz.css';
 import '@fontsource-variable/inter/index.css';
 import './styles.css';
 import { SignIn } from './signin';
+import { LieQuestionnaire } from './lie-guest';
 import { ApiError, Empty, Failure, Field, Loading, View, day, get, label, money, post, useAction, useHashRoute, useResource, type ApiFailure } from './lib';
 
 // Client portal: a projection of the signed-in client's own company only
@@ -14,6 +15,8 @@ function App() {
   const [route] = useHashRoute();
   const q = /^\/q\/([A-Za-z0-9_-]{20,100})$/.exec(route)?.[1];
   if (q) return <Questionnaire token={q} />;
+  const lq = /^\/lq\/([A-Za-z0-9_-]{20,100})$/.exec(route)?.[1];
+  if (lq) return <LieQuestionnaire token={lq} />;
   return <Portal />;
 }
 

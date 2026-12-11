@@ -30,8 +30,8 @@ export function registerLieRoutes(route: Route, db: Db, guestGuard: (req: Fastif
   route('GET', '/api/lie/catalog', {}, async (ctx) => disc.catalog(ctx));
   route('GET', '/api/lie/preferences', {}, async (ctx) => disc.getPreferences(ctx.db, internal(ctx)));
   route('PUT', '/api/lie/preferences', { body: z.object({ prefs: z.record(z.string(), z.unknown()) }) }, (ctx, { body }) => disc.savePreferences(ctx, body.prefs));
-  route('GET', '/api/lie/campaigns', {}, (ctx) => disc.listCampaigns(ctx));
-  route('POST', '/api/lie/campaigns', { body: z.object({
+  route('GET', '/api/lie/searches', {}, (ctx) => disc.listCampaigns(ctx));
+  route('POST', '/api/lie/searches', { body: z.object({
     name: text(200).min(1), mode: z.enum(disc.MODES), territoryMode: z.enum(['user_selected', 'agent_recommended']), state: z.string().regex(/^[A-Z]{2}$/),
     counties: strs(20), cities: strs(200), industries: strs(30, 40).min(1), problemFilters: strs(15, 40), forClientId: uuid.nullish(),
     signal: z.object({ date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), description: text(500).min(1), source_url: z.string().url().max(500), kind: z.enum(['weather_warning', 'documented_impact', 'opening', 'expansion', 'new_service']) }).nullish(),
@@ -39,7 +39,7 @@ export function registerLieRoutes(route: Route, db: Db, guestGuard: (req: Fastif
   route('GET', '/api/lie/territory', { query: z.object({ state: z.string().regex(/^[A-Z]{2}$/), industries: z.string().max(400).optional() }) },
     (ctx, { query }) => disc.recommendTerritory(ctx, { state: query.state, industries: query.industries ? query.industries.split(',') : [] }));
   route('GET', '/api/lie/runs', { query: z.object({ campaignId: uuid.optional() }) }, (ctx, { query }) => disc.listRuns(ctx, query.campaignId));
-  route('POST', '/api/lie/campaigns/:id/runs', { params: id, body: z.object({
+  route('POST', '/api/lie/searches/:id/runs', { params: id, body: z.object({
     file: z.string().max(100), target: z.number().int().min(1).max(30000).optional(), idempotencyKey: key, overrides: z.record(z.string(), z.unknown()).optional(),
     limits: z.object({ pages: z.number().int(), browser_seconds: z.number().int(), tokens: z.number().int(), cash_cents: z.number().int(), per_page: z.number().int(), pages_per_business: z.number().int() }).partial().optional(),
   }).strict() }, (ctx, { params, body }) => disc.createRun(ctx, params.id, body));

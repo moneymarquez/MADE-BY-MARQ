@@ -74,18 +74,18 @@ describeDb('Lead Intelligence Engine', () => {
   });
 
   it('requires a dated sourced signal for High Demand', async () => {
-    const r = await caller.post('/api/lie/campaigns', { name: 'Hail', mode: 'high_demand', territoryMode: 'user_selected', state: 'UT', counties: [], cities: [], industries: ['roofing'], problemFilters: [] });
+    const r = await caller.post('/api/lie/searches', { name: 'Hail', mode: 'high_demand', territoryMode: 'user_selected', state: 'UT', counties: [], cities: [], industries: ['roofing'], problemFilters: [] });
     expect(r.status).toBe(400);
-    const r2 = await caller.post('/api/lie/campaigns', { name: 'Hail', mode: 'high_demand', territoryMode: 'user_selected', state: 'UT', counties: [], cities: [], industries: ['roofing'], problemFilters: [],
+    const r2 = await caller.post('/api/lie/searches', { name: 'Hail', mode: 'high_demand', territoryMode: 'user_selected', state: 'UT', counties: [], cities: [], industries: ['roofing'], problemFilters: [],
       signal: { date: '2026-12-01', description: 'Severe thunderstorm warning', source_url: 'https://www.weather.gov/slc/', kind: 'weather_warning' } });
     expect(r2.status).toBe(200);
   });
 
   it('runs a bounded discovery job, interrupted and resumed, without duplicates', async () => {
-    campaignId = ok(await caller.post('/api/lie/campaigns', { name: 'Sandy plumbers', mode: 'free_scrape', territoryMode: 'user_selected', state: 'UT', counties: ['Salt Lake'], cities: ['Sandy'], industries: ['plumbing'], problemFilters: [] })).id;
+    campaignId = ok(await caller.post('/api/lie/searches', { name: 'Sandy plumbers', mode: 'free_scrape', territoryMode: 'user_selected', state: 'UT', counties: ['Salt Lake'], cities: ['Sandy'], industries: ['plumbing'], problemFilters: [] })).id;
     const k = key();
-    runId = ok(await caller.post(`/api/lie/campaigns/${campaignId}/runs`, { file: 'slc-fixture.ndjson', target: 300, idempotencyKey: k, limits: { per_page: 8, pages: 500, pages_per_business: 1 } })).id;
-    expect(ok(await caller.post(`/api/lie/campaigns/${campaignId}/runs`, { file: 'slc-fixture.ndjson', target: 300, idempotencyKey: k })).replayed).toBe(true);
+    runId = ok(await caller.post(`/api/lie/searches/${campaignId}/runs`, { file: 'slc-fixture.ndjson', target: 300, idempotencyKey: k, limits: { per_page: 8, pages: 500, pages_per_business: 1 } })).id;
+    expect(ok(await caller.post(`/api/lie/searches/${campaignId}/runs`, { file: 'slc-fixture.ndjson', target: 300, idempotencyKey: k })).replayed).toBe(true);
     // One step, then interrupt.
     await h.work();
     ok(await caller.post(`/api/lie/runs/${runId}/pause`, {}));
@@ -126,8 +126,8 @@ describeDb('Lead Intelligence Engine', () => {
   });
 
   it('stops at the page ceiling and reports partial completion', async () => {
-    const c2 = ok(await caller.post('/api/lie/campaigns', { name: 'Ceiling', mode: 'free_scrape', territoryMode: 'user_selected', state: 'UT', counties: [], cities: [], industries: ['plumbing'], problemFilters: [] })).id;
-    const r = ok(await caller.post(`/api/lie/campaigns/${c2}/runs`, { file: 'slc-fixture.ndjson', idempotencyKey: key(), limits: { per_page: 50, pages: 3, pages_per_business: 1 } })).id;
+    const c2 = ok(await caller.post('/api/lie/searches', { name: 'Ceiling', mode: 'free_scrape', territoryMode: 'user_selected', state: 'UT', counties: [], cities: [], industries: ['plumbing'], problemFilters: [] })).id;
+    const r = ok(await caller.post(`/api/lie/searches/${c2}/runs`, { file: 'slc-fixture.ndjson', idempotencyKey: key(), limits: { per_page: 50, pages: 3, pages_per_business: 1 } })).id;
     await drain();
     const v = ok(await caller.get(`/api/lie/runs/${r}`));
     expect(v.status).toBe('paused');
@@ -209,8 +209,8 @@ describeDb('Lead Intelligence Engine', () => {
     expect(q.some((x: any) => x.id === leads[3])).toBe(false);
     expect(q.some((x: any) => x.id === leads[0])).toBe(false); // open callback lives in Follow-ups
     const sup = (await h.db.query(`select b.website_domain from ops.lie_opportunities o join ops.lie_businesses b on b.id=o.business_id where o.id=$1`, [leads[3]])).rows[0];
-    const c3 = ok(await caller.post('/api/lie/campaigns', { name: 'Again', mode: 'free_scrape', territoryMode: 'user_selected', state: 'UT', counties: [], cities: ['Sandy'], industries: ['plumbing'], problemFilters: [] })).id;
-    const r3 = ok(await caller.post(`/api/lie/campaigns/${c3}/runs`, { file: 'slc-fixture.ndjson', idempotencyKey: key(), limits: { per_page: 100, pages: 500, pages_per_business: 1 } })).id;
+    const c3 = ok(await caller.post('/api/lie/searches', { name: 'Again', mode: 'free_scrape', territoryMode: 'user_selected', state: 'UT', counties: [], cities: ['Sandy'], industries: ['plumbing'], problemFilters: [] })).id;
+    const r3 = ok(await caller.post(`/api/lie/searches/${c3}/runs`, { file: 'slc-fixture.ndjson', idempotencyKey: key(), limits: { per_page: 100, pages: 500, pages_per_business: 1 } })).id;
     await drain();
     const again = (await h.db.query(`select c.stage from ops.lie_candidates c join ops.lie_businesses b on b.id=c.business_id where c.run_id=$1 and b.website_domain=$2`, [r3, sup.website_domain])).rows;
     expect(again.map((x: any) => x.stage)).toEqual(['suppressed']);
@@ -336,6 +336,11 @@ describeDb('Lead Intelligence Engine', () => {
     expect(a).toMatchObject({ contracted_minor: 100000, invoiced_minor: 0, received_minor: 0 });
     expect(a.projectId).toBeTruthy();
     expect((await h.db.query(`select count(*)::int as n from ops.lie_handoffs where engagement_id=$1`, [o.engagement_id])).rows[0].n).toBe(1);
+    // Origin on the client record; the presales board hides other callers' leads from staff.
+    expect(ok(await owner.get(`/api/lie/origin?clientId=${o.client_id}`)).opportunity_id).toBe(opp);
+    expect(ok(await owner.get(`/api/lie/origin?clientId=${h.orgId}`)).opportunity_id).toBeUndefined();
+    expect(ok(await caller.get('/api/lie/presales')).some((p: any) => p.opportunity_id === opp)).toBe(true);
+    expect(ok(await staff2.get('/api/lie/presales')).some((p: any) => p.opportunity_id === opp)).toBe(false);
   });
 
   it('scoreboard counts match the saved events, with named denominators', async () => {
