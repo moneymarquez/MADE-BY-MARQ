@@ -40,7 +40,7 @@ function ProjectAutomation({ projectId }: { projectId: string }) {
                 </ul>
               ) : <p className="ws-note" style={{ marginTop: 0 }}>No workflows for this client yet.</p>}
               <NewWorkflow projectId={projectId} categories={d.categories} onCreated={(id) => { reload(); setOpen(id); }} />
-              {open && d.workflows.some((w: any) => w.id === open) ? <WorkflowEditor id={open} onChanged={reload} /> : null}
+              {open && d.workflows.some((w: any) => w.id === open) ? <WorkflowEditor key={open} id={open} onChanged={reload} /> : null}
             </>
           )}
         </View>

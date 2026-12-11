@@ -130,7 +130,7 @@ const SHOTS = process.env.HOME_SHOTS ?? join(process.cwd(), 'test-results');
     await page.getByRole('button', { name: 'AI workspace' }).click();
     const sheet = page.locator('dialog.ai-sheet.wide[open]');
     await sheet.locator('.ai-pane-list').waitFor();
-    await sheet.getByText('Choose a conversation or an agent on the left').waitFor();
+    await sheet.getByText('Choose a conversation, a War Room, a teammate or an agent on the left', { exact: false }).waitFor();
     const [list, main] = await sheet.locator('.ai-split > .ai-body').evaluateAll((els: any[]) => els.map((e) => e.getBoundingClientRect()));
     expect(main.left).toBeGreaterThanOrEqual(list.right - 1);
     expect(main.width).toBeGreaterThan(list.width);

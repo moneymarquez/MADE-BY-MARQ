@@ -106,7 +106,7 @@ const VIEWPORTS = [{ name: 'phone', width: 390, height: 844 }, { name: 'desktop'
       await heading(page, 'Sales funnel');
       await heading(page, 'Revenue and acquisition cost');
       await page.getByText('No calls in this period.', { exact: false }).first().waitFor();
-      await page.getByText('No acquisition spend is recorded', { exact: false }).first().waitFor();
+      await page.getByText('No acquisition spend (Billing → Expenses) or earned commission', { exact: false }).first().waitFor();
       await heading(page, 'Client lifecycle and operations');
       expect(await page.getByRole('switch', { name: 'Include practice data' }).getAttribute('aria-checked')).toBe('false');
       await noMetricGrid(page);

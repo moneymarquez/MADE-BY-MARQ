@@ -26,6 +26,8 @@
 .an-card h3 { margin: 16px 0 8px; font: 650 15px/1.3 var(--m-font); }
 .an-support { margin: 8px 0 0; color: var(--m-muted); font: 400 14px/1.45 var(--m-font); }
 .an-body { margin-top: 16px; display: grid; gap: 16px; min-width: 0; }
+.an-body > * { min-width: 0; }
+.an-card { min-width: 0; }
 .an-note { margin: 0; color: var(--m-muted); font: 400 13.5px/1.45 var(--m-font); }
 .an-empty { margin: 0; color: var(--m-muted); font: 400 14px/1.45 var(--m-font); }
 .an-na { color: var(--m-muted); font-weight: 500; }
@@ -83,9 +85,10 @@
 @container main (min-width: 700px) { .an-form.two { grid-template-columns: 1fr 1fr; } .an-form.two .full { grid-column: 1 / -1; } }
 .an-form select, .an-form input, .an-form textarea { width: 100%; box-sizing: border-box; }
 .an-warn { margin: 0; padding: 10px 12px; border-radius: 10px; background: var(--m-warn-bg, #fdf3df); color: var(--m-warn-ink, #6b4a00); font: 500 14px/1.45 var(--m-font); }
-/* Tables inside panels wrap instead of scrolling sideways (a scrolling
-   region would need its own keyboard focus). */
-.an-body .table-wrap { overflow-x: visible; }
+/* Tables inside panels wrap where they can; a table with many columns (speed
+   to lead by channel) scrolls inside its own box, which is a focusable region
+   (lib Table), never the page. */
+.an-body .table-wrap { overflow-x: auto; }
 .an-body table { width: 100%; }
 .an-body :is(td, th) { overflow-wrap: anywhere; }
 .an-body th { white-space: normal; overflow-wrap: normal; }

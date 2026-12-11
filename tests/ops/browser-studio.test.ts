@@ -200,9 +200,10 @@ const SHOTS = process.env.STUDIO_SHOTS ?? join(process.cwd(), 'test-results', 's
       expect(await page.locator('.ws-seg').count()).toBe(1);
       expect(await page.locator('.mbm-metric, .metric, .stat-card').count()).toBe(0);
       await page.getByRole('heading', { name: 'Live production' }).waitFor();
-      await page.getByRole('button', { name: 'Done', exact: true }).click();
+      const prod = page.locator('[aria-labelledby="dd-prod"]');
+      await prod.getByRole('button', { name: 'Done', exact: true }).click();
       await page.getByText('No jobs match this filter.').waitFor();
-      await page.getByRole('button', { name: 'All', exact: true }).click();
+      await prod.getByRole('button', { name: 'All', exact: true }).click();
       await page.locator('[aria-labelledby="dd-prod"]').getByText('Review technical audit').waitFor();
       await noSideways(page);
       await axe(page, `seo dashboard ${label}`);

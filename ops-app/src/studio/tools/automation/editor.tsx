@@ -25,10 +25,15 @@ const parseScalar = (s: string): string | number | boolean | null => (s === '' ?
 
 export function WorkflowEditor({ id, onChanged }: { id: string; onChanged: () => void }) {
   const [r, reload] = useResource<any>(`/api/studio-tools/automation/workflows/${id}`);
-  return <View r={r} retry={reload} loading="Loading workflow">{(d) => <Editor key={`${d.id}-${d.version}`} d={d} reload={() => { reload(); onChanged(); }} />}</View>;
+  // The editor remounts on every new version (a test run records one), so the
+  // last test result is kept here and survives it.
+  const last = useState<any>(null);
+  return <View r={r} retry={reload} loading="Loading workflow">{(d) => <Editor key={`${d.id}-${d.version}`} d={d} last={last} reload={() => { reload(); onChanged(); }} />}</View>;
 }
 
-function Editor({ d, reload }: { d: any; reload: () => void }) {
+type LastRun = [any, (v: any) => void];
+
+function Editor({ d, reload, last }: { d: any; reload: () => void; last: LastRun }) {
   const [g, setG] = useState<Graph>(() => structuredClone(d.graph));
   const [dirty, setDirty] = useState(false);
   const [sel, setSel] = useState<string | null>(d.graph.nodes[0]?.key ?? null);
@@ -126,7 +131,7 @@ function Editor({ d, reload }: { d: any; reload: () => void }) {
         </div>
       </div>
 
-      <TestRun d={d} graph={d.graph} disabled={dirty} reload={reload} />
+      <TestRun d={d} graph={d.graph} disabled={dirty} reload={reload} last={last} />
       <History d={d} />
       <TimeSaving d={d} reload={reload} />
       <h4>Connected services</h4>
@@ -279,11 +284,11 @@ function Revisions({ d, nodeKey, label, reload }: { d: any; nodeKey: string; lab
   );
 }
 
-function TestRun({ d, graph, disabled, reload }: { d: any; graph: Graph; disabled: boolean; reload: () => void }) {
+function TestRun({ d, graph, disabled, reload, last }: { d: any; graph: Graph; disabled: boolean; reload: () => void; last: LastRun }) {
   const approvals = graph.nodes.filter((n) => n.type === 'human_approval');
   const [input, setInput] = useState(d.category === 'receptionists' ? '{\n  "caller": { "name": "Test caller", "phone": "+15555550123" },\n  "qualified": true\n}' : '{\n  \n}');
   const [dec, setDec] = useState<Record<string, string>>({});
-  const [res, setRes] = useState<any>(null);
+  const [res, setRes] = last;
   const a = useAction();
   const run = (e: FormEvent) => {
     e.preventDefault();
@@ -291,8 +296,8 @@ function TestRun({ d, graph, disabled, reload }: { d: any; graph: Graph; disable
     try { data = JSON.parse(input || '{}'); } catch { a.setMsg({ ok: false, text: 'The test input is not valid JSON.' }); return; }
     if (!data || typeof data !== 'object' || Array.isArray(data)) { a.setMsg({ ok: false, text: 'The test input is a JSON object, like { "caller": { "name": "Ana" } }.' }); return; }
     const ap = Object.fromEntries(Object.entries(dec).filter(([, v]) => v).map(([k, v]) => [k, v === 'approve']));
-    void a.run(async () => { const r = await post(`/api/studio-tools/automation/workflows/${d.id}/test-runs`, { data, approvals: ap, idempotencyKey: newKey() }); setRes(r); reload(); return r; },
-      (r: any) => ({ ok: r.status !== 'failed', text: `Test ${RUN[r.status].toLowerCase()} in ${fmtMs(r.durationMs)}.` }));
+    setRes(null);
+    void a.run(async () => { const r = await post(`/api/studio-tools/automation/workflows/${d.id}/test-runs`, { data, approvals: ap, idempotencyKey: newKey() }); setRes(r); reload(); return r; });
   };
   return (
     <section aria-labelledby={`tr-${d.id}`}>
@@ -307,6 +312,7 @@ function TestRun({ d, graph, disabled, reload }: { d: any; graph: Graph; disable
         <div><button type="submit" disabled={a.busy || disabled}>Run test</button></div>
       </form>
       {a.node}
+      {res ? <p className={res.status !== 'failed' ? 'note ok' : 'note err'} role={res.status !== 'failed' ? 'status' : 'alert'}>{`Test ${RUN[res.status].toLowerCase()} in ${fmtMs(res.durationMs)}.`}</p> : null}
       {res ? <RunSteps r={res} /> : null}
     </section>
   );
