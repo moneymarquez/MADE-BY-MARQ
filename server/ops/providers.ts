@@ -167,6 +167,8 @@ export interface MessagingProvider {
 export interface StorageProvider {
   put(key: string, body: Buffer, mime: string): Promise<{ key: string; sha256: string; size: number }>;
   get(key: string): Promise<{ body: Buffer; mime: string } | null>;
+  /** Deletes an object. True when it is gone (already absent counts). */
+  remove?(key: string): Promise<boolean>;
 }
 
 export interface Analyzer { analyze(answers: Record<string, string>): Promise<{ summary: string; signals: string[] }> }
@@ -459,6 +461,11 @@ export function fixtureProviders(): Providers & { state: FixtureState } {
       async get(key) {
         down('storage');
         return state.objects.get(key) ?? null;
+      },
+      async remove(key) {
+        down('storage');
+        state.objects.delete(key);
+        return true;
       },
     },
     analyzer: {
@@ -780,6 +787,13 @@ export function supabaseStorage(cfg: OpsConfig, fetchImpl: typeof fetch): Storag
       if (res.status === 404 || res.status === 400) return null;
       if (!res.ok) throw new ProviderError('storage', true, `storage ${res.status}`);
       return { body: Buffer.from(await res.arrayBuffer()), mime: res.headers.get('content-type') ?? 'application/octet-stream' };
+    },
+    async remove(key) {
+      // Supabase Storage: DELETE /object/{bucket} with the list of paths.
+      const res = await call(base, { method: 'DELETE', headers: { ...auth, 'Content-Type': 'application/json' }, body: JSON.stringify({ prefixes: [key] }) });
+      if (res.ok || res.status === 404) return true;
+      if (res.status >= 500 || res.status === 429) throw new ProviderError('storage', true, `storage ${res.status}`);
+      throw new ProviderError('storage', false, `storage rejected ${res.status}`);
     },
   };
 }

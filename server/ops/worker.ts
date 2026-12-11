@@ -7,6 +7,7 @@ import { handlers } from './jobs';
 import { enqueuePeriodic } from './scheduling';
 import { enqueueReconciliation } from './reconciliation';
 import { enqueueGrowthChecks } from './growth';
+import { purgeExpired } from './voice-delegation';
 
 const PERIODIC_MS = 10 * 60_000;
 
@@ -31,6 +32,8 @@ export function startWorker(db: Db, cfg: OpsConfig, providers: Providers, log: (
         // Daily Stripe ↔ ledger reconciliation, only with OPS_FLAG_RECONCILIATION.
         await enqueueReconciliation(db, cfg);
         await enqueueGrowthChecks(db); // Growth Manager checks (deterministic)
+        // Voice notes past their retention period: audio deleted, transcript kept.
+        await purgeExpired(db, providers, new Date());
       }
       const r = await runOnce(db, h, owner, 10);
       if (r.done || r.retried || r.dead) log({ level: 'info', msg: 'outbox', ...r });

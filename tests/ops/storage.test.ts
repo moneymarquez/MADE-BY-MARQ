@@ -42,4 +42,14 @@ describe('supabase storage adapter', () => {
     expect(await s.get('missing')).toBeNull();
     expect((await s.get('k'))!.body.toString()).toBe('data');
   });
+  it('deletes an object by path (bulk delete endpoint), treating absent as gone', async () => {
+    const { f, calls } = stub([() => new Response('[]', { status: 200 }), () => new Response('', { status: 404 }), () => new Response('', { status: 503 })]);
+    const s = supabaseStorage(cfg, f);
+    expect(await s.remove!('orgs/1/voice/a b')).toBe(true);
+    expect(calls[0].url).toBe('https://proj.supabase.example/storage/v1/object/ops-private');
+    expect(calls[0].init.method).toBe('DELETE');
+    expect(JSON.parse(String(calls[0].init.body))).toEqual({ prefixes: ['orgs/1/voice/a b'] });
+    expect(await s.remove!('gone')).toBe(true);
+    await expect(s.remove!('k')).rejects.toMatchObject({ retryable: true });
+  });
 });

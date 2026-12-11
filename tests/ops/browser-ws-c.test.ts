@@ -56,16 +56,9 @@ const SHOTS = join(process.cwd(), 'test-results', 'ws-c');
     contexts.push(ctx);
     await ctx.grantPermissions(['microphone'], { origin: ORIGIN });
     const p = await ctx.newPage();
-    if (allowMic) {
-      // The app's Permissions-Policy header blocks the microphone today
-      // (server/ops/app.ts: microphone=()). This simulates the one-token
-      // change the lead must make (microphone=(self)) for this page only.
-      await p.route(`${ORIGIN}/**`, async (route: any) => {
-        if (route.request().resourceType() !== 'document') return route.continue();
-        const resp = await route.fetch();
-        await route.fulfill({ response: resp, headers: { ...resp.headers(), 'permissions-policy': 'camera=(), microphone=(self), geolocation=()' } });
-      });
-    }
+    // allowMic: the app's real Permissions-Policy (microphone=(self)) allows it;
+    // pages opened without it check the blocked path by denying the permission.
+    void allowMic;
     await p.goto(`${ORIGIN}/login?next=${encodeURIComponent('/app/home')}`);
     await p.getByLabel('Email').fill('owner@voice-ui.test');
     await p.getByLabel('Password').fill('pw-owner@voice-ui.test');
@@ -105,9 +98,9 @@ const SHOTS = join(process.cwd(), 'test-results', 'ws-c');
     const box = await panel.boundingBox();
     expect(box).toMatchObject({ x: 0, y: 0, width: 390, height: 844 });
     await panel.getByText('Test provider (no outside vendor is called)').waitFor();
-    // With the app's current security headers the microphone is blocked, and the panel says so.
-    await panel.getByText(/blocked by this app's security settings/).waitFor();
-    expect(await panel.getByRole('button', { name: 'Start recording' }).count()).toBe(0);
+    // The app's Permissions-Policy allows the microphone for its own pages.
+    await panel.getByRole('button', { name: 'Start recording' }).waitFor();
+    expect(await panel.getByText(/blocked by this app's security settings/).count()).toBe(0);
     await panel.getByText(/^Using the rule-based structurer\./).waitFor();
     await noSideways(p);
     await axe(p, 'voice panel (390)');
