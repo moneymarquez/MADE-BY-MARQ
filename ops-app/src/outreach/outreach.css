@@ -214,3 +214,10 @@ summary.or-row::-webkit-details-marker { display: none; }
   .or-call-side { position: sticky; top: 76px; max-height: calc(100vh - 92px); overflow: auto; }
   .or-outcome .or-oc-btns { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
+
+/* MB-13.14 dialing explanations and MB-4.15 pitch results (G2). */
+.or-locked p { margin: 0 0 4px; }
+.or-locked p:last-child { margin-bottom: 0; }
+.or-pitchstats > li { flex-direction: column; align-items: stretch; gap: 4px; }
+.or-ps-counts > div { padding: 6px 0; }
+.or-ps-counts dd { overflow-wrap: anywhere; }

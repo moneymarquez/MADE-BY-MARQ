@@ -7,6 +7,7 @@ import { ChannelDashboard, CHANNEL_META } from './channels';
 import { CallingWorkspace } from './workspace';
 import { LeadPool } from './pool';
 import { CallQueuePage, FollowUpsPage, OutreachAnalytics, PitchLibrary } from './pages';
+import { DialingProvider, useDialing } from './perm';
 
 // Outreach (master brief §4–§5): the home with the daily call goal and the
 // two grouped lists, the six channel dashboards, Find leads with the map,
@@ -21,6 +22,10 @@ const OWN = new Set(['find', 'pool', 'calls', 'call', 'follow-ups', 'analytics',
 export const isOutreachRoute = (rest: string[]) => rest.length === 0 || rest[0] === '' || OWN.has(rest[0]);
 
 export function OutreachSection({ rest, role }: { rest: string[]; role: string }) {
+  return <DialingProvider role={role}><OutreachPage rest={rest} role={role} /></DialingProvider>;
+}
+
+function OutreachPage({ rest, role }: { rest: string[]; role: string }) {
   const [a, b, c] = rest;
   if (!a) return <OutreachHome />;
   if (a === 'channel' && b && b in CHANNEL_META) return <ChannelDashboard key={b} channel={b} role={role} />;
@@ -39,6 +44,7 @@ const n = (v: number | null | undefined, unit: string) => (v ? `${v.toLocaleStri
 
 function OutreachHome() {
   const [r, reload] = useResource<any>('/api/lie/outreach');
+  const dial = useDialing();
   return (
     <div className="or">
       <p className="or-sub">Every conversation is an opportunity</p>
@@ -53,7 +59,7 @@ function OutreachHome() {
             </section>
             <div className="or-home-cols">
               <GroupList title="Lead workspace" id="or-ws">
-                <GroupRow href="/app/outreach/find" icon="search" title="Find leads" sub="Map, territories and the Lead Pool" badge={n(d.workspace.active_searches, 'running')} />
+                <GroupRow href="/app/outreach/find" icon="search" title="Find leads" sub={dial.can('create_lead_searches') ? 'Map, territories and the Lead Pool' : 'Map and coverage. Ask the owner to switch on Create lead searches to search.'} badge={n(d.workspace.active_searches, 'running')} />
                 <GroupRow href="/app/outreach/calls" icon="phone" title="Call queue" sub="Ready-to-call prospects, in order" badge={d.workspace.queue ? `${d.workspace.queue}${d.workspace.queue_capped ? '+' : ''} ready` : null} />
                 <GroupRow href="/app/outreach/follow-ups" icon="clock" title="Follow-ups" sub="Callbacks and interested prospects" badge={n(d.workspace.follow_ups_due, 'due')} />
                 <GroupRow href="/app/outreach/analytics" icon="bars" title="Analytics" sub="Calls, conversations, meetings and wins" />

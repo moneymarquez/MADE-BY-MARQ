@@ -36,6 +36,7 @@ import { StudioSection } from './studio/studio';
 import { ProjectMap } from './studio/map';
 import { LIE_TABS, LieOrigin, LieTab, isLieTab } from './lie';
 import { OutreachSection, isOutreachRoute } from './outreach';
+import { PortalAuthoring } from './portal-authoring';
 
 // Internal operations app. Seven sections; the nav and every screen are
 // filtered by role here for clarity, and enforced again by the server on
@@ -557,6 +558,7 @@ function ClientDetail({ id, me, go }: { id: string; me: Me; go: (r: string) => v
             {d.engagements.map((e: any) => <Engagement key={e.id} e={e} contacts={d.contacts} me={me} onChange={both} go={go} />)}
           </section>
           <LieOrigin clientId={id} />
+          <PortalAuthoring clientId={id} />
           <DiagnosticPanel clientId={id} engagements={d.engagements} />
           <RunWorkflowCard clientId={id} />
           <ContactsCard clientId={id} contacts={d.contacts} engagements={d.engagements} onChange={both} />

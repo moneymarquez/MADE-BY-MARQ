@@ -5,6 +5,7 @@ import { lieStore, SESSION_KEY } from '../lie';
 import { OIcon } from './icons';
 import { ShowcaseSections } from './intel';
 import { Crumbs, GoalBar } from './ui';
+import { useDialing } from './perm';
 
 // The calling workspace (master brief §5): one prospect at a time from a
 // call session (or one lead reopened from Follow-ups / the Lead Pool).
@@ -39,7 +40,8 @@ export function CallingWorkspace({ sessionId, single }: { sessionId?: string; si
 function Lead({ opp, session, sessionId, onAdvance, reloadSession }: { opp: string; session: any; sessionId: string | null; onAdvance: () => void; reloadSession: () => void }) {
   const [r, reload] = useResource<any>(`/api/lie/opportunities/${opp}`);
   const [goal, reloadGoal] = useResource<any>('/api/lie/outreach/goal');
-  const [pitches] = useResource<any[]>('/api/lie/pitches');
+  const dial = useDialing();
+  const [pitches] = useResource<any[]>(dial.can('approved_pitches') ? '/api/lie/pitches' : null);
   const [tab, setTab] = useState<'showcase' | 'roadmap' | 'pitch'>('showcase');
   const [pitchVersion, setPitchVersion] = useState<string | null>(session?.drafts?.[opp]?.pitchVersionId ?? null);
   const [offer, setOffer] = useState<{ key: string | null; usd: number | null }>({ key: null, usd: null });
@@ -101,6 +103,7 @@ function Lead({ opp, session, sessionId, onAdvance, reloadSession }: { opp: stri
           <OutcomePanel d={d} sessionId={sessionId} pitchVersionId={chosen?.version_id ?? null} offer={offer}
             onSaved={() => { reloadGoal(); onAdvance(); }} />
           <button type="button" className="secondary or-prep-btn" aria-expanded={prep} onClick={() => setPrep(!prep)}>{prep ? 'Hide meeting prep' : 'Intake and meeting prep'}</button>
+          {!dial.can('send_proposals') ? <p className="or-muted small">Questionnaires and proposals: {dial.why('send_proposals')}</p> : null}
         </aside>
       </div>
       {prep ? <div className="or-prep"><InterestDrawer opp={opp} sessionId={sessionId} onClose={() => { setPrep(false); reloadGoal(); reloadSession(); }} /></div> : null}
@@ -146,6 +149,9 @@ type Mode = null | 'not_interested' | 'callback' | 'interested' | 'meeting' | 'd
 function OutcomePanel({ d, sessionId, pitchVersionId, offer, onSaved }: { d: any; sessionId: string | null; pitchVersionId: string | null; offer: { key: string | null; usd: number | null }; onSaved: () => void }) {
   const [mode, setMode] = useState<Mode>(null);
   const a = useAction();
+  const dial = useDialing();
+  const canBook = dial.can('book_appointments');
+  const canLog = dial.can('log_follow_ups');
   const { ask, node } = useAsk();
   const tz = d.header.timezone;
   const [cb, setCb] = useState({ reason: '', date: '', time: '' });
@@ -163,7 +169,7 @@ function OutcomePanel({ d, sessionId, pitchVersionId, offer, onSaved }: { d: any
   const book = () => void a.run(async () => {
     try {
       const x = await post(`/api/lie/opportunities/${d.opportunity.id}/meeting-booked`, {
-        firstName: mb.first, lastName: mb.last, phone: mb.phone, email: mb.email || null, service: mb.service, startsAt: mb.slot, minutes: slots.minutes, sessionId, idempotencyKey: idem.current,
+        firstName: mb.first, lastName: mb.last, phone: mb.phone, email: mb.email || null, service: mb.service, startsAt: mb.slot, minutes: slots.minutes, sessionId, idempotencyKey: idem.current, pitchVersionId,
       });
       onSaved();
       return x;
@@ -183,7 +189,7 @@ function OutcomePanel({ d, sessionId, pitchVersionId, offer, onSaved }: { d: any
         {btn('not_interested', 'Not interested')}
         {btn('callback', 'Callback')}
         {btn('interested', 'Interested')}
-        {btn('meeting', 'Meeting booked')}
+        {canBook ? btn('meeting', 'Meeting booked') : null}
         <button type="button" className="danger" disabled={a.busy || blocked} onClick={() => void (async () => {
           const ok = await ask({ title: 'Do not contact', body: <p>This stops every future call, email and invitation to this business, across all searches and callers.</p>, confirmLabel: 'Record do not contact', danger: true });
           if (ok) save({ outcome: 'do_not_contact' }, 'Recorded. The business is suppressed everywhere.');
@@ -243,6 +249,8 @@ function OutcomePanel({ d, sessionId, pitchVersionId, offer, onSaved }: { d: any
         </div>
       ) : null}
       {blocked && !d.header.suppressed ? <p className="or-muted small">Outcomes are locked while another caller holds this lead.</p> : null}
+      {!canBook ? <p className="or-muted small">Booking meetings: {dial.why('book_appointments')}</p> : null}
+      {!canLog ? <p className="note" role="note">Logging call outcomes: {dial.why('log_follow_ups')}</p> : null}
       {a.node}{node}
     </section>
   );

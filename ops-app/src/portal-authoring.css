@@ -1,0 +1,17 @@
+/* Portal authoring card on the client record (MB-10.8): thin dividers
+   between parts, readable wrapping, no sideways scroll on phones. */
+.portal-authoring { min-width: 0; }
+.portal-authoring .pa-part { border-top: 1px solid var(--line); padding-top: 16px; display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.portal-authoring .pa-part:first-child { border-top: 0; padding-top: 0; }
+.portal-authoring h3 { margin: 0; }
+.portal-authoring .stack { margin: 0; }
+.pa-list { list-style: none; margin: 0; padding: 0; }
+.pa-list > li { padding: 8px 0; border-top: 1px solid var(--line); overflow-wrap: anywhere; }
+.pa-list > li:first-child { border-top: 0; }
+.pa-tickets summary { cursor: pointer; overflow-wrap: anywhere; }
+.pa-thread { list-style: none; padding: 0; margin: 8px 0; display: flex; flex-direction: column; gap: 8px; }
+.pa-thread > li { overflow-wrap: anywhere; }
+.pa-cr { margin: 8px 0; }
+.pa-cr > div { display: flex; gap: 8px; flex-wrap: wrap; }
+.pa-cr dt { font-weight: 600; }
+.pa-cr dd { margin: 0; }

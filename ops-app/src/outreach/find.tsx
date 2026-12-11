@@ -4,6 +4,7 @@ import { ManualProspect, NewSearch, RecentRuns, RunMonitor, SourceNote, lieStore
 import { OIcon } from './icons';
 import { Crumbs, Toggle } from './ui';
 import { STATE_FIPS, USMap, useAtlas, type County, type Status } from './map';
+import { Locked, useDialing } from './perm';
 
 // Find leads (master brief §4): the three grouped search methods, the
 // interactive US map (state → county, multi-county selection, county
@@ -20,7 +21,11 @@ const METHODS: Array<{ mode: string; icon: 'search' | 'flame' | 'trend'; tone: s
 const RUN_KEY = 'lie.activeRun';
 
 export default function FindLeadsPage() {
-  const [cat, reloadCat] = useResource<any>('/api/lie/catalog');
+  const dial = useDialing();
+  // Staff without "Create lead searches" see the map and coverage, and a
+  // plain explanation instead of the search methods and the search form.
+  const searches = dial.can('create_lead_searches');
+  const [cat, reloadCat] = useResource<any>(searches ? '/api/lie/catalog' : null);
   const [mode, setMode] = useState('free_scrape');
   const [focus, setFocus] = useState<string | null>(null);
   const [selected, setSelected] = useState<string[]>([]);
@@ -36,7 +41,14 @@ export default function FindLeadsPage() {
     <div className="or">
       <Crumbs items={[['Outreach', '/app/outreach'], ['Find leads', null]]} />
       <div className="or-find">
-        <section className="or-group" aria-labelledby="fm-h">
+        {!searches ? (
+          <section className="or-group" aria-labelledby="fm-h">
+            <h2 id="fm-h">Search method</h2>
+            <Locked need="create_lead_searches" what="Starting lead searches">
+              {dial.can('business_intelligence') && (dial.scope('shared_pool') || dial.scope('neighborhoods')) ? <p><a href="/app/outreach/pool">Open the Lead Pool</a> to review and call what searches already found.</p> : null}
+            </Locked>
+          </section>
+        ) : <section className="or-group" aria-labelledby="fm-h">
           <h2 id="fm-h">Search method</h2>
           <ul className="or-list or-methods">
             {METHODS.map((m) => (
@@ -49,12 +61,12 @@ export default function FindLeadsPage() {
             ))}
           </ul>
           <p className="or-muted small"><a href="/app/outreach/pool">Open the Lead Pool</a> to review, group and call what searches found.</p>
-        </section>
+        </section>}
         <Territory focus={focus} setFocus={(s) => { setFocus(s); setSelected([]); }} selected={selected} setSelected={setSelected} campaignId={campaignId} setCampaignId={setCampaignId}
-          showDemand={showDemand} setShowDemand={setShowDemand}
+          showDemand={showDemand} setShowDemand={setShowDemand} canSearch={searches} canRefresh={!dial.limited}
           applyEvent={(e, names) => { setMode('high_demand'); setSignal({ date: (e.starts_at ?? e.fetched_at).slice(0, 10), description: e.headline, url: e.source_url, kind: 'weather_warning' }); setIndustries(e.industries); setSelected(names); document.getElementById('lie-new')?.scrollIntoView({ block: 'start' }); }} />
       </div>
-      <View r={cat} retry={reloadCat} loading="Loading the lead catalog">
+      {searches ? <View r={cat} retry={reloadCat} loading="Loading the lead catalog">
         {(c) => (
           <div className="lie stack or-legacy">
             {focus && !c.places[focus] ? <p className="note warn">No place list is loaded for {focus} yet, so a search there has nothing to screen. The search form below uses the states with a place list ({Object.keys(c.places).join(', ')}).</p> : null}
@@ -65,14 +77,14 @@ export default function FindLeadsPage() {
             <ManualProspect />
           </div>
         )}
-      </View>
+      </View> : null}
     </div>
   );
 }
 
-function Territory({ focus, setFocus, selected, setSelected, campaignId, setCampaignId, showDemand, setShowDemand, applyEvent }: {
+function Territory({ focus, setFocus, selected, setSelected, campaignId, setCampaignId, showDemand, setShowDemand, applyEvent, canSearch, canRefresh }: {
   focus: string | null; setFocus: (s: string | null) => void; selected: string[]; setSelected: (s: string[]) => void; campaignId: string; setCampaignId: (s: string) => void;
-  showDemand: boolean; setShowDemand: (v: boolean) => void; applyEvent: (e: any, countyNames: string[]) => void;
+  showDemand: boolean; setShowDemand: (v: boolean) => void; applyEvent: (e: any, countyNames: string[]) => void; canSearch: boolean; canRefresh: boolean;
 }) {
   const atlas = useAtlas();
   const [us] = useResource<any>(`/api/lie/coverage${campaignId ? `?campaignId=${campaignId}` : ''}`);
@@ -136,13 +148,13 @@ function Territory({ focus, setFocus, selected, setSelected, campaignId, setCamp
               ) : (
                 <div className="or-demand">
                   {d.fixture ? <p className="or-pill warn">Fixture data (test mode)</p> : null}
-                  <button type="button" className="secondary sm" disabled={a.busy} onClick={() => void a.run(async () => { const x = await post('/api/lie/demand/refresh', { state: focus }); reloadDem(); return x; }, (x: any) => `${x.events} events checked.`)}>Refresh demand</button>
+                  {canRefresh ? <button type="button" className="secondary sm" disabled={a.busy} onClick={() => void a.run(async () => { const x = await post('/api/lie/demand/refresh', { state: focus }); reloadDem(); return x; }, (x: any) => `${x.events} events checked.`)}>Refresh demand</button> : null}
                   {d.events.length ? (
                     <ul className="or-plain">
                       {d.events.map((e: any) => (
                         <li key={e.id}>
                           <span><strong>{e.event_type}</strong> · {e.headline}<br /><span className="or-muted small">{when(e.starts_at)} to {when(e.ends_at)} · {e.county_fips.map((f: string) => nameOf(f) ?? f).join(', ')} · fits {e.industries.map(label).join(', ') || 'no mapped trade'} · <a href={e.source_url} target="_blank" rel="noopener noreferrer">Source ↗</a></span></span>
-                          <button type="button" className="secondary sm" onClick={() => applyEvent(e, e.county_fips.map((f: string) => nameOf(f)).filter(Boolean))}>Use for a High demand search</button>
+                          {canSearch ? <button type="button" className="secondary sm" onClick={() => applyEvent(e, e.county_fips.map((f: string) => nameOf(f)).filter(Boolean))}>Use for a High demand search</button> : null}
                         </li>
                       ))}
                     </ul>
