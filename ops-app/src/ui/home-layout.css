@@ -238,6 +238,13 @@ a.mbm-metric:hover { border-color: rgba(0, 0, 0, .09); }
 /* Section screens built before the redesign: sans-serif headings and the
    white page, so nothing serif or dark leaks into the new frame. */
 .mbm-page :is(h1, h2, h3) { font-family: var(--m-font); }
+/* Master brief §2 spacing for those screens too: 16px card padding, 8px
+   between a card title and its support text, 24px between sections. */
+.mbm-page .card { padding: 16px; }
+.mbm-page .grid { gap: 24px; }
+.mbm-page .card > h2 { margin: 0 0 8px; }
+.mbm-page .card > h2 + :is(p, .muted) { margin-top: 0; }
+.mbm-page :is(td, th, .card p, .card li) { overflow-wrap: break-word; }
 
 /* ── "New version ready" bar (service worker update) ─────────────────── */
 .mbm-update {
