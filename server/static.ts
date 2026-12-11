@@ -187,7 +187,9 @@ export async function createStaticHandler(rootDir: string): Promise<StaticHandle
       const file = await load(abs);
       if (file) {
         const immutable = urlPath.startsWith('/assets/');
-        return send(req, res, file, immutable ? 'public, max-age=31536000, immutable' : 'public, max-age=3600');
+        // The service worker and the manifest are revalidated on every load so an update is seen at once.
+        const fresh = urlPath === '/sw.js' || urlPath.endsWith('.webmanifest');
+        return send(req, res, file, immutable ? 'public, max-age=31536000, immutable' : fresh ? 'no-cache' : 'public, max-age=3600');
       }
 
       // SPA fallback: extensionless paths, or anything a browser is

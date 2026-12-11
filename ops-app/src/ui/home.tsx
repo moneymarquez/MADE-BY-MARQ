@@ -44,22 +44,89 @@ function useModal(open: boolean, onClose: () => void) {
   return ref;
 }
 
-export function HomeShell({ user, allowed, signOut, children, initialAgentId = null }: {
-  user: HomeUser; allowed: (key: string) => boolean; signOut: () => void; children: ReactNode; initialAgentId?: string | null;
+type Layout = 'mobile' | 'desktop';
+type LayoutPref = 'auto' | Layout;
+const LAYOUT_KEY = 'mbm.layout';
+const SIDEBAR_KEY = 'mbm.sidebar';
+const read = (k: string) => { try { return window.localStorage.getItem(k); } catch { return null; } };
+const write = (k: string, v: string) => { try { window.localStorage.setItem(k, v); } catch { /* private mode: keep the session value */ } };
+
+/** Automatic picks the desktop command center from 700px up (iPad included,
+ *  also as a home-screen app) and the phone layout below. The person can
+ *  force either one on this device from Settings. */
+export function useLayout(): { layout: Layout; pref: LayoutPref; setPref: (p: LayoutPref) => void } {
+  const [pref, setPrefState] = useState<LayoutPref>(() => { const v = read(LAYOUT_KEY); return v === 'mobile' || v === 'desktop' ? v : 'auto'; });
+  const [wide, setWide] = useState(() => window.matchMedia('(min-width: 700px)').matches);
+  useEffect(() => {
+    const m = window.matchMedia('(min-width: 700px)');
+    const on = () => setWide(m.matches);
+    m.addEventListener('change', on);
+    const sync = (e: StorageEvent) => { if (e.key === LAYOUT_KEY) setPrefState(e.newValue === 'mobile' || e.newValue === 'desktop' ? e.newValue : 'auto'); };
+    window.addEventListener('storage', sync);
+    const local = () => { const v = read(LAYOUT_KEY); setPrefState(v === 'mobile' || v === 'desktop' ? v : 'auto'); };
+    window.addEventListener('mbm:layout', local);
+    return () => { m.removeEventListener('change', on); window.removeEventListener('storage', sync); window.removeEventListener('mbm:layout', local); };
+  }, []);
+  const setPref = (p: LayoutPref) => { write(LAYOUT_KEY, p); setPrefState(p); window.dispatchEvent(new Event('mbm:layout')); };
+  return { layout: pref === 'auto' ? (wide ? 'desktop' : 'mobile') : pref, pref, setPref };
+}
+
+function NavList({ allowed, current, onPick }: { allowed: (key: string) => boolean; current: string; onPick?: () => void }) {
+  const link = (key: string, label: string, icon: ReactNode, sub = false) => (
+    <a href={`/app/${key}`} className={sub ? 'sub' : undefined} aria-current={key === current ? 'page' : undefined} onClick={onPick}>{icon}<span>{label}</span></a>
+  );
+  return (
+    <>
+      {NAV_GROUPS.map((g, gi) => {
+        const items = g.items.filter((i) => allowed(i.key) || (i.children ?? []).some((c) => allowed(c.key)));
+        if (!items.length) return null;
+        return (
+          <div key={gi} className={g.title ? 'mbm-navgroup' : 'mbm-navgroup plain'}>
+            {g.title ? <h2>{g.title}</h2> : null}
+            <ul className="mbm-navlist">
+              {items.map((i) => (
+                <li key={i.key}>
+                  {link(i.key, i.label, <Icon name={i.icon} />)}
+                  {i.children?.length ? (
+                    <ul className="mbm-navlist nested">
+                      {i.children.filter((c) => allowed(c.key)).map((c) => <li key={c.key}>{link(c.key, c.label, <span className="dot" aria-hidden="true" />, true)}</li>)}
+                    </ul>
+                  ) : null}
+                </li>
+              ))}
+            </ul>
+          </div>
+        );
+      })}
+    </>
+  );
+}
+
+export function HomeShell({ user, allowed, signOut, children, initialAgentId = null, current = 'overview' }: {
+  user: HomeUser; allowed: (key: string) => boolean; signOut: () => void; children: ReactNode; initialAgentId?: string | null; current?: string;
 }) {
+  const { layout, pref, setPref } = useLayout();
   const [panel, setPanel] = useState<null | 'menu' | 'ai' | 'profile' | 'settings'>(initialAgentId ? 'ai' : null);
+  // The desktop sidebar stays open unless the person collapses it; on narrow
+  // desktop windows (split screen) it starts closed and overlays the page.
+  const [side, setSide] = useState<boolean>(() => { const v = read(SIDEBAR_KEY); return v ? v === 'open' : window.innerWidth >= 1024; });
   const opener = useRef<HTMLElement | null>(null);
   const open = (p: 'menu' | 'ai' | 'profile' | 'settings') => (e?: { currentTarget: HTMLElement }) => { opener.current = e?.currentTarget ?? null; setPanel(p); };
   const close = useCallback(() => { setPanel(null); requestAnimationFrame(() => opener.current?.focus()); }, []);
-  const menu = useModal(panel === 'menu', close);
+  const menu = useModal(panel === 'menu' && layout === 'mobile', close);
   const profile = useModal(panel === 'profile', close);
+  const toggleSide = () => setSide((s) => { write(SIDEBAR_KEY, s ? 'closed' : 'open'); return !s; });
+  const desktop = layout === 'desktop';
+  useEffect(() => { if (desktop && panel === 'menu') setPanel(null); }, [desktop, panel]);
   return (
-    <div className="mbm mbm-app">
+    <div className="mbm mbm-app" data-layout={layout} data-side={desktop && side ? 'open' : 'closed'}>
       <a className="mbm-skip" href="#mbm-main">Skip to content</a>
       <header className="mbm-header">
         <div className="mbm-header-in">
-          <button type="button" className="mbm-icon-btn" aria-label="Menu" aria-haspopup="dialog" aria-expanded={panel === 'menu'} onClick={open('menu')}><HIcon name="menu" size={26} stroke={1.9} /></button>
-          <a className="mbm-logo" href="/app/home" aria-label="Made by Marq, home"><img src={wordmarkUrl} width={640} height={148} alt="" /></a>
+          {desktop
+            ? <button type="button" className="mbm-icon-btn" aria-label={side ? 'Hide sidebar' : 'Show sidebar'} aria-expanded={side} aria-controls="mbm-side" onClick={toggleSide}><HIcon name="menu" size={26} stroke={1.9} /></button>
+            : <button type="button" className="mbm-icon-btn" aria-label="Menu" aria-haspopup="dialog" aria-expanded={panel === 'menu'} onClick={open('menu')}><HIcon name="menu" size={26} stroke={1.9} /></button>}
+          <a className="mbm-logo" href="/app/overview" aria-label="Made by Marq, Overview"><img src={wordmarkUrl} width={640} height={148} alt="" /></a>
           <span className="mbm-header-right">
             <button type="button" className="mbm-icon-btn" aria-label="AI workspace" aria-haspopup="dialog" aria-expanded={panel === 'ai'} onClick={open('ai')}><HIcon name="bot" size={31} stroke={1.6} /></button>
             <button type="button" className="mbm-icon-btn mbm-avatar" aria-label="Your profile" aria-haspopup="dialog" aria-expanded={panel === 'profile'} onClick={open('profile')}><HIcon name="user" size={30} stroke={1.5} /></button>
@@ -67,50 +134,44 @@ export function HomeShell({ user, allowed, signOut, children, initialAgentId = n
         </div>
       </header>
 
-      <main id="mbm-main" className="mbm-main" tabIndex={-1}>{children}</main>
+      <div className="mbm-body">
+        {desktop && side ? (
+          <aside id="mbm-side" className="mbm-side">
+            <nav aria-label="Sections"><NavList allowed={allowed} current={current} onPick={() => { if (window.innerWidth < 900) setSide(false); }} /></nav>
+            <p className="mbm-side-foot mbm-muted">{user.mode === 'live' ? 'Live' : 'Test mode'} · {user.role.charAt(0).toUpperCase() + user.role.slice(1)}</p>
+          </aside>
+        ) : null}
+        <main id="mbm-main" className="mbm-main" tabIndex={-1}>{children}</main>
+      </div>
 
       <dialog ref={menu} className="mbm mbm-drawer" aria-label="Menu">
         <div className="mbm-drawer-head">
           <img src={wordmarkUrl} width={640} height={148} alt="Made by Marq" />
           <button type="button" className="mbm-icon-btn" aria-label="Close menu" onClick={close}><HIcon name="close" size={22} /></button>
         </div>
-        <nav aria-label="Sections">
-          <ul className="mbm-navlist">
-            <li><a href="/app/home" aria-current="page"><HIcon name="home" size={22} /><span>Home</span></a></li>
-          </ul>
-          {NAV_GROUPS.map((g) => {
-            const items = g.items.filter((i) => allowed(i.key));
-            return items.length ? (
-              <div key={g.title} className="mbm-navgroup">
-                <h2>{g.title}</h2>
-                <ul className="mbm-navlist">
-                  {items.map((i) => <li key={i.key}><a href={`/app/${i.key}`}><Icon name={i.icon} /><span>{i.label}</span></a></li>)}
-                </ul>
-              </div>
-            ) : null;
-          })}
-        </nav>
+        <nav aria-label="Sections"><NavList allowed={allowed} current={current} onPick={() => setPanel(null)} /></nav>
       </dialog>
 
       <dialog ref={profile} className="mbm mbm-popover" aria-labelledby="mbm-prof-h">
         <h2 id="mbm-prof-h">{user.displayName ?? user.email}</h2>
         <p className="mbm-muted">{user.role.charAt(0).toUpperCase() + user.role.slice(1)} · {user.mode === 'live' ? 'Live' : 'Test mode'}</p>
         <ul className="mbm-navlist">
-          <li><button type="button" onClick={() => setPanel('settings')}><HIcon name="gear" size={22} /><span>Settings</span></button></li>
-          <li><a href="/app/team"><HIcon name="user" size={22} /><span>Profile and team</span></a></li>
-          <li><a href="/app/overview"><Icon name="overview" /><span>Classic overview</span></a></li>
+          <li><button type="button" onClick={() => setPanel('settings')}><HIcon name="gear" size={22} /><span>Settings and layout</span></button></li>
+          <li><a href="/app/team/integrations" onClick={() => setPanel(null)}><HIcon name="layers" size={22} /><span>Integrations</span></a></li>
+          <li><a href="/app/team" onClick={() => setPanel(null)}><HIcon name="user" size={22} /><span>Profile and team</span></a></li>
+          <li><a href="/app/overview/inbox" onClick={() => setPanel(null)}><Icon name="overview" /><span>Approvals and inbox</span></a></li>
           <li><button type="button" onClick={signOut}><Icon name="signout" /><span>Sign out</span></button></li>
         </ul>
         <button type="button" className="mbm-btn" onClick={close}>Close</button>
       </dialog>
 
-      <SettingsDialog open={panel === 'settings'} onClose={close} />
+      <SettingsDialog open={panel === 'settings'} onClose={close} pref={pref} setPref={setPref} />
       <AiWorkspace open={panel === 'ai'} onClose={close} initialAgentId={initialAgentId} />
     </div>
   );
 }
 
-function SettingsDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
+function SettingsDialog({ open, onClose, pref, setPref }: { open: boolean; onClose: () => void; pref: LayoutPref; setPref: (p: LayoutPref) => void }) {
   const ref = useModal(open, onClose);
   const [goal, setGoal] = useState<string>('');
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
@@ -140,6 +201,18 @@ function SettingsDialog({ open, onClose }: { open: boolean; onClose: () => void 
           <input type="number" inputMode="numeric" min={1} max={200} required value={goal} onChange={(e) => { touched.current = true; setGoal(e.target.value); }} />
           <small className="mbm-muted">Calls due counts down as you record call outcomes in Outreach → Call Queue.</small>
         </label>
+        <fieldset className="mbm-field mbm-seg-field">
+          <legend>Layout on this device</legend>
+          <div className="mbm-seg" role="radiogroup" aria-label="Layout on this device">
+            {(['auto', 'mobile', 'desktop'] as const).map((p) => (
+              <label key={p} className={pref === p ? 'on' : undefined}>
+                <input type="radio" name="mbm-layout" value={p} checked={pref === p} onChange={() => setPref(p)} />
+                <span>{p === 'auto' ? 'Automatic' : p === 'mobile' ? 'Mobile' : 'Desktop'}</span>
+              </label>
+            ))}
+          </div>
+          <small className="mbm-muted">Automatic uses the desktop command center on iPad and larger screens. Saved on this device only.</small>
+        </fieldset>
         {msg ? <p className={msg.ok ? 'mbm-note ok' : 'mbm-note err'} role="status">{msg.text}</p> : null}
         <div className="mbm-actions"><button type="button" className="mbm-btn" onClick={onClose}>Close</button><button type="submit" className="mbm-btn primary">Save</button></div>
       </form>

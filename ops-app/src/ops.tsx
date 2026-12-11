@@ -6,14 +6,15 @@ import './styles.css';
 import './ui/ops.css';
 import { AccountSetup, ResetPassword, SignIn } from './signin';
 import { AuthBrand } from './ui/brand';
-import { groupOf } from './ui/nav';
-import { BottomBar, ModePill, SideNav, Wordmark } from './ui/shell';
+import { NAV_INDEX, groupOf } from './ui/nav';
+import { Wordmark } from './ui/shell';
 import { Icon } from './ui/icons';
 import {
   ApiError, Badge, Dialog, Empty, Failure, Table, Field, Loading, View, day, get, label, money, navigate, onSignedOut, onStepUp, patch, post, useAction, useAsk, useHashTarget, usePathRoute, useResource, when,
   type ApiFailure,
 } from './lib';
 import { DashboardLive, HomeShell, firstNameOf } from './ui/home';
+import { UpdateBar, clearOfflineCache, registerServiceWorker } from './ui/pwa';
 import { AgentsPanel, CommercialPanel, MeetingsPanel, PlanRevision, ProjectWork, ServicePanel, StartProject } from './panels';
 import { ConsentCard, ContactsCard, EditCompany, EngagementDetails, FollowUpsCard, NewCompany, OutboundPanel } from './record';
 import { WhatsAppPanel, WhatsAppTemplates } from './whatsapp';
@@ -50,6 +51,7 @@ const SECTIONS: Array<{ key: string; label: string; roles: Role[] }> = [
   { key: 'scaling-map', label: 'Scaling Map', roles: ['owner', 'manager', 'staff'] },
   { key: 'outreach', label: 'Outreach', roles: ['owner', 'manager', 'staff'] },
   { key: 'onboarding', label: 'Onboarding', roles: ['owner', 'manager', 'staff'] },
+  { key: 'studio', label: 'Studio', roles: ['owner', 'manager', 'staff'] },
   { key: 'projects', label: 'Projects', roles: ['owner', 'manager', 'staff'] },
   { key: 'taskdesk', label: 'Task Desk', roles: ['owner', 'manager', 'staff'] },
   { key: 'team', label: 'Team', roles: ['owner', 'manager', 'staff'] },
@@ -115,23 +117,7 @@ function App() {
   if (me.membership.status === 'review_requested') return <Gate title="Waiting for owner review" me={me}>Your account is set up. The owner will review and activate your access.</Gate>;
   if (me.membership.status !== 'active') return <Gate title="Access unavailable" me={me}>Your access is {label(me.membership.status)}. Contact the owner.</Gate>;
   if (!/^\/app\/./.test(path)) return <main id="main" className="center"><Loading label="Opening the Overview" /></main>;
-  if (path === '/app/home' || path.startsWith('/app/home/')) return <Home me={me} />;
-  return <Shell me={me} route={path.slice('/app'.length)} go={go} refresh={refresh} />;
-}
-
-// The owner-approved home design, mounted on its own route for review; the
-// rest of the CRM keeps the current shell until the owner approves it.
-function Home({ me }: { me: Me }) {
-  const role = me.membership!.role;
-  const allowed = (key: string) => SECTIONS.some((s) => s.key === key && s.roles.includes(role));
-  const user = { displayName: me.membership!.displayName ?? null, email: me.email, role, mode: me.providerMode };
-  const agent = new URLSearchParams(window.location.search).get('agent');
-  return (
-    <HomeShell user={user} allowed={allowed} initialAgentId={agent && /^[0-9a-f-]{36}$/i.test(agent) ? agent : null}
-      signOut={() => void post('/api/auth/logout').finally(() => window.location.assign('/login'))}>
-      <DashboardLive firstName={firstNameOf(user)} />
-    </HomeShell>
-  );
+  return <AppShell me={me} route={path.slice('/app'.length)} go={go} refresh={refresh} />;
 }
 
 function Gate({ title, me, children }: { title: string; me: Me; children: ReactNode }) {
@@ -166,62 +152,41 @@ function Claim({ token, onDone }: { token: string; onDone: () => void }) {
 }
 
 // ── Shell: navigation, step-up dialog, sections ─────────────────────────
-function Shell({ me, route, go, refresh }: { me: Me; route: string; go: (r: string) => void; refresh: () => void }) {
+// The one shell for every internal screen (master brief §2): the approved
+// header (menu, centered logo, AI workspace, profile), the phone menu or the
+// desktop sidebar, and the section inside. /app/home is the old address of
+// the Overview dashboard and keeps working.
+function AppShell({ me, route, go, refresh }: { me: Me; route: string; go: (r: string) => void; refresh: () => void }) {
   const role = me.membership!.role;
-  const [, section = 'overview', ...rest] = route.split('/');
+  const [, raw = 'overview', ...rest] = route.split('/');
+  const section = raw === 'home' ? 'overview' : raw;
   const current = SECTIONS.find((s) => s.key === section);
-  const [menuOpen, setMenuOpen] = useState(false);
-  const heading = useRef<HTMLHeadingElement>(null);
-  const moreButton = useRef<HTMLButtonElement>(null);
-  const mainRef = useRef<HTMLElement>(null);
-  const returnFocus = useRef(false);
-  useEffect(() => { heading.current?.focus(); returnFocus.current = false; setMenuOpen(false); }, [section]);
-  // The phone "More" sheet is modal: the page behind it is inert and does not scroll, focus moves into
-  // the sheet, Escape or More closes it and focus goes back to More, and widening past phone size closes it.
-  useEffect(() => {
-    if (!menuOpen) {
-      if (returnFocus.current) moreButton.current?.focus();
-      returnFocus.current = false;
-      return;
-    }
-    returnFocus.current = true;
-    const main = mainRef.current;
-    main?.setAttribute('inert', '');
-    document.body.classList.add('sheet-open');
-    document.querySelector<HTMLElement>('#side nav a')?.focus();
-    const close = (e: KeyboardEvent) => { if (e.key === 'Escape') setMenuOpen(false); };
-    const wide = window.matchMedia('(min-width: 700px)');
-    const onWide = () => { if (wide.matches) { returnFocus.current = false; setMenuOpen(false); } };
-    window.addEventListener('keydown', close);
-    wide.addEventListener('change', onWide);
-    return () => {
-      main?.removeAttribute('inert');
-      document.body.classList.remove('sheet-open');
-      window.removeEventListener('keydown', close);
-      wide.removeEventListener('change', onWide);
-    };
-  }, [menuOpen]);
-
   const allowed = (key: string) => SECTIONS.some((s) => s.key === key && s.roles.includes(role));
-  const who = me.membership!.displayName ?? me.email;
-  const group = current ? groupOf(current.key) : null;
-
+  const user = { displayName: me.membership!.displayName ?? null, email: me.email, role, mode: me.providerMode };
+  const agent = new URLSearchParams(window.location.search).get('agent');
+  const heading = useRef<HTMLHeadingElement>(null);
+  const dashboard = section === 'overview' && !rest[0];
+  const navKey = section === 'overview' ? 'overview' : section;
+  useEffect(() => { heading.current?.focus(); window.scrollTo(0, 0); }, [section, rest[0]]);
+  const title = section === 'overview' && rest[0] === 'inbox' ? 'Approvals and inbox' : current?.label ?? 'Not found';
+  const eyebrow = section === 'overview' && rest[0] === 'inbox' ? 'Overview' : current ? groupOf(current.key) : null;
   return (
-    <div className={menuOpen ? 'app-shell more-open' : 'app-shell'}>
-      <a className="skip" href="#main">Skip to content</a>
-      <SideNav allowed={allowed} current={section} open={menuOpen} who={who} role={role} mode={me.providerMode} signOut={<SignOut className="secondary sm signout" />} />
-      <main id="main" className="main" tabIndex={-1} ref={mainRef}>
-        <div className="mtop"><Wordmark /><span className="row"><ModePill mode={me.providerMode} /><SignOut className="secondary sm" /></span></div>
-        <div className="top">
-          <div>{group ? <p className="eyebrow">{group}</p> : null}<h1 ref={heading} tabIndex={-1}>{current?.label ?? 'Not found'}</h1></div>
+    <HomeShell user={user} allowed={allowed} current={NAV_INDEX[navKey] ? navKey : ''} initialAgentId={agent && /^[0-9a-f-]{36}$/i.test(agent) ? agent : null}
+      signOut={() => { clearOfflineCache(); void post('/api/auth/logout').finally(() => window.location.assign('/login')); }}>
+      {dashboard ? <DashboardLive firstName={firstNameOf(user)} /> : (
+        <div className="mbm-page">
+          <header className="mbm-page-head">
+            {eyebrow ? <p className="eyebrow">{eyebrow}</p> : null}
+            <h1 ref={heading} tabIndex={-1}>{title}</h1>
+          </header>
+          {!current ? <Failure failure={{ kind: 'not_found', message: 'That page does not exist.' }} />
+            : !current.roles.includes(role) ? <Failure failure={{ kind: 'denied', message: 'This section is for the owner and managers.' }} />
+              : <Section name={section} rest={rest} me={me} go={go} refresh={refresh} />}
         </div>
-        {!current ? <Failure failure={{ kind: 'not_found', message: 'That page does not exist.' }} />
-          : !current.roles.includes(role) ? <Failure failure={{ kind: 'denied', message: 'This section is for the owner and managers.' }} />
-            : <Section name={section} rest={rest} me={me} go={go} refresh={refresh} />}
-      </main>
-      <BottomBar allowed={allowed} current={section} moreOpen={menuOpen} onMore={() => setMenuOpen((x) => !x)} moreRef={moreButton} />
+      )}
       <StepUp email={me.email} />
-    </div>
+      <UpdateBar />
+    </HomeShell>
   );
 }
 
@@ -263,6 +228,7 @@ function StepUp({ email }: { email: string }) {
 function Section({ name, rest, me, go, refresh }: { name: string; rest: string[]; me: Me; go: (r: string) => void; refresh: () => void }) {
   switch (name) {
     case 'overview': return <Overview me={me} />;
+    case 'studio': return <Projects go={go} role={me.membership!.role} />;
     case 'scaling-map': return <ScalingMap rest={rest} />;
     case 'outreach': return rest[0] === 'client' && rest[1] ? <ClientDetail id={rest[1]} me={me} go={go} /> : <Crm tab={rest[0] ?? 'pipeline'} me={me} go={go} />;
     case 'onboarding': return <Onboarding />;
@@ -1235,4 +1201,5 @@ function Analytics({ owner }: { owner: boolean }) {
   );
 }
 
+registerServiceWorker();
 createRoot(document.getElementById('root')!).render(<StrictMode><AuthBrand.Provider value={<Wordmark className="auth-brand" />}><App /></AuthBrand.Provider></StrictMode>);

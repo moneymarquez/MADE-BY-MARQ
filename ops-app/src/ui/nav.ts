@@ -1,20 +1,40 @@
 import type { IconName } from './icons';
 
-// Section groups for the ops navigation (DEV-020 previews, 03 §1).
+// Global internal navigation (master brief §2, Dec 11): Overview, Outreach,
+// Clients (Onboarding, Studio, Billing), Analytics, Team. Studio holds
+// Projects, Scaling Map and Task Desk. The AI workspace is the bot icon in
+// the header; settings and integrations sit behind the profile icon. There is
+// no bottom bar. The same list feeds the phone menu and the desktop sidebar.
 
-export interface NavItem { key: string; label: string; icon: IconName }
-export interface NavGroup { title: string; items: NavItem[] }
+export interface NavItem { key: string; label: string; icon: IconName; children?: NavItem[] }
+export interface NavGroup { title: string | null; items: NavItem[] }
 
-/** Section groups in display order. Billing (DEV-040) is owner and
- *  manager only (D-11, D-35 A). Agents joins its group when it ships. */
 export const NAV_GROUPS: NavGroup[] = [
-  { title: 'Today', items: [{ key: 'overview', label: 'Overview', icon: 'overview' }, { key: 'scaling-map', label: 'Scaling Map', icon: 'map' }] },
-  { title: 'Sell', items: [{ key: 'outreach', label: 'Outreach', icon: 'outreach' }] },
-  { title: 'Deliver', items: [{ key: 'onboarding', label: 'Onboarding', icon: 'onboarding' }, { key: 'projects', label: 'Projects', icon: 'projects' }, { key: 'taskdesk', label: 'Task Desk', icon: 'taskdesk' }] },
-  { title: 'Business', items: [{ key: 'billing', label: 'Billing', icon: 'billing' }, { key: 'analytics', label: 'Analytics', icon: 'analytics' }, { key: 'team', label: 'Team', icon: 'team' }] },
+  { title: null, items: [{ key: 'overview', label: 'Overview', icon: 'overview' }, { key: 'outreach', label: 'Outreach', icon: 'outreach' }] },
+  { title: 'Clients', items: [
+    { key: 'onboarding', label: 'Onboarding', icon: 'onboarding' },
+    { key: 'studio', label: 'Studio', icon: 'projects', children: [
+      { key: 'projects', label: 'Projects', icon: 'projects' },
+      { key: 'scaling-map', label: 'Scaling Map', icon: 'map' },
+      { key: 'taskdesk', label: 'Task Desk', icon: 'taskdesk' },
+    ] },
+    { key: 'billing', label: 'Billing', icon: 'billing' },
+  ] },
+  { title: null, items: [{ key: 'analytics', label: 'Analytics', icon: 'analytics' }, { key: 'team', label: 'Team', icon: 'team' }] },
 ];
 
-/** Shown in the phone bottom bar, before "More". */
-export const QUICK = ['overview', 'outreach', 'projects'];
+/** Every route key with its label and the menu group it belongs to. */
+export const NAV_INDEX: Record<string, { label: string; group: string | null; parent: string | null }> = {};
+for (const g of NAV_GROUPS) {
+  for (const i of g.items) {
+    NAV_INDEX[i.key] = { label: i.label, group: g.title, parent: null };
+    for (const c of i.children ?? []) NAV_INDEX[c.key] = { label: c.label, group: g.title, parent: i.key };
+  }
+}
 
-export const groupOf = (key: string) => NAV_GROUPS.find((g) => g.items.some((i) => i.key === key))?.title ?? null;
+/** The group or parent shown above a page title ("Clients", "Studio"). */
+export const groupOf = (key: string) => {
+  const n = NAV_INDEX[key];
+  if (!n) return null;
+  return n.parent ? NAV_INDEX[n.parent].label : n.group;
+};

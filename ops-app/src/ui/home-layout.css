@@ -158,7 +158,7 @@ a.mbm-metric:hover { border-color: rgba(0, 0, 0, .09); }
 .mbm-note { margin: 8px 6px; font-size: 14px; } .mbm-note.ok { color: var(--m-ok); } .mbm-note.err { color: #a12a1f; }
 
 /* ── Tablet: same composition, centered and a little roomier. ─────────── */
-@media (min-width: 700px) {
+@container main (min-width: 640px) {
   .mbm-dash { max-width: 720px; --m-pad: 24px; }
   .mbm-hello { padding-top: 28px; }
   .mbm-hello::before { right: -40px; width: 300px; height: 200px; top: -70px; }
@@ -173,7 +173,7 @@ a.mbm-metric:hover { border-color: rgba(0, 0, 0, .09); }
 }
 
 /* ── Desktop: metrics in one row; two readable columns below. ─────────── */
-@media (min-width: 1100px) {
+@container main (min-width: 960px) {
   .mbm-dash { max-width: 1120px; --m-pad: 40px; display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); column-gap: 24px; align-items: start; }
   .mbm-hello, .mbm-metrics { grid-column: 1 / -1; }
   .mbm-hello { padding-top: 36px; }
@@ -191,5 +191,56 @@ a.mbm-metric:hover { border-color: rgba(0, 0, 0, .09); }
   .mbm-section { margin-top: 30px; }
   .mbm-compact .mbm-row > :is(a, div) { min-height: 48px; }
   .mbm-bar { width: 220px; }
-  .mbm-popover { margin-right: max(12px, calc((100vw - 1120px) / 2)); }
+}
+@media (min-width: 1100px) { .mbm-popover { margin-right: 12px; } }
+
+/* ── App frame: header on top, optional desktop sidebar, one main column ── */
+.mbm-body { display: flex; align-items: flex-start; }
+.mbm-main { flex: 1; min-width: 0; container: main / inline-size; outline: none; }
+.mbm-app[data-layout='mobile'] .mbm-main { max-width: 560px; margin: 0 auto; }
+.mbm-app[data-layout='desktop'] .mbm-header-in { max-width: none; padding: 0 12px; }
+.mbm-side {
+  position: sticky; top: calc(50px + env(safe-area-inset-top, 0px)); flex: none; width: 248px;
+  height: calc(100dvh - 50px - env(safe-area-inset-top, 0px)); overflow-y: auto;
+  padding: 8px 12px 16px max(12px, env(safe-area-inset-left, 0px)); border-right: 1px solid var(--m-line, #ececef); background: #fff;
+  display: flex; flex-direction: column;
+}
+.mbm-side nav { flex: 1; }
+.mbm-side-foot { margin: 12px 10px 0; font-size: 13px; }
+/* Narrow desktop windows (iPad split screen): the sidebar overlays instead of squeezing the page. */
+@media (max-width: 899px) {
+  .mbm-app[data-layout='desktop'] .mbm-side { position: fixed; left: 0; z-index: 15; box-shadow: 0 10px 40px rgba(0, 0, 0, .14); }
+}
+.mbm-navgroup.plain { margin-top: 6px; }
+.mbm-navlist.nested { margin: 0 0 4px 24px; }
+.mbm-navlist.nested a { min-height: 38px; font-weight: 500; font-size: 15px; gap: 12px; }
+.mbm-navlist .dot { width: 6px; height: 6px; border-radius: 50%; background: #c7c7cc; flex: none; }
+.mbm-navlist a[aria-current='page'] .dot { background: var(--m-gold, #c9a227); }
+.mbm-side .mbm-navlist :is(a, button) { min-height: 42px; font-size: 15px; }
+
+/* ── Segmented choice (Automatic / Mobile / Desktop) ─────────────────── */
+.mbm-seg-field { border: 0; padding: 0; }
+.mbm-seg-field legend { padding: 0; margin-bottom: 6px; }
+.mbm-seg { display: grid; grid-template-columns: repeat(3, 1fr); gap: 2px; padding: 2px; border-radius: 12px; background: #f1f1f3; }
+.mbm-seg label { position: relative; display: grid; place-items: center; min-height: 40px; border-radius: 10px; font: 600 14px var(--m-font); color: var(--m-muted); cursor: pointer; }
+.mbm-seg label.on { background: #fff; color: var(--m-ink); box-shadow: 0 1px 3px rgba(0, 0, 0, .12); }
+.mbm-seg input { position: absolute; opacity: 0; inset: 0; margin: 0; cursor: pointer; }
+.mbm-seg label:has(input:focus-visible) { box-shadow: var(--m-focus); }
+
+/* ── Page frame for every section other than the Overview dashboard ──── */
+.mbm-page { padding: 20px var(--m-pad, 20px) 48px; max-width: 1240px; margin: 0 auto; font-family: var(--m-font); color: var(--m-ink); }
+@container main (min-width: 640px) { .mbm-page { --m-pad: 32px; padding-top: 28px; } }
+.mbm-page-head { margin-bottom: 24px; }
+.mbm-page-head .eyebrow { margin: 0 0 4px; font: 600 12.5px/16px var(--m-font); letter-spacing: .04em; text-transform: uppercase; color: var(--m-muted); }
+.mbm-page-head h1 { margin: 0; font: 700 30px/1.15 var(--m-font); letter-spacing: -.01em; outline: none; }
+.mbm-page-head p.sub { margin: 8px 0 0; color: var(--m-muted); font-size: 15px; }
+/* Section screens built before the redesign: sans-serif headings and the
+   white page, so nothing serif or dark leaks into the new frame. */
+.mbm-page :is(h1, h2, h3) { font-family: var(--m-font); }
+
+/* ── "New version ready" bar (service worker update) ─────────────────── */
+.mbm-update {
+  position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(16px + env(safe-area-inset-bottom, 0px)); z-index: 40;
+  display: flex; align-items: center; gap: 12px; width: max-content; max-width: calc(100vw - 24px);
+  padding: 10px 10px 10px 16px; border-radius: 14px; background: #fff; box-shadow: 0 10px 40px rgba(0, 0, 0, .18); font: 500 15px var(--m-font);
 }
