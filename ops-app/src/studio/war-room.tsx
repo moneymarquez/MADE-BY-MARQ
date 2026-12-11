@@ -1,7 +1,8 @@
 import { useId, useState, type FormEvent, type ReactNode } from 'react';
-import { View, money, post, put, useAction, useResource, when } from '../lib';
+import { View, money, post, put, useAction, useAsk, useResource, when } from '../lib';
 import { Row, deptLabel, shortDate, statusLabel } from './parts';
 import './collab.css';
+import { reviewDraft } from './review-draft';
 
 // War Room for one client project (master brief §8, §14; run 2 WS-B).
 // Everything shown comes from /api/war-rooms/:id: event notes written by
@@ -121,7 +122,8 @@ function Settings({ d, onDone }: { d: any; onDone: () => void }) {
 
 function Messages({ d, reload }: { d: any; reload: () => void }) {
   const a = useAction();
-  const reviewIt = (id: string, decision: 'accepted' | 'rejected') => a.run(async () => { await post(`/api/ai/messages/${id}/review`, { decision }); reload(); }, decision === 'accepted' ? 'Accepted.' : 'Rejected.');
+  const q = useAsk();
+  const reviewIt = (mid: string, decision: 'accepted' | 'rejected') => reviewDraft(q.ask, a.run, mid, decision, reload);
   if (!d.messages.length) return <p className="ws-note">No messages yet.</p>;
   return (
     <>
@@ -139,6 +141,7 @@ function Messages({ d, reload }: { d: any; reload: () => void }) {
         ))}
       </ol>
       {a.node}
+      {q.node}
     </>
   );
 }

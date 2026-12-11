@@ -154,10 +154,12 @@ describeDb('ws-a agent runtime and Academy loop', () => {
     const k = (await h.db.query(`select status, scope, client_id, source_kind, source_run_id, source_task_id, author_membership_id from ops.academy_knowledge where id=$1`, [rej.lessonCandidateId])).rows[0];
     expect(k).toMatchObject({ status: 'candidate', scope: 'client', client_id: clientId, source_kind: 'run_rejection', source_run_id: r2.runId, source_task_id: t2, author_membership_id: manager.membershipId });
     expect((await h.db.query(`select status from ops.artifact_versions where id=$1`, [r2.artifactVersionId])).rows[0].status).toBe('rejected');
-    expect((await h.db.query(`select count(*)::int n from ops.audit_events where action='agent.run_review'`)).rows[0].n).toBe(2);
+    // (The certification practical's run is also audited as reviewed, via the practical: WS-J.)
+    expect((await h.db.query(`select count(*)::int n from ops.audit_events where action='agent.run_review' and metadata->>'via' is distinct from 'practical'`)).rows[0].n).toBe(2);
     // A practical run (from certification) is verified on its attempt, never reviewed here.
-    const pr = (await h.db.query(`select id from ops.agent_runs where idempotency_key like 'practice:%' limit 1`)).rows[0];
+    const pr = (await h.db.query(`select id, stage from ops.agent_runs where idempotency_key like 'practice:%' limit 1`)).rows[0];
     expect(pr).toBeTruthy();
+    expect(pr.stage).toBe('accepted');
     const pres = await manager.post(`/api/agent-runs/${pr.id}/review`, { decision: 'accepted' });
     expect(pres.status).toBe(409);
     expect(pres.body.code).toBe('practice_run');
