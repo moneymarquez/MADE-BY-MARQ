@@ -6,7 +6,7 @@
 .mbm-cal-list li:first-child { border-top: 0; }
 .mbm-cal-time { font-variant-numeric: tabular-nums; font-weight: 600; white-space: nowrap; }
 .mbm-cal-what { display: flex; flex-direction: column; gap: 2px; min-width: 0; overflow-wrap: anywhere; }
-.mbm-cal-off .mbm-cal-what a { text-decoration: line-through; }
+.mbm-cal-off .mbm-cal-time, .mbm-cal-off .mbm-cal-what a { color: #6e6e73; }
 @media (max-width: 480px) {
   .mbm-cal-span { margin-left: 0; }
   .mbm-cal-list li { grid-template-columns: 1fr auto; }
