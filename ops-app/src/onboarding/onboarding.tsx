@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import { Dialog, Empty, View, navigate, post, useAction, useResource } from '../lib';
 import { Bar, Mark, Row, shortDate } from '../studio/parts';
+import { PhoneEntry } from './phone-entry';
 
 // Onboarding (master brief §6, W2). Every profile shows the exact seven
 // stages, each derived on the server from records (checkmark = done, gold
@@ -299,7 +300,7 @@ function Questionnaire({ d, id, reload }: { d: any; id: string; reload: () => vo
     <section className="ws-section" aria-labelledby="pf-q">
       <h2 id="pf-q">Questionnaire</h2>
       <div className="ws-card">
-        <p className="ws-note" style={{ marginTop: 0 }}>{submitted ? `Submitted ${shortDate(submitted.submitted_at)}.` : 'Not submitted yet.'} Review a questionnaire before a private link is made. The link's message waits as a draft for approval; nothing is sent from here. For answers given by phone, use the adaptive questionnaire on the <a href={`/app/outreach/client/${d.engagement.clientId}`}>company record</a>.</p>
+        <p className="ws-note" style={{ marginTop: 0 }}>{submitted ? `Submitted ${shortDate(submitted.submitted_at)}.` : 'Not submitted yet.'} {submitted?.entry_channel === 'team' ? `Entered during a call by ${submitted.entered_by_name ?? 'a team member'}. ` : ''}Review a questionnaire before a private link is made. The link's message waits as a draft for approval; nothing is sent from here. For answers given by phone, use "Fill in during a call" below (the same questionnaire); the adaptive questionnaire stays on the <a href={`/app/outreach/client/${d.engagement.clientId}`}>company record</a>.</p>
         {q.published.length ? (
           <ul className="ws-rows" style={{ marginTop: 8 }}>
             {q.published.map((v: any) => {
@@ -321,6 +322,7 @@ function Questionnaire({ d, id, reload }: { d: any; id: string; reload: () => vo
         ) : <p className="ws-note">No questionnaire is published yet. Build one under Team → Questionnaires.</p>}
         {a.node}
       </div>
+      <PhoneEntry d={d} id={id} reload={reload} />
     </section>
   );
 }
