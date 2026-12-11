@@ -4,6 +4,58 @@ Newest first. Each entry records what changed, what was verified and how, what i
 
 Evidence labels: **confirmed** (a test or command in this repository showed it), **inferred** (follows from code that was read, not executed end to end), **unverified** (needs a live service or the owner).
 
+## 2026-12-11: Approved home dashboard (`/app/home`) and global AI workspace (DEV-115)
+
+**Authorized by:** the owner's "Made by Marq — Final Approved CRM Design" (chat, Dec 11). Draft PR only. Not merged or deployed, and the rest of the CRM is not restyled until the owner approves the working preview (OT-DESIGN-03).
+
+### What changed
+
+- **Dashboard API.**
+  - `GET /api/dashboard` (`server/ops/dashboard.ts`) returns everything from recorded data: active clients; new leads with today's count; calls due (daily goal minus today's recorded call attempts); revenue month to date (ledger payments minus refunds, USD).
+  - The revenue `changePct` appears only when last month's same span had revenue. Test-mode payments are labelled.
+  - It also returns: approvals, onboarding and overdue tasks needing attention; agents and their statuses; recent events; today's appointments; active projects with task-based percentages (none when a project has no tasks).
+  - Staff are scoped and see no leads or revenue.
+  - `PUT /api/dashboard/settings` sets each person's daily cold-call goal (1–200, default 20).
+- **AI workspace** (migration `0025_ai_workspace`, `server/ops/ai-workspace.ts`, `ai-routes.ts`, routes `/api/ai/*`):
+  - Persistent direct, orchestrator, group and project conversations.
+  - Delegation of Task Desk tasks through the existing `runAgentTask`, with every gate unchanged.
+  - A one-time human review of agent output.
+  - Provider and model come only from the agent's record.
+  - Agents do not chat-reply, since no model is connected: each message gets a system note saying why. The orchestrator shows as unavailable with its reason.
+  - An agent-to-agent helper exists server-side (`postAgentMessage`); no route or screen uses it yet.
+- **UI** at `/app/home`:
+  - New shell: sticky header with menu, centred logo, AI and profile.
+  - All navigation lives in the menu: no bottom bar, no floating button.
+  - The dashboard follows the reference measurements, with tokens in `ops-app/src/ui/home.css`.
+  - Profile menu with Settings (daily goal) and the AI workspace sheet.
+  - A workforce row opens that agent's conversation.
+  - Every section has a loading, empty and error state.
+- **Preview:** `ops-app/preview/` and `vite.preview.config.ts`. The real components run on synthetic data, published as a private artifact for the owner's phone. It is not part of `build:ops`.
+- **Design-system doc:** `docs/crm/design-system/home-dashboard.md`, with screenshots and comparisons in `home-screens/`.
+
+### Verified (confirmed)
+
+- **Dashboard tests:** `tests/ops/dashboard.test.ts` (5) covers an empty organization, recorded data, goal validation and per-person scope, staff limits, and agents.
+- **AI workspace tests:** `tests/ops/ai-workspace.test.ts` (8) covers strict bodies (no author or provider), staff scope, direct-conversation reuse, delegation through the runner's gates, single review and the audit log without message text.
+- **Browser tests:** `tests/ops/browser-home.test.ts` (2) runs on real API data.
+  - Honest zeros and empty rows; the header stays at the top while scrolling.
+  - The menu, settings (goal 25 shows as Calls due 25) and the AI workspace work.
+  - axe finds nothing on each.
+  - No sideways scroll at 390 or 1440; four metrics across at 1440; staff see "—" for leads and revenue.
+- **Visual comparison:** screens at 375, 390 and 430 (initial and scrolled), 820 and 1440, checked against the reference with side-by-side and overlay images. The remaining differences are listed in the design-system doc.
+- **Checks:** three typechecks, lint (exit 0), `build` and `build:ops` pass. The full suite passed 667/667 twice in a row; one earlier run had a single failure that did not recur.
+- **Migration 0025:** up, down, up on a throwaway database.
+
+### Still open
+
+- **OT-DESIGN-03:** the owner approves the preview on the phone and confirms menu-only navigation on desktop (replacing D-25's pinned sidebar) and equal-width panels.
+- **Not yet confirmed:** SF Pro rendering on a real iPhone. The captures use Inter, about 5% wider.
+- **Not built:** agents chat-replying and the orchestrator (both need OT-AGENT-01 and `OPS_FLAG_AGENT_ACTIONS`).
+
+### Next
+
+After approval, roll the tokens and shell out to the rest of the CRM (DEV-111 → DEV-114), one screen at a time.
+
 ## 2026-12-11: LIE — Lead Intelligence Engine (Find Leads, Start Dialing, booking, presales, scoreboard)
 
 **Authorized by:** the owner's LIE master brief (chat, Dec 11). Draft PR only; not merged or deployed.

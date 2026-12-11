@@ -1,0 +1,35 @@
+/* Made by Marq — final approved design (Dec 11). Tokens measured from the
+   owner's reference screenshots at 390pt width (1 reference px = 1/1.454pt).
+   Scoped to .mbm so nothing else in the CRM changes until the owner approves
+   the working dashboard. */
+.mbm {
+  --m-bg: #ffffff;
+  --m-ink: #0b0b0b;
+  --m-ink-2: #3c3c43;          /* secondary text (Apple secondary label, opaque) */
+  --m-muted: #6b6b70;          /* muted secondary text, 5.3:1 on white */
+  --m-line: #ececee;           /* hairline borders and row separators */
+  --m-card: #ffffff;
+  --m-card-border: 1px solid rgba(0, 0, 0, .045);
+  --m-shadow: 0 1px 2px rgba(0, 0, 0, .04), 0 4px 14px rgba(0, 0, 0, .045);
+  --m-gold: #f0a81c;           /* icon and progress gold (fill/stroke only) */
+  --m-gold-soft: #fbf0d6;      /* "Daily Goal" pill */
+  --m-gold-ink: #6b4a00;       /* text on the gold pill */
+  --m-ok: #1f7a3a;  --m-ok-bg: #e9f6ec;  --m-ok-dot: #2fb35a;
+  --m-warn-dot: #f0a81c; --m-warn-bg: #fdf3df; --m-warn-ink: #6b4a00;
+  --m-idle-dot: #8e8e93; --m-idle-bg: #f2f2f4; --m-idle-ink: #48484d;
+  --m-track: #eeeef0;          /* progress track */
+  --m-radius: 14px;            /* cards */
+  --m-radius-sm: 10px;
+  --m-pad: 16px;               /* page margin */
+  --m-gap: 11px;               /* gap between metric cards */
+  --m-section: 26px;           /* space above a section heading */
+  --m-icon: 24px;
+  --m-icon-stroke: 1.6;
+  --m-font: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Inter Variable', system-ui, 'Segoe UI', Roboto, sans-serif;
+  --m-font-display: -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Inter Variable', system-ui, 'Segoe UI', Roboto, sans-serif;
+  --m-focus: 0 0 0 2px #fff, 0 0 0 4px #0b0b0b;
+  background: var(--m-bg);
+  color: var(--m-ink);
+  font-family: var(--m-font);
+  -webkit-font-smoothing: antialiased;
+}

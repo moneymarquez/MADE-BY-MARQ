@@ -43,9 +43,11 @@ import * as td from './taskdesk';
 import * as prop from './proposals';
 import * as conn from './connectors';
 import * as recon from './reconciliation';
+import * as dash from './dashboard';
 import * as billing from './billing';
 import * as sm from './scalingmap';
 import { registerLieRoutes } from './lie-routes';
+import { registerAiRoutes } from './ai-routes';
 import * as qual from './qualification';
 import { safeEqual } from './crypto';
 import { transition, blockers, nextStage, STAGES, type EngagementRow } from './lifecycle';
@@ -559,6 +561,7 @@ export async function buildOpsApp(deps: OpsAppDeps): Promise<FastifyInstance> {
   route('GET', '/api/q/:token', { params: token }, async (_ctx, { params, req }) => { guestGuard(req); return qn.guestLoad(db, params.token); });
   route('POST', '/api/q/:token/autosave', { params: token, body: z.object({ answers: z.record(z.string(), z.unknown()) }) }, async (ctx, { params, body, req }) => { guestGuard(req); return qn.guestAutosave(ctx, params.token, body.answers); });
   registerLieRoutes(route, db, guestGuard);
+  registerAiRoutes(route, db);
   route('POST', '/api/q/:token/submit', { params: token, body: z.object({ answers: z.record(z.string(), z.unknown()) }) }, async (ctx, { params, body, req }) => { guestGuard(req); return qn.guestSubmit(ctx, params.token, body.answers); });
 
   // ── Appointments & deliveries ─────────────────────────────────────────
@@ -923,6 +926,9 @@ export async function buildOpsApp(deps: OpsAppDeps): Promise<FastifyInstance> {
   }) }, (ctx, { query }) => sys.auditLog(ctx, query));
   route('GET', '/api/system', {}, (ctx) => sys.systemStatus(ctx));
   route('GET', '/api/overview', {}, (ctx) => an.overview(ctx));
+  // Home dashboard (owner-approved design, Dec 11) and its one setting.
+  route('GET', '/api/dashboard', {}, (ctx) => dash.dashboard(ctx));
+  route('PUT', '/api/dashboard/settings', { body: z.object({ dailyCallGoal: z.number().int().min(1).max(200) }).strict() }, (ctx, { body }) => dash.saveDashboardSettings(ctx, body));
   const range = z.object({ from: iso, to: iso, includeDemo: z.enum(['true', 'false']).optional(), currency: z.string().length(3).optional() });
   route('GET', '/api/analytics', { query: range }, async (ctx, { query }) => {
     const r = { from: query.from, to: query.to, includeDemo: query.includeDemo === 'true', currency: query.currency?.toLowerCase() };

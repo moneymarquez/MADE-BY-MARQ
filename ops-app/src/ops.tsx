@@ -13,6 +13,7 @@ import {
   ApiError, Badge, Dialog, Empty, Failure, Table, Field, Loading, View, day, get, label, money, navigate, onSignedOut, onStepUp, patch, post, useAction, useAsk, useHashTarget, usePathRoute, useResource, when,
   type ApiFailure,
 } from './lib';
+import { DashboardLive, HomeShell, firstNameOf } from './ui/home';
 import { AgentsPanel, CommercialPanel, MeetingsPanel, PlanRevision, ProjectWork, ServicePanel, StartProject } from './panels';
 import { ConsentCard, ContactsCard, EditCompany, EngagementDetails, FollowUpsCard, NewCompany, OutboundPanel } from './record';
 import { WhatsAppPanel, WhatsAppTemplates } from './whatsapp';
@@ -114,7 +115,23 @@ function App() {
   if (me.membership.status === 'review_requested') return <Gate title="Waiting for owner review" me={me}>Your account is set up. The owner will review and activate your access.</Gate>;
   if (me.membership.status !== 'active') return <Gate title="Access unavailable" me={me}>Your access is {label(me.membership.status)}. Contact the owner.</Gate>;
   if (!/^\/app\/./.test(path)) return <main id="main" className="center"><Loading label="Opening the Overview" /></main>;
+  if (path === '/app/home' || path.startsWith('/app/home/')) return <Home me={me} />;
   return <Shell me={me} route={path.slice('/app'.length)} go={go} refresh={refresh} />;
+}
+
+// The owner-approved home design, mounted on its own route for review; the
+// rest of the CRM keeps the current shell until the owner approves it.
+function Home({ me }: { me: Me }) {
+  const role = me.membership!.role;
+  const allowed = (key: string) => SECTIONS.some((s) => s.key === key && s.roles.includes(role));
+  const user = { displayName: me.membership!.displayName ?? null, email: me.email, role, mode: me.providerMode };
+  const agent = new URLSearchParams(window.location.search).get('agent');
+  return (
+    <HomeShell user={user} allowed={allowed} initialAgentId={agent && /^[0-9a-f-]{36}$/i.test(agent) ? agent : null}
+      signOut={() => void post('/api/auth/logout').finally(() => window.location.assign('/login'))}>
+      <DashboardLive firstName={firstNameOf(user)} />
+    </HomeShell>
+  );
 }
 
 function Gate({ title, me, children }: { title: string; me: Me; children: ReactNode }) {

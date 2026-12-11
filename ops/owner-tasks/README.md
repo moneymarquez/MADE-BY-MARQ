@@ -11,13 +11,13 @@ Status values: `open` · `decision needed` · `in progress` · `verified` (with 
 
 Environments: `staging` = the authorized staging ops app with `OPS_ENVIRONMENT=staging`; `production` = `OPS_ENVIRONMENT=production`. Each environment has its **own** database, Supabase project or auth settings, storage bucket and provider credentials. Nothing is shared with EcoDeMarq, Mastermind or any other business.
 
-## Owner dashboard (as of 2026-12-10)
+## Owner dashboard (as of 2026-12-11)
 
 **This file is the one canonical owner-task register** (ADR-10, confirmed by the owner as D-19 on Dec 10). GitHub Issues may mirror an entry where useful, and each mirrored issue links back here. If the two disagree, this file wins and the issue is corrected. The plan tracker (`docs/crm/plan/07-task-tracker.md`) and the coordination workspace (`madebymarq-workspace/open-tasks/`) link here and don't keep their own copy.
 
 | Total | Completed or closed | Remaining | Open (can do now) | Decision needed | Blocked by another task |
 |---|---|---|---|---|---|
-| 43 | 4 | 39 | 21 | 5 | 13 |
+| 44 | 5 | 39 | 21 | 5 | 13 |
 
 ### Blocking a working staging app (do in this order)
 1. **OT-STAGING-01**: staging app, database and migrations on Dokploy.
@@ -50,7 +50,7 @@ OT-STAGING-02 (rollout decision), OT-STRIPE-02 (payment order), OT-STRIPE-03 (li
 
 ### Needs you now (no setup required)
 - **OT-REVIEW-02:** review the draft PRs #37–#41 (and the new ones as they open). Decisions D-19 and D-24…D-37 were all answered on Dec 10.
-- **OT-DESIGN-02**: approve or adjust the visuals in PR #40.
+- **OT-DESIGN-03**: open the home preview on your phone and approve it, or list the changes. Nothing else in the CRM is restyled before this.
 - **OT-BRIEF-01**: send the three source documents.
 
 ### Register index (every owner task)
@@ -60,7 +60,8 @@ OT-STAGING-02 (rollout decision), OT-STRIPE-02 (payment order), OT-STRIPE-03 (li
 |---|---|---|---|---|
 | OT-REVIEW-02 | Review the Dec 10 draft PRs | open (all Dec 10 decisions answered; PR review remains) | merging | [section](#ot-review-02--review-the-december-10-reconciliation-and-authorize-the-first-work) |
 | OT-BRIEF-01 | Provide the redesign brief and the two catalogs | open | DEV-130 seed, DEV-160 seed | [section](#ot-brief-01--provide-the-three-source-documents-the-brief-refers-to) |
-| OT-DESIGN-02 | Approve the DEV-110 visual design | open (PR #40; live preview link in the section) | DEV-111, DEV-112 | [section](#ot-design-02--choose-the-navigation-and-new-screen-designs) |
+| OT-DESIGN-03 | Approve the working home dashboard preview (Dec 11 final design) | open (preview link in the section) | DEV-111…DEV-114 rollout | [section](#ot-design-03--approve-the-working-home-dashboard-preview) |
+| OT-DESIGN-02 | Approve the DEV-110 visual design | superseded by OT-DESIGN-03 (Dec 11) | none | [section](#ot-design-02--choose-the-navigation-and-new-screen-designs) |
 | OT-LEGAL-02 | Counsel: receptionist call recording | open | any voice pilot | [section](#ot-legal-02--counsel-review-ai-receptionist-call-recording) |
 | OT-WORKSPACE-02 | Move Made by Marq notes out of EcoDeMarq's workspace? | open | none | [section](#ot-workspace-02--made-by-marq-notes-stored-in-ecodemarqs-workspace) |
 | OT-STAGING-01 | Staging app, DB, migrations | open | staging | [section](#ot-staging-01--staging-environment-database-and-migrations) |
@@ -110,7 +111,7 @@ These choices block specific workflows. Everything independent of them is built 
 |---|---|---|---|
 | OT-STRIPE-02 | Payment and countersign sequence | Code enforces the **proposed** sequence: client signs → first installment verified paid (signed Stripe event) → owner countersign → onboarding | Live use of C03 |
 | OT-CAL-01 | Decided (D-09): Google Calendar + Meet on **Google Workspace**, Internal consent screen (owner, Dec 10). Setup steps remain. | Google adapter built (issue #20); fixture calendar until the Google variables are set and `OPS_FLAG_CALENDAR` is on | Real invites and Meet links |
-| OT-REVIEW-02 | December 10 brief: D-25…D-37 in the consolidated table in `docs/crm/plan/10-owner-decisions.md` (D-24 decided: drawer) | DEV-100, DEV-101, DEV-110 and DEV-125 authorized and in draft PRs; the live design is unchanged until the DEV-110 visuals are approved | DEV-111 onward |
+| OT-REVIEW-02 | December 10 brief: D-25…D-37 in the consolidated table in `docs/crm/plan/10-owner-decisions.md` (D-24 decided: drawer) | DEV-100, DEV-101, DEV-110 and DEV-125 authorized and in draft PRs; the live design is unchanged until the owner approves the Dec 11 home preview (OT-DESIGN-03) | DEV-111 onward |
 | OT-DOCUSEAL-01 (part) | Agreement template and signer roles | Fixture e-signature | C02 beyond fixtures |
 | OT-AGENT-01 (part) | Which imported agent roles to activate, model account and spend limits | All SOPs are drafts; all agent capabilities pending | D05 beyond fixtures |
 | OT-STAGING-02 | Rollout: pilot scope and go-live | Nothing deployed | E04, any live use |
@@ -646,9 +647,25 @@ Never set `OPS_FIXTURE_AUTH_SECRET` on staging or production; fixture auth is re
 
 ---
 
+## OT-DESIGN-03 — Approve the working home dashboard preview
+
+- [ ] **Status:** open
+- **Owner:** owner · **Environment:** none (synthetic preview) · **Checkpoint:** rolling the design out to the rest of the CRM (DEV-111…DEV-114)
+
+**Action and reason.** You asked to approve the actual working dashboard before the design is applied anywhere else.
+1. On your phone, open the private preview at https://claude.ai/artifact/XFfnZ9YvWAhHYkZQNcs9UW (only you can see it). It runs the real screen with synthetic data. Tap the menu, the bot, the profile (Settings changes the daily call goal) and a workforce row.
+2. Compare it with your two screenshots. Side-by-side and overlay images are in `docs/crm/design-system/home-screens/` on the draft PR.
+3. Reply "approved", or list the changes. Also confirm two reconciliation points:
+   - Navigation is only in the menu on desktop too. This replaces the pinned desktop sidebar of D-25.
+   - The workforce and activity panels have equal widths, so long agent names wrap.
+
+**Evidence / date:** _none yet._
+
+---
+
 ## OT-DESIGN-02 — Choose the navigation and new screen designs
 
-- [ ] **Status:** open (the previews are ready in draft PR #40)
+- [x] **Status:** superseded on 2026-12-11 by OT-DESIGN-03: the owner sent the final approved design (two phone screenshots), which replaces the DEV-110 visuals.
 - **Owner:** owner · **Environment:** none · **Checkpoint:** DEV-111, DEV-112
 
 **Action and reason.** You approved the left drawer (D-24, Dec 10) and asked to approve the actual visuals before the redesign is built.
