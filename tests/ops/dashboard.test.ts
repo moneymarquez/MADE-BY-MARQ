@@ -32,6 +32,24 @@ describeDb('home dashboard', () => {
     expect(d.projects).toEqual([]);
   });
 
+  it('still loads when the call-tracking tables are not migrated yet', async () => {
+    // Production ran without migration 0024: one missing piece must not blank the screen.
+    await h.db.query(`alter table ops.lie_call_attempts rename to lie_call_attempts_hidden`);
+    await h.db.query(`alter table ops.lie_opportunities rename to lie_opportunities_hidden`);
+    await h.db.query(`alter table ops.lie_preferences rename to lie_preferences_hidden`);
+    try {
+      const d = ok(await owner.get('/api/dashboard'));
+      expect(d.metrics.callsDue).toMatchObject({ value: null, made: null, goal: 20 });
+      expect(d.metrics.callsDue.reason).toMatch(/database update/);
+      expect(d.metrics.activeClients.value).toBe(0);
+      expect(d.schedule).toEqual([]);
+    } finally {
+      await h.db.query(`alter table ops.lie_call_attempts_hidden rename to lie_call_attempts`);
+      await h.db.query(`alter table ops.lie_opportunities_hidden rename to lie_opportunities`);
+      await h.db.query(`alter table ops.lie_preferences_hidden rename to lie_preferences`);
+    }
+  });
+
   it('counts recorded data and links each metric to its screen', async () => {
     const c = ok(await owner.post('/api/clients', { name: 'Rivermere Co.' }));
     const clientId = c.id ?? c.client?.id;

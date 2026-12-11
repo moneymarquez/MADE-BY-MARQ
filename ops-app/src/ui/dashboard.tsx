@@ -14,7 +14,7 @@ export interface DashboardData {
   metrics: {
     activeClients: { value: number | null; href: string | null; reason?: string };
     newLeads: { value: number | null; today?: number; href: string | null; reason?: string };
-    callsDue: { value: number; made: number; goal: number; href: string };
+    callsDue: { value: number | null; made: number | null; goal: number; href: string; reason?: string };
     revenueMtd: { valueMinor: number | null; currency?: string; livemode?: boolean; changePct?: number | null; href: string | null; reason?: string };
   };
   attention: Array<{ kind: string; icon: 'document' | 'layers' | 'calendar' | 'alert' | 'check'; title: string; subject: string; href: string }>;
@@ -96,8 +96,8 @@ export function Dashboard({ data, firstName, now = new Date() }: { data: Dashboa
         <Metric icon="users" label="Active clients" value={m.activeClients.value ?? '—'} href={m.activeClients.href} note={m.activeClients.reason} />
         <Metric icon="userPlus" label="New leads" value={m.newLeads.value ?? '—'} href={m.newLeads.href} note={m.newLeads.value == null ? 'Owner and managers' : undefined}
           extra={m.newLeads.value != null && m.newLeads.today ? <span className="mbm-pill ok">+{m.newLeads.today} today</span> : null} />
-        <Metric icon="phone" label="Calls due" value={m.callsDue.value} href={m.callsDue.href}
-          extra={<span className="mbm-pill gold" title={`${m.callsDue.made} of ${m.callsDue.goal} calls made today`}>{m.callsDue.value === 0 ? 'Goal met' : 'Daily Goal'}</span>} />
+        <Metric icon="phone" label="Calls due" value={m.callsDue.value ?? '—'} href={m.callsDue.href} note={m.callsDue.value == null ? m.callsDue.reason : undefined}
+          extra={m.callsDue.value == null ? null : <span className="mbm-pill gold" title={`${m.callsDue.made} of ${m.callsDue.goal} calls made today`}>{m.callsDue.value === 0 ? 'Goal met' : 'Daily Goal'}</span>} />
         <Metric icon="trend" label="Revenue (MTD)" value={rev.valueMinor == null ? '—' : usd(rev.valueMinor)} href={rev.href}
           note={rev.valueMinor == null ? 'Owner and managers' : rev.livemode === false && rev.valueMinor > 0 ? 'Test payments' : undefined}
           extra={rev.changePct != null ? <span className={`mbm-pill ${rev.changePct >= 0 ? 'ok' : 'down'} mbm-pill-under`}>{rev.changePct >= 0 ? '+' : ''}{rev.changePct}%</span> : null} />

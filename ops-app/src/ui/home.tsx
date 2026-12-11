@@ -164,6 +164,7 @@ export function DashboardLive({ firstName }: { firstName: string }) {
         <div className="mbm-card mbm-error" role="alert">
           <p><strong>Your dashboard couldn’t load.</strong></p>
           <p className="mbm-muted">{r.failure.message}</p>
+          {'reference' in r.failure && r.failure.reference ? <p className="mbm-muted">Reference: <code>{r.failure.reference}</code></p> : null}
           <button type="button" className="mbm-btn" onClick={reload}>Try again</button>
         </div>
       </div>

@@ -52,6 +52,25 @@ const APPROVAL_TITLE: Record<string, string> = {
   diagnostic: 'Approve diagnostic', module_version: 'Approve module version', catalog_version: 'Approve catalog version',
 };
 
+// A table added by a migration that has not been applied yet (undefined
+// table or column). That part of the dashboard reports itself unavailable
+// instead of failing the whole screen; any other error still fails.
+const MISSING = new Set(['42P01', '42703']);
+async function unlessMissing<T>(p: Promise<T>): Promise<T | undefined> {
+  try { return await p; } catch (e) { if (MISSING.has((e as { code?: string }).code ?? '')) return undefined; throw e; }
+}
+
+type ApptRow = { id: string; starts_at: Date; timezone: string; status: string; client_id: string; client_name: string; discovery: boolean; stage: string | null };
+async function todaysAppointments(ctx: Ctx, m: ReturnType<typeof internal>, manager: boolean, b: ReturnType<typeof boundaries>) {
+  const q = (discovery: string) => many<ApptRow>(ctx.db, `
+        select a.id, a.starts_at, a.timezone, a.status, a.client_id, c.name as client_name, e.stage, ${discovery} as discovery
+          from ops.appointments a join ops.clients c on c.id=a.client_id left join ops.engagements e on e.id=a.engagement_id
+         where a.organization_id=$1 and a.status in ('reserved','confirmed','completed') and a.starts_at >= $2 and a.starts_at < $3
+           and ($4 or a.organizer_membership_id=$5) order by a.starts_at limit 8`, [m.organizationId, b.today, b.nextDay, manager, m.id]);
+  // Without the LIE tables, a call is a discovery call only by its stage.
+  return (await unlessMissing(q('exists (select 1 from ops.lie_opportunities o where o.appointment_id=a.id)'))) ?? q('false');
+}
+
 export async function dashboard(ctx: Ctx) {
   const m = internal(ctx);
   const manager = m.role !== 'staff';
@@ -67,8 +86,8 @@ export async function dashboard(ctx: Ctx) {
       ? one<{ open: number; today: number }>(ctx.db, `select count(*) filter (where status='new')::int as open, count(*) filter (where created_at >= $2)::int as today
            from ops.leads where organization_id=$1 and status <> 'duplicate'`, [m.organizationId, b.today])
       : Promise.resolve(null),
-    one<{ n: number }>(ctx.db, `select count(*)::int as n from ops.lie_call_attempts where organization_id=$1 and caller_membership_id=$2 and created_at >= $3`, [m.organizationId, m.id, b.today]),
-    dailyCallGoal(ctx),
+    unlessMissing(one<{ n: number }>(ctx.db, `select count(*)::int as n from ops.lie_call_attempts where organization_id=$1 and caller_membership_id=$2 and created_at >= $3`, [m.organizationId, m.id, b.today])),
+    unlessMissing(dailyCallGoal(ctx)),
     manager
       ? one<{ cur: string | null; prev: string | null; currencies: string[] }>(ctx.db, `
           select sum(case when kind='payment' then amount_minor when kind='refund' then -abs(amount_minor) else 0 end) filter (where occurred_at >= $2 and occurred_at <= $5)::text as cur,
@@ -84,12 +103,7 @@ export async function dashboard(ctx: Ctx) {
           from ops.agent_identities ai where ai.organization_id=$1 and ai.status <> 'revoked'
          order by case ai.status when 'active' then 0 when 'pending' then 1 else 2 end, ai.name limit 6`, [m.organizationId, now]),
     recentActivity(ctx, m, manager),
-    many<{ id: string; starts_at: Date; timezone: string; status: string; client_id: string; client_name: string; discovery: boolean; stage: string | null }>(ctx.db, `
-        select a.id, a.starts_at, a.timezone, a.status, a.client_id, c.name as client_name, e.stage,
-               exists (select 1 from ops.lie_opportunities o where o.appointment_id=a.id) as discovery
-          from ops.appointments a join ops.clients c on c.id=a.client_id left join ops.engagements e on e.id=a.engagement_id
-         where a.organization_id=$1 and a.status in ('reserved','confirmed','completed') and a.starts_at >= $2 and a.starts_at < $3
-           and ($4 or a.organizer_membership_id=$5) order by a.starts_at limit 8`, [m.organizationId, b.today, b.nextDay, manager, m.id]),
+    todaysAppointments(ctx, m, manager, b),
     many<{ id: string; name: string; client_name: string; total: number; done: number }>(ctx.db, `
         select p.id, p.name, c.name as client_name,
                count(t.id) filter (where t.status <> 'cancelled')::int as total, count(t.id) filter (where t.status='done')::int as done
@@ -108,7 +122,9 @@ export async function dashboard(ctx: Ctx) {
     metrics: {
       activeClients: { value: clients!.n, href: '/app/outreach/companies' },
       newLeads: leads ? { value: leads.open, today: leads.today, href: '/app/outreach/leads' } : { value: null, reason: 'The lead inbox is for owners and managers.', href: null },
-      callsDue: { value: Math.max(goal - calls!.n, 0), made: calls!.n, goal, href: '/app/outreach/calls' },
+      callsDue: calls && goal != null
+        ? { value: Math.max(goal - calls.n, 0), made: calls.n, goal, href: '/app/outreach/calls' }
+        : { value: null, made: null, goal: goal ?? DEFAULT_DAILY_CALL_GOAL, href: '/app/outreach/calls', reason: 'Call tracking needs a pending database update.' },
       revenueMtd: revenue
         ? { valueMinor: cur, currency: 'usd', livemode,
             // A change needs a real comparison: last month's same span must have revenue.
