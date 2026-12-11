@@ -182,3 +182,19 @@ describe('fetch safety and time', () => {
     expect(rankTerritories([{ territory: 'Alta', checked: 3, active: 3, qualified: 1, prior_contacts: 0, meetings: 0, wins: 0 }]).cold_start).toBe(true);
   });
 });
+
+describe('territory names', () => {
+  it('canonicalizes messy town spellings and expands counties', async () => {
+    const { canonCity, territoryCities, lie, screen } = await import('../../server/ops/lie-model');
+    for (const v of ['SALT LAKE CITY', 'Slc', 'Salt-Lake-City', 'Salt Lake Cty', 'salt lake city']) expect(canonCity(v)).toBe('Salt Lake City');
+    expect(canonCity('W Valley City')).toBe('West Valley City');
+    expect(canonCity('West Valley City UT 84120')).toBe('West Valley City');
+    const scope = territoryCities(lie(), 'UT', ['Salt Lake'], []);
+    expect(scope).toContain('Sandy');
+    expect(scope).not.toContain('Bountiful');
+    const base = { source: 'overture', release: 'r', source_id: 'x', name: 'A', industry: 'plumbing', phones: ['+18015550000'], websites: [] } as any;
+    expect(screen({ ...base, address: { locality: 'SANDY' } }, { industries: ['plumbing'], cities: scope }).stage).toBe('raw');
+    expect(screen({ ...base, address: { locality: 'Bountiful' } }, { industries: ['plumbing'], cities: scope })).toEqual({ stage: 'rejected', reason: 'outside_territory' });
+    expect(screen({ ...base, address: {} }, { industries: ['plumbing'], cities: scope })).toEqual({ stage: 'rejected', reason: 'outside_territory' });
+  });
+});

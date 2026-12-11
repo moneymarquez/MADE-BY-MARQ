@@ -9,7 +9,7 @@ import { conflict, invalid, notFound } from './errors';
 import { enqueue } from './outbox';
 import { normalizeName } from './crypto';
 import {
-  addressKey, businessKey, callCard, contactType, detect, lie, normalizePhone, ownDomain, qualify, rankTerritories, recommendOffer, screen, timezoneFor,
+  addressKey, businessKey, callCard, canonCity, contactType, detect, lie, normalizePhone, ownDomain, qualify, rankTerritories, recommendOffer, screen, territoryCities, timezoneFor,
   type Page, type RawCandidate, type RunLimits,
 } from './lie-model';
 
@@ -44,7 +44,7 @@ export function listExtracts() {
     const rows = readExtract(f);
     const first = rows[0];
     const cities = new Map<string, number>();
-    for (const r of rows) { const c = r.address?.locality; if (c) cities.set(c, (cities.get(c) ?? 0) + 1); }
+    for (const r of rows) { const c = canonCity(r.address?.locality); if (c) cities.set(c, (cities.get(c) ?? 0) + 1); }
     return { file: f, records: rows.length, source: first?.source ?? 'unknown', release: first?.release ?? 'unknown', region: first?.region ?? null,
       cities: [...cities.entries()].sort((a, b) => b[1] - a[1]).map(([name, n]) => ({ name, n })),
       attribution: [...new Set(rows.slice(0, 500).flatMap((r) => (r.attribution ?? []).map((a) => `${a.dataset} (${a.license})`)))].slice(0, 12) };
@@ -177,7 +177,7 @@ export async function createRun(ctx: Ctx, campaignId: string, i: RunInput) {
        values ($1,$2,'running',$3,$4,$5,$6,$7,$8,$9,$10,$11,$12, now()) returning id`,
       [m.organizationId, campaignId, target, first?.source === 'overture' ? 'overture' : first?.source === 'osm' ? 'osm' : 'fixture', first?.release ?? 'unknown',
         JSON.stringify(attribution), JSON.stringify({ file: basename(i.file), offset: 0, step: 0, total: rows.length }), JSON.stringify(limits), prefs.version,
-        JSON.stringify(i.overrides ?? {}), i.idempotencyKey, m.id]))!;
+        JSON.stringify({ ...(i.overrides ?? {}), package_version: p.version }), i.idempotencyKey, m.id]))!;
     await enqueueStep(c, m.organizationId, run.id, 0, ctx.correlationId);
     await audit(c, ctx, { action: 'lie.run_create', subjectType: 'lie_run', subjectId: run.id, outcome: 'succeeded', metadata: { target, file: basename(i.file), limits } });
     return { id: run.id, replayed: false };
@@ -187,7 +187,7 @@ const enqueueStep = (q: Queryable, orgId: string, runId: string, step: number, c
   enqueue(q, { organizationId: orgId, kind: 'lie.run_step', dedupeKey: `lie.run:${runId}:${step}`, payload: { runId }, correlationId, runAfter, maxAttempts: 5 });
 
 interface RunRow { id: string; organization_id: string; campaign_id: string; status: string; target: number; cursor: { file: string; offset: number; step: number; total: number }; limits: RunLimits; usage: { pages: number; browser_seconds: number; tokens: number; cash_cents: number }; stage_counts: Record<string, number>; failures: Array<Record<string, unknown>> }
-interface CampaignRow { id: string; mode: string; state: string; cities: string[]; industries: string[]; problem_filters: string[]; signal: Record<string, string> | null }
+interface CampaignRow { id: string; mode: string; state: string; counties: string[]; cities: string[]; industries: string[]; problem_filters: string[]; signal: Record<string, string> | null }
 
 export async function setRunStatus(ctx: Ctx, runId: string, action: 'pause' | 'resume' | 'cancel') {
   const m = internal(ctx);
@@ -223,7 +223,7 @@ async function upsertBusiness(c: Tx, orgId: string, r: RawCandidate, state: stri
      values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16)
      on conflict (organization_id, dedupe_key) do update set sources = case when ops.lie_businesses.sources @> $16 then ops.lie_businesses.sources else ops.lie_businesses.sources || $16 end, updated_at=now()
      returning id, (xmax = 0) as created`,
-    [orgId, key, r.name.trim(), normalizeName(r.name), r.brand ?? null, website, ownDomain(website), phone, r.address?.locality ?? null, county, state, timezoneFor(state), r.industry,
+    [orgId, key, r.name.trim(), normalizeName(r.name), r.brand ?? null, website, ownDomain(website), phone, canonCity(r.address?.locality), county, state, timezoneFor(state), r.industry,
       r.brand ? 'corporate' : 'unknown', r.operating_status === 'open' ? 'active' : r.operating_status === 'permanently_closed' ? 'closed' : 'unknown', JSON.stringify([src])]))!;
   const ak = addressKey(r.address ?? {});
   const br = await one<{ id: string; created: boolean }>(c,
@@ -231,13 +231,14 @@ async function upsertBusiness(c: Tx, orgId: string, r: RawCandidate, state: stri
      values ($1,$2,$3,$4,$5,$6,$7,$8,$9,array[$10]) on conflict (organization_id, business_id, address_key)
      do update set source_ids = case when $10 = any(ops.lie_branches.source_ids) then ops.lie_branches.source_ids else ops.lie_branches.source_ids || $10 end
      returning id, (xmax = 0) as created`,
-    [orgId, b.id, ak, JSON.stringify(r.address ?? {}), r.address?.locality ?? null, county, phone, r.lat ?? null, r.lon ?? null, r.source_id]);
+    [orgId, b.id, ak, JSON.stringify(r.address ?? {}), canonCity(r.address?.locality), county, phone, r.lat ?? null, r.lon ?? null, r.source_id]);
   return { businessId: b.id, branchId: br!.id, businessCreated: b.created, branchCreated: br!.created, phone, domain: ownDomain(website), website };
 }
 
 const countyOf = (state: string, city: string | null | undefined) => {
   if (!city) return null;
-  for (const [county, cities] of Object.entries(lie().places_seed[state]?.counties ?? {})) if (cities.some((c) => c.toLowerCase() === city.toLowerCase())) return county;
+  const want = canonCity(city);
+  for (const [county, cities] of Object.entries(lie().places_seed[state]?.counties ?? {})) if (cities.some((c) => canonCity(c) === want)) return county;
   return null;
 };
 
@@ -265,6 +266,7 @@ export async function runStep(ctx: Ctx, runId: string): Promise<'continued' | 'd
   const r0 = await one<RunRow>(ctx.db, `select * from ops.lie_runs where id=$1`, [runId]);
   if (!r0 || r0.status !== 'running') return 'idle';
   const camp = (await one<CampaignRow>(ctx.db, `select * from ops.lie_campaigns where id=$1`, [r0.campaign_id]))!;
+  const scopeCities = territoryCities(lie(), camp.state, camp.counties ?? [], camp.cities ?? []);
   const rows = readExtract(r0.cursor.file);
   const slice = rows.slice(r0.cursor.offset, r0.cursor.offset + r0.limits.per_page);
   const orgId = r0.organization_id;
@@ -280,7 +282,7 @@ export async function runStep(ctx: Ctx, runId: string): Promise<'continued' | 'd
     if (usage.pages >= r0.limits.pages && ctx.providers.lie.fetchMode !== 'off') { limitHit = 'page ceiling reached'; break; }
     processed++;
     bump('scanned');
-    const sc = screen(raw, { industries: camp.industries, cities: camp.cities });
+    const sc = screen(raw, { industries: camp.industries, cities: scopeCities });
     if (sc.stage === 'rejected' && (sc.reason === 'industry_not_selected' || sc.reason === 'outside_territory')) { bump('out_of_scope'); continue; }
     const pre = await tx(ctx.db, async (c) => {
       const exists = await one<{ id: string }>(c, `select id from ops.lie_candidates where run_id=$1 and source_id=$2`, [runId, raw.source_id]);

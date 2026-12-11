@@ -79,7 +79,7 @@
    "paid": false,
    "license": "CDLA-Permissive-2.0 / ODbL per source property",
    "attribution": "© Overture Maps Foundation and contributors; per-record source datasets kept on each candidate",
-   "how": "scripts/lie/overture_extract.py → npm run lie:import",
+   "how": "scripts/lie/overture_extract.py writes an NDJSON extract into LIE_EXTRACT_DIR; runs read it directly",
    "docs": "https://docs.overturemaps.org/guides/places/"
   },
   {
@@ -99,7 +99,7 @@
    "paid": false,
    "license": "Public domain",
    "attribution": "U.S. Census Bureau Gazetteer",
-   "how": "scripts/lie/census_places.py; until imported, a seeded Utah list is used",
+   "how": "Not wired yet (owner task OT-LIE-03); a seeded Utah and Florida county list is used",
    "docs": "https://www.census.gov/geographies/reference-files/time-series/geo/gazetteer-files.html"
   },
   {
@@ -1700,7 +1700,7 @@
  },
  "places_seed": {
   "UT": {
-   "source": "Seed list (not the Census gazetteer). Import the gazetteer with scripts/lie/census_places.py when census.gov is reachable.",
+   "source": "Seed list (not the Census gazetteer). Gazetteer import is not wired yet (owner task OT-LIE-03).",
    "counties": {
     "Salt Lake": [
      "Alta",

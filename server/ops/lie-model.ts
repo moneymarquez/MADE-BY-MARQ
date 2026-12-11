@@ -94,15 +94,31 @@ export interface RawCandidate {
   address?: { freeform?: string | null; locality?: string | null; postcode?: string | null; region?: string | null; country?: string | null };
   lon?: number; lat?: number; attribution?: Array<{ dataset?: string | null; license?: string | null; property?: string | null; update_time?: string | null }>;
 }
+/** Canonical town name: directory data spells one town many ways
+ *  ("SALT LAKE CITY", "Slc", "Salt-Lake-City", "W Valley City"). */
+const CITY_ALIASES: Record<string, string> = { slc: 'salt lake city', 'salt lake cty': 'salt lake city', 'salt lake': 'salt lake city', 'west valley': 'west valley city', 'south salt lake city': 'south salt lake' };
+export function canonCity(raw: string | null | undefined): string | null {
+  if (!raw) return null;
+  let s = raw.toLowerCase().replace(/[-_.,]+/g, ' ').replace(/\b(ut|utah|fl|florida)\b.*$/, '').replace(/\d{5}(-\d{4})?/g, '').replace(/\s+/g, ' ').trim();
+  s = s.replace(/^w /, 'west ').replace(/^s /, 'south ').replace(/^n /, 'north ').replace(/^e /, 'east ').replace(/^st /, 'st. ').replace(/ cty$/, ' city');
+  s = CITY_ALIASES[s] ?? s;
+  if (!s) return null;
+  return s.replace(/(^|\s)(\S)/g, (_m, a: string, b: string) => a + b.toUpperCase());
+}
+/** Towns in scope: the chosen towns plus every seeded town of the chosen counties. */
+export function territoryCities(pkg: LiePackage, state: string, counties: string[], cities: string[]): string[] {
+  const seeded = counties.flatMap((c) => pkg.places_seed[state]?.counties[c] ?? []);
+  return [...new Set([...cities, ...seeded].map((c) => canonCity(c)).filter((c): c is string => !!c))];
+}
 export type Screen = { stage: 'raw' } | { stage: 'held' | 'rejected'; reason: string };
 /** Ordinary-code screening before any page is fetched. */
 export function screen(c: RawCandidate, f: { industries: string[]; cities: string[]; minConfidence?: number }): Screen {
-  if (c.operating_status === 'permanently_closed') return { stage: 'rejected', reason: 'permanently_closed' };
   if (f.industries.length && !f.industries.includes(c.industry)) return { stage: 'rejected', reason: 'industry_not_selected' };
   if (f.cities.length) {
-    const loc = (c.address?.locality ?? '').toLowerCase();
-    if (!f.cities.some((x) => x.toLowerCase() === loc)) return { stage: 'rejected', reason: 'outside_territory' };
+    const loc = canonCity(c.address?.locality)?.toLowerCase();
+    if (!loc || !f.cities.some((x) => canonCity(x)?.toLowerCase() === loc)) return { stage: 'rejected', reason: 'outside_territory' };
   }
+  if (c.operating_status === 'permanently_closed') return { stage: 'rejected', reason: 'permanently_closed' };
   if (c.brand) return { stage: 'held', reason: 'corporate_or_franchise_brand' };
   if ((c.confidence ?? 1) < (f.minConfidence ?? 0.5)) return { stage: 'held', reason: 'identity_uncertain' };
   if (!c.phones?.length) return { stage: 'held', reason: 'no_public_phone' };

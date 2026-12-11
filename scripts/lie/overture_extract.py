@@ -3,8 +3,9 @@
 
 Reads the public Overture release on S3 anonymously (no key, no cost to the
 caller beyond bandwidth), keeps only places inside a bounding box whose
-category matches the requested trades, and writes NDJSON that the app
-imports with `npm run lie:import -- <file>`.
+category matches the requested trades, and writes NDJSON. Put the file in
+the directory named by LIE_EXTRACT_DIR (default ops/lie-data); the Find Leads
+screen lists it and a run reads it directly, resuming by line offset.
 
 Every record keeps its Overture id, release, per-property source datasets,
 licenses and update times, so attribution and source dates travel with it.
