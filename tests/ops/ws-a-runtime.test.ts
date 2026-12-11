@@ -155,6 +155,12 @@ describeDb('ws-a agent runtime and Academy loop', () => {
     expect(k).toMatchObject({ status: 'candidate', scope: 'client', client_id: clientId, source_kind: 'run_rejection', source_run_id: r2.runId, source_task_id: t2, author_membership_id: manager.membershipId });
     expect((await h.db.query(`select status from ops.artifact_versions where id=$1`, [r2.artifactVersionId])).rows[0].status).toBe('rejected');
     expect((await h.db.query(`select count(*)::int n from ops.audit_events where action='agent.run_review'`)).rows[0].n).toBe(2);
+    // A practical run (from certification) is verified on its attempt, never reviewed here.
+    const pr = (await h.db.query(`select id from ops.agent_runs where idempotency_key like 'practice:%' limit 1`)).rows[0];
+    expect(pr).toBeTruthy();
+    const pres = await manager.post(`/api/agent-runs/${pr.id}/review`, { decision: 'accepted' });
+    expect(pres.status).toBe(409);
+    expect(pres.body.code).toBe('practice_run');
   });
 
   it('cancellation: a running run stops, records what it spent and discards the draft; finished runs cannot be cancelled', async () => {

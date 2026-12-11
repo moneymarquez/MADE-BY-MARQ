@@ -17,7 +17,7 @@ interface Run {
   id: string; agent_name: string; task_title: string | null; project_id: string | null; project_name: string | null; client_name: string | null; practice: boolean; capability: string;
   stage: string; refusal_reason: string | null; model: string; provider: string | null; cost_minor: string; estimate_minor: string; input_tokens: number | null; output_tokens: number | null;
   price_verified: boolean | null; queued_at: string; started_at: string | null; finished_at: string | null; reviewed_at: string | null; review_reason: string | null; cancel_requested_at: string | null;
-  version: number; created_at: string; artifact_version_id: string | null; triggered_by_name: string | null; reviewed_by_name: string | null;
+  version: number; practical: boolean; created_at: string; artifact_version_id: string | null; triggered_by_name: string | null; reviewed_by_name: string | null;
 }
 interface RunList { runs: Run[]; counts: Record<string, number>; gateway: { provider: string; model: string }; flags: { agentActions: boolean } }
 
@@ -54,7 +54,7 @@ export function RunsPanel({ onChange }: { onChange?: () => void }) {
               <ul className="tm-people">
                 {d.runs.map((x) => (
                   <li key={x.id}>
-                    <button type="button" className="tm-person-row" style={{ gridTemplateColumns: 'minmax(0, 1fr) auto' }} aria-expanded={open === x.id} onClick={() => setOpen(open === x.id ? null : x.id)}>
+                    <button type="button" className="tm-person-row tm-run-row" aria-expanded={open === x.id} onClick={() => setOpen(open === x.id ? null : x.id)}>
                       <span>
                         <span className="tm-person-name">{x.task_title ?? 'Task'}</span>
                         <span className="tm-person-meta" style={{ display: 'block' }}>{x.agent_name} · {x.client_name ?? '—'}{x.practice ? ' (practice)' : ''} · {when(x.created_at)} · {money(x.cost_minor)}</span>
@@ -78,7 +78,7 @@ function RunBody({ run, onDone }: { run: Run; onDone: () => void }) {
   const a = useAction();
   const q = useAsk();
   const [rej, setRej] = useState({ reason: '', scope: 'client' });
-  const reviewable = run.stage === 'awaiting_review';
+  const reviewable = run.stage === 'awaiting_review' && !run.practical;
   const cancellable = (run.stage === 'queued' || run.stage === 'running') && !run.cancel_requested_at;
   return (
     <div className="tm-person-body">
@@ -92,6 +92,7 @@ function RunBody({ run, onDone }: { run: Run; onDone: () => void }) {
           <li><span>Started by</span><span>{run.triggered_by_name ?? '—'}</span></li>
           {run.reviewed_by_name ? <li><span>Reviewed by</span><span>{run.reviewed_by_name} · {when(run.reviewed_at)}</span></li> : null}
         </ul>
+        {run.practical && run.stage === 'awaiting_review' ? <p className="tm-small tm-muted" style={{ marginTop: 8 }}>A practical run: a person verifies it on the practical attempt in the Academy.</p> : null}
         {run.refusal_reason ? <p className="tm-note" style={{ marginTop: 8 }}>{run.refusal_reason}</p> : null}
         {run.review_reason ? <p className="tm-small" style={{ marginTop: 8 }}>Review note: {run.review_reason}</p> : null}
         {run.artifact_version_id && run.project_id ? <p className="tm-small" style={{ marginTop: 8 }}><a href={`/app/projects/${run.project_id}`}>Open the draft in {run.project_name}</a></p> : null}
@@ -171,7 +172,7 @@ export function BudgetsPanel({ owner }: { owner: boolean }) {
       {items.length ? (
         <ul className="tm-kv">
           {items.map((x) => (
-            <li key={x.id} style={{ flexWrap: 'wrap' }}>
+            <li key={x.id} className="tm-wrap">
               <span><strong style={{ color: 'var(--m-ink)' }}>{x.label}</strong><br />{x.meta}</span>
               <span>{capText(x)}{owner ? (
                 <span className="tm-row" style={{ justifyContent: 'flex-end', marginTop: 4 }}>

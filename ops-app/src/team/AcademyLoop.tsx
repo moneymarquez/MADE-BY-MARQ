@@ -25,7 +25,7 @@ export function KnowledgePanel() {
               {d.takeoverLessons.length ? (
                 <ul className="tm-kv">
                   {d.takeoverLessons.map((l: any) => (
-                    <li key={l.id} style={{ flexWrap: 'wrap' }}>
+                    <li key={l.id} className="tm-wrap">
                       <span><strong style={{ color: 'var(--m-ink)' }}>{SCOPE_TEXT[l.scope]}{l.client_name ? `: ${l.client_name}` : l.department ? `: ${l.department}` : ''}</strong><br />{l.body}<br />From the takeover of “{l.task_title ?? 'a task'}” by {l.author_name ?? 'the owner'} · {when(l.created_at)}</span>
                       <span className="tm-row" style={{ justifyContent: 'flex-end' }}>
                         {l.scope !== 'agency' || d.canApproveAgency
@@ -43,7 +43,7 @@ export function KnowledgePanel() {
               {d.library.length ? (
                 <ul className="tm-kv">
                   {d.library.map((k: any) => (
-                    <li key={k.id} style={{ flexWrap: 'wrap' }}>
+                    <li key={k.id} className="tm-wrap">
                       <span>
                         <Pill v={KTONE[k.status] ?? k.status}>{k.status === 'candidate' ? 'Candidate' : k.status.charAt(0).toUpperCase() + k.status.slice(1)}</Pill>{' '}
                         <strong style={{ color: 'var(--m-ink)' }}>{SCOPE_TEXT[k.scope]}{k.client_name ? `: ${k.client_name}` : k.department ? `: ${k.department}` : ''}</strong><br />
@@ -88,7 +88,7 @@ export function EvaluationLoopPanel() {
                 {approved.length ? (
                   <ul className="tm-kv">
                     {approved.map((s: any) => (
-                      <li key={s.id} style={{ flexWrap: 'wrap' }}>
+                      <li key={s.id} className="tm-wrap">
                         <span><strong style={{ color: 'var(--m-ink)' }}>{s.role_title} v{s.version}</strong>{s.restored_from_version ? ` (restored from v${s.restored_from_version})` : ''}<br />In use: {s.capabilities_in_use.length ? s.capabilities_in_use.join(', ').replace(/_/g, ' ') : 'no capability yet'}</span>
                         <span className="tm-row" style={{ justifyContent: 'flex-end' }}>
                           <label className="tm-field"><span className="sr-only">Capability for {s.role_title} v{s.version}</span>
@@ -110,7 +110,7 @@ export function EvaluationLoopPanel() {
                   <h3>Restore an earlier version</h3>
                   <ul className="tm-kv">
                     {restorable.map((s: any) => (
-                      <li key={s.id} style={{ flexWrap: 'wrap' }}>
+                      <li key={s.id} className="tm-wrap">
                         <span>{s.role_title} v{s.version} · approved {when(s.approved_at)}</span>
                         <button type="button" className="tm-btn secondary" disabled={a.busy} onClick={() => void (async () => {
                           const v = await q.ask({ title: `Restore ${s.role_title} v${s.version}?`, body: 'It is restored as a new version and approved. Certifications bound to other versions become stale until re-certified.', fields: [{ name: 'reason', label: 'Why', type: 'textarea', required: true }], confirmLabel: 'Restore' });

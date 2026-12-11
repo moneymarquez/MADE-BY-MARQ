@@ -248,7 +248,7 @@ async function finish(ctx: Ctx, m: MembershipRef, runId: string, task: TaskRow, 
 }
 
 // ── Cancel, review, pause ───────────────────────────────────────────────
-interface RunRow { id: string; organization_id: string; agent_id: string; project_id: string; task_id: string; capability: string; stage: string; status: string; version: number; output_ref: { artifact_version_id?: string } | null }
+interface RunRow { id: string; organization_id: string; idempotency_key: string; agent_id: string; project_id: string; task_id: string; capability: string; stage: string; status: string; version: number; output_ref: { artifact_version_id?: string } | null }
 
 async function lockRun(c: Tx, orgId: string, runId: string) {
   const r = await one<RunRow>(c, `select * from ops.agent_runs where id=$1 and organization_id=$2 for update`, [runId, orgId]);
@@ -285,6 +285,7 @@ export async function reviewRun(ctx: Ctx, runId: string, i: { decision: 'accepte
   if (i.decision === 'rejected' && reason.length < 5) throw invalid('Say why the draft is rejected (at least 5 characters); it becomes a lesson for the Academy.');
   const res = await tx(ctx.db, async (c) => {
     const r = await lockRun(c, m.organizationId, runId);
+    if (r.idempotency_key.startsWith('practice:')) throw conflict('practice_run', 'A practical run is verified on its practical attempt (Academy → Practicals), not reviewed here.');
     if (r.stage !== 'awaiting_review') throw conflict('not_awaiting_review', `This run is ${r.stage.replace('_', ' ')}; only drafts awaiting review can be reviewed.`);
     if (i.expectedVersion !== undefined && i.expectedVersion !== r.version) throw conflict('stale', 'This run changed; reload and try again.', { current: r.version });
     const av = r.output_ref?.artifact_version_id ?? null;
@@ -435,7 +436,7 @@ export async function budgets(ctx: Ctx) {
 // ── Reads ───────────────────────────────────────────────────────────────
 const RUN_COLS = `r.id, r.agent_id, a.name agent_name, r.task_id, t.title task_title, r.project_id, p.name project_name, c.name client_name, coalesce(c.is_demo,false) practice,
   r.capability, r.stage, r.status, r.refusal_reason, r.model, r.provider, r.cost_minor, r.estimate_minor, r.input_tokens, r.output_tokens, r.price_verified,
-  r.queued_at, r.started_at, r.finished_at, r.reviewed_at, r.review_reason, r.cancel_requested_at, r.cancel_reason, r.version, r.created_at,
+  r.queued_at, r.started_at, (r.idempotency_key like 'practice:%') as practical, r.finished_at, r.reviewed_at, r.review_reason, r.cancel_requested_at, r.cancel_reason, r.version, r.created_at,
   r.output_ref->>'artifact_version_id' as artifact_version_id, coalesce(tm.display_name, tm.email) triggered_by_name, coalesce(rm.display_name, rm.email) reviewed_by_name`;
 const RUN_FROM = `from ops.agent_runs r join ops.agent_identities a on a.id=r.agent_id left join ops.tasks t on t.id=r.task_id left join ops.projects p on p.id=r.project_id
   left join ops.clients c on c.id=p.client_id left join ops.memberships tm on tm.id=r.triggered_by left join ops.memberships rm on rm.id=r.reviewed_by`;
