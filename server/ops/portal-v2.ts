@@ -315,15 +315,23 @@ export async function recordMetric(ctx: Ctx, clientId: string, i: { metric: 'inq
 /** Team view of one client's portal activity (tickets with messages, reviews). */
 export async function teamPortal(ctx: Ctx, clientId: string) {
   const m = await assertClientAccess(ctx, ctx.db, clientId);
-  const [tickets, reviews, versions] = await Promise.all([
+  const [tickets, reviews, versions, updates, changelog, resources, metrics] = await Promise.all([
     many<{ id: string; kind: string; title: string; want: string | null; avoid: string | null; prefer: string | null; element: string | null; status: string; escalated: boolean; updated_at: Date }>(ctx.db,
       `select id, kind, title, want, avoid, prefer, element, status, escalated, updated_at from ops.portal_tickets where organization_id=$1 and client_id=$2 order by updated_at desc limit 100`, [m.organizationId, clientId]),
     many(ctx.db, `select r.id, r.title, r.status, r.requested_at, r.decided_at, r.decision_note, av.version, a.title as deliverable from ops.portal_reviews r
                     join ops.artifact_versions av on av.id=r.artifact_version_id join ops.artifacts a on a.id=av.artifact_id where r.organization_id=$1 and r.client_id=$2 order by r.requested_at desc limit 100`, [m.organizationId, clientId]),
     many(ctx.db, `select av.id, av.version, av.status, a.title from ops.artifact_versions av join ops.artifacts a on a.id=av.artifact_id where av.organization_id=$1 and av.client_id=$2 and av.status not in ('rejected','superseded') order by a.title, av.version desc`, [m.organizationId, clientId]),
+    // What the team already published (G2 authoring card on the client record).
+    many(ctx.db, `select to_char(week_of,'YYYY-MM-DD') week_of, body, created_at from ops.portal_updates where organization_id=$1 and client_id=$2 order by week_of desc limit 8`, [m.organizationId, clientId]),
+    many(ctx.db, `select id, what, why, to_char(happened_on,'YYYY-MM-DD') happened_on, visible_to_client from ops.portal_changelog where organization_id=$1 and client_id=$2 order by happened_on desc, created_at desc limit 50`, [m.organizationId, clientId]),
+    many(ctx.db, `select id, kind, title, url, created_at from ops.portal_resources where organization_id=$1 and client_id=$2 order by created_at desc limit 50`, [m.organizationId, clientId]),
+    many(ctx.db, `select metric, to_char(period_start,'YYYY-MM-DD') period_start, value::text as value, source, recorded_at from ops.portal_metrics where organization_id=$1 and client_id=$2 order by period_start desc, metric limit 60`, [m.organizationId, clientId]),
   ]);
   const ids = tickets.map((t) => t.id);
   const messages = ids.length ? await many<{ id: string; ticket_id: string; author_kind: string; body: string; attachment_name: string | null; created_at: Date }>(ctx.db,
     `select id, ticket_id, author_kind, body, attachment_name, created_at from ops.portal_messages where ticket_id = any($1) order by created_at`, [ids]) : [];
-  return { tickets: tickets.map((t) => ({ ...t, messages: messages.filter((x) => x.ticket_id === t.id) })), reviews, versions, canPublish: m.role !== 'staff', canViewAs: m.role === 'owner' };
+  return { tickets: tickets.map((t) => ({ ...t, messages: messages.filter((x) => x.ticket_id === t.id) })), reviews, versions, updates, changelog, resources,
+    // Verified numbers (revenue included) are for the owner and managers only.
+    metrics: m.role === 'staff' ? null : metrics,
+    canPublish: m.role !== 'staff', canRecordRevenue: m.role === 'owner', canViewAs: m.role === 'owner' };
 }

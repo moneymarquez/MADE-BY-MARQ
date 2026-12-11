@@ -60,6 +60,8 @@ export function registerLieRoutes(route: Route, db: Db, guestGuard: (req: Fastif
 
   // Pitches
   route('GET', '/api/lie/pitches', {}, async (ctx) => { await dial(ctx, 'approved_pitches'); return calls.listPitches(ctx); });
+  // MB-4.15: conversion per pitch version (organization aggregates; same capability as the list).
+  route('GET', '/api/lie/pitches/stats', {}, async (ctx) => { await dial(ctx, 'approved_pitches'); return out.pitchStats(ctx); });
   route('POST', '/api/lie/pitches/:id/versions', { params: id, body: z.object({ body: pitchBody, expectedVersion: z.number().int().min(1) }) }, (ctx, { params, body }) => calls.savePitchVersion(ctx, params.id, body.body, body.expectedVersion));
   route('POST', '/api/lie/pitches', { body: z.object({ name: text(100).min(1), fromTemplateId: uuid }) }, (ctx, { body }) => calls.createVariant(ctx, body));
 
@@ -137,7 +139,7 @@ export function registerLieRoutes(route: Route, db: Db, guestGuard: (req: Fastif
   route('GET', '/api/lie/neighborhoods/:id/queue', { params: id }, async (ctx, { params }) => { await dial(ctx, 'log_follow_ups', { scope: 'neighborhoods' }); return out.neighborhoodQueue(ctx, params.id); });
   route('POST', '/api/lie/opportunities/:id/meeting-booked', { params: id, body: z.object({
     firstName: text(80).min(1), lastName: text(80).min(1), phone: z.string().max(40), email: z.string().max(254).nullish(), service: z.enum(Object.keys(out.SERVICES) as [keyof typeof out.SERVICES]),
-    startsAt: z.string().max(40), minutes: z.number().int().min(15).max(120), sessionId: uuid.nullish(), idempotencyKey: key, notes: opt(2000),
+    startsAt: z.string().max(40), minutes: z.number().int().min(15).max(120), sessionId: uuid.nullish(), idempotencyKey: key, notes: opt(2000), pitchVersionId: uuid.nullish(),
   }).strict() }, async (ctx, { params, body }) => { await dialLead(ctx, 'book_appointments', params.id); return out.meetingBooked(ctx, params.id, body); });
   route('GET', '/api/lie/demand', { query: z.object({ state }) }, (ctx, { query }) => dem.demand(ctx, query.state));
   route('POST', '/api/lie/demand/refresh', { body: z.object({ state }).strict() }, (ctx, { body }) => dem.refreshDemand(ctx, body.state));

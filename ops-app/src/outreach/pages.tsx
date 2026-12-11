@@ -2,28 +2,35 @@ import { View, label, useResource } from '../lib';
 import { CallQueue, FollowUps, Pitches, PresalesBoard, Scoreboard } from '../lie';
 import { OIcon } from './icons';
 import { Crumbs } from './ui';
+import { Locked, useDialing } from './perm';
 
 // The Lead workspace pages that reuse the LIE screens: Call queue,
 // Follow-ups, Analytics (funnel + scoreboard) and the Pitch library.
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 export function CallQueuePage() {
+  const dial = useDialing();
   return (
     <div className="or">
       <Crumbs items={[['Outreach', '/app/outreach'], ['Call queue', null]]} />
-      <p className="or-muted">Sessions take a lease on their leads, so no one else calls them while you work. Build a list in the <a href="/app/outreach/pool">Lead Pool</a> or a neighborhood.</p>
-      <CallQueue />
-      <PresalesBoard />
+      {dial.can('log_follow_ups') ? <>
+        <p className="or-muted">Sessions take a lease on their leads, so no one else calls them while you work. Build a list in the <a href="/app/outreach/pool">Lead Pool</a> or a neighborhood.</p>
+        <CallQueue />
+      </> : <Locked need="log_follow_ups" what="Calling and logging outcomes" />}
+      {dial.can('client_showcase') ? <PresalesBoard /> : null}
     </div>
   );
 }
 
 export function FollowUpsPage({ role }: { role: string }) {
+  const dial = useDialing();
   return (
     <div className="or">
       <Crumbs items={[['Outreach', '/app/outreach'], ['Follow-ups', null]]} />
-      <p className="or-muted">Callbacks and interested prospects land here automatically from the call outcome. Expand a business for its intelligence.</p>
-      <FollowUps role={role} />
+      {dial.can('log_follow_ups') ? <>
+        <p className="or-muted">Callbacks and interested prospects land here automatically from the call outcome. Expand a business for its intelligence.</p>
+        <FollowUps role={role} />
+      </> : <Locked need="log_follow_ups" what="Follow-ups" />}
     </div>
   );
 }
@@ -61,12 +68,15 @@ function Funnel() {
   );
 }
 export function OutreachAnalytics({ role }: { role: string }) {
+  const dial = useDialing();
   return (
     <div className="or">
       <Crumbs items={[['Outreach', '/app/outreach'], ['Analytics', null]]} />
-      <Funnel />
-      <h2 className="or-h2">Scoreboard</h2>
-      <Scoreboard role={role} />
+      {dial.can('business_intelligence') ? <>
+        <Funnel />
+        <h2 className="or-h2">Scoreboard</h2>
+        <Scoreboard role={role} />
+      </> : <Locked need="business_intelligence" what="Outreach analytics" />}
     </div>
   );
 }
@@ -79,10 +89,23 @@ const FOLDERS: Array<[string, string, (p: any) => boolean]> = [
   ['scaling', 'Full business scaling', (p) => p.opener === 'demand_growth'],
 ];
 export function PitchLibrary() {
+  const allowed = useDialing().can('approved_pitches');
+  if (!allowed) {
+    return (
+      <div className="or">
+        <Crumbs items={[['Outreach', '/app/outreach'], ['Pitches', null]]} />
+        <Locked need="approved_pitches" what="The pitch library" />
+      </div>
+    );
+  }
+  return <PitchLibraryInner />;
+}
+function PitchLibraryInner() {
   const [r, reload] = useResource<any[]>('/api/lie/pitches');
   return (
     <div className="or">
       <Crumbs items={[['Outreach', '/app/outreach'], ['Pitches', null]]} />
+      <PitchStats />
       <View r={r} retry={reload}>
         {(rows) => (
           <section className="or-group" aria-labelledby="pf-h">
@@ -106,5 +129,46 @@ export function PitchLibrary() {
       <p className="or-muted">Edit scripts below. Each save is a new version, and calls record the version used.</p>
       <Pitches />
     </div>
+  );
+}
+
+// MB-4.15: conversion per pitch version, from the calls logged with that
+// version open. Organization totals only; rates appear once a version has
+// enough calls behind it.
+function PitchStats() {
+  const [r, reload] = useResource<any>('/api/lie/pitches/stats');
+  const pct = (v: number | null) => (v === null ? 'no basis' : `${v}%`);
+  return (
+    <section className="or-card" aria-labelledby="ps-h">
+      <h2 id="ps-h" className="or-h2">Pitch results</h2>
+      <View r={r} retry={reload} loading="Loading pitch results">
+        {(d) => {
+          const used = d.versions.filter((v: any) => v.used > 0 || v.current);
+          return (
+            <>
+              <p className="or-muted small">Counts every call logged with a version open, across the whole team. Rates show once a version has {d.threshold} calls.</p>
+              {used.length ? (
+                <ul className="or-plain or-pitchstats" aria-label="Results per pitch version">
+                  {used.map((v: any) => (
+                    <li key={v.versionId}>
+                      <span><strong>{v.name}</strong> <span className="or-muted small">v{v.version}{v.current ? ' · current' : ''}</span></span>
+                      <dl className="or-metrics or-ps-counts">
+                        <div><dt>Used on calls</dt><dd><strong>{v.used}</strong></dd></div>
+                        <div><dt>Conversations</dt><dd><strong>{v.conversations}</strong></dd></div>
+                        <div><dt>Interested</dt><dd><strong>{v.interested}</strong></dd></div>
+                        <div><dt>Meetings</dt><dd><strong>{v.meetings}</strong></dd></div>
+                        <div><dt>Rates</dt><dd>{v.enough ? <>{pct(v.rates.conversation)} reach the owner · {pct(v.rates.interestPerConversation)} interested per conversation · {pct(v.rates.meetingPerCall)} meetings per call</>
+                          : <span className="or-na">Not enough data ({v.used} of {d.threshold} calls)</span>}</dd></div>
+                      </dl>
+                    </li>
+                  ))}
+                </ul>
+              ) : <p className="or-muted">No pitch versions yet.</p>}
+              {d.callsWithoutPitch ? <p className="or-muted small">{d.callsWithoutPitch} {d.callsWithoutPitch === 1 ? 'call was' : 'calls were'} logged without a pitch open and {d.callsWithoutPitch === 1 ? 'is' : 'are'} not counted here.</p> : null}
+            </>
+          );
+        }}
+      </View>
+    </section>
   );
 }

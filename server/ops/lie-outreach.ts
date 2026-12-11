@@ -6,7 +6,7 @@ import { conflict, invalid, notFound } from './errors';
 import { normalizeEmail } from './crypto';
 import { zonedTime } from './scheduling';
 import { dailyCallGoal } from './dashboard';
-import { assertNotLeasedByOther, eligible, recordOutcome, saveInterest } from './lie-calls';
+import { assertNotLeasedByOther, eligible, ensurePitchTemplates, recordOutcome, saveInterest } from './lie-calls';
 import { book, saveProspect } from './lie-booking';
 import { rebuildProfile } from './lie-presales';
 import { formatPhone, normalizePhone } from './lie-model';
@@ -362,6 +362,8 @@ export const SERVICES = { revamp: 'Revamp', basic_scale: 'Basic scale', complete
 export interface MeetingInput {
   firstName: string; lastName: string; phone: string; email?: string | null; service: keyof typeof SERVICES; startsAt: string; minutes: number;
   sessionId?: string | null; idempotencyKey: string; notes?: string | null;
+  /** The pitch version the rep had open when booking (MB-4.15 conversion stats). */
+  pitchVersionId?: string | null;
 }
 /** Intake → save prospect (company, contact, engagement, lead: the
  *  onboarding prospect) → book against free/busy (no double booking) →
@@ -383,7 +385,56 @@ export async function meetingBooked(ctx: Ctx, opportunityId: string, i: MeetingI
   const booked = await book(ctx, opportunityId, { startsAt: i.startsAt, minutes: i.minutes, createMeet: true, sendInvite: Boolean(email), idempotencyKey: i.idempotencyKey });
   let profile: { version?: number } | null = null;
   try { profile = (await rebuildProfile(ctx, opportunityId)) as { version?: number }; } catch { profile = null; }
-  const out = await recordOutcome(ctx, opportunityId, { idempotencyKey: `${i.idempotencyKey}:outcome`, sessionId: i.sessionId ?? null, outcome: 'meeting_booked', notes: `Meeting booked: ${SERVICES[i.service]}` });
+  const out = await recordOutcome(ctx, opportunityId, { idempotencyKey: `${i.idempotencyKey}:outcome`, sessionId: i.sessionId ?? null, outcome: 'meeting_booked', notes: `Meeting booked: ${SERVICES[i.service]}`, pitchVersionId: i.pitchVersionId ?? null });
   await audit(ctx.db, ctx, { action: 'lie.meeting_booked', subjectType: 'lie_opportunity', subjectId: opportunityId, outcome: 'succeeded', scope: { client_id: saved.clientId, engagement_id: saved.engagementId }, metadata: { service: i.service, appointment_id: booked.appointmentId } });
   return { ...booked, clientId: saved.clientId, engagementId: saved.engagementId, profileVersion: profile?.version ?? null, next: out.next };
+}
+
+// ── Per-pitch conversion (MB-4.15) ──────────────────────────────────────
+/** Below this many recorded calls a version's rates are not shown. */
+export const PITCH_STATS_MIN_CALLS = 10;
+
+/** Conversion per pitch version from recorded call attempts (each attempt
+ *  stores the pitch version the rep had open when logging the outcome).
+ *  Organization-wide aggregates only: no per-caller breakdown. Staff see
+ *  the versions of the pitches they may use (base scripts and their own
+ *  variants), exactly like the pitch list; the route checks
+ *  `approved_pitches` first. */
+export async function pitchStats(ctx: Ctx) {
+  const m = internal(ctx);
+  await ensurePitchTemplates(ctx.db, m.organizationId);
+  const [rows, missing] = await Promise.all([
+    many<{ template_id: string; name: string; kind: string; current_version: number; version_id: string; version: number; version_at: Date; used: number; conversations: number; interested: number; meetings: number }>(ctx.db,
+      `select t.id as template_id, t.name, t.kind, t.current_version, v.id as version_id, v.version, v.created_at as version_at,
+              count(a.id)::int as used,
+              count(a.id) filter (where a.reached='owner')::int as conversations,
+              count(distinct a.opportunity_id) filter (where a.outcome in ('interested','meeting_booked'))::int as interested,
+              count(distinct a.opportunity_id) filter (where a.outcome='meeting_booked')::int as meetings
+         from ops.lie_pitch_templates t
+         join ops.lie_pitch_versions v on v.organization_id=t.organization_id and v.template_id=t.id
+         left join ops.lie_call_attempts a on a.organization_id=v.organization_id and a.pitch_version_id=v.id
+        where t.organization_id=$1 and t.archived_at is null and (t.kind='base' or t.owner_membership_id=$2 or $3)
+        group by t.id, v.id
+        order by t.kind, t.created_at, v.version desc`, [m.organizationId, m.id, manager(m)]),
+    one<{ n: number }>(ctx.db, `select count(*)::int as n from ops.lie_call_attempts where organization_id=$1 and pitch_version_id is null`, [m.organizationId]),
+  ]);
+  const rate = (a: number, b: number) => (b ? Math.round((a / b) * 1000) / 10 : null);
+  return {
+    threshold: PITCH_STATS_MIN_CALLS,
+    definitions: {
+      used: 'Calls logged with this version open.',
+      conversations: 'Of those calls, the ones where the owner or decision maker was reached.',
+      interested: 'Businesses marked interested or booked after a call with this version.',
+      meetings: 'Businesses that booked a meeting with this version open.',
+    },
+    callsWithoutPitch: missing!.n,
+    versions: rows.map((r) => {
+      const enough = r.used >= PITCH_STATS_MIN_CALLS;
+      return {
+        templateId: r.template_id, name: r.name, kind: r.kind, version: r.version, versionId: r.version_id, current: r.version === r.current_version, versionAt: r.version_at,
+        used: r.used, conversations: r.conversations, interested: r.interested, meetings: r.meetings, enough,
+        rates: enough ? { conversation: rate(r.conversations, r.used), interestPerConversation: rate(r.interested, r.conversations), meetingPerCall: rate(r.meetings, r.used) } : null,
+      };
+    }),
+  };
 }
