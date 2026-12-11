@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto';
-import type { Ctx } from './context';
+import type { Ctx, MembershipRef } from './context';
 import type { Db, Queryable, Tx } from './db';
 import { one, many, tx } from './db';
 import type { OpsConfig, SchedulingRules } from './config';
@@ -226,7 +226,7 @@ export function pickTwo(slots: Slot[], tz: string): Slot[] {
   return second ? [first, second] : [first];
 }
 
-const label = (s: Date, tz: string) => new Intl.DateTimeFormat('en-US', { timeZone: tz, weekday: 'long', month: 'long', day: 'numeric', hour: 'numeric', minute: '2-digit', timeZoneName: 'short' }).format(s);
+export const label = (s: Date, tz: string) => new Intl.DateTimeFormat('en-US', { timeZone: tz, weekday: 'long', month: 'long', day: 'numeric', hour: 'numeric', minute: '2-digit', timeZoneName: 'short' }).format(s);
 
 export async function busyFor(ctx: Ctx, q: Queryable, organizer: string, from: Date, to: Date) {
   let external: Array<{ start: Date; end: Date }>;
@@ -256,15 +256,21 @@ export async function offerTimes(ctx: Ctx, engagementId: string, i: { organizerM
   const e = await one<{ client_id: string; organization_id: string }>(ctx.db, `select client_id, organization_id from ops.engagements where id=$1`, [engagementId]);
   if (!e) throw notFound('engagement');
   const m = await assertClientAccess(ctx, ctx.db, e.client_id);
-  const organizer = i.organizerMembershipId ?? m.id;
-  const org = await one<{ id: string }>(ctx.db, `select id from ops.memberships where id=$1 and organization_id=$2 and role in ('owner','manager','staff') and status='active'`, [organizer, m.organizationId]);
+  return offerSlots(ctx, { organizationId: m.organizationId, engagementId, organizer: i.organizerMembershipId ?? m.id, createdBy: m.id, minutes: i.minutes });
+}
+
+/** The offer itself, for a team member (offerTimes, which checks access)
+ *  or the qualification script (DEV-054), which acts for the organization. */
+export async function offerSlots(ctx: Ctx, o: { organizationId: string; engagementId: string; organizer: string; createdBy: string; minutes?: number }) {
+  const { engagementId, organizer } = o;
+  const org = await one<{ id: string }>(ctx.db, `select id from ops.memberships where id=$1 and organization_id=$2 and role in ('owner','manager','staff') and status='active'`, [organizer, o.organizationId]);
   if (!org) throw invalid('Pick an active team member to host the call.');
   const rules = ctx.cfg.scheduling;
   const now = ctx.now();
   const to = new Date(now.getTime() + (rules.horizonDays + 1) * 86_400_000);
   await releaseExpired(ctx.db, organizer);
   const busy = await busyFor(ctx, ctx.db, organizer, now, to);
-  const minutes = i.minutes ?? rules.meetingMinutes;
+  const minutes = o.minutes ?? rules.meetingMinutes;
   if (!Number.isInteger(minutes) || minutes < 15 || minutes > MAX_MEETING_MINUTES || minutes % 15 !== 0) throw invalid(`A call is 15 to ${MAX_MEETING_MINUTES} minutes, in steps of 15.`);
   const picked = pickTwo(candidateSlots(rules, now, busy, minutes), rules.timezone);
   if (picked.length === 0) throw conflict('no_slots', `No free ${minutes}-minute times in the next ${rules.horizonDays} days within working hours.`);
@@ -277,10 +283,10 @@ export async function offerTimes(ctx: Ctx, engagementId: string, i: { organizerM
         const h = (await one<{ id: string }>(c,
           `insert into ops.slot_holds (organization_id, organizer_membership_id, engagement_id, starts_at, ends_at, timezone, expires_at, offer_id, created_by)
            values ($1,$2,$3,$4,$5,$6,$7,$8,$9) returning id`,
-          [m.organizationId, organizer, engagementId, s.start, s.end, rules.timezone, expires, offerId, m.id]))!;
+          [o.organizationId, organizer, engagementId, s.start, s.end, rules.timezone, expires, offerId, o.createdBy]))!;
         holds.push({ id: h.id, startsAt: s.start.toISOString(), endsAt: s.end.toISOString(), timezone: rules.timezone, label: label(s.start, rules.timezone), expiresAt: expires.toISOString() });
       }
-      await audit(c, ctx, { action: 'scheduling.offer', subjectType: 'engagement', subjectId: engagementId, outcome: 'succeeded', metadata: { offer_id: offerId, slots: holds.length, minutes } });
+      await audit(c, ctx, { action: 'scheduling.offer', subjectType: 'engagement', subjectId: engagementId, outcome: 'succeeded', organizationId: o.organizationId, metadata: { offer_id: offerId, slots: holds.length, minutes } });
       return { offerId, organizerMembershipId: organizer, minutes, holds };
     });
   } catch (err) {
@@ -302,11 +308,30 @@ export async function holdsFor(ctx: Ctx, engagementId: string) {
 }
 
 export async function bookHold(ctx: Ctx, holdId: string, i: { contactId?: string | null; idempotencyKey: string }) {
-  const h = await one<{ id: string; organization_id: string; organizer_membership_id: string; engagement_id: string | null; starts_at: Date; ends_at: Date; timezone: string; status: string; expires_at: Date; appointment_id: string | null; offer_id: string }>(ctx.db,
-    `select * from ops.slot_holds where id=$1`, [holdId]);
-  if (!h || !h.engagement_id) throw notFound('held time');
+  const h = await loadHold(ctx, holdId);
   const e = (await one<{ client_id: string }>(ctx.db, `select client_id from ops.engagements where id=$1`, [h.engagement_id]))!;
   const m = await assertClientAccess(ctx, ctx.db, e.client_id);
+  return bookLoadedHold(ctx, h, e.client_id, m, i);
+}
+
+/** Book a held time for the organization itself (the qualification
+ *  script, when the lead replies with their pick). Same re-checks. */
+export async function bookHoldForOrg(ctx: Ctx, organizationId: string, holdId: string, i: { contactId?: string | null; idempotencyKey: string }) {
+  const h = await loadHold(ctx, holdId);
+  if (h.organization_id !== organizationId) throw notFound('held time');
+  const e = (await one<{ client_id: string }>(ctx.db, `select client_id from ops.engagements where id=$1`, [h.engagement_id]))!;
+  return bookLoadedHold(ctx, h, e.client_id, { id: h.organizer_membership_id, organizationId } as MembershipRef, i);
+}
+
+interface HoldRow { id: string; organization_id: string; organizer_membership_id: string; engagement_id: string | null; starts_at: Date; ends_at: Date; timezone: string; status: string; expires_at: Date; appointment_id: string | null; offer_id: string }
+
+async function loadHold(ctx: Ctx, holdId: string): Promise<HoldRow & { engagement_id: string }> {
+  const h = await one<HoldRow>(ctx.db, `select * from ops.slot_holds where id=$1`, [holdId]);
+  if (!h || !h.engagement_id) throw notFound('held time');
+  return h as HoldRow & { engagement_id: string };
+}
+
+async function bookLoadedHold(ctx: Ctx, h: HoldRow & { engagement_id: string }, clientId: string, m: MembershipRef, i: { contactId?: string | null; idempotencyKey: string }) {
   if (h.status === 'booked' && h.appointment_id) return { appointmentId: h.appointment_id, replayed: true };
   if (h.status !== 'held' || h.expires_at.getTime() <= ctx.now().getTime()) throw conflict('hold_expired', 'That time is no longer held. Offer new times.');
   // Re-check the live calendar at pick time (ADR-06 step 6), outside the
@@ -320,7 +345,7 @@ export async function bookHold(ctx: Ctx, holdId: string, i: { contactId?: string
   }
   if (external.length) {
     await ctx.db.query(`update ops.slot_holds set status='invalid', updated_at=now() where id=$1 and status='held'`, [h.id]);
-    await audit(ctx.db, ctx, { action: 'scheduling.book', subjectType: 'slot_hold', subjectId: h.id, outcome: 'denied', metadata: { reason: 'calendar_busy' } });
+    await audit(ctx.db, ctx, { action: 'scheduling.book', subjectType: 'slot_hold', subjectId: h.id, outcome: 'denied', organizationId: h.organization_id, metadata: { reason: 'calendar_busy' } });
     throw conflict('slot_taken', 'Something was added to the calendar at that time. Offer new times.');
   }
   return tx(ctx.db, async (c) => {
@@ -329,11 +354,11 @@ export async function bookHold(ctx: Ctx, holdId: string, i: { contactId?: string
     if (locked?.status !== 'held') throw conflict('hold_expired', 'That time is no longer held. Offer new times.');
     await c.query(`update ops.slot_holds set status='released', updated_at=now() where offer_id=$1 and id<>$2 and status='held'`, [h.offer_id, h.id]);
     const appt = await createAppointment(c, ctx, m, {
-      engagementId: h.engagement_id!, clientId: e.client_id, contactId: i.contactId ?? null, organizer: h.organizer_membership_id,
+      engagementId: h.engagement_id, clientId, contactId: i.contactId ?? null, organizer: h.organizer_membership_id,
       start: h.starts_at, end: h.ends_at, timezone: h.timezone, idempotencyKey: i.idempotencyKey,
     });
     await c.query(`update ops.slot_holds set status='booked', appointment_id=$2, updated_at=now() where id=$1`, [h.id, appt.id]);
-    await audit(c, ctx, { action: 'scheduling.book', subjectType: 'slot_hold', subjectId: h.id, outcome: 'succeeded', metadata: { appointment_id: appt.id } });
+    await audit(c, ctx, { action: 'scheduling.book', subjectType: 'slot_hold', subjectId: h.id, outcome: 'succeeded', organizationId: h.organization_id, metadata: { appointment_id: appt.id } });
     return { appointmentId: appt.id, status: appt.status, replayed: appt.replayed };
   });
 }

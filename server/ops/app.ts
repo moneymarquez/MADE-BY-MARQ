@@ -46,6 +46,7 @@ import * as recon from './reconciliation';
 import * as billing from './billing';
 import * as sm from './scalingmap';
 import { registerLieRoutes } from './lie-routes';
+import * as qual from './qualification';
 import { safeEqual } from './crypto';
 import { transition, blockers, nextStage, STAGES, type EngagementRow } from './lifecycle';
 import { replay } from './outbox';
@@ -510,6 +511,22 @@ export async function buildOpsApp(deps: OpsAppDeps): Promise<FastifyInstance> {
     (ctx, { params, body }) => wa.draftWhatsapp(ctx, params.id, body));
   route('POST', '/api/leads/:id/whatsapp/timezone', { params: idParams, body: z.object({ timezone: z.string().max(64).nullable() }) }, (ctx, { params, body }) => wa.setThreadTimezone(ctx, params.id, body.timezone));
   route('POST', '/api/leads/:id/whatsapp/opt-out', { params: idParams, body: z.object({ reason: shortText(300) }) }, (ctx, { params, body }) => wa.optOutLead(ctx, params.id, body.reason));
+  // Lead qualification script (issue #22, DEV-054): owner/manager; the
+  // settings are the owner's, and auto mode needs a step-up (D-15).
+  route('GET', '/api/leads/:id/qualification', { params: idParams }, (ctx, { params }) => qual.qualificationView(ctx, params.id));
+  route('POST', '/api/leads/:id/qualification/start', { params: idParams, body: empty.optional() }, (ctx, { params }) => qual.startForLead(ctx, params.id));
+  route('POST', '/api/leads/:id/qualification/answer', { params: idParams, body: z.object({ questionIndex: z.number().int().min(0).max(2), choice: z.number().int().min(0).max(9) }) },
+    (ctx, { params, body }) => qual.recordAnswer(ctx, params.id, body));
+  route('POST', '/api/leads/:id/qualification/reoffer', { params: idParams, body: empty.optional() }, (ctx, { params }) => qual.reofferForLead(ctx, params.id));
+  route('POST', '/api/leads/:id/qualification/resume', { params: idParams, body: empty.optional() }, (ctx, { params }) => qual.resumeForLead(ctx, params.id));
+  route('POST', '/api/leads/:id/qualification/stop', { params: idParams, body: z.object({ reason: shortText(300) }) }, (ctx, { params, body }) => qual.stopForLead(ctx, params.id, body.reason));
+  route('POST', '/api/leads/:id/qualification/dismiss', { params: idParams, body: empty.optional() }, (ctx, { params }) => qual.dismissForLead(ctx, params.id));
+  route('GET', '/api/qualification/settings', {}, (ctx) => qual.getSettings(ctx));
+  route('PUT', '/api/qualification/settings', { body: z.object({
+    enabled: z.boolean(), mode: z.enum(['approve', 'auto']),
+    inviteTemplate: z.string().regex(/^[a-z0-9_]{1,512}$/).nullable(), nudgeTemplate: z.string().regex(/^[a-z0-9_]{1,512}$/).nullable(),
+    templateLanguage: z.string().regex(/^[a-z]{2,3}(_[A-Z]{2})?$/), organizerMembershipId: uuid.nullable(),
+  }) }, (ctx, { body }) => qual.saveSettings(ctx, body));
   route('GET', '/api/whatsapp/templates', {}, (ctx) => wa.listTemplates(ctx));
   route('POST', '/api/whatsapp/templates', { body: z.object({ name: z.string().regex(/^[a-z0-9_]{1,512}$/), language: z.string().regex(/^[a-z]{2,3}(_[A-Z]{2})?$/), category: z.enum(['utility', 'marketing', 'authentication']), bodyPreview: shortText(1024), paramCount: z.number().int().min(0).max(10) }) },
     (ctx, { body }) => wa.saveTemplate(ctx, body));

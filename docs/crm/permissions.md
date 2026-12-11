@@ -42,6 +42,10 @@ Human and agent identities are separate tables and separate principal kinds; aud
 | | Lead inbox | ✓ | ✓ | scoped (converted leads of their companies) | outbox-crm |
 | | Add a lead | ✓ | ✓ | ✓ | outbox-crm |
 | | Convert lead to company + engagement | ✓ | ✓ | — | outbox-crm |
+| | WhatsApp qualification script (#22): view it, start it, record an answer, offer new times, resume, stop, clear a flag | ✓ | ✓ | — | qualification |
+| | Qualification settings: automatic start, templates, approve-each mode | ✓ | read only | — | qualification |
+| | Switch the script to automatic mode (D-15: refused on staging and before 20 approved handoffs) | step-up | — | — | qualification |
+| | Approve a scripted WhatsApp message (approve mode) | ✓ | — | — | qualification |
 | | Record consent or suppression | ✓ | ✓ | ✓ | outbox-crm |
 | | Lift a suppression | ✓ | ✓ | — | outbox-crm |
 | | Import dry run | ✓ | ✓ | — | outbox-crm |

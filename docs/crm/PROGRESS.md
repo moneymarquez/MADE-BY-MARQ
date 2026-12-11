@@ -57,6 +57,51 @@ Evidence labels: **confirmed** (a test or command in this repository showed it),
 - **Census gazetteer import** is not built (OT-LIE-03). The domain-availability provider is not chosen (OT-LIE-04), so the check answers *unknown*.
 - **Owner review of the package** (prices, the $500 internal floor, pitches, questions): OT-LIE-05. **Staging extract:** OT-LIE-01.
 - Callers' own local time is shown as America/Denver. The scoreboard caller filter takes a member id.
+## 2026-12-11: DEV-054 WhatsApp qualification script (#22)
+
+**Branch:** `claude/new-session-y02hvu` (draft PR; not merged, not deployed). Owner RUN on #22: Cristopher approved starting on Dec 10, 5:04 PM MT. Every sending flag stays off; no env value changed.
+
+### Done
+- **Migration 0023 (`0023_lead_qualification`, M-0015):**
+  - `lead_qualifications` holds one state machine per lead: `invited → qualifying (q1..q3) → offering → booked → handed_off`, plus `stalled` and `opted_out`. It has a version guard, `needs_owner` and the answers.
+  - `qualification_transitions` records the history, which is shown on the company timeline.
+  - `qualification_settings` holds the automatic start, the invitation and nudge template names, and the D-15 mode.
+- **`server/ops/qualification.ts`:**
+  - The fixed script: an invitation, three choice questions, a two-time offer and a close.
+  - A pure `decide()` maps each reply to a transition.
+  - The side effects are behind one `commit()` that runs under the row lock.
+  - Replies reach it through an outbox job (`qualification.inbound`), queued by the WhatsApp webhook in the same transaction that stores the message.
+  - STOP (or Meta's stop, or an owner-recorded opt-out) moves the script to `opted_out` in the suppression's own transaction and cancels its timers (`qualification-hooks.ts`).
+- **D-15:**
+  - Approve mode (the default) drafts every scripted message for the owner's one-click approval.
+  - Auto mode queues only the fixed script's messages. The server refuses auto mode on staging and before 20 real leads have been handed off in approve mode.
+  - An answer the script cannot read, a question or a reschedule request is never answered automatically. It sets `needs_owner` and emails the owners; the owner replies with a normal approval-bound draft.
+- **Gates:** every message goes through DEV-053's gate (consent, `OPS_FLAG_WHATSAPP`, the 24-hour window or an approved utility template, quiet hours) when drafted and again before sending. With the flag off, nothing sends in either mode.
+- **Offer and booking:**
+  - After the third answer, the lead becomes a company with an open engagement (`convertLeadTx`, shared with the manual convert), plus a draft project summary. The summary comes from the answers, the quiz result and the optional Analyzer, and is saved as a note.
+  - Two times are offered through DEV-052 (`offerSlots`, checked against the live calendar).
+  - A pick is booked through `bookHoldForOrg`, with the same re-check. It is idempotent: a second "1" books nothing.
+  - A taken or expired time is re-offered with fresh times, at most three offers.
+  - The close message and handoff wait until the calendar confirms the event (`qualification.after_booking` retries), so the close can carry the Meet link.
+- **Nudges:**
+  - One nudge per waiting step, 24 hours after the last message. It uses the nudge template once the window has closed.
+  - With no reply 48 hours later, the step is `stalled`. Any reply wakes it up at that step.
+- **Owner and manager actions** (`/api/leads/:id/qualification/*`): start, record an answer, offer new times (cancelling a booked call first), resume, stop, and clear a flag. A settings card and a script panel in the lead's WhatsApp view (`ops-app/src/qualification.tsx`).
+- **Docs:**
+  - The task tracker is refreshed to main `fd39090`.
+  - The test plan no longer pins a migration count. The intake journey's step 4 is updated, and step 6 (the briefing) is marked as DEV-055, not built.
+  - The #16 note below is resolved.
+  - New owner task OT-QUAL-01. OT-FUNNEL-DECIDE is done (#18 is closed).
+  - The permissions matrix is updated.
+
+### Evidence
+- **confirmed:** `tests/ops/qualification.test.ts` (20 tests). It covers every transition, including no reply (nudge, then stall), an unexpected reply, a reschedule request, other times, a taken time, a double pick, STOP at two steps, the flag off and auto mode. The fixture journey goes quiz → template → 3 answers → engagement draft → two slots → pick → Meet event → close → handoff, and every message is on the timeline.
+- **confirmed:** `tsc -b`, `tsc -p tsconfig.server.json`, `lint` (warnings only), `build` and `build:ops` pass. The full suite with the browser file passes: 47 files, 610 tests. On a fresh database, migrations 0001–0010 and 0012–0023 go up, roll back to 0022, all go down, and go up again.
+- **unverified:** the staging run with a synthetic number (OT-QUAL-01, then OT-FUNNEL-E2E).
+
+### Next
+- Owner: OT-QUAL-01 (approve the wording and templates; keep approve-each mode), then the staging flags and the #23 journey.
+- DEV-055 (briefing email 2 hours before the call) is proposed as a separate issue in the PR description.
 
 ## 2026-12-10: D-42 owner-only pay links from the client record
 
@@ -1478,7 +1523,7 @@ All four were found by reading code and were not executed (labelled **confirmed*
   - Deliveries stop at `sent`, because there is no email-provider webhook yet.
 
 ### Still open
-- Issue #16's acceptance criterion repeats the old refund expectation. The issue text was not edited.
+- ~~Issue #16's acceptance criterion repeats the old refund expectation.~~ Resolved Dec 10: #16's body now expects `refunded` with a negative ledger entry and the receipt `applied`.
 
 ## 2026-12-09: DEV-001 portal crash and DEV-003 honest UI results
 

@@ -271,6 +271,8 @@ export async function timeline(ctx: Ctx, clientId: string, limit = 200) {
             or (d.client_id is null and d.thread_id in (select th.id from ops.message_threads th where th.client_id=$1 or th.lead_id in (select id from ops.leads where client_id=$1)))
        union all select i.sent_at, 'whatsapp', case when i.intent='opt_out' then 'Opted out on WhatsApp: ' else 'WhatsApp from them: ' end || coalesce(left(i.body, 300), '[' || i.message_type || ']'), 'contact', null
          from ops.inbound_messages i join ops.message_threads th on th.id=i.thread_id where th.client_id=$1 or th.lead_id in (select id from ops.leads where client_id=$1)
+       union all select t.at, 'qualification', 'WhatsApp script: ' || case when t.from_state = t.to_state then t.to_state else t.from_state || ' → ' || t.to_state end || ' (' || t.reason || ')', t.cause, q.engagement_id
+         from ops.qualification_transitions t join ops.lead_qualifications q on q.id=t.qualification_id where q.client_id=$1 or q.lead_id in (select id from ops.leads where client_id=$1)
        union all select a.created_at, 'appointment', a.status || coalesce(' ' || to_char(a.starts_at at time zone a.timezone, 'YYYY-MM-DD HH24:MI') || ' ' || a.timezone, ''), 'system', a.engagement_id from ops.appointments a where a.client_id=$1
        union all select f.created_at, 'follow_up', f.title || case when f.done_at is not null then ' (done)' else '' end, null, f.engagement_id from ops.follow_ups f where f.client_id=$1
        union all select l.received_at, 'lead', 'Lead from ' || l.source || case when l.status='duplicate' then ' (merged duplicate)' else '' end, 'system', l.engagement_id from ops.leads l where l.client_id=$1
@@ -412,41 +414,51 @@ export async function leadInbox(ctx: Ctx, f: { status?: string; source?: string;
 export async function convertLead(ctx: Ctx, leadId: string, opts: { clientId?: string } = {}) {
   // Unconverted leads are owner/manager triage (staff cannot even list them).
   const m = requireRole(ctx, 'owner', 'manager');
-  return wrap(tx(ctx.db, async (c) => {
-    const l = await one<{ id: string; organization_id: string; status: string; business_name: string; contact_name: string | null; contact_email: string | null; contact_phone: string | null; client_id: string | null; is_demo: boolean; dedupe_key: string; source: string }>(
-      c, `select * from ops.leads where id=$1 and organization_id=$2 for update`, [leadId, m.organizationId]);
-    if (!l) throw notFound('lead');
-    if (l.status === 'duplicate') throw conflict('duplicate', 'This lead is a duplicate — open the original instead.');
-    if (l.status === 'converted' && l.client_id) return { clientId: l.client_id, engagementId: (await one<{ engagement_id: string }>(c, 'select engagement_id from ops.leads where id=$1', [l.id]))!.engagement_id, replayed: true };
-    let clientId = opts.clientId ?? null;
-    let contactId: string | null = null;
-    if (l.contact_email) {
-      const k = await one<{ id: string; client_id: string }>(c, `select id, client_id from ops.contacts where organization_id=$1 and email=$2 and archived_at is null`, [m.organizationId, l.contact_email]);
-      if (k) { clientId = clientId ?? k.client_id; if (k.client_id === clientId) contactId = k.id; }
-    }
-    if (!clientId && l.dedupe_key.startsWith('domain:')) {
-      clientId = (await one<{ id: string }>(c, `select id from ops.clients where organization_id=$1 and domain=$2 and archived_at is null`, [m.organizationId, l.dedupe_key.slice(7)]))?.id ?? null;
-    }
-    if (clientId) await assertClientAccess(ctx, c, clientId);
-    else {
-      clientId = (await one<{ id: string }>(c, `insert into ops.clients (organization_id, name, normalized_name, owner_membership_id, is_demo) values ($1,$2,$3,$4,$5) returning id`,
-        [m.organizationId, l.business_name, normalizeName(l.business_name), m.id, l.is_demo]))!.id;
-      await audit(c, ctx, { action: 'client.create', subjectType: 'client', subjectId: clientId, outcome: 'succeeded', metadata: { from_lead: l.id } });
-    }
-    if (!contactId && (l.contact_name || l.contact_email)) {
-      contactId = (await one<{ id: string }>(c, `insert into ops.contacts (organization_id, client_id, full_name, email, phone, is_primary)
-                    values ($1,$2,$3,$4,$5, not exists (select 1 from ops.contacts where client_id=$2 and is_primary)) returning id`,
-        [m.organizationId, clientId, l.contact_name || l.contact_email || 'Contact', l.contact_email, l.contact_phone]))!.id;
-    }
-    const open = await one<{ id: string }>(c, `select id from ops.engagements where client_id=$1 and status in ('open','paused')`, [clientId]);
-    const engagementId = open?.id ?? (await openEngagement(c, ctx, clientId, { title: `${l.business_name} — ${l.source.replace('_', ' ')}`, primaryContactId: contactId, ownerMembershipId: m.id })).id;
-    await c.query(`update ops.leads set status='converted', client_id=$2, contact_id=$3, engagement_id=$4 where id=$1`, [l.id, clientId, contactId, engagementId]);
-    // Duplicates follow their primary so their history shows on the company.
-    await c.query(`update ops.leads set client_id=$2, engagement_id=$3 where duplicate_of=$1`, [l.id, clientId, engagementId]);
-    await audit(c, ctx, { action: 'lead.convert', subjectType: 'lead', subjectId: l.id, outcome: 'succeeded', scope: { client_id: clientId, engagement_id: engagementId } });
-    await emitEvent(c, { organizationId: m.organizationId, name: 'lead.converted', dedupeKey: `lead.converted:${l.id}`, engagementId, clientId, isDemo: l.is_demo });
-    return { clientId, engagementId, contactId, replayed: false };
-  }));
+  return wrap(tx(ctx.db, (c) => convertLeadTx(c, ctx, { organizationId: m.organizationId, actingMembershipId: m.id, checkAccess: true }, leadId, opts)));
+}
+
+/** The conversion itself, inside the caller's transaction. A team member
+ *  converts through convertLead; the qualification script (DEV-054)
+ *  converts for the organization once the lead has answered, with the
+ *  organizer as the company's owner. */
+export async function convertLeadTx(c: Tx, ctx: Ctx, who: { organizationId: string; actingMembershipId: string; checkAccess: boolean }, leadId: string, opts: { clientId?: string } = {}) {
+  const orgId = who.organizationId;
+  const l = await one<{ id: string; organization_id: string; status: string; business_name: string; contact_name: string | null; contact_email: string | null; contact_phone: string | null; client_id: string | null; is_demo: boolean; dedupe_key: string; source: string }>(
+    c, `select * from ops.leads where id=$1 and organization_id=$2 for update`, [leadId, orgId]);
+  if (!l) throw notFound('lead');
+  if (l.status === 'duplicate') throw conflict('duplicate', 'This lead is a duplicate — open the original instead.');
+  if (l.status === 'converted' && l.client_id) {
+    const r = (await one<{ engagement_id: string; contact_id: string | null }>(c, 'select engagement_id, contact_id from ops.leads where id=$1', [l.id]))!;
+    return { clientId: l.client_id, engagementId: r.engagement_id, contactId: r.contact_id, replayed: true };
+  }
+  let clientId = opts.clientId ?? null;
+  let contactId: string | null = null;
+  if (l.contact_email) {
+    const k = await one<{ id: string; client_id: string }>(c, `select id, client_id from ops.contacts where organization_id=$1 and email=$2 and archived_at is null`, [orgId, l.contact_email]);
+    if (k) { clientId = clientId ?? k.client_id; if (k.client_id === clientId) contactId = k.id; }
+  }
+  if (!clientId && l.dedupe_key.startsWith('domain:')) {
+    clientId = (await one<{ id: string }>(c, `select id from ops.clients where organization_id=$1 and domain=$2 and archived_at is null`, [orgId, l.dedupe_key.slice(7)]))?.id ?? null;
+  }
+  if (clientId && who.checkAccess) await assertClientAccess(ctx, c, clientId);
+  else if (!clientId) {
+    clientId = (await one<{ id: string }>(c, `insert into ops.clients (organization_id, name, normalized_name, owner_membership_id, is_demo) values ($1,$2,$3,$4,$5) returning id`,
+      [orgId, l.business_name, normalizeName(l.business_name), who.actingMembershipId, l.is_demo]))!.id;
+    await audit(c, ctx, { action: 'client.create', subjectType: 'client', subjectId: clientId, outcome: 'succeeded', organizationId: orgId, metadata: { from_lead: l.id } });
+  }
+  if (!contactId && (l.contact_name || l.contact_email)) {
+    contactId = (await one<{ id: string }>(c, `insert into ops.contacts (organization_id, client_id, full_name, email, phone, is_primary)
+                  values ($1,$2,$3,$4,$5, not exists (select 1 from ops.contacts where client_id=$2 and is_primary)) returning id`,
+      [orgId, clientId, l.contact_name || l.contact_email || 'Contact', l.contact_email, l.contact_phone]))!.id;
+  }
+  const open = await one<{ id: string }>(c, `select id from ops.engagements where client_id=$1 and status in ('open','paused')`, [clientId]);
+  const engagementId = open?.id ?? (await openEngagement(c, ctx, clientId, { title: `${l.business_name} — ${l.source.replace('_', ' ')}`, primaryContactId: contactId, ownerMembershipId: who.actingMembershipId })).id;
+  await c.query(`update ops.leads set status='converted', client_id=$2, contact_id=$3, engagement_id=$4 where id=$1`, [l.id, clientId, contactId, engagementId]);
+  // Duplicates follow their primary so their history shows on the company.
+  await c.query(`update ops.leads set client_id=$2, engagement_id=$3 where duplicate_of=$1`, [l.id, clientId, engagementId]);
+  await audit(c, ctx, { action: 'lead.convert', subjectType: 'lead', subjectId: l.id, outcome: 'succeeded', organizationId: orgId, scope: { client_id: clientId, engagement_id: engagementId } });
+  await emitEvent(c, { organizationId: orgId, name: 'lead.converted', dedupeKey: `lead.converted:${l.id}`, engagementId, clientId, isDemo: l.is_demo });
+  return { clientId, engagementId, contactId, replayed: false };
 }
 
 export async function disqualifyLead(ctx: Ctx, leadId: string, reason: string) {
