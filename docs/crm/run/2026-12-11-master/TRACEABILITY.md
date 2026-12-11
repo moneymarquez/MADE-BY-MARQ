@@ -161,6 +161,19 @@ Workstream files: W0 lead (this folder), W1 `ws-1.md`, W2 `ws-2.md`, W3
 | MB-9.10 | Every workflow: official API docs/auth/scopes/limits/pricing/terms/owner-only steps/manual fallback; classifications conditional until verified | MB §9 | — | Partial (earlier) | Field-guide rows keep source links and "Status unknown"/"Description only" labels; provider facts unverified (network blocked here) | OT-NET-01 |
 | MB-9.11 | No live autonomy before certification, permissions, budget and approval | MB §9 | — | Done (earlier) | `agentGate` in `server/ops/academy.ts`; `OPS_FLAG_AGENT_ACTIONS` off | OT-AGENT-01 |
 
+## §10 Client portal
+
+| ID | Requirement | Source | WS | Status | Implementation / evidence | Owner action |
+|---|---|---|---|---|---|---|
+| MB-10.1 | Portal four tabs Home/Progress/Numbers/Help, bottom nav (phone), MBM wordmark, greeting | MB §10 | W4 | Done | `ops-app/src/portal-home.tsx`, `portal-home.css`, `ops-app/src/portal.tsx`; tests: `browser-team.test.ts` portal (both sizes, axe); existing portal tests in `browser.test.ts` pass | None |
+| MB-10.2 | Priority approvals: preview, approve / request changes (want/avoid/prefer/element), version-specific, audited | MB §10 | W4 | Done | `ops/db/migrations/0033_client_portal.sql`, `server/ops/portal-v2.ts`, `portal-routes.ts`; tests: `portal-v2.test.ts` (stale version 409, other client 404), browser | Team publishes reviews via `POST /api/clients/:id/portal/reviews` (no UI yet, see below) |
+| MB-10.3 | Progress bar + milestones (approved plan), weekly update, change log, resources, deliverables | MB §10 | W4 | Done | same; tests: `portal-v2.test.ts` (no internal budget/strategy/task titles leak) | — |
+| MB-10.4 | Numbers with period filter; real data or "Not available" | MB §10 | W4 | Done | same; tests: `portal-v2.test.ts` numbers, browser (Done (`portal_metrics`, revenue needs owner step-up)) | Record verified numbers via `PUT /api/clients/:id/portal/metrics` |
+| MB-10.5 | Help: Growth Manager labelled AI, human escalation, tickets/messages with attachments | MB §10 | W4 | Done | same; tests: `portal-v2.test.ts` tickets/attachments (Done (AI not switched on; every message goes to a person)) | — |
+| MB-10.6 | Owner read-only View as client | MB §10 | W4 | Done | `portal.tsx`, `portal-v2.ts`; tests: `portal-v2.test.ts`, browser (Done: `portal.html#/view/<clientId>`, audited `portal.view_as`; non-owner sent back) | Lead: add a "View as client" link on the client record |
+| MB-10.7 | Strict client isolation, negatives | MB §10 | W4 | Done | `portal-v2.ts` (`portalViewer`, `assertClientAccess`, 404 no oracle); tests: `portal-v2.test.ts` | — |
+| MB-10.8 | Portal authoring screens on the client record (reviews, change log, weekly update, resources, metrics) | MB §10 | W4 | Partial | APIs under `/api/clients/:id/portal*` with tests in `portal-v2.test.ts`; no authoring screen yet; the owner "View as client" link is on the client record (`browser-team.test.ts`) | — |
+
 ## §11 Analytics
 
 | ID | Requirement | Source | WS | Status | Implementation / evidence | Owner action |
@@ -189,6 +202,26 @@ Workstream files: W0 lead (this folder), W1 `ws-1.md`, W2 `ws-2.md`, W3
 | MB-12.5 | Financial forecast: projected vs actual, cash-flow scenarios | MB §12 | W3 | Done | billing-finance.ts `forecast`; tests: analytics-billing forecast (Done, owner only; starting balance "Not available" (no bank feed)) | — |
 | MB-12.6 | No live payment action, refund or charge; browser amounts never reach Stripe | MB §12 | W3 | Done | No such routes or buttons in `billing-routes.ts`; `tests/ops/browser-analytics.test.ts` and `browser.test.ts` assert no mark-paid/refund buttons | — |
 | MB-12.7 | EcoDeMarq billing history | MB §12 | W3 | Blocked | Not migrated (D-21 open) | OT-FIN-02: decide import (read-only) or start fresh |
+
+## §13 Team, human onboarding and dialing permissions
+
+| ID | Requirement | Source | WS | Status | Implementation / evidence | Owner action |
+|---|---|---|---|---|---|---|
+| MB-13.1 | Dialing permissions per member, edited with switches (green on, gray off, no strikethrough) | MB §13 | W4 | Done | `ops/db/migrations/0032_team_dialing.sql`, `server/ops/dialing.ts`, `ops-app/src/team/Permissions.tsx`, `ops-app/src/team/ui.tsx` (`Switch`, role=switch, aria-checked); tests: `team-dialing.test.ts`, `browser-team.test.ts` (keyboard Space/Enter, read-only for staff, no strikethrough) | None |
+| MB-13.2 | Scopes (assigned leads, neighborhoods, shared pool), daily goal, 9 capabilities, discount limit, territory/industry/campaign/client scoping, no billing/admin by default | MB §13 | W4 | Done | `server/ops/dialing.ts`; tests: `team-dialing.test.ts`: defaults, 403 per capability, discount over limit/unspecified, out-of-scope, inactive, audit `dialing.denied` (Done (server enforcement via `assertDialing`)) | Wire LIE routes (below) |
+| MB-13.3 | Sensitive change: confirm, owner step-up, versioned, audited | MB §13 | W4 | Done | `dialing.ts` `setPolicy`, `Permissions.tsx` confirm dialog; tests: stale version 409, step_up_required, staff/manager 403/404 | None |
+| MB-13.4 | Team tabs: People, AI workforce, Academy, Onboarding (+ Integrations) | MB §13 | W4 | Done | `ops-app/src/team/TeamSection.tsx`, `People.tsx`, `Onboarding.tsx`, `legacy.tsx` (old panels moved unchanged); tests: `browser-team.test.ts` (axe, 390 and 1280) | None |
+| MB-13.5 | People: invite, counts, status, expandable profile/availability/work/permissions/performance/training/agreements/compensation/activity; sales bars from real calls | MB §13 | W4 | Done | `People.tsx`, `server/ops/team-routes.ts` (`/api/team/directory`, `/api/team/sales`); tests: `team-dialing.test.ts` sales/directory (Done; compensation shows "Not available" (no table)) | Decide where compensation is stored (future) |
+| MB-13.6 | Existing features reachable: invitations, roles, client access, audit log, system status, Google Calendar connect, Academy, question modules | MB §13 | W4 | Done | `TeamSection.tsx` (TeamAdmin on People; AuditLog + SystemStatus on Integrations, owner; Academy + QuestionModules on Academy; MyCalendar on People); tests: — | None |
+| MB-13.7 | Integrations page `/app/team/integrations`: read-only providers + OPS_FLAG_* + steps | MB §13 | W4 | Done | `server/ops/team-integrations.ts`, `TeamSection.tsx`; tests: `team-dialing.test.ts` (no secret values), browser (no switch on page) (Done (names and set/unset only; never flips flags)) | None |
+| MB-13.8 | Human onboarding: private expiring invite (link only, no email) → account → paperwork (no live DocuSeal send) → resumable profile (tz, availability) → adaptive assessment → owner approve/corrections/decline → role training → activate scoped access | MB §13 | W4 | Done | `server/ops/team-onboarding.ts`, `server/ops/team.ts` (track/paperwork on invitations, claim starts pipeline), `Onboarding.tsx`; tests: `team-dialing.test.ts` pipeline, decline revokes sessions, paperwork gate, doc refs (no links) | Send paperwork from DocuSeal yourself; record the reference in Team → Onboarding |
+| MB-13.9 | Welcome walkthrough; fix "welcome completion on failed load" | MB §13 | W4 | Done | `Onboarding.tsx` `Welcome`, `team-onboarding.ts` `recordWelcome`; tests: `team-dialing.test.ts` welcome (Done: a step counts only after the server saved it; failed save shows error and keeps the step) | Lead: mount `Welcome` where the app shows first-run |
+| MB-13.10 | Offboarding: revoke sessions/access, reclaim leads, reassign follow-ups, disconnect calendar, audit, transactional, external actions listed | MB §13 | W4 | Done | `server/ops/people.ts` (`removeAccess`, `externalActions`, `setExternalAction`); tests: `team-dialing.test.ts` offboarding | Do each listed external action (Google Workspace, GitHub, Dokploy, Stripe, DocuSeal, WhatsApp, shared credentials) and tick it |
+| MB-13.11 | `SalesHome` + rep-scoped GET | MB §13 | W4 | Done | `ops-app/src/team/SalesHome.tsx`, `/api/team/sales-home`; tests: `team-dialing.test.ts` sales home | Lead/W0: mount `SalesHome` for sales staff |
+| MB-13.12 | Staff Overview is a role-specific workspace, not the owner dashboard | MB §13 | W4 | Done | `ops-app/src/staffhome.tsx` (sales home for sales/no track, own Task Desk work otherwise, welcome walkthrough until saved); `browser-home.test.ts` staff test | — |
+| MB-13.13 | New hire in review completes onboarding inside the review gate | MB §13 | W4 | Done | `ops.tsx` Gate + `MyOnboarding`; `browser-team.test.ts` review gate test; server `team-dialing.test.ts` | — |
+| MB-13.14 | Dialing capabilities enforced on every LIE request | MB §13 | W4 | Partial | `assertDialing` exists and is tested (`team-dialing.test.ts`); LIE route wiring in progress — see ws-4.md | — |
+| MB-13.15 | Compensation | MB §13 | W4 | Blocked | No compensation table; shows "Not available" | Decide where compensation is recorded |
 
 ## §14 Academy and global AI workspace
 
