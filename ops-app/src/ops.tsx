@@ -30,6 +30,9 @@ import { PersonPage } from './person';
 import { Billing } from './billing';
 
 import { ScalingMap } from './scalingmap';
+import { OnboardingSection } from './onboarding/onboarding';
+import { StudioSection } from './studio/studio';
+import { ProjectMap } from './studio/map';
 import { LIE_TABS, LieOrigin, LieTab, isLieTab } from './lie';
 
 // Internal operations app. Seven sections; the nav and every screen are
@@ -229,10 +232,10 @@ function StepUp({ email }: { email: string }) {
 function Section({ name, rest, me, go, refresh }: { name: string; rest: string[]; me: Me; go: (r: string) => void; refresh: () => void }) {
   switch (name) {
     case 'overview': return <Overview me={me} />;
-    case 'studio': return <Projects go={go} role={me.membership!.role} />;
-    case 'scaling-map': return <ScalingMap rest={rest} />;
+    case 'studio': return <StudioSection rest={rest} role={me.membership!.role as 'owner' | 'manager' | 'staff'} />;
+    case 'scaling-map': return rest[0] === 'project' && rest[1] ? <ProjectMap key={rest[1]} id={rest[1]} view={rest[2]} owner={me.membership!.role === 'owner'} /> : <ScalingMap rest={rest} />;
     case 'outreach': return rest[0] === 'client' && rest[1] ? <ClientDetail id={rest[1]} me={me} go={go} /> : <Crm tab={rest[0] ?? 'pipeline'} me={me} go={go} />;
-    case 'onboarding': return <Onboarding />;
+    case 'onboarding': return rest[0] === 'checklists' ? <Onboarding /> : <OnboardingSection rest={rest} />;
     case 'projects': return rest[0] ? <ProjectDetail id={rest[0]} me={me} /> : <Projects go={go} role={me.membership!.role} />;
     case 'taskdesk': return <TaskDeskHome rest={rest} who={{ role: me.membership!.role as 'owner' | 'manager' | 'staff', membershipId: me.membership!.id }} />;
     case 'team': return rest[0] === 'person' && rest[1] ? <PersonPage key={rest[1]} id={rest[1]} /> : <Team me={me} refresh={refresh} />;

@@ -1,0 +1,12 @@
+set search_path = ops;
+drop table if exists studio_task_notes;
+drop table if exists studio_lessons;
+drop table if exists job_takeovers;
+drop table if exists growth_managers;
+drop table if exists project_activations;
+drop table if exists questionnaire_reviews;
+drop table if exists business_plan_versions;
+drop table if exists onboarding_discovery;
+drop function if exists ops.task_department(ops.tasks);
+drop function if exists ops.department_of_label(text);
+alter table tasks drop column if exists department;
