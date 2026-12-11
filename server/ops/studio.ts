@@ -238,7 +238,7 @@ export async function departmentDashboard(ctx: Ctx, dept: Department, f: { statu
     totals: { jobs: all.length, open: all.filter((t) => OPEN(t.status)).length, resolved: all.filter((t) => t.status === 'done').length, resolved30: all.filter((t) => t.status === 'done' && new Date(t.updated_at) >= since).length },
     segments,
     clients,
-    attention: attentionOf(all, byId).map((a) => ({ ...a, clientName: a.taskId ? pmap.get(byId.get(a.taskId)!.project_id)?.client_name ?? '' : '' })),
+    attention: attentionOf(all, byId).map((a) => { const pid = a.taskId ? byId.get(a.taskId)!.project_id : null; return { ...a, projectId: pid, clientName: pid ? pmap.get(pid)?.client_name ?? '' : '' }; }),
     activity: [...all].sort((a, b) => +new Date(b.updated_at) - +new Date(a.updated_at)).slice(0, 8).map(withProject),
     production: all.filter(matches).map(withProject),
     filterClients: projects.filter((p) => all.some((t) => t.project_id === p.id)).map((p) => ({ id: p.client_id, name: p.client_name })),
