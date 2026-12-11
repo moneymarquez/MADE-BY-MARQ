@@ -1310,14 +1310,14 @@ const VIEWPORTS = [
       await new Promise<void>((r) => srv.listen(port, '127.0.0.1', () => r()));
       return srv;
     };
-    const configured = await serve(await buildSite(`${ORIGIN}/login`), 3198);
+    const configured = await serve(await buildSite(`${ORIGIN}/login`), 3207);
     const fallback = await serve(await buildSite(''), 3199);
     try {
       for (const vp of VIEWPORTS) {
         const ctx = await browser.newContext({ bypassCSP: true, viewport: { width: vp.width, height: vp.height } });
         const page = await ctx.newPage();
         for (const route of ['/', '/#/contact']) {
-          await page.goto(`http://localhost:3198${route}`);
+          await page.goto(`http://localhost:3207${route}`);
           const link = page.getByRole('contentinfo').getByRole('link', { name: 'Partner Login', exact: true });
           await link.scrollIntoViewIfNeeded();
           expect(await link.isVisible(), `${route} ${vp.name}`).toBe(true);
