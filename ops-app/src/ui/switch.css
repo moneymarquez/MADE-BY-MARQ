@@ -1,0 +1,9 @@
+/* Shared on/off switch (master brief §2: switches, green when on, gray when off). */
+.mbm-switch { display: inline-flex; align-items: center; gap: 10px; border: 0; background: none; padding: 4px 0; font: inherit; color: inherit; cursor: pointer; min-height: 36px; text-align: left; }
+.mbm-switch-track { position: relative; flex: 0 0 auto; width: 44px; height: 26px; border-radius: 13px; background: #8e8e93; transition: background .15s; }
+.mbm-switch-thumb { position: absolute; top: 3px; left: 3px; width: 20px; height: 20px; border-radius: 50%; background: #fff; box-shadow: 0 1px 2px rgba(0, 0, 0, .25); transition: transform .15s; }
+.mbm-switch[aria-checked='true'] .mbm-switch-track { background: #1f7a3a; }
+.mbm-switch[aria-checked='true'] .mbm-switch-thumb { transform: translateX(18px); }
+.mbm-switch:disabled { opacity: .55; cursor: default; }
+.mbm-switch:focus-visible { outline: 2px solid #1f7a3a; outline-offset: 2px; }
+@media (prefers-reduced-motion: reduce) { .mbm-switch-track, .mbm-switch-thumb { transition: none; } }

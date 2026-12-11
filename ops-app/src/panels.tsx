@@ -2,6 +2,7 @@ import { useState, type FormEvent } from 'react';
 import { Badge, Field, Table, View, day, label, money, post, useAction, useAsk, useHashTarget, useResource, when } from './lib';
 import { agentRunMessage, minutesBetween } from './messages';
 import { OptionCosts } from './proposal-costs';
+import { Toggle } from './ui/switch';
 
 // Record-level panels for the commercial path, meetings, projects, service
 // and agents. Every button maps to one server action that re-checks role,
@@ -627,11 +628,10 @@ function PracticalsPanel({ agents, onDone, owner }: { agents: any[]; onDone: () 
         {(d) => (
           <>
             {owner ? (
-              <label className="row">
-                <input type="checkbox" checked={!!d.selfVerifyAllowed} disabled={a.busy}
-                  onChange={(e) => { const allowed = e.currentTarget.checked; void a.run(async () => { await post('/api/academy/settings/self-verify', { allowed }); reload(); }, allowed ? 'Self-verification is on.' : 'Self-verification is off.'); }} />
-                <span>Let me verify my own practice runs while I am the only owner or manager (marked self-verified). Turn off once staff can verify.</span>
-              </label>
+              <Toggle checked={!!d.selfVerifyAllowed} disabled={a.busy}
+                onChange={(allowed) => { void a.run(async () => { await post('/api/academy/settings/self-verify', { allowed }); reload(); }, allowed ? 'Self-verification is on.' : 'Self-verification is off.'); }}>
+                Let me verify my own practice runs while I am the only owner or manager (marked self-verified). Turn off once staff can verify.
+              </Toggle>
             ) : null}
             <Table empty="No practicals yet." rows={d.practicals} cols={[
               ['Practical', (p) => <>{p.title}<br /><span className="muted small">{p.key} v{p.version} · {p.capability ? label(p.capability) : p.catalog_code}</span></>],
@@ -747,7 +747,7 @@ export function ProjectWork({ projectId, role, tasks, onDone }: { projectId: str
             {projectAgents.map((ag) => <option key={ag.id} value={`agent:${ag.id}`}>Agent: {ag.name}</option>)}
           </select>
         </Field>
-        <label className="check"><input type="checkbox" checked={f.evidence} onChange={(x) => setF({ ...f, evidence: x.target.checked })} /> Evidence required to finish</label>
+        <Toggle checked={f.evidence} onChange={(v) => setF({ ...f, evidence: v })}>Evidence required to finish</Toggle>
         <button type="submit" disabled={a.busy}>Add task</button>
       </form>
       {agentTasks.length ? (

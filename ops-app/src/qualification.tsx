@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from 'react';
 import { Badge, Field, Table, View, label, post, put, useAction, useResource, when } from './lib';
+import { Toggle } from './ui/switch';
 
 // The WhatsApp qualification script (issue #22, DEV-054). A fixed,
 // deterministic script: three choice questions, two offered times, a
@@ -114,7 +115,7 @@ function SettingsForm({ s, busy, save }: { s: any; busy: boolean; save: (b: Reco
     <form className="stack" onSubmit={submit}>
       <p className="muted">Script {s.scriptVersion}: three choice questions, two offered times, then the close message and a handoff email to you. Replies the script cannot read always come to you.</p>
       <ol className="small">{s.script.map((q: any) => <li key={q.key}>{q.prompt.replace(/^Question \d of \d: /, '')} <span className="muted">({q.options.join(' · ')})</span></li>)}</ol>
-      <label className="row"><input type="checkbox" checked={f.enabled} onChange={(e) => setF({ ...f, enabled: e.target.checked })} /> Start automatically for quiz leads who ticked WhatsApp consent (not for “just exploring”)</label>
+      <Toggle checked={f.enabled} onChange={(v) => setF({ ...f, enabled: v })}>Start automatically for quiz leads who ticked WhatsApp consent (not for “just exploring”)</Toggle>
       <fieldset className="stack">
         <legend>Messages</legend>
         <label className="row"><input type="radio" name="qual-mode" checked={f.mode === 'approve'} onChange={() => setF({ ...f, mode: 'approve' })} /> I approve each message</label>

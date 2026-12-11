@@ -185,6 +185,24 @@ describeDb('LIE routes enforce dialing permissions', () => {
     expect((await full.post(`/api/lie/opportunities/${opp}/outcomes`, { idempotencyKey: `dial-${Date.now()}-d`, outcome: 'no_answer' })).status).toBe(200);
   });
 
+  it('a price quoted below the offer’s opening price is a discount: it needs the capability and stays within the limit', async () => {
+    const disc = await h.user('disc@dial-lie.test', 'staff');
+    await policy(disc, [...CALLING, 'offer_discounts'], { discountLimitPercent: 10 });
+    const leads = new Map<Session, string>([[full, await lead(h.orgId, 60, null)], [disc, await lead(h.orgId, 61, null)], [owner, await lead(h.orgId, 62, null)]]);
+    const quote = (s: Session, usd: number) => s.post(`/api/lie/opportunities/${leads.get(s)}/outcomes`, { idempotencyKey: `disc-${++seq}-${Date.now()}`, outcome: 'no_answer', offerKey: 'website_booking_social', priceQuotedUsd: usd });
+    // website_booking_social opens at $1,000 in the offer catalog.
+    const noCap = await quote(full, 900);
+    expect(noCap.status).toBe(403);
+    expect(noCap.body.code).toBe('dialing_capability');
+    expect((await quote(full, 1000)).status).toBe(200); // the opening price is not a discount
+    expect((await quote(disc, 900)).status).toBe(200); // 10%, at the limit
+    const over = await quote(disc, 850); // 15%
+    expect(over.status).toBe(403);
+    expect(over.body.code).toBe('dialing_discount_limit');
+    expect((await quote(owner, 500)).status).toBe(200); // the owner has no limit here
+    expect(await denials(disc)).toEqual(['offer_discounts:discount_limit']);
+  });
+
   it('refuses an approved rep whose role training is not finished, even with a saved policy', async () => {
     const open = await lead(h.orgId, 4, null);
     for (const call of [() => trainee.get('/api/lie/queue'), () => trainee.get(`/api/lie/opportunities/${open}`), () => trainee.get('/api/lie/pool')]) {

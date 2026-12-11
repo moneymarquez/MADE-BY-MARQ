@@ -10,6 +10,7 @@ import * as pre from './lie-presales';
 import { scoreboard } from './lie-score';
 import * as out from './lie-outreach';
 import * as dem from './lie-demand';
+import { lie } from './lie-model';
 import { dial, dialBusiness, dialCampaign, dialFollowUp, dialLead, dialNeighborhoodMembers, dialNewNeighborhood, dialNewSearch, dialQuestionnaire } from './lie-dialing';
 
 // LIE HTTP routes (/api/lie/*, and the guest questionnaire at /api/lq/*).
@@ -79,7 +80,14 @@ export function registerLieRoutes(route: Route, db: Db, guestGuard: (req: Fastif
     notes: opt(8000), exactWords: opt(2000), nextAction: opt(300), declinedStage: opt(30), declinedReason: opt(30),
     callback: z.object({ reason: text(300).min(1), localDateTime: localDT, timezone: z.string().max(64), askFor: opt(120), assignTo: uuid.nullish() }).nullish(),
     pitchVersionId: uuid.nullish(), offerKey: opt(40), priceQuotedUsd: z.number().int().min(0).max(1_000_000).nullish(), dialedPhone: opt(40),
-  }).strict() }, async (ctx, { params, body }) => { await dialLead(ctx, 'log_follow_ups', params.id, { scope: 'assigned_leads' as const }); return calls.recordOutcome(ctx, params.id, body); });
+  }).strict() }, async (ctx, { params, body }) => {
+    await dialLead(ctx, 'log_follow_ups', params.id, { scope: 'assigned_leads' as const });
+    // A price quoted below the offer's opening price is a discount: it needs
+    // "Offer authorized discounts" and must be within the person's limit.
+    const discount = discountPercent(body.offerKey, body.priceQuotedUsd);
+    if (discount > 0) await dialLead(ctx, 'offer_discounts', params.id, { scope: 'assigned_leads' as const, discountPercent: discount });
+    return calls.recordOutcome(ctx, params.id, body);
+  });
   route('PUT', '/api/lie/opportunities/:id/interest', { params: id, body: z.object({
     contactName: opt(200), contactRole: opt(120), bestPhone: opt(40), email: opt(254), calendarPref: z.enum(['google', 'apple', 'outlook', 'other']).nullish(),
     recap: opt(), problemsFeedback: opt(), servicesPitched: strs(), servicesWanted: strs(), meetingValue: opt(), attendees: opt(500), tags: strs(10, 40),
@@ -152,4 +160,13 @@ export function registerLieRoutes(route: Route, db: Db, guestGuard: (req: Fastif
   route('POST', '/api/lq/:token/palette', { params: tok, body: z.object({ color: z.string().max(30).optional(), custom: z.object({ background: z.string().max(9), text: z.string().max(9), accent: z.string().max(9), button_text: z.string().max(9) }).optional() }) },
     async (_ctx, { params, body, req }) => { guestGuard(req); return pre.guestPalette(db, params.token, body); });
   route('POST', '/api/lq/:token/domains', { params: tok, body: z.object({ domains: z.array(z.string().max(100)).min(1).max(3) }) }, async (ctx, { params, body, req }) => { guestGuard(req); return pre.guestDomains(ctx, params.token, body.domains); });
+}
+
+/** Whole-percent discount of a quoted price against the offer's opening
+ *  price (0 when there is no offer, no opening price or no quote). */
+export function discountPercent(offerKey: string | null | undefined, priceUsd: number | null | undefined): number {
+  if (!offerKey || priceUsd == null) return 0;
+  const offer = lie().offers.find((o) => o.key === offerKey);
+  if (!offer?.opening_usd || priceUsd >= offer.opening_usd) return 0;
+  return Math.ceil(((offer.opening_usd - priceUsd) / offer.opening_usd) * 100);
 }
