@@ -51,7 +51,8 @@
   position: relative; z-index: 1; margin: 0;
   font: 800 30px/29px var(--m-font-display); letter-spacing: -.022em; color: var(--m-ink);
 }
-.mbm-hello h1:focus { outline: none; box-shadow: none; }
+.mbm-hello h1:focus, .mbm [tabindex="-1"]:focus { outline: none; box-shadow: none; }
+/* Headings take focus after navigation only so screen readers start there; they are not controls, so no ring. */
 .mbm-hello p { position: relative; z-index: 1; margin: 5px 0 0; font: 400 14px/19px var(--m-font); color: var(--m-ink-2); letter-spacing: -.005em; }
 
 /* ── Cards ───────────────────────────────────────────────────────────── */

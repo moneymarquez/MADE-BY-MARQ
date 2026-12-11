@@ -264,7 +264,11 @@ export async function pricing(ctx: Ctx) {
   ]);
   return {
     canPropose: true, canApprove: m.role === 'owner', showsCosts: m.role === 'owner',
-    items: items.map((it) => {
+    items: items.map((full) => {
+      // Managers see prices and delivery estimates but no costs or margins
+      // (docs/crm/permissions.md); the cost never leaves the server for them.
+      const owner = m.role === 'owner';
+      const it = owner ? full : { ...full, versions: full.versions.map(({ cost_estimate_minor: _c, ...v }) => v) };
       const approved = it.versions.find((v) => v.status === 'approved') ?? null;
       const draft = it.versions.find((v) => v.status === 'draft') ?? null;
       const price = approved ? n(approved.price_min_minor ?? approved.price_max_minor) : null;
@@ -273,7 +277,7 @@ export async function pricing(ctx: Ctx) {
       const direct = costs?.find((x) => x.code === it.code);
       return {
         ...it, approved, draft,
-        estimated_margin: price && cost !== null ? { ...figure(price - cost), percent: Math.round(((price - cost) / price) * 1000) / 10 }
+        estimated_margin: !owner ? figure(null, 'Owner only.') : price && cost !== null ? { ...figure(price - cost), percent: Math.round(((price - cost) / price) * 1000) / 10 }
           : figure(null, !approved ? 'No approved version yet.' : price === null || price === 0 ? 'The approved version has no price.' : 'The approved version has no cost estimate.'),
         contracted: { minor: s ? n(s.total) : 0, proposals: s ? n(s.proposals) : 0 },
         direct_cost: costs ? { minor: direct ? n(direct.total) : 0 } : null,

@@ -196,7 +196,10 @@ export async function postMessage(ctx: Ctx, ticketId: string, i: { body: string;
   const p = ctx.principal;
   const isClient = p.kind === 'user' && p.membership?.role === 'client';
   return tx(ctx.db, async (c) => {
-    const t = await one<{ id: string; organization_id: string; client_id: string; status: string }>(c, `select id, organization_id, client_id, status from ops.portal_tickets where id=$1 for update`, [ticketId]);
+    // Only the caller's organization is searched: another org's ticket reads
+    // exactly like a missing one and is never locked.
+    const org = p.kind === 'user' ? p.membership?.organizationId ?? null : null;
+    const t = org ? await one<{ id: string; organization_id: string; client_id: string; status: string }>(c, `select id, organization_id, client_id, status from ops.portal_tickets where id=$1 and organization_id=$2 for update`, [ticketId, org]) : undefined;
     let author: MembershipRef;
     if (isClient) {
       const m = clientMember(ctx);
@@ -232,7 +235,7 @@ export async function messageAttachment(ctx: Ctx, messageId: string, as?: string
   const p = ctx.principal;
   const isClient = p.kind === 'user' && p.membership?.role === 'client';
   const r = await one<{ attachment_key: string | null; attachment_mime: string | null; client_id: string; organization_id: string }>(ctx.db,
-    `select m.attachment_key, m.attachment_mime, t.client_id, t.organization_id from ops.portal_messages m join ops.portal_tickets t on t.organization_id=m.organization_id and t.id=m.ticket_id where m.id=$1`, [messageId]);
+    `select m.attachment_key, m.attachment_mime, t.client_id, t.organization_id from ops.portal_messages m join ops.portal_tickets t on t.organization_id=m.organization_id and t.id=m.ticket_id where m.id=$1 and m.organization_id=$2`, [messageId, p.kind === 'user' ? p.membership?.organizationId ?? null : null]);
   if (isClient || as) {
     const v = await portalViewer(ctx, as);
     if (!r || r.client_id !== v.clientId || r.organization_id !== v.organizationId) throw notFound('file');

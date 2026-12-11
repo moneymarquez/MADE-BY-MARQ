@@ -328,8 +328,11 @@ export async function decide(ctx: Ctx, membershipId: string, i: { decision: 'app
     const owner = await requireOwnerStepUp(ctx, c, `team.onboarding.${i.decision}`);
     const { target } = await loadFor(ctx, c, membershipId);
     if (target.id === owner.id) throw invalid('You cannot review your own onboarding.');
-    const r = await ensureRow(c, { id: target.id, organizationId: target.organization_id, status: target.status });
+    await ensureRow(c, { id: target.id, organizationId: target.organization_id, status: target.status });
+    // Lock, then re-read, so two concurrent decisions cannot both pass the
+    // version check (the second waits and then sees the new version).
     await c.query(`select 1 from ops.memberships where id=$1 for update`, [target.id]);
+    const r = (await one<Row>(c, `select * from ops.team_onboarding where organization_id=$1 and membership_id=$2 for update`, [target.organization_id, target.id]))!;
     if (r.version !== i.expectedVersion) throw conflict('stale', 'This onboarding changed since you opened it. Reload and review again.');
     const d = await docs(c, target.organization_id, target.id);
     if (i.decision !== 'decline' && effective(r, d) !== 'submitted') throw conflict('not_submitted', 'There is nothing submitted to review.');

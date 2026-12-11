@@ -337,6 +337,10 @@ describeDb('Analytics and Billing v2 (W3)', () => {
     const m = ok(await manager.get('/api/billing/pricing'));
     expect(m.showsCosts).toBe(false);
     expect(m.items.find((x: { code: string }) => x.code === 'W3-SVC').direct_cost).toBeNull();
+    // No cost estimate or margin leaves the server for a manager (review finding).
+    const mi = m.items.find((x: { code: string }) => x.code === 'W3-SVC');
+    expect(JSON.stringify(mi)).not.toContain('cost_estimate_minor');
+    expect(mi.estimated_margin).toEqual({ value: null, reason: 'Owner only.' });
     expect((await staff.get('/api/billing/pricing')).status).toBe(403);
     expect(ok(await otherOwner.get('/api/billing/pricing')).items).toEqual([]);
   });

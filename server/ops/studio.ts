@@ -294,8 +294,8 @@ export async function takeOver(ctx: Ctx, taskId: string, i: { reason: string }) 
   });
 }
 
-async function loadTakeover(c: Queryable, ctx: Ctx, id: string) {
-  const tk = await one<TakeoverRow>(c, `select * from ops.job_takeovers where id=$1`, [id]);
+async function loadTakeover(c: Queryable, ctx: Ctx, id: string, lock = false) {
+  const tk = await one<TakeoverRow>(c, `select * from ops.job_takeovers where id=$1${lock ? ' for update' : ''}`, [id]);
   if (!tk) throw notFound('takeover');
   const { m } = await projectScope(c as never, ctx, tk.project_id);
   if (tk.organization_id !== m.organizationId) throw notFound('takeover');
@@ -313,7 +313,7 @@ export async function takeoverView(ctx: Ctx, id: string) {
 export async function editTakenOver(ctx: Ctx, id: string, i: { title?: string; description?: string; expectedVersion: number; why: string }) {
   if (i.title === undefined && i.description === undefined) throw invalid('Change the title or the instructions.');
   return tx(ctx.db, async (c) => {
-    const { tk, m } = await loadTakeover(c, ctx, id);
+    const { tk, m } = await loadTakeover(c, ctx, id, true);
     await ownerOnly(ctx, m, 'job.edit', tk.task_id);
     if (tk.status !== 'active') throw conflict('returned', 'This job was already returned.');
     const t = (await one<{ title: string; description: string; version: number }>(c, `select title, description, version from ops.tasks where id=$1 for update`, [tk.task_id]))!;
@@ -332,7 +332,7 @@ export async function editTakenOver(ctx: Ctx, id: string, i: { title?: string; d
  *  the owner is still the assignee; paused runs resume their prior status. */
 export async function returnJob(ctx: Ctx, id: string, i: { note: string }) {
   return tx(ctx.db, async (c) => {
-    const { tk, m } = await loadTakeover(c, ctx, id);
+    const { tk, m } = await loadTakeover(c, ctx, id, true);
     await ownerOnly(ctx, m, 'job.return', tk.task_id);
     await c.query(`select id from ops.job_takeovers where id=$1 for update`, [id]);
     const fresh = (await one<{ status: string }>(c, `select status from ops.job_takeovers where id=$1`, [id]))!;
@@ -360,7 +360,7 @@ export async function returnJob(ctx: Ctx, id: string, i: { note: string }) {
  *  agency. It waits for Academy review; nothing promotes it here. */
 export async function saveLesson(ctx: Ctx, takeoverId: string, i: { scope: 'client' | 'department' | 'agency'; body: string }) {
   return tx(ctx.db, async (c) => {
-    const { tk, m } = await loadTakeover(c, ctx, takeoverId);
+    const { tk, m } = await loadTakeover(c, ctx, takeoverId, true);
     await ownerOnly(ctx, m, 'lesson.create', tk.task_id);
     let department: string | null = null;
     if (i.scope === 'department') {

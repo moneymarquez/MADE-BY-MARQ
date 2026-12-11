@@ -258,6 +258,9 @@ export async function removeAccess(ctx: Ctx, id: string, i: { reassignTo: string
         where organization_id=$1 and caller_membership_id=$2 and status not in ('won','lost','do_not_contact','declined') returning id`,
       [actor.organizationId, t.id, i.reassignTo])).rows.length;
     const sessionsClosed = (await c.query(`update ops.lie_call_sessions set status='abandoned', updated_at=now() where organization_id=$1 and caller_membership_id=$2 and status='open'`, [actor.organizationId, t.id])).rowCount ?? 0;
+    // Their queue leases go too, so the leads are callable by others now
+    // rather than after the lease expires.
+    await c.query(`delete from ops.lie_leases where organization_id=$1 and membership_id=$2`, [actor.organizationId, t.id]);
     const followUps = (await c.query(`update ops.lie_follow_ups set assigned_to=$3, updated_at=now() where organization_id=$1 and assigned_to=$2 and status='open'`, [actor.organizationId, t.id, i.reassignTo ?? actor.id])).rowCount ?? 0;
     const calendar = (await c.query(`update ops.calendar_connections set status='disconnected', refresh_token_sealed=null, updated_at=now() where organization_id=$1 and membership_id=$2 and status <> 'disconnected'`, [actor.organizationId, t.id])).rowCount ?? 0;
     for (const x of EXTERNAL_ACTIONS) {
