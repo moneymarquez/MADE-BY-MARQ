@@ -46,7 +46,7 @@ const SHOTS = process.env.HOME_SHOTS ?? join(process.cwd(), 'test-results');
     await page.getByLabel('Authenticator code').fill(fixtureTotp(factor));
     await page.getByRole('button', { name: 'Verify' }).click();
     await page.waitForURL(`${ORIGIN}/app/home`);
-    await page.locator('.mbm-metric-value').first().waitFor();
+    await page.getByRole('heading', { level: 1 }).first().waitFor();
   }
   async function axe(page: any, where: string) {
     await page.addScriptTag({ content: AXE });
@@ -104,16 +104,27 @@ const SHOTS = process.env.HOME_SHOTS ?? join(process.cwd(), 'test-results');
     await page.close();
   }, 90_000);
 
-  it('desktop layout and staff limits', async () => {
+  it('staff get their own sales home, not the owner dashboard, with no revenue (brief §13)', async () => {
     const page = await (await browser.newContext({ bypassCSP: true, viewport: { width: 1440, height: 900 } })).newPage();
     await signIn(page, 'staff@home-ui.test');
-    const values = await page.$$eval('.mbm-metric-value', (e: any[]) => e.map((x) => x.textContent));
-    expect(values[1]).toBe('—');
-    expect(values[3]).toBe('—');
+    expect(await page.getByRole('heading', { level: 1 }).first().textContent()).toMatch(/^Good (morning|afternoon|evening), /);
+    await page.getByRole('heading', { name: 'Today’s call goal' }).waitFor();
+    expect(await page.locator('.mbm-metric').count()).toBe(0);
+    expect(await page.locator('main').innerText()).not.toMatch(/\$\s?\d/);
+    await noSideways(page);
+    await axe(page, 'home (desktop, staff)');
+    await page.screenshot({ path: join(SHOTS, 'home-staff-1440.png'), fullPage: true });
+    await page.close();
+  }, 90_000);
+
+  it('desktop layout', async () => {
+    const page = await (await browser.newContext({ bypassCSP: true, viewport: { width: 1440, height: 900 } })).newPage();
+    await signIn(page, 'owner@home-ui.test');
+    await page.locator('.mbm-metric-value').first().waitFor();
     const tops = await page.$$eval('.mbm-metric', (e: any[]) => e.map((x) => Math.round(x.getBoundingClientRect().top)));
     expect(new Set(tops).size).toBe(1); // four across
     await noSideways(page);
-    await axe(page, 'home (desktop, staff)');
+    await axe(page, 'home (desktop, owner)');
     await page.screenshot({ path: join(SHOTS, 'home-1440.png'), fullPage: true });
     // The AI workspace on desktop: conversations and the open conversation side by side (brief §14).
     await page.getByRole('button', { name: 'AI workspace' }).click();

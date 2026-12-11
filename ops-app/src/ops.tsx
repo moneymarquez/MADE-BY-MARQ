@@ -24,7 +24,8 @@ import { ProjectWorkflowRuns, RunWorkflowCard, TaskDeskRunDialog, type LinkedTas
 import { ProjectProgress } from './progress';
 import { TaskDeskHome } from './taskinbox';
 
-import { TeamSection } from './team';
+import { MyOnboarding, TeamSection } from './team';
+import { StaffHome } from './staffhome';
 
 import { Billing } from './billing';
 import { Analytics } from './analytics/analytics';
@@ -119,17 +120,18 @@ function App() {
     window.location.replace('/portal.html');
     return <main id="main" className="center"><Loading label="Opening your client portal" /></main>;
   }
-  if (me.membership.status === 'review_requested') return <Gate title="Waiting for owner review" me={me}>Your account is set up. The owner will review and activate your access.</Gate>;
+  if (me.membership.status === 'review_requested') return <Gate title="Waiting for owner review" me={me} after={<MyOnboarding embedded />}>Your account is set up. Finish the steps below; the owner reviews them and activates your access.</Gate>;
   if (me.membership.status !== 'active') return <Gate title="Access unavailable" me={me}>Your access is {label(me.membership.status)}. Contact the owner.</Gate>;
   if (!/^\/app\/./.test(path)) return <main id="main" className="center"><Loading label="Opening the Overview" /></main>;
   return <AppShell me={me} route={path.slice('/app'.length)} go={go} refresh={refresh} />;
 }
 
-function Gate({ title, me, children }: { title: string; me: Me; children: ReactNode }) {
+function Gate({ title, me, children, after }: { title: string; me: Me; children: ReactNode; after?: ReactNode }) {
   return (
     <main id="main" className="center narrow">
       <h1>{title}</h1>
       <p>{children}</p>
+      {after}
       <SignOut /> <span className="muted small">Signed in as {me.email}</span>
     </main>
   );
@@ -178,7 +180,7 @@ function AppShell({ me, route, go, refresh }: { me: Me; route: string; go: (r: s
   return (
     <HomeShell user={user} allowed={allowed} current={NAV_INDEX[navKey] ? navKey : ''} initialAgentId={agent && /^[0-9a-f-]{36}$/i.test(agent) ? agent : null}
       signOut={() => { clearOfflineCache(); void post('/api/auth/logout').finally(() => window.location.assign('/login')); }}>
-      {dashboard ? <DashboardLive firstName={firstNameOf(user)} /> : (
+      {dashboard ? (role === 'staff' ? <StaffHome membershipId={me.membership!.id} /> : <DashboardLive firstName={firstNameOf(user)} />) : (
         <div className="mbm-page">
           <header className="mbm-page-head">
             {eyebrow ? <p className="eyebrow">{eyebrow}</p> : null}
@@ -550,7 +552,7 @@ function ClientDetail({ id, me, go }: { id: string; me: Me; go: (r: string) => v
         <div className="grid">
           <section className="card wide" aria-labelledby="cd-h">
             <h2 id="cd-h">{d.client.name}</h2>
-            <p className="muted">{d.client.domain ?? 'No website on file'} · <Badge v={d.client.status} /> · owner {d.client.owner_name ?? 'unassigned'} · <a href={`/app/scaling-map/client/${id}`}>Scaling Map</a></p>
+            <p className="muted">{d.client.domain ?? 'No website on file'} · <Badge v={d.client.status} /> · owner {d.client.owner_name ?? 'unassigned'} · <a href={`/app/scaling-map/client/${id}`}>Scaling Map</a>{role === 'owner' ? <> · <a href={`/portal.html#/view/${id}`}>View as client</a></> : null}</p>
             <EditCompany client={d.client} role={role} onSaved={both} />
             {d.engagements.map((e: any) => <Engagement key={e.id} e={e} contacts={d.contacts} me={me} onChange={both} go={go} />)}
           </section>

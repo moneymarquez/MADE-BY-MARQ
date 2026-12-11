@@ -226,12 +226,27 @@ const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR
     }, 120_000);
   }
 
+  it('a new hire waiting for review sees only their onboarding steps, not the app (phone)', async () => {
+    await h.user('newhire@team-ui.test', 'staff', { status: 'review_requested' });
+    const ctx = await browser.newContext({ bypassCSP: true, viewport: { width: 390, height: 844 } });
+    const page = await ctx.newPage();
+    await signIn(page, 'newhire@team-ui.test', `/login?next=${encodeURIComponent('/app/overview')}`);
+    await shown(page.getByRole('heading', { name: 'Waiting for owner review', level: 1 }));
+    await shown(page.getByRole('list', { name: 'Your onboarding steps' }));
+    expect(await page.getByRole('navigation', { name: 'Sections' }).count()).toBe(0);
+    await axe(page, 'review gate with onboarding (phone)');
+    await ctx.close();
+  }, 60_000);
+
   it('owner: read-only View as client; another team member is sent back to the app (desktop)', async () => {
     const ctx = await browser.newContext({ bypassCSP: true, viewport: { width: 1280, height: 800 } });
     const page = await ctx.newPage();
     await signIn(page, 'owner@team-ui.test', `/login?next=${encodeURIComponent('/app/team')}`);
     await page.waitForURL(`${ORIGIN}/app/team`);
-    await page.goto(`${ORIGIN}/portal.html#/view/${clientId}`);
+    // The client record links the owner to the read-only portal view.
+    await page.goto(`${ORIGIN}/app/outreach/client/${clientId}`);
+    await page.getByRole('link', { name: 'View as client' }).click();
+    await page.waitForURL(`${ORIGIN}/portal.html#/view/${clientId}`);
     await shown(page.getByRole('heading', { name: 'Synthetic Salon', level: 1 }));
     await shown(page.getByText(/Viewing as the client/));
     expect(await page.getByRole('button', { name: /^Approve/ }).count()).toBe(0);
