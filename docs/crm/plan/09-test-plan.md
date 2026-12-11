@@ -51,7 +51,7 @@ New fixture tests required by the briefs:
 
 Prerequisites: OT-STAGING-01, OT-AUTH-01, OT-STRIPE-01, OT-DOCUSEAL-01, OT-STORAGE-01, DEV-010, DEV-011.
 
-1. `/readyz` reports 200 with every migration applied, nothing pending and no drift. Record the count, which is 8 today.
+1. `/readyz` reports 200 with every migration in `ops/db/migrations` applied, nothing pending and no drift. Record the count it reports.
 2. Sign in as owner with TOTP; step-up works.
 3. Create the synthetic company "Test Co (synthetic)" with your own test email as the primary contact.
 4. Create a proposal (two installments, for example $10 + $10 in test mode), submit it, and approve it with step-up.
@@ -73,9 +73,9 @@ Prerequisites: OT-STAGING-01, OT-AUTH-01, OT-STRIPE-01, OT-DOCUSEAL-01, OT-STORA
 1. Take the quiz on the staging site and leave the consent box **unticked**. Expect no WhatsApp message.
 2. Retake it and tick consent. A lead appears with source `website_quiz`, and the consent evidence is stored.
 3. Tap "Continue on WhatsApp", or receive the utility template.
-4. Answer 2–4 questions. The discovery draft appears for approval.
-5. Two slots are offered, both free on the owner's calendar. Pick one: one event is created, with a Meet link and an invite.
-6. The owner's briefing email arrives 2 hours before the call.
+4. Answer the script's 3 questions (DEV-054). In approve mode, approve each message in the lead's WhatsApp panel. The company, its engagement and the draft project summary (a note on the engagement) appear.
+5. Two slots are offered, both free on the owner's calendar. Pick one: one event is created, with a Meet link and an invite. The close message ("we have enough to hop on the call") follows, and the owner gets the handoff email.
+6. The owner's briefing email arrives 2 hours before the call. **Not built yet:** this is DEV-055 (see #22's PR); until then, record this step as not applicable.
 7. Send STOP. Suppression is recorded, and no further messages arrive.
 8. Cancel from Google Calendar. The CRM reflects the cancellation within one reconcile cycle.
 

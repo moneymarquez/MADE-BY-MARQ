@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from 'react';
 import { Badge, Field, Table, View, label, post, useAction, useResource, when } from './lib';
+import { QualificationPanel } from './qualification';
 
 // WhatsApp (issue #21). Every message is drafted here and approved by the
 // owner before it leaves; the server re-checks consent, the 24-hour window
@@ -44,6 +45,8 @@ export function WhatsAppPanel({ leadId, name, owner, onClose }: { leadId: string
                   {c.thread?.timezone ? <> ({c.thread.timezone})</> : c.quietHours.zones?.length > 1 ? <> (all {c.quietHours.zones.length} zones for this country code)</> : null}</dd>
                 <dt>Sending</dt><dd>{c.flagOn ? 'On' : 'Off for this environment (OPS_FLAG_WHATSAPP): approved messages wait'}</dd>
               </dl>
+
+              {c.permission?.allowed || c.thread ? <QualificationPanel leadId={leadId} onChange={reload} /> : null}
 
               <h3>Messages</h3>
               <Table empty="No messages yet." rows={c.messages} cols={[

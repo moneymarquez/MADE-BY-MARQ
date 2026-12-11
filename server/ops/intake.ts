@@ -94,6 +94,9 @@ export async function quizIntake(ctx: Ctx, body: unknown): Promise<QuizIntakeRes
         textVersion: s.whatsapp.textVersion,
         evidence,
       });
+      // DEV-054: the WhatsApp script starts if the owner has enabled it
+      // (the job checks the setting, consent and the quiz's next step).
+      await enqueue(c, { organizationId: orgId, kind: 'qualification.start', dedupeKey: `qual.start:${lead.duplicateOf ?? lead.id}`, payload: { leadId: lead.duplicateOf ?? lead.id }, correlationId: ctx.correlationId, maxAttempts: 5 });
     }
 
     if (s.startedAt) {
