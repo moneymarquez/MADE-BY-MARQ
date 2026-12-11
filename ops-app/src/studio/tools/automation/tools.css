@@ -62,3 +62,4 @@
 .et-pre { margin: 0; padding: 8px; background: #f6f6f7; border-radius: 8px; font: 400 12.5px/18px ui-monospace, monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
 .et details > summary { cursor: pointer; min-height: 32px; display: flex; align-items: center; font: 600 14px var(--m-font); }
 .et details > summary:focus-visible { outline: none; box-shadow: var(--m-focus, 0 0 0 2px #0b0b0b); border-radius: 6px; }
+.et button.ws-row { white-space: normal; height: auto; }
