@@ -173,10 +173,15 @@ Human and agent identities are separate tables and separate principal kinds; aud
 | | Expenses (`GET/POST /api/billing/expenses`, `PUT /api/billing/expenses/:id` with version, `POST …/:id/void`): bookkeeping only, minor units, void not delete, every write audited (`expense.create/update/void`) | ✓ | — (403, denial audited) | — (403) | analytics-billing, browser-analytics |
 | | Financial forecast (`GET /api/billing/forecast`): projected vs actual cash, scenarios (audited `billing.forecast`) | ✓ | — (403, denial audited) | — (403) | analytics-billing, browser-analytics |
 | | Charge, refund or move money from Billing v2 | — | — | — | none: no such route; amounts typed in the browser never reach Stripe |
+| Proposals (G3) | Option cost and margin (`GET /api/proposals/:id/costs`): internal estimated delivery cost per option (owner-set, else the catalog estimate), margin and margin %. Not part of the proposal row, its content hash, the commercial panel, approvals, portal, pay links or agreements | ✓ | — (403, denial audited `proposal.costs`) | — (403) | g3, browser-g3 |
+| | Set an option's cost (`PUT /api/proposals/:id/costs/:option`, version-checked, audited `proposal.cost_set` with from/to; no money moves, approval flow unchanged) | ✓ | — (403, audited) | — (403) | g3, browser-g3 |
+| Leads (G3) | Record a contact attempt on a lead (`POST /api/leads/:id/contact-attempts`, append-only, audited `lead.contact_attempt`; nothing is sent) and list them | ✓ | ✓ | — (403) | g3 |
 
 
 | Scaling Map | Company map (`GET /api/scaling-map`): phase and stage counts, bottlenecks, pending approvals, integrations not live (read-only) | ✓ | ✓ | scoped (only their companies; approvals without a company hidden) | scalingmap, browser |
 | | Client map (`GET /api/clients/:id/scaling-map`): journey, gates, blockers, milestones, approvals (read-only) | ✓ | ✓ | scoped (404 otherwise) | scalingmap, browser |
+| | Project Scaling Map delivery targets (in `GET /api/studio/projects/:id/map` header): on track / at risk / late from real tasks | ✓ | ✓ | scoped (read only) | g3, browser-g3 |
+| | Set, adjust or clear a delivery target (`PUT /api/studio/projects/:id/targets`, version-checked, audited `delivery_target.set` / `.clear`) | ✓ | ✓ | — (403, denial audited) | g3, browser-g3 |
 | Analytics | Funnel, sources, latency, billing, agents, operations | ✓ | ✓ | — | lifecycle (E02), browser |
 | | Made by Marq (`GET /api/analytics/agency`): calls funnel, rates, conversion by group, channels, recommendations, cash collected | ✓ | ✓ (acquisition spend and CAC shown as "Owner only") | — (403, denial audited) | analytics-billing, browser-analytics |
 | | Client growth (`GET /api/analytics/growth`, `…/growth/clients/:id`): portfolio and per-client score with evidence | ✓ | ✓ | — (403) | analytics-billing, browser-analytics |

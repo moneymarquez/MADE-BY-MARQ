@@ -7,6 +7,7 @@ import { conflict, denied, invalid, notFound } from './errors';
 import { contentHash } from './crypto';
 import { projectScope } from './delivery';
 import { warRoomNote } from './onboarding-flow';
+import { deliveryView } from './delivery-targets';
 
 // Studio (master brief §7, §8; W2). Read models over the ONE shared task
 // queue (ops.tasks): no second task list, no stored progress. Every figure
@@ -444,10 +445,12 @@ export async function projectMap(ctx: Ctx, projectId: string) {
       from ops.ai_thread_participants tp left join ops.agent_identities a on tp.participant_kind='agent' and a.id=tp.participant_id
       left join ops.memberships mm on tp.participant_kind='membership' and mm.id=tp.participant_id where tp.thread_id=$1 order by tp.added_at`, [thread.id]) : [];
   const dates = tasks.map((t) => t.due_at).filter((d): d is Date => Boolean(d)).map((d) => +new Date(d));
+  // MB-8.9: delivery targets with on-track / at-risk / late from the real tasks.
+  const delivery = await deliveryView(ctx.db, ctx, m, p, tasks);
   return {
     header: {
       projectId: p.id, name: p.name, clientName: p.client_name, service: p.service, status: p.status, activatedAt: p.activated_at, createdAt: p.created_at,
-      targetDate: dates.length ? new Date(Math.max(...dates)).toISOString() : null, progress: p0,
+      targetDate: dates.length ? new Date(Math.max(...dates)).toISOString() : null, progress: p0, delivery,
     },
     roadmap: {
       plan: plan ? { id: plan.id, version: plan.version, status: plan.status, objectives: plan.objectives ?? [], successMeasures: plan.targets ?? [], strategy: plan.strategy, approvedAt: plan.approved_at } : null,

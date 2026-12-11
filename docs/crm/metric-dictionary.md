@@ -1,6 +1,6 @@
 # Operations CRM — metric dictionary
 
-**Version `2026-12-11.1`** (`ANALYTICS_VERSION` in `server/ops/analytics-sections.ts`, carried by every `/api/analytics/agency|growth|workforce|profitability` and Billing v2 response). The older lifecycle endpoints (`/api/analytics`, `METRICS_VERSION` in `server/ops/analytics.ts`) still carry `2026-12-01.1`; their definitions below are unchanged. Change a definition only by bumping the version and noting the change below, so that reports from different versions are never compared silently.
+**Version `2026-12-11.2`** (`ANALYTICS_VERSION` in `server/ops/analytics-sections.ts`, carried by every `/api/analytics/agency|growth|workforce|profitability` and Billing v2 response). The older lifecycle endpoints (`/api/analytics`, `METRICS_VERSION` in `server/ops/analytics.ts`) still carry `2026-12-01.1`; their definitions below are unchanged. Change a definition only by bumping the version and noting the change below, so that reports from different versions are never compared silently.
 
 ## Sources of truth
 
@@ -130,6 +130,22 @@ A notification (`delivery.sent`) is never used as evidence of a business transit
 | Acquisition spend (owner only) | Non-voided expenses in the period with allocation `acquisition` |
 | Customer acquisition cost (owner only) | Acquisition spend ÷ new paying clients. "Not available" until spend is recorded or when there are no new paying clients |
 
+### Speed to lead (added in 2026-12-11.2)
+
+Shown in Made by Marq (owner and manager). Times are measured instant to instant (seconds); the period selects leads by their creation time in the business time zone.
+
+| Metric | Definition |
+|---|---|
+| Lead (denominator) | Created in the period: a lead in `ops.leads` (website inquiry, intake quiz or booking, manual, referral, import; not a duplicate, not practice), or a LIE prospect (`ops.lie_opportunities`). Creation = `received_at` for a lead, `created_at` for a prospect |
+| Channel | A lead's first-touch attribution channel, else its intake source; every LIE prospect is `lie_prospecting` |
+| First contact attempt | The earliest of, at or after creation and up to now: a recorded attempt (`ops.lead_contact_attempts`: phone, email, text, WhatsApp, in person, other); an email or WhatsApp delivery to the lead's company released to send (`queued_at`, else `sent_at`; kinds document, calendar link, questionnaire link, outreach); a LIE call attempt on the lead's company. For a LIE prospect: its first call attempt |
+| Time to first contact | First contact attempt − creation, in seconds |
+| Contacted / not contacted yet | Leads with / without a first contact attempt. Not-contacted leads are counted, never timed |
+| Median, 90th percentile | Of time to first contact over contacted leads, linear interpolation between closest ranks (Postgres `percentile_cont`), rounded to whole seconds. No contacted lead → "—" (null) |
+| Within 5 minutes | Contacted within 300 seconds ÷ contacted leads (the brief's "seconds where practical" target, as a share) |
+
+Not measured yet: notification time, response authorization time, booking time and lead quality per channel (no records exist for them).
+
 ### Client growth
 
 | Metric | Definition |
@@ -190,3 +206,4 @@ A notification (`delivery.sent`) is never used as evidence of a business transit
 |---|---|
 | 2026-12-01.1 | Initial definitions. |
 | 2026-12-11.1 | Added Analytics v2 (Made by Marq calls funnel, growth score, AI workforce, profitability) and Billing v2 (MRR, outstanding, expenses, pricing margins, forecast) definitions. Older lifecycle metrics unchanged. |
+| 2026-12-11.2 | Added speed to lead (median, 90th percentile and within-5-minutes share of time from lead creation to first recorded contact attempt, per channel). No earlier definition changed; the version moves for every v2 response. |
