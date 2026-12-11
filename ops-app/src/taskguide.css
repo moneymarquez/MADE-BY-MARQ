@@ -39,3 +39,7 @@
   .tg-link-btn { grid-column: 2; justify-self: start; }
   .tg-form { margin-left: 0; }
 }
+.tg-auth-form { display: grid; gap: 8px; margin-top: 12px; }
+.tg-auth-form label { display: grid; gap: 4px; }
+.tg-auth-form select { max-width: 100%; }
+.tg-auth-form button { justify-self: start; }

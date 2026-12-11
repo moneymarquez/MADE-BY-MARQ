@@ -39,7 +39,7 @@ export function TaskGuide({ taskId, onChanged }: { taskId: string; onChanged?: (
               ))}
             </div>
             <div className="tg-panel" id={`${uid}-panel`} role="tabpanel" aria-labelledby={`${uid}-${tab}`} tabIndex={0}>
-              {tab === 'explain' ? <Explain g={g} /> : tab === 'guided' ? <Guided g={g} taskId={taskId} onChanged={refresh} /> : <Details g={g} onChanged={refresh} />}
+              {tab === 'explain' ? <Explain g={g} /> : tab === 'guided' ? <Guided g={g} taskId={taskId} onChanged={refresh} /> : <Details g={g} taskId={taskId} onChanged={refresh} />}
             </div>
           </>
         )}
@@ -130,7 +130,7 @@ function Guided({ g, taskId, onChanged }: { g: any; taskId: string; onChanged: (
 
 const mins = (t: any) => (t ? `${t.minMinutes ?? '?'}–${t.maxMinutes ?? '?'} minutes${t.approved ? '' : ' (unapproved estimate)'}` : NR);
 
-function Details({ g, onChanged }: { g: any; onChanged: () => void }) {
+function Details({ g, taskId, onChanged }: { g: any; taskId: string; onChanged: () => void }) {
   const d = g.details;
   const a = useAction();
   const verify = (id: string) => void a.run(async () => {
@@ -178,7 +178,36 @@ function Details({ g, onChanged }: { g: any; onChanged: () => void }) {
           </ul>
         </>
       ) : null}
+      {g.canManage && d.authorizationOptions?.length ? <RequireAuthorization taskId={taskId} options={d.authorizationOptions} onChanged={onChanged} /> : null}
       {a.node}
     </>
+  );
+}
+
+/** Owner or manager: mark this task as waiting on the owner connecting one of
+ *  the company's bound connectors. The task is blocked until Verify passes. */
+function RequireAuthorization({ taskId, options, onChanged }: { taskId: string; options: any[]; onChanged: () => void }) {
+  const [pick, setPick] = useState('');
+  const a = useAction();
+  const submit = (e: FormEvent) => {
+    e.preventDefault();
+    const o = options[Number(pick)];
+    if (!o) return;
+    void a.run(async () => { const r = await post<any>(`/api/tasks/${taskId}/authorizations`, { installationId: o.installationId, connectorKey: o.connectorKey }); setPick(''); onChanged(); return r; },
+      (r: any) => (r.linked ? 'This task now waits for that authorization.' : 'This task already waits for that authorization.'));
+  };
+  return (
+    <form className="tg-auth-form" onSubmit={submit}>
+      <h4>Waiting on an authorization</h4>
+      <label>Connector the owner must connect
+        <select value={pick} onChange={(e) => setPick(e.target.value)}>
+          <option value="">Choose a connector</option>
+          {options.map((o, i) => <option key={`${o.installationId}-${o.connectorKey}`} value={String(i)}>{o.connectorName} ({label(o.module)})</option>)}
+        </select>
+      </label>
+      <button type="submit" className="sm secondary" disabled={!pick || a.busy}>Mark as waiting</button>
+      <p className="tg-muted">The task is blocked until the owner connects it and Verify passes.</p>
+      {a.node}
+    </form>
   );
 }

@@ -278,6 +278,11 @@ describeDb('H: generation, guided mode, authorizations, registry', () => {
     ok(await owner.post(`/api/approvals/${sub.approvalId}/decide`, { approve: true, subjectHash: sub.contentHash }));
     const gsc = (await h.db.query(`select id from ops.integration_connectors where organization_id=$1 and key='google_search_console'`, [h.orgId])).rows[0].id;
     v.inst = ok(await manager.post(`/api/clients/${v.client}/modules`, { moduleVersionId: mod.versionId, connectorIds: [gsc] }), 'install').id;
+    // The guide offers the bound connector to managers (lead, run 2), not to staff.
+    const opts = ok(await manager.get(`/api/tasks/${v.taskA}/guide`)).details.authorizationOptions;
+    expect(opts).toEqual([expect.objectContaining({ installationId: v.inst, connectorKey: 'google_search_console' })]);
+    const staffGuide = await staff.get(`/api/tasks/${v.taskA}/guide`);
+    if (staffGuide.status === 200) expect(staffGuide.body.details.authorizationOptions).toEqual([]);
     // Task A has an owner-run in progress (authorized to run); task B has no run.
     expect((await staff.post(`/api/tasks/${v.taskA}/authorizations`, { installationId: v.inst, connectorKey: 'google_search_console' })).status).toBe(403);
     expect((await otherOwner.post(`/api/tasks/${v.taskA}/authorizations`, { installationId: v.inst, connectorKey: 'google_search_console' })).status).toBe(404);

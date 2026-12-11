@@ -91,6 +91,17 @@ export async function taskGuide(ctx: Ctx, taskId: string) {
     many<{ evidence: Array<{ label?: string; note?: string | null; fileRef?: string | null; at?: string }>; code: string }>(ctx.db, `select r.evidence, i.code from ops.workflow_runs r join ops.catalog_items i on i.id=r.catalog_item_id where r.organization_id=$1 and r.task_id=$2`, [m.organizationId, t.id]),
     authorizationsForTask(ctx.db, m.organizationId, t.id),
   ]);
+  // Connectors bound to this company's module installations: what an owner
+  // or manager can mark this task as waiting on (lead, run 2).
+  const authorizationOptions = m.role === 'owner' || m.role === 'manager'
+    ? await many<{ installation_id: string; module_code: string; connector_key: string; connector_name: string }>(ctx.db,
+      `select i.id as installation_id, a.code as module_code, k.key as connector_key, k.name as connector_name
+         from ops.client_module_installations i
+         join ops.automation_module_versions v on v.id=i.module_version_id join ops.automation_modules a on a.id=v.module_id
+         join ops.installation_connectors ic on ic.installation_id=i.id and ic.organization_id=i.organization_id
+         join ops.integration_connectors k on k.id=ic.connector_id and k.organization_id=ic.organization_id
+        where i.organization_id=$1 and i.client_id=$2 and i.status <> 'retired' order by a.code, k.name`, [m.organizationId, t.client_id])
+    : [];
   const modes = v?.execution_modes ?? [];
   const manualSrc = v ? (list(v.manual_instructions).length ? list(v.manual_instructions) : list(v.workflow)) : [];
   const stepsText = manualSrc.length ? manualSrc : descriptionSteps(t.description);
@@ -160,6 +171,7 @@ export async function taskGuide(ctx: Ctx, taskId: string) {
       verification,
       dependencies: { waitingOn: deps.filter((d) => d.status !== 'done'), prerequisites: deps, unlocks },
       authorizations: auths.map((a) => ({ ...a, guide: authorizationSteps(a.connector_key) })),
+      authorizationOptions: authorizationOptions.map((o) => ({ installationId: o.installation_id, module: o.module_code, connectorKey: o.connector_key, connectorName: o.connector_name })),
     },
     canEdit: true,
     canManage: m.role === 'owner' || m.role === 'manager',
