@@ -5,9 +5,10 @@ import '@fontsource-variable/inter/index.css';
 import './styles.css';
 import { SignIn } from './signin';
 import { LieQuestionnaire } from './lie-guest';
-import { ApiError, Empty, Failure, Field, Loading, View, day, get, label, money, post, useAction, useHashRoute, useResource, type ApiFailure } from './lib';
+import { PortalFrame, type PortalTab } from './portal-home';
+import { ApiError, Failure, Field, Loading, View, day, get, label, money, post, useAction, useHashRoute, useResource, type ApiFailure } from './lib';
 
-// Client portal: a projection of the signed-in client's own company only
+// Client portal: a projection of the signed-in client's own company only, in four tabs (portal-home.tsx)
 // (proposals to accept, payment links, onboarding items, released files),
 // plus the public questionnaire at #/q/<token>, which needs no account.
 
@@ -17,103 +18,99 @@ function App() {
   if (q) return <Questionnaire token={q} />;
   const lq = /^\/lq\/([A-Za-z0-9_-]{20,100})$/.exec(route)?.[1];
   if (lq) return <LieQuestionnaire token={lq} />;
-  return <Portal />;
+  return <Portal route={route} />;
 }
 
-function Portal() {
+// #/ Home, #/progress, #/numbers, #/help; the owner's read-only
+// "View as client" is #/view/<clientId>[/<tab>].
+const parseRoute = (route: string): { tab: PortalTab; viewAs: string | null; base: string } => {
+  const m = /^\/view\/([0-9a-f-]{36})(?:\/(progress|numbers|help))?$/i.exec(route);
+  if (m) return { viewAs: m[1]!, tab: (m[2] as PortalTab | undefined) ?? 'home', base: `/view/${m[1]}` };
+  const t = /^\/(progress|numbers|help)$/.exec(route)?.[1] as PortalTab | undefined;
+  return { viewAs: null, tab: t ?? 'home', base: '' };
+};
+
+function Portal({ route }: { route: string }) {
+  const { tab, viewAs, base } = parseRoute(route);
   const [state, setState] = useState<'loading' | 'signin' | 'ready' | { failure: ApiFailure }>('loading');
   const check = useCallback(() => {
     get('/api/me').then(
       (me: { membership: { role: string } | null }) => {
-        if (me.membership && me.membership.role !== 'client') window.location.replace('/');
+        // The owner may open the read-only client view; any other team member goes back to the app.
+        if (me.membership && me.membership.role !== 'client' && !(me.membership.role === 'owner' && viewAs)) window.location.replace('/');
         else setState('ready');
       },
       (e: unknown) => setState(e instanceof ApiError && e.failure.kind === 'unauthenticated' ? 'signin' : { failure: e instanceof ApiError ? e.failure : { kind: 'unavailable', message: 'Could not reach the server.' } }),
     );
-  }, []);
+  }, [viewAs]);
   useEffect(check, [check]);
   if (state === 'loading') return <main id="main" className="center"><Loading label="Opening your portal" /></main>;
   if (state === 'signin') return <SignIn onDone={check} title="Client portal" identifierLabel="Email" />;
   if (typeof state === 'object') return <main id="main" className="center"><Failure failure={state.failure} retry={check} /></main>;
-  return <Home />;
+  return <PortalFrame tab={tab} base={base} viewAs={viewAs} legacy={viewAs ? null : <Commercial />} />;
 }
 
-function Home() {
+/** Proposals, payments and getting-started items (the original portal),
+ *  shown on the Home tab for the signed-in client only. */
+function Commercial() {
   const [r, reload] = useResource<any>('/api/portal');
   const a = useAction();
   return (
-    <div className="portal">
-      <a className="skip" href="#main">Skip to content</a>
-      <header className="topbar">
-        <span className="brand">Made by Marq</span>
-        <button type="button" className="secondary" onClick={() => post('/api/auth/logout').finally(() => window.location.reload())}>Sign out</button>
-      </header>
-      <main id="main" tabIndex={-1}>
-        <View r={r} retry={reload}>
-          {(d) => (
-            <>
-              <h1>{d.client}</h1>
-              {d.engagements.length === 0 ? <Empty title="Nothing to show yet.">We will let you know when there is something for you here.</Empty> : null}
-              <div className="grid">
-                {d.proposals.length ? (
-                  <section className="card wide" aria-labelledby="p-prop">
-                    <h2 id="p-prop">Proposals</h2>
-                    {d.proposals.map((p: any) => Array.isArray(p.options) ? <OptionsProposal key={p.id} p={p} onDone={reload} /> : (
-                      <article key={p.id} className="engagement">
-                        <h3>Version {p.version} — {money(p.total_minor, p.currency)} <span className={`badge b-${p.status}`}>{label(p.status)}</span></h3>
-                        <p className="prewrap">{p.scope}</p>
-                        <ul>{(Array.isArray(p.lineItems) ? p.lineItems : []).map((li: any, i: number) => <li key={i}>{li.description} × {li.quantity} — {money(li.unitMinor * li.quantity, p.currency)}</li>)}</ul>
-                        {Array.isArray(p.paymentPlan) && p.paymentPlan.length ? (
-                          <>
-                            <h4>Payment plan</h4>
-                            <ul>{p.paymentPlan.map((s: any, i: number) => <li key={i}>{s.label}: {s.percent}%{s.dueDays ? `, due ${s.dueDays} days after you sign the agreement` : ''}</li>)}</ul>
-                          </>
-                        ) : null}
-                        {p.expires_at ? <p className="small muted">Valid until {day(p.expires_at)}</p> : null}
-                        {p.status !== 'accepted' ? (
-                          <button type="button" disabled={a.busy} onClick={() => void a.run(async () => { await post(`/api/portal/proposals/${p.id}/accept`, { contentHash: p.content_hash }); reload(); }, 'Thank you — accepted. We will send the agreement next.')}>
-                            Accept this proposal
-                          </button>
-                        ) : null}
-                      </article>
-                    ))}
-                  </section>
-                ) : null}
-                {d.installments.length ? (
-                  <section className="card" aria-labelledby="p-pay">
-                    <h2 id="p-pay">Payments</h2>
-                    <ul className="kv">
-                      {d.installments.map((i: any) => (
-                        <li key={i.id}>
-                          <span>Payment {i.sequence} · {money(i.amount_minor, i.currency)} · due {day(i.due_at)}</span>
-                          {i.payable ? (
-                            <button type="button" disabled={a.busy} onClick={() => void a.run(async () => { const r = await post<{ url: string }>(`/api/portal/installments/${i.id}/pay-link`, {}); window.location.assign(r.url); })}>Pay securely</button>
-                          ) : <span className={`badge b-${i.status}`}>{label(i.status)}</span>}
-                        </li>
-                      ))}
-                    </ul>
-                    <p className="small muted">A payment shows as paid only after the payment provider confirms it.</p>
-                  </section>
-                ) : null}
-                {d.onboarding.length ? (
-                  <section className="card" aria-labelledby="p-onb">
-                    <h2 id="p-onb">Getting started</h2>
-                    <ul className="checklist">{d.onboarding.map((it: any) => <OnboardingItem key={it.id} it={it} onDone={reload} />)}</ul>
-                  </section>
-                ) : null}
-                <section className="card" aria-labelledby="p-files">
-                  <h2 id="p-files">Your files</h2>
-                  {d.releases.length ? (
-                    <ul className="kv">{d.releases.map((f: any) => <li key={f.id}><span>{f.title} (v{f.version})</span><a href={`/api/portal/files/${f.artifact_version_id}`} download>Download</a></li>)}</ul>
-                  ) : <Empty title="No files have been released to you yet." />}
-                </section>
-              </div>
-              {a.node}
-            </>
-          )}
-        </View>
-      </main>
-    </div>
+    <View r={r} retry={reload}>
+      {(d) => (
+        <>
+          <div className="grid">
+            {d.proposals.length ? (
+              <section className="card wide" aria-labelledby="p-prop">
+                <h2 id="p-prop">Proposals</h2>
+                {d.proposals.map((p: any) => Array.isArray(p.options) ? <OptionsProposal key={p.id} p={p} onDone={reload} /> : (
+                  <article key={p.id} className="engagement">
+                    <h3>Version {p.version} — {money(p.total_minor, p.currency)} <span className={`badge b-${p.status}`}>{label(p.status)}</span></h3>
+                    <p className="prewrap">{p.scope}</p>
+                    <ul>{(Array.isArray(p.lineItems) ? p.lineItems : []).map((li: any, i: number) => <li key={i}>{li.description} × {li.quantity} — {money(li.unitMinor * li.quantity, p.currency)}</li>)}</ul>
+                    {Array.isArray(p.paymentPlan) && p.paymentPlan.length ? (
+                      <>
+                        <h4>Payment plan</h4>
+                        <ul>{p.paymentPlan.map((s: any, i: number) => <li key={i}>{s.label}: {s.percent}%{s.dueDays ? `, due ${s.dueDays} days after you sign the agreement` : ''}</li>)}</ul>
+                      </>
+                    ) : null}
+                    {p.expires_at ? <p className="small muted">Valid until {day(p.expires_at)}</p> : null}
+                    {p.status !== 'accepted' ? (
+                      <button type="button" disabled={a.busy} onClick={() => void a.run(async () => { await post(`/api/portal/proposals/${p.id}/accept`, { contentHash: p.content_hash }); reload(); }, 'Thank you — accepted. We will send the agreement next.')}>
+                        Accept this proposal
+                      </button>
+                    ) : null}
+                  </article>
+                ))}
+              </section>
+            ) : null}
+            {d.installments.length ? (
+              <section className="card" aria-labelledby="p-pay">
+                <h2 id="p-pay">Payments</h2>
+                <ul className="kv">
+                  {d.installments.map((i: any) => (
+                    <li key={i.id}>
+                      <span>Payment {i.sequence} · {money(i.amount_minor, i.currency)} · due {day(i.due_at)}</span>
+                      {i.payable ? (
+                        <button type="button" disabled={a.busy} onClick={() => void a.run(async () => { const r = await post<{ url: string }>(`/api/portal/installments/${i.id}/pay-link`, {}); window.location.assign(r.url); })}>Pay securely</button>
+                      ) : <span className={`badge b-${i.status}`}>{label(i.status)}</span>}
+                    </li>
+                  ))}
+                </ul>
+                <p className="small muted">A payment shows as paid only after the payment provider confirms it.</p>
+              </section>
+            ) : null}
+            {d.onboarding.length ? (
+              <section className="card" aria-labelledby="p-onb">
+                <h2 id="p-onb">Getting started</h2>
+                <ul className="checklist">{d.onboarding.map((it: any) => <OnboardingItem key={it.id} it={it} onDone={reload} />)}</ul>
+              </section>
+            ) : null}
+          </div>
+          {a.node}
+        </>
+      )}
+    </View>
   );
 }
 

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { Field, View, put, useAction, useAsk, useResource } from '../lib';
 import { Switch } from './ui';
 
@@ -26,17 +26,20 @@ const SOURCE: Record<Policy['source'], string> = {
 
 export function DialingPermissions({ membershipId, name }: { membershipId: string; name: string }) {
   const [r, reload] = useResource<Data>(`/api/team/dialing/${membershipId}`);
-  return <View r={r} retry={reload}>{(d) => <Editor key={d.policy.version} d={d} name={name} membershipId={membershipId} onSaved={reload} />}</View>;
+  // The result message lives here so it survives the editor remounting on the new version.
+  const a = useAction();
+  return <>
+    <View r={r} retry={reload}>{(d) => <Editor key={d.policy.version} d={d} name={name} membershipId={membershipId} onSaved={reload} a={a} />}</View>
+    {a.node}
+  </>;
 }
 
 const list = (s: string) => s.split(',').map((x) => x.trim()).filter(Boolean);
 
-function Editor({ d, name, membershipId, onSaved }: { d: Data; name: string; membershipId: string; onSaved: () => void }) {
+function Editor({ d, name, membershipId, onSaved, a }: { d: Data; name: string; membershipId: string; onSaved: () => void; a: ReturnType<typeof useAction> }) {
   const [p, setP] = useState<Policy>(d.policy);
   const [terr, setTerr] = useState(d.policy.territories.join(', '));
   const [ind, setInd] = useState(d.policy.industries.join(', '));
-  useEffect(() => { setP(d.policy); }, [d.policy]);
-  const a = useAction();
   const q = useAsk();
   const edit = d.canEdit;
   const on = d.catalog.capabilities.filter((c) => p.capabilities[c.key]).length;
@@ -107,7 +110,6 @@ function Editor({ d, name, membershipId, onSaved }: { d: Data; name: string; mem
           {dirty ? <button type="button" className="tm-btn secondary" onClick={() => { setP(d.policy); setTerr(d.policy.territories.join(', ')); setInd(d.policy.industries.join(', ')); }}>Undo changes</button> : null}
         </div>
       ) : <p className="tm-sub">Only the owner changes these.</p>}
-      {a.node}
       {q.node}
     </div>
   );
