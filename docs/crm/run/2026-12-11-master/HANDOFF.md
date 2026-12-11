@@ -81,6 +81,10 @@ See `REVIEW.md`:
 
 - 1 blocking finding: dialing permissions were not enforced on the server. Fixed, with 10 tests.
 - 6 should-fix findings: 5 fixed, with regression tests that fail without the fix. 1 answered with reasons.
+- **Wave 2 had its own review, with no blocking findings:**
+  - Two speed-to-lead counting problems: fixed.
+  - A **pre-existing** issue: import rollback was not limited to the owner's own organization. Fixed, with a test that fails on the old code.
+  - Four small items are left open and listed in `REVIEW.md`.
 
 ## Security
 

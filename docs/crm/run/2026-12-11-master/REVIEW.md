@@ -46,3 +46,32 @@ conclusions. Each finding below says what happened to it.
 The front end got no line-by-line review. It is covered by the browser
 tests: axe, the role-based menu, staff denial, and the seven-width screens
 test.
+
+## Wave 2 review (G1, G2, G3 and integration fixes)
+
+This was a separate independent review of `bf6f0fb..f79f02d`. It was read-only and checked each finding against the code paths.
+
+**Blocking:** none.
+
+### Findings and what happened
+
+| # | Finding | Severity | Status |
+|---|---|---|---|
+| W2-1 | Speed to lead counted cancelled or failed messages as contact (`queued_at` stays set after cancel) | should-fix | **Fixed.** Only `queued`, `sent` and `provider_confirmed` deliveries count (`analytics-sections.ts`). |
+| W2-2 | Bulk-discovered LIE prospects were mixed into the headline speed-to-lead figures | should-fix | **Fixed.** They are kept in the per-channel table but left out of `overall` (`analytics-calc.ts`). The panel text says so. Test in `g3.test.ts`. |
+| W2-3 | A stored upload stays in storage if the DB insert fails; removed files still count toward the 30-file cap | nit | **Open.** The file stays private, so nothing leaks. A clean-up job is future work. |
+| W2-4 | Autosaves from one browser are not ordered; a slow older save can overwrite a newer one | nit | **Open.** Low risk with one person typing. |
+| W2-5a | Import rollback could race a new contact attempt (500 instead of 409) | nit | **Fixed.** The batch's leads are locked `for update` before the checks. |
+| W2-5b | Target date message said "cannot be in the past" but allows yesterday | nit | **Fixed.** The message now explains the one-day time-zone allowance. |
+| W2-5c | Target and cost audit rows carry no `scope.client_id` | nit | **Open.** The rows are audited; they are just harder to filter by client. |
+| W2-6 | Page loads write a row version (`on conflict do update`) to make sure the onboarding template exists | nit | **Open.** It is correct but wasteful. |
+| W2-P | **Pre-existing:** import rollback was not scoped to the organization. An owner who knew another organization's batch id could change that organization's attributions, duplicates, id map and batch status. | serious (pre-existing) | **Fixed.** The batch is loaded with `organization_id` (404 otherwise) and every statement is scoped to it. A regression test in `outbox-crm.test.ts` fails on the old code and passes now. |
+
+### Confirmed sound by the reviewer
+
+- **Guest tokens:** each link only reaches its own submission and files. Answers can only name files from the same submission and question.
+- **Uploads:** checked by the file's own bytes, with a size cap, a count limit taken under a row lock, keys built by the server, and private storage only.
+- **Team entry:** checks role, organization and client access, locks the submission and audits each action without recording answer values.
+- **Proposal costs:** visible only to the owner, never read by any other code, and kept out of the content hash.
+- **Delivery targets and contact attempts:** scoped and audited; contact attempts are append-only.
+- **Migrations 0034 and 0035:** each down file reverses its up file, and the composite foreign keys keep each row's children in the same organization.
