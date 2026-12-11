@@ -43,6 +43,21 @@ describeDb('migrations', () => {
     expect((await migrationStatus(db)).pending).toEqual([]);
   });
 
+  it('upgrades a database at 0025 (production today) with existing data to the latest schema', async () => {
+    // The production database stops at 0025_ai_workspace; the master run adds 0027–0033.
+    await migrate(db);
+    await rollbackTo(db, '0025_ai_workspace');
+    const org = (await db.query(`insert into ops.organizations (name, slug) values ('Upgrade Org', 'upgrade-org') returning id`)).rows[0].id;
+    const client = (await db.query(`insert into ops.clients (organization_id, name, normalized_name) values ($1, 'Existing Client', 'existing client') returning id`, [org])).rows[0].id;
+    const applied = await migrate(db);
+    expect(applied.length).toBeGreaterThan(0);
+    expect(applied.every((id) => id > '0025_ai_workspace')).toBe(true);
+    expect((await migrationStatus(db)).pending).toEqual([]);
+    expect((await db.query(`select name from ops.clients where id=$1`, [client])).rows[0].name).toBe('Existing Client');
+    await db.query(`delete from ops.clients where id=$1`, [client]);
+    await db.query(`delete from ops.organizations where id=$1`, [org]);
+  });
+
   it('refuses to run when an applied migration changed on disk', async () => {
     const dir = await mkdtemp(join(tmpdir(), 'ops-mig-'));
     await cp(MIGRATIONS_DIR, dir, { recursive: true });

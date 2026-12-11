@@ -10,7 +10,7 @@ conclusions. Each finding below says what happened to it.
 
 | # | Finding | Outcome |
 |---|---|---|
-| B1 | Dialing permissions (`assertDialing`) were defined and unit-tested but called by no route, so switching a capability off had no effect on the server. An approved-but-untrained rep (stage `training`) also kept full calling access. | IN PROGRESS (updated when the wiring lands) |
+| B1 | Dialing permissions (`assertDialing`) were defined and unit-tested but called by no route, so switching a capability off had no effect on the server. An approved-but-untrained rep (stage `training`) also kept full calling access. | Fixed: `server/ops/lie-dialing.ts` calls `assertDialing` from the LIE and outreach route handlers (8 capabilities, territory/industry/campaign/client scope, neighborhood ownership). `tests/ops/lie-dialing.test.ts` (10 tests) covers a 403 and an audit row per capability, the basic preset, an out-of-territory lead, cross-org 404, and an approved-but-untrained rep (`dialing_inactive`). Existing LIE tests now give staff an explicit policy through the owner API; no assertion was removed. Not wired: `offer_discounts` (no LIE route takes a discount), and the read-only neighborhood list, session view, coverage, demand and catalog routes (see ws-4.md). The UI still shows Find Leads to staff without the capability; the server refuses them. |
 
 ## Should fix
 

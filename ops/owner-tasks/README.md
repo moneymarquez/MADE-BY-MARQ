@@ -17,7 +17,7 @@ Environments: `staging` = the authorized staging ops app with `OPS_ENVIRONMENT=s
 
 | Total | Completed or closed | Remaining | Open (can do now) | Decision needed | Blocked by another task |
 |---|---|---|---|---|---|
-| 51 | 5 | 46 | 22 | 9 | 15 |
+| 53 | 5 | 48 | 22 | 10 | 16 |
 
 ### Blocking a working staging app (do in this order)
 1. **OT-STAGING-01**: staging app, database and migrations on Dokploy.
@@ -59,6 +59,8 @@ OT-STAGING-02 (rollout decision), OT-STRIPE-02 (payment order), OT-STRIPE-03 (li
 
 | ID | Task | Status | Blocks | Steps |
 |---|---|---|---|---|
+| OT-VOICE-01 | Choose a speech-to-text provider and budget for voice delegation in the AI workspace | decision needed | voice delegation (brief §14) | [section](#ot-voice-01--speech-provider-for-voice-delegation) |
+| OT-TEAM-01 | Right after deploying PR #66, set each rep's dialing permissions (Team → People → Permissions) | open (after OT-DEPLOY-01) | reps' lead searches, Lead Pool and neighborhoods | [section](#ot-team-01--set-each-reps-dialing-permissions) |
 | OT-FIN-01 | Accountant review: recognized revenue (installment due date) vs on delivery; "operating profit before tax" definition | decision needed | trusting Profitability figures | [section](#ot-fin-01--accountant-review-of-revenue-recognition) |
 | OT-FIN-02 | Billing history: import EcoDeMarq history read-only or start fresh (D-21) | decision needed | historical billing totals | [section](#ot-fin-02--billing-history-import-or-start-fresh) |
 | OT-ADS-01 | Approve and connect Meta Ads, Google Ads and an organic analytics source | decision needed | Paid ads / Organic channel dashboards (show "Not available") | [section](#ot-ads-01--connect-ad-and-organic-sources) |
@@ -730,6 +732,28 @@ Never set `OPS_FIXTURE_AUTH_SECRET` on staging or production; fixture auth is re
 - **Owner:** owner · **Environment:** staging first · **Checkpoint:** "High demand" lead search overlay
 
 **Action and reason.** The High-demand search method can use public NOAA weather alerts (free, no key) to highlight counties with storm demand. It is off (`OPS_LIE_DEMAND` unset), and tests use a fixture. To turn it on: allow outbound `api.weather.gov` from the ops app, set `OPS_LIE_DEMAND=noaa` in Dokploy → Environment, redeploy, and check Outreach → Find leads → High demand.
+
+**Evidence / date:** _none yet._
+
+---
+
+## OT-TEAM-01 — Set each rep's dialing permissions
+
+- [ ] **Status:** open (after OT-DEPLOY-01)
+- **Owner:** owner · **Environment:** staging, then production · **Checkpoint:** reps can work their full calling workflow
+
+**Action and reason.** The server now enforces dialing permissions on every lead route. A rep with no saved policy gets the basic preset: their assigned leads only, with no lead searches, shared pool, neighborhoods or questionnaire sends. For each rep, open Team → People → the rep → Permissions and turn on the switches they need. Also set their territories, industries and daily goal. Saving asks for your authenticator code, and every change is versioned and audited.
+
+**Evidence / date:** _none yet._
+
+---
+
+## OT-VOICE-01 — Speech provider for voice delegation
+
+- [ ] **Status:** decision needed
+- **Owner:** owner · **Environment:** none · **Checkpoint:** voice delegation (speak → Orchestrator structures it → you review → delegate)
+
+**Action and reason.** Voice delegation needs a speech-to-text provider. That means a paid API, an account and a monthly cap. Nothing was chosen or built, and no provider was contacted. Pick one, or say "not now". Its key will go only into the environment's secret settings, never into chat.
 
 **Evidence / date:** _none yet._
 

@@ -220,7 +220,7 @@ Workstream files: W0 lead (this folder), W1 `ws-1.md`, W2 `ws-2.md`, W3
 | MB-13.11 | `SalesHome` + rep-scoped GET | MB §13 | W4 | Done | `ops-app/src/team/SalesHome.tsx`, `/api/team/sales-home`; tests: `team-dialing.test.ts` sales home | Lead/W0: mount `SalesHome` for sales staff |
 | MB-13.12 | Staff Overview is a role-specific workspace, not the owner dashboard | MB §13 | W4 | Done | `ops-app/src/staffhome.tsx` (sales home for sales/no track, own Task Desk work otherwise, welcome walkthrough until saved); `browser-home.test.ts` staff test | — |
 | MB-13.13 | New hire in review completes onboarding inside the review gate | MB §13 | W4 | Done | `ops.tsx` Gate + `MyOnboarding`; `browser-team.test.ts` review gate test; server `team-dialing.test.ts` | — |
-| MB-13.14 | Dialing capabilities enforced on every LIE request | MB §13 | W4 | Partial | `assertDialing` exists and is tested (`team-dialing.test.ts`); LIE route wiring in progress — see ws-4.md | — |
+| MB-13.14 | Dialing capabilities enforced on every LIE request | MB §13 | W4 + lead | Partial | `server/ops/lie-dialing.ts` + `lie-routes.ts`: 8 capabilities with scope checks on the action routes; `tests/ops/lie-dialing.test.ts` (10). Not wired: `offer_discounts` (no route takes a discount); some read-only list routes; the UI does not yet hide screens a rep lacks (server refuses with 403) | — |
 | MB-13.15 | Compensation | MB §13 | W4 | Blocked | No compensation table; shows "Not available" | Decide where compensation is recorded |
 
 ## §14 Academy and global AI workspace

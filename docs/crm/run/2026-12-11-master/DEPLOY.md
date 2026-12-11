@@ -23,9 +23,9 @@ GitHub Actions <https://github.com/moneymarquez/MADE-BY-MARQ/actions>.
 | PWA | `/manifest.webmanifest`, `/sw.js`, `/offline.html`, `/icons/*` served from `dist-ops`; `sw.js` and the manifest are `Cache-Control: no-cache`; the worker never caches `/api/` or `/webhooks/` | no |
 | Task Desk inbox | `GET /api/task-inbox` | no (reads existing tables) |
 | Onboarding, Studio, Scaling Map (W2) | profiles, discovery, plan versions, activation gate, department dashboards, takeover, War Room, Growth Manager | **0029_studio** |
-| Outreach and calling (W1) | see `ws-1.md` | see `ws-1.md` |
-| Analytics and Billing (W3) | see `ws-3.md` | see `ws-3.md` |
-| Team, dialing, portal, integrations (W4) | see `ws-4.md` | see `ws-4.md` |
+| Outreach and calling (W1) | Outreach home, channel dashboards, Find leads map, Lead Pool, neighborhoods, calling workspace | **0027, 0028** |
+| Analytics and Billing (W3) | four Analytics tabs, five Billing tabs, expenses, price versions, forecast | **0031** |
+| Team, dialing, portal, integrations (W4) | Team tabs, dialing permissions enforced on LIE routes, human onboarding, client portal v2 | **0032, 0033** |
 
 The final list of new migration files is in §3 and is checked by
 `tests/ops/migrations.test.ts` (fresh apply → full rollback → re-apply).
@@ -43,11 +43,15 @@ is optional and its feature shows "Not configured" without it.
 Pending after this PR (on a database that already has 0001–0025):
 
 ```
-0029_studio            (W2)
-… W1 / W3 / W4 files are listed here once merged
+0027_outreach_workspace   (W1: outcomes, neighborhoods, queue leases)
+0028_demand_signals       (W1: demand events; NOAA stays off)
+0029_studio               (W2: discovery, plan versions, activations, takeovers, Growth Manager)
+0031_analytics_billing    (W3: expenses, growth scopes/metrics/readings)
+0032_team_dialing         (W4: dialing policies, team onboarding, documents)
+0033_client_portal        (W4: portal reviews, tickets, messages, metrics)
 ```
 
-Gaps in numbering (0026–0028 unused by some streams) are fine: the runner
+Gaps in numbering (0026 and 0030 are unused) are fine: the runner
 applies files in name order and tracks each id separately
 (`server/ops/db.ts` `readMigrations`, `migrationStatus`).
 
@@ -73,6 +77,14 @@ also fixes that (owner task OT-DEPLOY-01).
 6. Smoke tests (§5) on staging.
 7. Repeat steps 2–6 on **production** with the same image tag.
 
+**Behavior change for existing staff:** dialing permissions are now enforced
+on the server. A staff member without a saved policy gets the *basic* preset
+(their assigned leads: call, log follow-ups, book, read intelligence,
+showcase, pitches) and is refused lead searches, the shared Lead Pool,
+neighborhoods and questionnaire sends. Right after deploying, open
+Team → People → each rep → Permissions and switch on what they need
+(OT-TEAM-01).
+
 ## 5. Smoke tests (signed in as owner, then as a staff user)
 
 | Check | Expected |
@@ -87,6 +99,7 @@ also fixes that (owner task OT-DEPLOY-01).
 | `/app/studio` | project list; a department page shows no metric boxes |
 | `/app/outreach`, `/app/analytics`, `/app/billing`, `/app/team` | load without error; missing providers show "Not configured", never invented numbers |
 | Staff user | no Billing or Analytics in the menu; direct URL is refused |
+| Team → a rep → Permissions | switches save after the step-up prompt; a rep without "Create lead searches" is refused a search |
 | `/readyz` | 200 |
 
 ## 6. Rollback
