@@ -51,8 +51,11 @@ designs to copy.
 | W3 | Analytics and Billing (§11, §12) | `ops-app/src/analytics/*`, `ops-app/src/billing*`, `server/ops/analytics*.ts`, `server/ops/billing*.ts` | 0031 | 3203 |
 | W4 | Team, dialing permissions and client portal (§10, §13) | `ops-app/src/team/*`, `ops-app/src/portal*`, `server/ops/team*.ts`, `server/ops/people.ts`, `server/ops/portal*.ts`, `server/ops/dialing*.ts` | 0032–0033 | 3204 |
 
-Workstreams do not edit `ops.tsx`, `server/ops/app.ts`, `nav.ts`,
-`docs/crm/PROGRESS.md` or `ops/owner-tasks/README.md`. Each exports its
-screens and a `registerXRoutes(route, db)` function; W0 wires them. Each
+Workstreams run in separate git worktrees. Shared files are touched
+minimally: in `ops.tsx` only the `case` lines of `Section` for their own
+routes; in `server/ops/app.ts` only one import and one
+`registerXRoutes(route, db)` line next to `registerAiRoutes`. They do not
+edit `nav.ts`, `ui/home*.tsx`, `docs/crm/PROGRESS.md` or
+`ops/owner-tasks/README.md`; W0 merges and resolves those. Each
 writes its evidence to `ws-<n>.md` in this folder; W0 folds it into
 PROGRESS, the owner task register and `TRACEABILITY.md`.
