@@ -8,6 +8,7 @@ import { enqueuePeriodic } from './scheduling';
 import { enqueueReconciliation } from './reconciliation';
 import { enqueueGrowthChecks } from './growth';
 import { purgeExpired } from './voice-delegation';
+import { runScheduledMarketingMonitor } from './studio-tools/marketing/performance';
 
 const PERIODIC_MS = 10 * 60_000;
 
@@ -34,6 +35,8 @@ export function startWorker(db: Db, cfg: OpsConfig, providers: Providers, log: (
         await enqueueGrowthChecks(db); // Growth Manager checks (deterministic)
         // Voice notes past their retention period: audio deleted, transcript kept.
         await purgeExpired(db, providers, new Date());
+        // Marketing underperformance rules (drafts and attention items only).
+        await runScheduledMarketingMonitor(db, cfg, new Date());
       }
       const r = await runOnce(db, h, owner, 10);
       if (r.done || r.retried || r.dead) log({ level: 'info', msg: 'outbox', ...r });

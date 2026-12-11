@@ -50,6 +50,7 @@ const APPROVAL_TITLE: Record<string, string> = {
   outreach_send: 'Approve outreach', plan: 'Approve plan', capability: 'Approve agent capability', import_apply: 'Approve import',
   manual_onboarding: 'Authorize onboarding', access_grant: 'Approve access', questionnaire_send: 'Approve questionnaire send', document_send: 'Approve document send',
   diagnostic: 'Approve diagnostic', module_version: 'Approve module version', catalog_version: 'Approve catalog version',
+  marketing_launch: 'Approve campaign launch request',
 };
 
 // A table added by a migration that has not been applied yet (undefined

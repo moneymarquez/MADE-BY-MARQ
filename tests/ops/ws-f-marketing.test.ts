@@ -211,8 +211,8 @@ describeDb('WS-F Marketing Studio', () => {
     const pending = (ok(await owner.get('/api/approvals')) as any[]).find((a) => a.id === req.approvalId);
     expect(pending).toMatchObject({ kind: 'marketing_launch', subject_type: 'marketing_campaign', subject_id: campaign.id });
     expect(pending.recipient_scope).toMatchObject({ spend_cap_minor: 150_000, platform: 'meta', budget_minor: 5000 });
-    // The generic queue does not decide it; the Marketing workspace does.
-    expect((await owner.post(`/api/approvals/${req.approvalId}/decide`, { approve: true, subjectHash: pending.subject_hash })).status).toBe(409);
+    // The owner's queue routes to the campaign's own rule: a stale hash is refused there too.
+    expect((await owner.post(`/api/approvals/${req.approvalId}/decide`, { approve: true, subjectHash: 'e'.repeat(64) })).status).toBe(409);
     let c = (await ws(owner)).campaigns[0];
     expect(c.status).toBe('launch_requested');
     expect(c.approvalHash).toBe(pending.subject_hash);
@@ -222,7 +222,8 @@ describeDb('WS-F Marketing Studio', () => {
     expect(await audits('marketing.launch_decide', 'denied')).toBe(1);
     expect((await otherOwner.post(`${B}/plans/${campaign.id}/launch-decision`, { approve: true, reason: null, subjectHash: pending.subject_hash })).status).toBe(404);
     expect((await owner.post(`${B}/plans/${campaign.id}/launch-decision`, { approve: true, reason: null, subjectHash: 'f'.repeat(64) })).status).toBe(409);
-    const dec = ok(await owner.post(`${B}/plans/${campaign.id}/launch-decision`, { approve: true, reason: 'Within the season budget', subjectHash: pending.subject_hash }));
+    // Decided from the owner's approval queue (same rule as the campaign card).
+    const dec = ok(await owner.post(`/api/approvals/${req.approvalId}/decide`, { approve: true, reason: 'Within the season budget', subjectHash: pending.subject_hash }));
     expect(dec).toEqual({ status: 'approved_not_launched', launched: false });
     c = (await ws(owner)).campaigns[0];
     expect(c.status).toBe('approved_not_launched');
@@ -372,5 +373,18 @@ describeDb('WS-F Marketing Studio', () => {
     for (const a of ['marketing.strategy_save', 'marketing.campaign_create', 'marketing.campaign_update', 'marketing.launch_request', 'marketing.creative_approve', 'marketing.post_approve', 'marketing.campaign_archive']) {
       expect(await audits(a), a).toBeGreaterThan(0);
     }
+  });
+});
+
+describeDb('marketing monitor on the worker tick (run 2)', () => {
+  let h: Harness;
+  beforeAll(async () => { h = await harness(); });
+  afterAll(() => h.close());
+  it('runs for every organization and is idempotent per week', async () => {
+    const { runScheduledMarketingMonitor } = await import('../../server/ops/studio-tools/marketing/performance');
+    const first = await runScheduledMarketingMonitor(h.db, h.cfg, new Date());
+    expect(first.organizations).toBeGreaterThanOrEqual(1);
+    const again = await runScheduledMarketingMonitor(h.db, h.cfg, new Date());
+    expect(again.created).toBe(0);
   });
 });

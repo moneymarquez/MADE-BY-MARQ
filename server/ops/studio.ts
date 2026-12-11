@@ -286,13 +286,21 @@ export async function takeOver(ctx: Ctx, taskId: string, i: { reason: string }) 
     if (active) throw conflict('already_taken_over', 'You already took this job over. Return it first.');
     const runs = await many<{ id: string; status: string }>(c, `select id, status from ops.workflow_runs where organization_id=$1 and task_id=$2 and mode='ai_agent' and status in ('requested','in_progress','awaiting_approval') for update`, [t.organization_id, taskId]);
     for (const r of runs) await c.query(`update ops.workflow_runs set status='blocked', version=version+1, updated_at=now() where id=$1`, [r.id]);
+    // Agent runs on the job stop too: queued ones are cancelled, running ones
+    // stop at their next checkpoint (their recorded cost is kept).
+    const agentRuns = await many<{ id: string; stage: string }>(c, `select id, stage from ops.agent_runs where organization_id=$1 and task_id=$2 and stage in ('queued','running') for update`, [t.organization_id, taskId]);
+    for (const r of agentRuns) {
+      const why = `Cancelled: the owner took the job over. ${i.reason.trim()}`;
+      if (r.stage === 'queued') await c.query(`update ops.agent_runs set stage='cancelled', status='cancelled', refusal_reason=$2, cancel_requested_at=now(), cancel_requested_by=$3, cancel_reason=$2, finished_at=now(), version=version+1 where id=$1`, [r.id, why, m.id]);
+      else await c.query(`update ops.agent_runs set cancel_requested_at=coalesce(cancel_requested_at, now()), cancel_requested_by=coalesce(cancel_requested_by, $3), cancel_reason=coalesce(cancel_reason, $2), version=version+1 where id=$1`, [r.id, why, m.id]);
+    }
     const snapshot = { title: t.title, description: t.description, status: t.status, assigneeKind: t.assignee_kind, assigneeId: t.assignee_id, evidence: t.evidence, version: t.version, dueAt: t.due_at };
     await c.query(`update ops.tasks set assignee_kind='membership', assignee_id=$2, version=version+1, updated_at=now() where id=$1`, [taskId, m.id]);
     const row = (await one<{ id: string }>(c, `insert into ops.job_takeovers (organization_id, client_id, project_id, task_id, taken_by, reason, snapshot, paused_runs)
         values ($1,$2,$3,$4,$5,$6,$7,$8) returning id`, [t.organization_id, t.client_id, t.project_id, taskId, m.id, i.reason.trim(), JSON.stringify(snapshot), JSON.stringify(runs)]))!;
     await warRoomNote(c, t.organization_id, t.project_id, `The owner took over “${t.title}”${runs.length ? ` and paused ${runs.length} agent run(s)` : ''}. Reason: ${i.reason.trim()}`, `takeover:${row.id}`);
-    await audit(c, ctx, { action: 'job.takeover', subjectType: 'task', subjectId: taskId, outcome: 'succeeded', scope: { project_id: t.project_id }, metadata: { pausedRuns: runs.length } });
-    return { takeoverId: row.id, pausedRuns: runs.length };
+    await audit(c, ctx, { action: 'job.takeover', subjectType: 'task', subjectId: taskId, outcome: 'succeeded', scope: { project_id: t.project_id }, metadata: { pausedRuns: runs.length, cancelledAgentRuns: agentRuns.length } });
+    return { takeoverId: row.id, pausedRuns: runs.length, cancelledAgentRuns: agentRuns.length };
   });
 }
 
@@ -492,3 +500,4 @@ export async function projectMap(ctx: Ctx, projectId: string) {
 export async function growthView(ctx: Ctx, projectId: string) {
   return growthDashboard(ctx, projectId);
 }
+

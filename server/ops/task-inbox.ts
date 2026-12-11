@@ -59,7 +59,7 @@ export function score(i: { kind: string; dueAt: Date | null; unlocks: number; wa
 const APPROVAL_TITLE: Record<string, string> = {
   proposal: 'Approve a proposal', agreement_send: 'Approve sending an agreement', countersign: 'Countersign an agreement', delivery_release: 'Release a delivery',
   outreach_send: 'Approve an outreach message', plan: 'Approve a project plan', capability: 'Approve an agent capability', import_apply: 'Approve an import',
-  manual_onboarding: 'Authorize manual onboarding', access_grant: 'Approve an access grant', questionnaire_send: 'Approve sending a questionnaire', document_send: 'Approve sending a document',
+  manual_onboarding: 'Authorize manual onboarding', access_grant: 'Approve an access grant', questionnaire_send: 'Approve sending a questionnaire', marketing_launch: 'Approve a campaign launch request (nothing launches)', document_send: 'Approve sending a document',
 };
 
 const toSteps = (text: string) => text.split(/\r?\n/).map((s) => s.replace(/^\s*(?:\d+[.)]|[-*•])\s*/, '').trim()).filter(Boolean).slice(0, 30);

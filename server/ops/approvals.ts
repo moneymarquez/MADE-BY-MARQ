@@ -8,6 +8,7 @@ import { applyPlanApproval, applyReleaseDecision } from './delivery';
 import { applyCapabilityDecision } from './academy';
 import { applyDiagnosticDecision } from './diagnostics';
 import { applyModuleDecision } from './adaptive';
+import { decideLaunch } from './studio-tools/marketing/campaigns';
 import { applyVersionDecision, CATALOG } from './catalog';
 import { MODULES } from './modules';
 import { applyGrantDecision } from './execution';
@@ -31,6 +32,10 @@ export async function pendingApprovals(ctx: Ctx) {
 /** `confirmPriceLines` (proposal options only): the owner's explicit, per-line
  *  confirmation of prices the catalog no longer approves ("option-1/line-2"). */
 export async function decide(ctx: Ctx, approvalId: string, approve: boolean, reason: string | null, subjectHashSeen: string, opts: { confirmPriceLines?: string[] } = {}) {
+  // A campaign launch request is decided by the campaign's own rule (budget
+  // terms, spend cap, fresh step-up); the queue routes to it. Nothing launches.
+  const kind = await one<{ kind: string; subject_id: string }>(ctx.db, `select kind, subject_id from ops.approvals where id=$1 and organization_id=$2`, [approvalId, member(ctx).organizationId]);
+  if (kind?.kind === 'marketing_launch') return decideLaunch(ctx, kind.subject_id, { approve, reason, subjectHash: subjectHashSeen });
   return tx(ctx.db, async (c) => {
     const owner = await requireOwnerStepUp(ctx, c, 'approval.decide');
     const a = await one<{ id: string; organization_id: string; kind: string; subject_type: string; subject_id: string; subject_hash: string; status: string; recipient_scope: Record<string, string>; requested_at: Date }>(

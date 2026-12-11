@@ -1,5 +1,6 @@
 import type { Ctx } from '../../context';
-import type { Queryable } from '../../db';
+import type { Db, Queryable } from '../../db';
+import type { OpsConfig } from '../../config';
 import { many, one, tx } from '../../db';
 import { audit } from '../../audit';
 import { internal } from '../../authz';
@@ -184,4 +185,21 @@ export async function decideTest(ctx: Ctx, id: string, accept: boolean) {
     await audit(c, ctx, { action: accept ? 'marketing.test_accept' : 'marketing.test_discard', subjectType: 'marketing_test', subjectId: id, outcome: 'succeeded', scope: { client_id: project.client_id, project_id: head.project_id } });
     return { id, status: accept ? 'accepted' : 'discarded', executed: false };
   });
+}
+
+/** Scheduled run from the worker's periodic tick: every organization, the
+ *  last 30 days, one run at a time per organization (same lock as the
+ *  button). Idempotent per ISO week, so repeated ticks create nothing new. */
+export async function runScheduledMarketingMonitor(db: Db, cfg: OpsConfig, now: Date) {
+  const period = resolvePeriod({ cfg, now: () => now }, { days: '30' });
+  const orgs = await many<{ id: string }>(db, `select id from ops.organizations`);
+  let created = 0;
+  for (const o of orgs) {
+    const r = await tx(db, async (c) => {
+      await c.query(`select pg_advisory_xact_lock(hashtext('marketing-monitor:' || $1))`, [o.id]);
+      return runMarketingMonitor(c, o.id, period);
+    });
+    created += r.created;
+  }
+  return { organizations: orgs.length, created };
 }
