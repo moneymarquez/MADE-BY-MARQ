@@ -160,7 +160,29 @@ export interface RemovalSummary {
   /** Open workflow runs assigned to them, now cancelled (their tasks are handed over as above). */
   workflowRunsCancelled: number;
   reassignedTo: string | null;
+  /** LIE leads they were calling, handed to `reassignTo` or back to the pool. */
+  leadsReclaimed: number;
+  /** Their open call sessions, closed as abandoned. */
+  callSessionsClosed: number;
+  /** Their open follow-ups, handed to `reassignTo` (or the owner removing access). */
+  followUpsReassigned: number;
+  /** Their stored Google Calendar access, erased. */
+  calendarDisconnected: number;
+  /** Steps in other services the owner must do by hand (team_external_actions). */
+  externalActions: Array<{ key: string; title: string; steps: string; status: string }>;
 }
+
+/** What access removal cannot do itself: the owner's checklist, stored per
+ *  person so it survives the dialog and can be ticked off later. */
+export const EXTERNAL_ACTIONS = [
+  { key: 'google_workspace', title: 'Google Workspace account', steps: 'admin.google.com → Directory → Users → the person → Suspend user (or Delete user after transferring Drive files to the owner).' },
+  { key: 'github', title: 'GitHub organization', steps: 'github.com/orgs/<org>/people → the person → Remove from organization. Check deploy keys and personal access tokens they created.' },
+  { key: 'dokploy', title: 'Dokploy', steps: 'Dokploy → Settings → Users → remove the person; rotate any environment value they could read.' },
+  { key: 'stripe', title: 'Stripe dashboard', steps: 'dashboard.stripe.com → Settings → Team and security → Team → remove the person.' },
+  { key: 'docuseal', title: 'DocuSeal', steps: 'Self-hosted DocuSeal → Settings → Users → archive the person.' },
+  { key: 'whatsapp', title: 'WhatsApp Business / Meta Business', steps: 'business.facebook.com → Settings → Users → People → remove the person.' },
+  { key: 'shared_credentials', title: 'Shared credentials they could see', steps: 'In the password vault, rotate every shared entry the person had (client logins, social accounts). The app stores only references, never the values.' },
+] as const;
 
 /** Access removal (offboarding), owner-only with a fresh step-up, in ONE
  *  transaction: suspend the membership, revoke every company grant, end
@@ -227,17 +249,56 @@ export async function removeAccess(ctx: Ctx, id: string, i: { reassignTo: string
         ? { action: 'task.assign', subjectType: 'task', subjectId: taskId, outcome: 'succeeded', metadata: { kind: 'membership', reason: 'access_removed', from_membership: t.id } }
         : { action: FLAG_ACTION, subjectType: 'task', subjectId: taskId, outcome: 'succeeded', metadata: { from_membership: t.id } });
     }
+    // Lead outreach: leads they were calling go to the new owner of their
+    // work, or back to the shared pool; open call sessions close; open
+    // follow-ups move (assigned_to cannot be empty, so the remover takes them
+    // when nobody is named). Stored calendar access is erased.
+    const reclaimed = (await c.query<{ id: string }>(
+      `update ops.lie_opportunities set caller_membership_id=$3, status=case when status='in_session' then 'qualified' else status end, version=version+1, updated_at=now()
+        where organization_id=$1 and caller_membership_id=$2 and status not in ('won','lost','do_not_contact','declined') returning id`,
+      [actor.organizationId, t.id, i.reassignTo])).rows.length;
+    const sessionsClosed = (await c.query(`update ops.lie_call_sessions set status='abandoned', updated_at=now() where organization_id=$1 and caller_membership_id=$2 and status='open'`, [actor.organizationId, t.id])).rowCount ?? 0;
+    const followUps = (await c.query(`update ops.lie_follow_ups set assigned_to=$3, updated_at=now() where organization_id=$1 and assigned_to=$2 and status='open'`, [actor.organizationId, t.id, i.reassignTo ?? actor.id])).rowCount ?? 0;
+    const calendar = (await c.query(`update ops.calendar_connections set status='disconnected', refresh_token_sealed=null, updated_at=now() where organization_id=$1 and membership_id=$2 and status <> 'disconnected'`, [actor.organizationId, t.id])).rowCount ?? 0;
+    for (const x of EXTERNAL_ACTIONS) {
+      await c.query(`insert into ops.team_external_actions (organization_id, membership_id, key, title, steps) values ($1,$2,$3,$4,$5) on conflict (organization_id, membership_id, key) do nothing`,
+        [actor.organizationId, t.id, x.key, x.title, x.steps]);
+    }
+    const externalActions = await many<{ key: string; title: string; steps: string; status: string }>(c,
+      `select key, title, steps, status from ops.team_external_actions where organization_id=$1 and membership_id=$2 order by created_at, key`, [actor.organizationId, t.id]);
     const summary: RemovalSummary = {
       membershipId: t.id, status, alreadyRemoved, changed: !alreadyRemoved || Boolean(grants.rowCount || sessions || moved.length || invites.rowCount || xg.length || runs.length),
       grantsRevoked: grants.rowCount ?? 0, sessionsEnded: sessions, invitationsRevoked: invites.rowCount ?? 0,
       executionGrantsRevoked: xg.length, workflowRunsCancelled: runs.length,
       tasksReassigned: i.reassignTo ? moved.length : 0, tasksUnassigned: i.reassignTo ? 0 : moved.length, reassignedTo: i.reassignTo,
+      leadsReclaimed: reclaimed, callSessionsClosed: sessionsClosed, followUpsReassigned: followUps, calendarDisconnected: calendar, externalActions,
     };
+    if (reclaimed || sessionsClosed || followUps || calendar) summary.changed = true;
     // Evidence: what was revoked, in the same transaction as the revocation.
     await audit(c, ctx, { action: 'membership.access_removed', subjectType: 'membership', subjectId: t.id, outcome: 'succeeded',
       metadata: { reason: i.reason, from_status: t.status, to_status: status, grants_revoked: summary.grantsRevoked, sessions_ended: sessions,
         invitations_revoked: summary.invitationsRevoked, execution_grants_revoked: xg.length, workflow_runs_cancelled: runs.length, tasks_reassigned: summary.tasksReassigned, tasks_unassigned: summary.tasksUnassigned,
+        leads_reclaimed: reclaimed, call_sessions_closed: sessionsClosed, follow_ups_reassigned: followUps, calendar_disconnected: calendar,
         reassigned_to: i.reassignTo, repeat: alreadyRemoved, changed: summary.changed } });
     return summary;
+  });
+}
+
+/** Owner: the external offboarding checklist for one person. */
+export async function externalActions(ctx: Ctx, id: string) {
+  const { viewer, person } = await loadPerson(ctx.db, ctx, id);
+  if (viewer.role !== 'owner') throw notFound('team member');
+  return many(ctx.db, `select id, key, title, steps, status, done_at from ops.team_external_actions where organization_id=$1 and membership_id=$2 order by created_at, key`, [person.organization_id, id]);
+}
+
+/** Owner + step-up: tick an external step done (or not applicable). */
+export async function setExternalAction(ctx: Ctx, actionId: string, status: 'pending' | 'done' | 'not_applicable') {
+  return tx(ctx.db, async (c) => {
+    const owner = await requireOwnerStepUp(ctx, c, 'membership.external_action');
+    const r = await one<{ id: string; membership_id: string; key: string }>(c, `update ops.team_external_actions set status=$3, done_by=case when $3='pending' then null else $4::uuid end, done_at=case when $3='pending' then null else now() end
+        where id=$1 and organization_id=$2 returning id, membership_id, key`, [actionId, owner.organizationId, status, owner.id]);
+    if (!r) throw notFound('step');
+    await audit(c, ctx, { action: 'membership.external_action', subjectType: 'membership', subjectId: r.membership_id, outcome: 'succeeded', metadata: { key: r.key, status } });
+    return { ok: true };
   });
 }
