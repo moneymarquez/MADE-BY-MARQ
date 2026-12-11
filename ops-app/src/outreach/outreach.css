@@ -230,6 +230,7 @@ summary.or-row::-webkit-details-marker { display: none; }
 .or-cityradius, .or-radius { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
 .or-radius { border: 1px solid var(--m-line); border-radius: 10px; padding: 12px; margin: 0; }
 .or-row-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.or-row-actions > button { max-width: 100%; white-space: normal; text-align: left; height: auto; }
 .or-chip { display: inline-flex; align-items: center; gap: 4px; padding: 0 8px; margin: 2px 4px 2px 0; border-radius: 999px; background: var(--m-idle-bg); color: var(--m-idle-ink); }
 .or-chip .link { min-width: 24px; min-height: 24px; }
 .or-evidence { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
