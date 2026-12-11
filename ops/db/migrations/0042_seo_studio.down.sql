@@ -1,0 +1,14 @@
+set search_path = ops;
+drop table if exists seo_attention;
+drop table if exists seo_monitor_runs;
+alter table if exists seo_audit_runs drop constraint if exists seo_audit_runs_organization_id_monitor_id_fkey;
+drop table if exists seo_monitors;
+drop table if exists seo_page_drafts;
+drop table if exists seo_observations;
+drop function if exists seo_observations_append_only();
+drop table if exists seo_listings;
+drop table if exists seo_keywords;
+drop table if exists seo_issues;
+drop table if exists seo_audit_runs;
+drop table if exists seo_profiles;
+drop table if exists seo_sites;
