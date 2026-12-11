@@ -59,3 +59,13 @@ edit `nav.ts`, `ui/home*.tsx`, `docs/crm/PROGRESS.md` or
 `ops/owner-tasks/README.md`; W0 merges and resolves those. Each
 writes its evidence to `ws-<n>.md` in this folder; W0 folds it into
 PROGRESS, the owner task register and `TRACEABILITY.md`.
+
+## Wave 2 (after integration and review)
+
+| Stream | Scope (traceability rows) | Migration | Browser port |
+|---|---|---|---|
+| G1 | Client questionnaire one question at a time, palettes, uploads; team phone entry (MB-6.6, MB-6.7) | 0034 | 3208 |
+| G2 | Portal authoring on the client record; staff screens follow dialing permissions; per-pitch stats (MB-10.8, MB-13.14 UI, MB-4.15) | 0036 | 3209 |
+| G3 | Proposal option cost and margin (owner only); delivery targets; speed-to-lead (MB-6.11, MB-8.9) | 0035 | 3210 |
+
+The lead merges each branch, runs the full suite and updates TRACEABILITY.md from `ws-g1.md`…`ws-g3.md`.

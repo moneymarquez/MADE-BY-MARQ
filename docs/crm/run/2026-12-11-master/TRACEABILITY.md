@@ -46,7 +46,7 @@ Workstream files: W0 lead (this folder), W1 `ws-1.md`, W2 `ws-2.md`, W3
 | MB-2.9 | Desktop collapsible persistent sidebar; multi-column panes | MB §2 | W0 | Done (shell) | `#mbm-side`, collapse remembered; dashboard 2-column at ≥960px container | — |
 | MB-2.10 | Narrow split-screen adapts without tiny text or horizontal overflow | MB §2 | W0 | Done | Sidebar overlays below 900px; content uses container queries; test asserts no horizontal overflow at 820 | — |
 | MB-2.11 | Same backend/records/identity across devices; state kept across navigation | MB §2 | W0 | Done | One SPA and API; layout change re-renders without reload | — |
-| MB-2.12 | Test phone 375/390/430, iPad portrait/landscape/split, desktop 1280/1440/wide | MB §2 | W0 | Partial | Automated: 390, 820, 1280, 1366, 1440. Screenshots at 375/430/1180/1920 in the handoff set | — |
+| MB-2.12 | Test phone 375/390/430, iPad portrait/landscape/split, desktop 1280/1440/wide | MB §2 | W0 | Done | `tests/ops/browser-screens.test.ts` at 375, 390, 430, 820, 1180, 1440 and 1920 (11 screens each: no sideways scroll, correct layout, axe); iPad split view is covered by the 820/1180 widths and container queries | OT-PWA-01 (real iPad) |
 | MB-2.13 | Global nav: Overview, Outreach, Clients (Onboarding, Studio, Billing), Analytics, Team | MB §2 | W0 | Done | `ui/nav.ts`; test asserts exact order per role | — |
 | MB-2.14 | Hamburger left, centered script logo, black bot icon before profile; no bottom bar | MB §2 | W0 | Done | `HomeShell`; test asserts no bottom bar and nothing pinned at the bottom | — |
 | MB-2.15 | Bot opens AI workspace; profile → settings/integrations; Calendar from Overview | MB §2 | W0/W4 | Partial | Bot and profile done; Integrations page in W4; Calendar is the Overview "Today's schedule" | — |
@@ -233,3 +233,20 @@ Workstream files: W0 lead (this folder), W1 `ws-1.md`, W2 `ws-2.md`, W3
 | MB-14.4 | Voice delegation (speak → Orchestrator structures → review → delegate) | MB §14 | — | Not started | Needs a speech provider decision and budget; no live model is assumed | OT-AGENT-01 (model, budget), new OT-VOICE-01 |
 | MB-14.5 | Approval, pause, cancellation, evidence, permission boundaries, prompt-injection defense, no secrets in context | MB §14 | — | Partial (earlier) | Agent gate, budgets, fixture model; untrusted research is stored as data and never executed | — |
 | MB-14.6 | Academy: provenance, scoped lessons, controlled evaluations, certification, regression, version/rollback, revocation | MB §14 | — | Partial (earlier) | `academy.ts`, `practicals.ts` (0005, 0019); lessons from takeovers see ws-2 | — |
+
+## §15 Verification
+
+| ID | Requirement | Source | WS | Status | Implementation / evidence | Owner action |
+|---|---|---|---|---|---|---|
+| MB-15.1 | Unit and integration tests | MB §15 | lead | Done | 67 files / 781 tests locally (`npx vitest run` with TEST_DATABASE_URL); new: task-inbox, studio, lie-outreach, lie-dialing, analytics-calc, analytics-billing, team-dialing, portal-v2, review-fixes | — |
+| MB-15.2 | End-to-end browser tests with axe (wcag2a/aa/21aa) | MB §15 | lead | Done | browser, browser-home, browser-outreach, browser-lie, browser-studio, browser-analytics, browser-team, browser-screens; one Scaling Map browser test timed out once under full-suite load and passes alone (watched in CI) | — |
+| MB-15.3 | Typecheck, lint, build | MB §15 | lead | Done | `tsc -p tsconfig.server.json`, `tsc -p tsconfig.ops-app.json`, `tsc -b`, `npm run lint` (0 errors), `npm run build:ops` | — |
+| MB-15.4 | Migrations on a fresh and an upgraded database | MB §15 | lead | Done | `migrations.test.ts`: concurrent apply, full rollback and re-apply, and a new upgrade test from 0025 (production today) with existing data | OT-DEPLOY-01 |
+| MB-15.5 | Authorization and tenant isolation | MB §15 | lead | Done | Negative tests per module (staff/manager/client/other-org); independent review found no isolation hole after fixes (REVIEW.md) | — |
+| MB-15.6 | Payments and contracts unchanged and gated | MB §15 | lead | Done | Existing pay-link, reconciliation, billing-tab and DocuSeal fixture tests pass; no live action routes added; flags stay off | — |
+| MB-15.7 | Responsive layouts and PWA | MB §15 | lead | Done | `browser-screens.test.ts` at 375/390/430/820/1180/1440/1920 (no sideways scroll, correct layout, axe); manifest, icons, sw headers and offline page in `browser.test.ts` | OT-PWA-01 (real device install) |
+| MB-15.8 | Backup and restore | MB §15 | lead | Partial | Existing scripts and drill tests unchanged (`docs/crm/runbooks/backup-and-restore.md`); no new drill run in this session | OT-BACKUP-01 |
+| MB-15.9 | Visual comparison with the references | MB §15 | lead | Partial | Real screenshots in `screens/` compared by eye with the package visuals; owner approval pending | OT-DESIGN-04 |
+| MB-15.10 | Independent code review | MB §15 | lead | Done | REVIEW.md: 1 blocking + 6 should-fix; all fixed or answered, with regression tests | — |
+| MB-15.11 | CI green on the PR head | MB §15 | lead | Partial | Updated in HANDOFF.md once CI on the final head completes | — |
+
