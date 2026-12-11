@@ -124,6 +124,12 @@ To let Dokploy pull from GHCR:
 
 Provider **GitHub** (or Git) → this repository, Build Type **Dockerfile**, Dockerfile path `Dockerfile`, context `.`. This is simpler, but staging and production then each build their own image. Builds are reproducible (lockfile plus a digest-pinned base image), but the two images are not byte-identical. If you use this route, deploy both apps from the same commit, and turn off auto-deploy on production.
 
+The build stage needs about **1.7 GB of free memory** (measured: peak 1.65 GB, about 80 seconds on 4 cores), on top of whatever already runs on the server (Dokploy, Traefik, Postgres, the running apps). If the server runs out of memory, the build is killed partway through and Dokploy shows the deploy as cancelled or failed, often with the log stopping at `npm run build:image` or `tsc` and no error line. Fixes, in order of preference:
+
+1. Deploy the CI-built image instead (above). The server then only pulls the image and builds nothing.
+2. Add swap on the server (for example 2–4 GB), or move to a server with at least 4 GB of RAM.
+3. Stop deploying several apps at the same time; each build needs its own 1.7 GB.
+
 ### Building by hand (optional)
 
 ```bash

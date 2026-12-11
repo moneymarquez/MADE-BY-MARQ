@@ -35,10 +35,12 @@ ENV VITE_PARTNER_LOGIN_URL=${VITE_PARTNER_LOGIN_URL}
 WORKDIR /app
 COPY --from=deps /app/node_modules ./node_modules
 COPY . .
-RUN npm run build \
- && npm run build:server \
- && npm run build:ops \
- && npm test
+# `build:image` = the same checks as build + build:server + build:ops + test,
+# but each TypeScript project is type-checked in its own process and the
+# tests run on two workers, so the build peaks near 1.7 GB of memory
+# instead of 2 GB+. A small Dokploy server that builds from Git can run
+# out of memory on the combined `tsc -b` and cancel the deploy.
+RUN npm run build:image
 
 # ── runtime ───────────────────────────────────────────────────────────────
 FROM ${NODE_IMAGE} AS runtime
