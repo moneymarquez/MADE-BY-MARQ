@@ -150,11 +150,14 @@ export async function startAgentRun(ctx: Ctx, i: { agentId: string; taskId: stri
   let refs: Array<{ ref: string; kind: string; redactions: number }> = [];
   let estimate: number | null = 0;
   const system = gate.sop?.body ?? '';
+  // The task's description is client text: it goes in as an untrusted
+  // document (assembleContext), never as part of the instruction.
+  const taskLine = `${redactSecrets(task.title).text}\nThe task's description is in the document task:${task.id}.`;
   if (!reasons.length) {
     ({ documents, refs } = await assembleContext(ctx, ctx.db, task));
-    const probe = `${system}\n${task.title}\n${renderContext(documents)}`;
+    const probe = `${system}\n${taskLine}\n${renderContext(documents)}`;
     if (SECRET_PROBE.test(probe)) reasons.push('The prompt would contain a credential; it was not sent.');
-    estimate = gateway.estimateMinor({ system, task: `${task.title}\n${task.description}`, documents, toolsAllowed: [], maxOutputTokens: MAX_OUTPUT_TOKENS });
+    estimate = gateway.estimateMinor({ system, task: taskLine, documents, toolsAllowed: [], maxOutputTokens: MAX_OUTPUT_TOKENS });
     if (estimate === null) reasons.push(`No price is recorded for ${gateway.model}; the cost could not be estimated.`);
   }
   const started = await tx(ctx.db, async (c) => {
@@ -178,7 +181,7 @@ export async function startAgentRun(ctx: Ctx, i: { agentId: string; taskId: stri
   let out: GatewayResponse;
   try {
     out = await gateway.complete({
-      system, task: `${task.title}\n${task.description}`, documents, toolsAllowed: [], maxOutputTokens: MAX_OUTPUT_TOKENS,
+      system, task: taskLine, documents, toolsAllowed: [], maxOutputTokens: MAX_OUTPUT_TOKENS,
       checkpoint: async () => {
         const r = await one<{ cancel_reason: string | null }>(ctx.db, `select cancel_reason from ops.agent_runs where id=$1 and cancel_requested_at is not null`, [runId]);
         if (r) throw new RunCancelled(r.cancel_reason ?? 'Cancelled.');
