@@ -16,6 +16,7 @@ import {
 import { AgentsPanel, CommercialPanel, MeetingsPanel, PlanRevision, ProjectWork, ServicePanel, StartProject } from './panels';
 import { ConsentCard, ContactsCard, EditCompany, EngagementDetails, FollowUpsCard, NewCompany, OutboundPanel } from './record';
 import { WhatsAppPanel, WhatsAppTemplates } from './whatsapp';
+import { QualificationSettings } from './qualification';
 import { DiagnosticNote, DiagnosticPanel } from './diagnostic';
 import { QuestionModules } from './adaptive';
 import { ProjectWorkflowRuns, RunWorkflowCard, TaskDesk, TaskDeskRunDialog, type LinkedTask } from './taskdesk';
@@ -404,7 +405,7 @@ function Crm({ tab, me, go }: { tab: string; me: Me; go: (r: string) => void }) 
       <div className="tabs" role="navigation" aria-label="Outreach views">
         {visible.map(([k, l]) => <a key={k} href={`/app/outreach/${k}`} aria-current={tab === k ? 'page' : undefined}>{l}</a>)}
       </div>
-      {tab === 'leads' ? <><Leads go={go} role={me.membership!.role} />{me.membership!.role === 'owner' ? <><WhatsAppTemplates /><LegacyImport /></> : null}</> : tab === 'companies' ? <Companies /> : <Pipeline />}
+      {tab === 'leads' ? <><Leads go={go} role={me.membership!.role} />{me.membership!.role === 'owner' ? <><WhatsAppTemplates /><QualificationSettings /><LegacyImport /></> : null}</> : tab === 'companies' ? <Companies /> : <Pipeline />}
     </>
   );
 }

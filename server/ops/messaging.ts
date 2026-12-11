@@ -6,6 +6,7 @@ import { audit, emitEvent } from './audit';
 import { conflict, invalid, notFound } from './errors';
 import { contentHash } from './crypto';
 import { enqueue } from './outbox';
+import { qualificationOptOut, queueQualificationInbound } from './qualification-hooks';
 
 // WhatsApp messaging (issue #21, DEV-053; ADR-07, D-10, D-15).
 //
@@ -147,7 +148,7 @@ async function primaryLeadByPhone(q: Queryable, orgId: string, phone: string) {
 
 /** The one thread per number, locked for this transaction, linked to the
  *  number's lead (and its company) when one exists. */
-async function ensureThread(c: Tx, orgId: string, phone: string, provider: 'meta' | 'fixture', leadId?: string | null): Promise<Thread> {
+export async function ensureThread(c: Tx, orgId: string, phone: string, provider: 'meta' | 'fixture', leadId?: string | null): Promise<Thread> {
   await c.query(`insert into ops.message_threads (organization_id, provider, phone_e164) values ($1,$2,$3) on conflict (organization_id, channel, phone_e164) do nothing`, [orgId, provider, phone]);
   let t = (await one<Thread>(c, `select * from ops.message_threads where organization_id=$1 and channel='whatsapp' and phone_e164=$2 for update`, [orgId, phone]))!;
   if (!t.lead_id || !t.client_id) {
@@ -174,6 +175,8 @@ async function suppressNumber(c: Tx, ctx: Pick<Ctx, 'principal' | 'correlationId
     await c.query(`update ops.outbox_jobs set status='cancelled' where organization_id=$1 and kind='delivery.send' and status='pending' and payload->>'deliveryId' = any($2::text[])`,
       [orgId, blocked.map((b) => b.id)]);
   }
+  // The qualification script (DEV-054) stops in the same transaction.
+  await qualificationOptOut(c, orgId, t.id, source);
   await audit(c, ctx, { action: 'consent.suppression', subjectType: 'consent', subjectId: row.id, outcome: 'succeeded', organizationId: orgId, metadata: { channel: 'whatsapp', source, blocked: blocked.length } });
   await emitEvent(c, { organizationId: orgId, name: 'whatsapp.opted_out', dedupeKey: `wa.optout:${row.id}`, clientId: t.client_id, props: { source } });
 }
@@ -476,14 +479,15 @@ export async function handleWhatsappWebhook(db: Db, ctx: Pick<Ctx, 'providers' |
             await suppressNumber(c, sys, orgId, t, 'Replied with an opt-out keyword on WhatsApp', 'whatsapp_keyword');
             out.optOuts++;
           }
-          await c.query(
+          const stored = await one<{ id: string }>(c,
             `insert into ops.inbound_messages (organization_id, thread_id, provider_message_id, message_type, body, intent, sent_at) values ($1,$2,$3,$4,$5,$6,$7)
-             on conflict (organization_id, provider_message_id) do nothing`,
+             on conflict (organization_id, provider_message_id) do nothing returning id`,
             [orgId, t.id, msg.id, (msg.type ?? 'unknown').slice(0, 40), text, optOut ? 'opt_out' : 'message', sentAt]);
           await c.query(
             `update ops.message_threads set last_inbound_at=greatest(coalesce(last_inbound_at, $2), $2), window_expires_at=greatest(coalesce(window_expires_at, $3), $3) where id=$1`,
             [t.id, sentAt, new Date(sentAt.getTime() + WINDOW_MS)]);
           await emitEvent(c, { organizationId: orgId, name: 'whatsapp.received', dedupeKey: `wa.in:${msg.id}`, clientId: t.client_id, props: { intent: optOut ? 'opt_out' : 'message', type: msg.type ?? 'unknown' } });
+          if (stored && !optOut) await queueQualificationInbound(c, orgId, t.id, stored.id, msg.id!, ctx.correlationId);
           out.messages++;
         });
       }

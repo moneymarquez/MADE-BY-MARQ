@@ -1,6 +1,6 @@
 # 07. Master task tracker
 
-**Snapshot:** 2026-12-10, from `MADE-BY-MARQ@361f10a`. It replaces the Dec 9 snapshot taken at `bbb60aa`.
+**Snapshot:** 2026-12-11, from `MADE-BY-MARQ@fd39090` (main after #37–#57 were merged on Dec 10). It replaces the Dec 10 snapshot taken at `361f10a`, which still listed #37–#56 as draft PRs.
 
 This page is a **navigational snapshot**. The canonical records are:
 - the `OT-*` entries in `ops/owner-tasks/README.md` (owner tasks; ADR-10);
@@ -25,9 +25,11 @@ New owner tasks get permanent `MBM-TASK-####` IDs **when their issue is created*
 
 | | Total | Open | Decision needed | Blocked | In draft PR | Merged (unverified) | Verified |
 |---|---|---|---|---|---|---|---|
-| Owner tasks | 37 | 19 | 3 | 12 | n/a | n/a | 0 (3 done or closed without evidence) |
-| Development tasks (Dec 9 set) | 37 | n/a | n/a | n/a | 0 | 15 | 0 |
-| Development tasks (Dec 10 set, DEV-1xx) | 21 | n/a | n/a | n/a | 7 briefs in draft PRs (DEV-100, 101, 110, 120, 125, 126; DEV-130/160 schema parts), plus Task Desk, client connectors and Academy practicals (#45–#47) | 0 | 0 |
+| Owner tasks | see the [owner dashboard](../../ops/owner-tasks/README.md#owner-dashboard-as-of-2026-12-10) | | | | n/a | n/a | 0 |
+| Development tasks (Dec 9 set) | 37 | n/a | n/a | n/a | 1 in progress (DEV-054) | 18 (plus D-42, #57) | 0 |
+| Development tasks (Dec 10 set, DEV-1xx) | 21 | n/a | n/a | n/a | 0 | 9 briefs (DEV-100, 101, 110, 120, 125, 126, 132, 140, 141), plus the DEV-130/160/161 schema and API parts, Task Desk, client connectors, connector approvals and Academy practicals | 0 |
+
+Open PRs at this snapshot: none, apart from the DEV-054 draft PR for #22.
 
 ## A. Owner tasks
 
@@ -49,16 +51,17 @@ New owner tasks get permanent `MBM-TASK-####` IDs **when their issue is created*
 | DEV-051 | Quiz intake and WhatsApp consent (#19) | merged (unverified) | #34 |
 | DEV-052 | Google Calendar + Meet (#20) | merged (unverified) | #35 |
 | DEV-053 | WhatsApp adapter (#21) | merged (unverified) | #36 |
-| DEV-054 | Qualification state machine (#22) | proposed | #22 |
+| DEV-054 | Qualification state machine (#22) | **in progress**: owner RUN Dec 10, 5:04 PM MT; draft PR (not merged) | #22 |
 | DEV-002 | Verify vendor facts | blocked | OT-NET-01 |
-| DEV-013 | Reconciliation, disputes, partial refunds | proposed | none |
+| DEV-013 | Reconciliation, disputes, partial refunds | merged (unverified); migration 0022 | #51 |
 | DEV-030…033 | Overview v2, deal board, forecast, list/import UI | proposed; **overlaps DEV-113/114** (fold in when built) | none |
-| DEV-040 | Billing tab v1 | proposed; D-11, D-35 | none |
+| DEV-040 | Billing tab v1 | merged (unverified) | #56 |
+| D-42 | Only the owner issues and revokes pay links from the client record | merged (unverified) | #57 |
 | DEV-041 | Site pay broker → ops | proposed | none |
 | DEV-050 | Editable onboarding requirements | proposed | none |
-| DEV-055 | Discovery draft and owner briefing | proposed; **overlaps DEV-125** | none |
+| DEV-055 | Discovery draft and owner briefing | proposed; **overlaps DEV-125**; DEV-054's PR proposes a separate issue | none |
 | DEV-060, DEV-061 | KPIs and health; client monthly report | proposed; DEV-170 needs DEV-060 | none |
-| DEV-062 | Team person page | proposed | none |
+| DEV-062 | Team person page | merged (unverified) | #53 |
 | DEV-070 | LLM adapter and usage ledger | proposed; D-13 | none |
 | DEV-071 | Agents tab | **superseded by DEV-150** | none |
 | DEV-072, DEV-073 | Agent review packets; eval scenarios | proposed | none |
@@ -74,17 +77,17 @@ New owner tasks get permanent `MBM-TASK-####` IDs **when their issue is created*
 
 | # | Owner priority | Briefs | Status | Real dependencies | Lane |
 |---|---|---|---|---|---|
-| 1 | Mobile shell fixes | DEV-100 | **draft PR #38**, CI green | none | UI |
-| 2 | Empty states + New Project from client | DEV-101 | **draft PR #39**, CI green | none (merge after #38; only PROGRESS conflicts) | UI |
-| 3 | Design previews → redesign | DEV-110, then DEV-111 → DEV-112 → DEV-113/114 | **DEV-110 draft PR #40**, CI green. DEV-111 onward waits for your visual approval (OT-DESIGN-02). | DEV-112 needs D-24 (decided) and D-25 | UI |
-| 4 | Universal diagnostic + adaptive discovery | DEV-125, then DEV-126 | **DEV-125 draft PR #41; DEV-126 draft PR #43** (stacked on #41) | DEV-126 needs DEV-125's tables; D-36 (built as the recommendation) | Data |
-| 5 | Service Catalog | DEV-130 schema, DEV-131 UI | **Schema and API in draft PR #44** (stacked on #43). **Task Desk in draft PR #46**: 137 field-guide workflows importable as drafts, plus one run model for all three modes | The **schema** can start now; the **seed** needs OT-BRIEF-01; prices need D-28. DEV-131 also needs DEV-111. | Data |
-| 6 | AI Automation Module Registry | DEV-160, DEV-161 | **Schema, API, connectors and installations in draft PR #44**; **reusable client connectors (fixtures, gated spend/DNS) in draft PR #45** | Schema can start now; seed needs OT-BRIEF-01 | Data |
-| 7 | Catalog-driven proposals | DEV-132 | **draft PR #50** (on #47) | DEV-130 (with approved rows) | Data |
-| 8 | Scaling Map | DEV-120 (v1), DEV-170 (v2) | **v1 in draft PR #42** | **v1 uses only existing data**, so it could be pulled earlier; it looks best after DEV-111. v2 needs 125, 132, 151, 161 and DEV-060. | UI |
-| 9 | Plan generation | DEV-140, 141, 142 | **DEV-140/141 draft PR #52** (on #50); Task Desk link and D-29 checkpoint #54; DEV-142 proposed | DEV-132; DEV-142 also needs DEV-101 and D-30 | Data |
-| 10 | Agent execution infrastructure | DEV-150, 151, DEV-070 | **Execution grants and the `authorizeExecution` gate are in draft PR #44**; Task Desk runs use it (#46); the rest is proposed | DEV-150 needs DEV-111; live runs need D-13 and OT-AGENT-01 | Agents |
-| 11 | Academy + Guided Mode | DEV-121, 122 (plus the Academy inside DEV-150) | **Certification by verified practice runs in draft PR #47**; Guided Mode proposed | DEV-111; D-31, D-32 | UI |
+| 1 | Mobile shell fixes | DEV-100 | merged (unverified) #38 | none | UI |
+| 2 | Empty states + New Project from client | DEV-101 | merged (unverified) #39 | none (merge after #38; only PROGRESS conflicts) | UI |
+| 3 | Design previews → redesign | DEV-110, then DEV-111 → DEV-112 → DEV-113/114 | DEV-110 merged #40. DEV-111 onward waits for your visual approval (OT-DESIGN-02). | DEV-112 needs D-24 (decided) and D-25 | UI |
+| 4 | Universal diagnostic + adaptive discovery | DEV-125, then DEV-126 | merged (unverified): DEV-125 #41, DEV-126 #43 | DEV-126 needs DEV-125's tables; D-36 (built as the recommendation) | Data |
+| 5 | Service Catalog | DEV-130 schema, DEV-131 UI | Schema and API merged (#44). Task Desk merged (#46): 137 field-guide workflows importable as drafts, plus one run model for all three modes. Seed waits for OT-BRIEF-01. | The **schema** can start now; the **seed** needs OT-BRIEF-01; prices need D-28. DEV-131 also needs DEV-111. | Data |
+| 6 | AI Automation Module Registry | DEV-160, DEV-161 | Schema, API, connectors and installations merged (#44); reusable client connectors (#45) and connector approvals (#49) merged | Schema can start now; seed needs OT-BRIEF-01 | Data |
+| 7 | Catalog-driven proposals | DEV-132 | merged (unverified) #50 | DEV-130 (with approved rows) | Data |
+| 8 | Scaling Map | DEV-120 (v1), DEV-170 (v2) | v1 merged (unverified) #42 | **v1 uses only existing data**, so it could be pulled earlier; it looks best after DEV-111. v2 needs 125, 132, 151, 161 and DEV-060. | UI |
+| 9 | Plan generation | DEV-140, 141, 142 | DEV-140/141 merged #52; Task Desk link and D-29 checkpoint merged #54; DEV-142 proposed | DEV-132; DEV-142 also needs DEV-101 and D-30 | Data |
+| 10 | Agent execution infrastructure | DEV-150, 151, DEV-070 | Execution grants and the `authorizeExecution` gate merged (#44); Task Desk runs use it (#46); the rest is proposed | DEV-150 needs DEV-111; live runs need D-13 and OT-AGENT-01 | Agents |
+| 11 | Academy + Guided Mode | DEV-121, 122 (plus the Academy inside DEV-150) | Certification by verified practice runs merged (#47); Guided Mode proposed | DEV-111; D-31, D-32 | UI |
 | 12 | Integration verification + acceptance | DEV-171 + the staging owner tasks | proposed | Everything above; OT-STAGING-01 onward | All |
 
 **Where the dependencies differ from your order:**
@@ -105,7 +108,7 @@ New owner tasks get permanent `MBM-TASK-####` IDs **when their issue is created*
 - Integrations are reusable connectors shared across clients.
 - **D-29 checkpoint:** after **five real approved diagnostics**, present the evidence and ask the owner whether to make the diagnostic mandatory. It is never switched automatically.
 
-**Field guide (owner directive, Dec 10 night):** reconciled in [13](13-field-guide-reconciliation.md). PR stack, review in this order:
+**Field guide (owner directive, Dec 10 night):** reconciled in [13](13-field-guide-reconciliation.md). The whole stack was merged on Dec 10 (owner approval; review addendum applied), in this order:
 - #41 (diagnostic, migration 0015)
 - → #43 (adaptive questionnaires, 0016)
 - → #44 (catalog, registry and execution, 0017)
@@ -116,39 +119,39 @@ New owner tasks get permanent `MBM-TASK-####` IDs **when their issue is created*
 
 #50 (DEV-132, 0020) sits on #47, then #52 (DEV-140/141) and #54 (Task Desk from plan tasks, D-29 checkpoint).
 
-On main: #42 (Scaling Map v1), #48 (appointment reminders), #51 (DEV-013 reconciliation, 0023), #53 (DEV-062 team person page and access removal) and #55 (backups and restore drill).
+Also merged: #37 (Dec 10 brief reconciliation), #38–#40, #42 (Scaling Map v1), #48 (appointment reminders), #51 (DEV-013 reconciliation; its migration was renamed from 0023 to 0022), #53 (DEV-062 team person page and access removal), #55 (backups and restore drill), #56 (DEV-040 Billing tab) and #57 (D-42).
 
-New owner tasks: OT-FG-01, OT-ACAD-01 and OT-CONN-01. New decisions: D-40 and D-41.
+New owner tasks: OT-FG-01, OT-ACAD-01 and OT-CONN-01. Decisions: D-38, D-39 and D-41 = A; D-40 = no for now (fixture models only; revisit later); D-42 = yes.
 
-**Next authorized-ready step:** DEV-126 (adaptive questionnaires). It follows DEV-125 in your item 4, so it is covered by your Dec 10 authorization of the diagnostic and adaptive discovery work.
+**In progress:** DEV-054 (#22), the WhatsApp qualification script, as a draft PR that is not merged. Migration chain on main: 0001–0010 and 0012–0022 (0011 unused); DEV-054 adds 0023.
 
 ### C.2 All DEV-1xx briefs
 
 | ID | Title | Priority | Depends on | Owner decision | Status |
 |---|---|---|---|---|---|
-| DEV-100 | Mobile shell hotfix | P0 | none | none | draft PR #38 |
-| DEV-101 | Projects empty state + New Project from client | P0 | none | none | draft PR #39 |
-| DEV-110 | Design previews (drawer, sheets, Scaling Map, Explain, catalog) | P1 | none | D-25, D-31, D-34 (D-24 decided) | draft PR #40 |
+| DEV-100 | Mobile shell hotfix | P0 | none | none | merged (unverified) #38 |
+| DEV-101 | Projects empty state + New Project from client | P0 | none | none | merged (unverified) #39 |
+| DEV-110 | Design previews (drawer, sheets, Scaling Map, Explain, catalog) | P1 | none | D-25, D-31, D-34 (D-24 decided) | merged #40 (previews only) |
 | DEV-111 | Tokens and UI kit | P1 | DEV-100, DEV-110 + visual approval | none | proposed |
 | DEV-112 | Hamburger drawer shell | P1 | DEV-111 | D-24 **decided**, D-25 | proposed |
 | DEV-113 | Overview, Onboarding, Projects restyle | P2 | DEV-111 | none | proposed |
 | DEV-114 | Outreach, Team, Analytics, auth, portal restyle | P2 | DEV-111 | none | proposed |
-| DEV-120 | Scaling Map v1 | P1 | DEV-111 (soft) | none | proposed |
+| DEV-120 | Scaling Map v1 | P1 | DEV-111 (soft) | none | merged (unverified) #42 |
 | DEV-121 | Explain system | P2 | DEV-111 | D-32 | proposed |
 | DEV-122 | Guided Mode and guide library | P2 | DEV-121 | D-32 | proposed |
-| DEV-125 | Business profile and diagnostic v1 | P1 | none | D-29 (built as advisory) | draft PR #41 |
-| DEV-126 | Adaptive questionnaires | P1 | DEV-125 | D-36 | next |
-| DEV-130 | Service catalog schema and seed | P1 | **OT-BRIEF-01** (seed only) | D-27, D-28 | proposed |
+| DEV-125 | Business profile and diagnostic v1 | P1 | none | D-29 (built as advisory) | merged (unverified) #41 |
+| DEV-126 | Adaptive questionnaires | P1 | DEV-125 | D-36 | merged (unverified) #43 |
+| DEV-130 | Service catalog schema and seed | P1 | **OT-BRIEF-01** (seed only) | D-27, D-28 | schema and API merged (#44); seed waits for OT-BRIEF-01 |
 | DEV-131 | Service catalog UI | P2 | DEV-130, DEV-111 | D-28 | proposed |
-| DEV-132 | Catalog-driven proposal builder | P1 | DEV-130 | D-28 | proposed |
+| DEV-132 | Catalog-driven proposal builder | P1 | DEV-130 | D-28 | merged (unverified) #50 |
 | DEV-135 | Industry playbook packages | P2 | DEV-125, DEV-126, DEV-130 | D-36 | proposed |
-| DEV-140 | Generate plans from approved services | P2 | DEV-132 | none | proposed |
-| DEV-141 | Task dependencies, gates, progress | P2 | DEV-140 (soft) | none | proposed |
+| DEV-140 | Generate plans from approved services | P2 | DEV-132 | none | merged (unverified) #52 |
+| DEV-141 | Task dependencies, gates, progress | P2 | DEV-140 (soft) | none | merged (unverified) #52 |
 | DEV-142 | Project detail v2, templates, practice projects | P2 | DEV-101, DEV-140 | D-30 | proposed |
 | DEV-150 | Agent registry and screen | P2 | DEV-111 | D-23, D-26, D-31 | proposed |
 | DEV-151 | Run logs, event logs, review queue | P2 | DEV-150 (DEV-070 for live) | D-13 | proposed |
-| DEV-160 | Automation module registry | P2 | **OT-BRIEF-01** (seed only) | D-28 | proposed |
-| DEV-161 | Client module installations | P3 | DEV-160 | none | proposed |
+| DEV-160 | Automation module registry | P2 | **OT-BRIEF-01** (seed only) | D-28 | schema and API merged (#44); seed waits for OT-BRIEF-01 |
+| DEV-161 | Client module installations | P3 | DEV-160 | none | installations merged (#44); connectors #45, approvals #49 |
 | DEV-162 | AI receptionist research and fixture interface | P3 | DEV-160 | D-37 | proposed |
 | DEV-170 | Scaling Map v2 | P3 | DEV-120, DEV-125, DEV-132, DEV-151, DEV-161, DEV-060 | none | proposed |
 | DEV-171 | Full acceptance suite and evidence pack | P1 at the end | all | D-20 | proposed |

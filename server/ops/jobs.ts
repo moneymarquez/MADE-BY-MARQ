@@ -13,6 +13,7 @@ import { ensureWatch, maintain, pollConference, reconcileUpcoming, syncConnectio
 import { notifyOwnerOfQuizLead } from './intake';
 import { PRACTICE_REASON, auditPracticeRefusal, practiceJob } from './practice';
 import { reconcileJob } from './reconciliation';
+import { afterBooking, autoStart, giveUp, notifyOwner, onInbound, onTimer } from './qualification';
 import { executeReminder, REMINDER_JOB } from './reminders';
 
 // Outbox job handlers. Each handler is idempotent: it re-reads state, does
@@ -96,6 +97,46 @@ export function handlers(cfg: OpsConfig, providers: Providers): Record<string, J
     'intake.notify_owner': async (job, { db }) => {
       await wrapProvider(job, async () => {
         await notifyOwnerOfQuizLead(db, cfg, providers, job.organization_id, String(job.payload.sessionId), job.correlation_id);
+      });
+    },
+    // Lead qualification (DEV-054). Replies and timers re-read the
+    // conversation and act only if it is still where the job expects.
+    'qualification.start': async (job, { db }) => {
+      await autoStart(systemCtx(db, cfg, providers, job), job.organization_id, String(job.payload.leadId));
+    },
+    'qualification.inbound': async (job, { db }) => {
+      const ctx = systemCtx(db, cfg, providers, job);
+      try {
+        await onInbound(ctx, job.organization_id, String(job.payload.threadId), String(job.payload.inboundId));
+      } catch (err) {
+        if (lastAttempt(job)) await giveUp(ctx, null, String(job.payload.threadId), (err as Error).message);
+        throw err;
+      }
+    },
+    'qualification.timer': async (job, { db }) => {
+      const step = job.payload.step === 'stall' ? 'stall' : 'nudge';
+      const ctx = systemCtx(db, cfg, providers, job);
+      try {
+        await onTimer(ctx, String(job.payload.qualificationId), Number(job.payload.version), step);
+      } catch (err) {
+        if (lastAttempt(job)) await giveUp(ctx, String(job.payload.qualificationId), null, (err as Error).message);
+        throw err;
+      }
+    },
+    'qualification.after_booking': async (job, { db }) => {
+      const ctx = systemCtx(db, cfg, providers, job);
+      const r = await afterBooking(ctx, String(job.payload.qualificationId), true).catch(async (err) => {
+        if (lastAttempt(job)) await giveUp(ctx, String(job.payload.qualificationId), null, (err as Error).message);
+        throw err;
+      });
+      if (r === 'waiting') {
+        if (lastAttempt(job)) return giveUp(ctx, String(job.payload.qualificationId), null, 'the calendar has not confirmed the booking');
+        throw new Error('waiting for the calendar to confirm the booking');
+      }
+    },
+    'qualification.notify_owner': async (job, { db }) => {
+      await wrapProvider(job, async () => {
+        await notifyOwner(db, cfg, providers, job.organization_id, String(job.payload.qualificationId), job.payload.reason === 'handoff' ? 'handoff' : 'needs_owner', job.correlation_id);
       });
     },
     'questionnaire.analyze': async (job, { db }) => {

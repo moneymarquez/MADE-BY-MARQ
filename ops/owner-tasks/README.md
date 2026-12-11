@@ -80,13 +80,14 @@ OT-STAGING-02 (rollout decision), OT-STRIPE-02 (payment order), OT-STRIPE-03 (li
 | OT-AGENT-02 | Review agent-folder packets | blocked (DEV-072) | agent review | [section](#ot-agent-02--review-the-agent-folder-packets) |
 | OT-STAGING-02 | Synthetic end-to-end run and rollout | decision needed (D-20) | production | [section](#ot-staging-02--synthetic-end-to-end-run-and-rollout-decision) |
 | OT-PAY-E2E | Staging payment journey (#16) | blocked (STRIPE-01, DOCUSEAL-01) | production | [section](#ot-pay-e2e--staging-test-mode-payment-journey-issue-16) |
-| OT-FUNNEL-E2E | Staging intake journey (#23) | blocked (DEV-054, WA-01, CAL-01) | production | [section](#ot-funnel-e2e--staging-intake-journey-issue-23) |
+| OT-FUNNEL-E2E | Staging intake journey (#23) | blocked (DEV-054 draft PR, QUAL-01, WA-01, CAL-01) | production | [section](#ot-funnel-e2e--staging-intake-journey-issue-23) |
 | OT-LEGAL-01 | Counsel: WhatsApp consent, TCPA/Utah, privacy | open | any real message | [section](#ot-legal-01--counsel-messaging-consent-and-privacy) |
 | OT-TAX-01 | CPA: Utah taxability and tax codes | open | live payments | [section](#ot-tax-01--cpa-sales-tax) |
 | OT-NET-01 | Allow vendor-doc hosts, or paste pages | open | DEV-002, DEV-162 research | [section](#ot-net-01--let-research-reach-vendor-documentation) |
 | OT-WORKSPACE-01 | Review `madebymarq-workspace` PR #1 | open | workspace becomes the hub | [section](#ot-workspace-01--review-the-workspace-governance-pr) |
 | OT-ECO-01 | Confirm no real client got an EcoDeMarq pay link | open | production | [section](#ot-eco-01--confirm-no-stray-ecodemarq-pay-links) |
-| OT-FUNNEL-DECIDE | Remaining items in #18 | open | none | [section](#ot-funnel-decide--close-out-issue-18) |
+| OT-QUAL-01 | Approve the WhatsApp script wording and templates; keep approve-each mode (D-15) | blocked (DEV-054 draft PR must merge) | intake journey | [section](#ot-qual-01--approve-the-whatsapp-qualification-script) |
+| OT-FUNNEL-DECIDE | Remaining items in #18 | **done** (#18 closed) | n/a | [section](#ot-funnel-decide--close-out-issue-18) |
 | OT-QMOD-01 | Approve the generic question modules (at least the core) | blocked (PR #43 must merge first) | adaptive questionnaires | [section](#ot-qmod-01--approve-the-generic-question-modules) |
 | OT-FG-01 | Import the 137 field-guide workflows and approve the first ones | blocked (PRs #44 and #46 must merge and run where you can sign in) | Task Desk workflows usable for runs and proposals | [section](#ot-fg-01--import-and-approve-the-field-guide-workflows) |
 | OT-ACAD-01 | Approve the first practice exam and certify the first agent | blocked (PR #47 must merge; decisions D-40, D-41, D-13) | any AI agent execution | [section](#ot-acad-01--approve-the-first-practice-exam-and-certify-an-agent) |
@@ -703,7 +704,7 @@ Never set `OPS_FIXTURE_AUTH_SECRET` on staging or production; fixture auth is re
 
 ## OT-FUNNEL-E2E — Staging intake journey (issue #23)
 
-- [ ] **Status:** blocked (by DEV-054, OT-WA-01 and OT-CAL-01)
+- [ ] **Status:** blocked (by DEV-054, which is in a draft PR, and by OT-QUAL-01, OT-WA-01 and OT-CAL-01)
 - **Owner:** owner · **Environment:** staging · **Checkpoint:** B01–B04
 
 **Action and reason.** This proves quiz → lead → message → meeting on staging with synthetic people only.
@@ -777,14 +778,32 @@ Never set `OPS_FIXTURE_AUTH_SECRET` on staging or production; fixture auth is re
 
 ---
 
+## OT-QUAL-01 — Approve the WhatsApp qualification script
+
+- [ ] **Status:** blocked (until the DEV-054 PR for #22 is merged)
+- **Owner:** owner · **Environment:** staging · **Checkpoint:** OT-FUNNEL-E2E
+
+**Action and reason.** The script that qualifies quiz leads on WhatsApp sends fixed wording. You approve that wording, the two templates it starts with, and how its messages are released.
+1. Read the script in **Outreach → Leads → WhatsApp qualification script**. The same text is in `server/ops/qualification.ts` (`SCRIPT` and `COPY`): an invitation, three choice questions, the two-time offer and the close message. Reply on #22 with "approved" or your edits.
+2. Register two **utility** templates at Meta and in **WhatsApp templates**, then approve their wording:
+   - an invitation with one value, the first name (for example: "Hi {{1}}, thanks for taking the quiz. Can we ask 3 quick questions here to set up a call? Reply YES to start, or STOP to opt out.");
+   - a nudge with no values (for example: "Just checking in about your quiz. Reply here whenever you are ready, or STOP to opt out.").
+3. In the script settings, enter the two template names, keep **I approve each message** (D-15), and tick **Start automatically** only when you are ready for staging tests.
+4. On staging only, and only for the intake journey: turn on `OPS_FLAG_WHATSAPP` (and `OPS_FLAG_CALENDAR` and `OPS_FLAG_EMAIL` for the Meet event and the handoff email) yourself, in the staging environment's settings. Nothing in the code turns them on.
+5. Automatic mode stays unavailable on staging. On production it opens only after 20 real leads have been handed off with every message approved (D-15).
+
+**Evidence / date:** _none yet._
+
+---
+
 ## OT-FUNNEL-DECIDE — Close out issue #18
 
-- [ ] **Status:** open
+- [x] **Status:** done
 - **Owner:** owner · **Environment:** GitHub · **Checkpoint:** none
 
 **Action and reason.** Most of #18 is decided (D-09, D-10, D-15, D-16, D-17). Read the remaining unchecked items on issue #18, answer them in a comment, and close the issue.
 
-**Evidence / date:** _none yet._
+**Evidence / date:** issue #18 is closed (checked Dec 11).
 
 ---
 
