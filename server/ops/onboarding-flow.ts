@@ -11,6 +11,7 @@ import { createProject } from './delivery';
 import { advanceIfAt } from './lifecycle';
 import * as crm from './crm';
 import * as qn from './questionnaires';
+import { seedGrowthMemory } from './growth';
 
 // Onboarding lifecycle (master brief §6, W2). One profile per engagement.
 // The seven visible stages are DERIVED from authoritative records, never
@@ -385,6 +386,7 @@ async function createGrowthManager(c: Tx, ctx: Ctx, m: MembershipRef, i: { clien
       (select id::text from ops.questionnaire_submissions where engagement_id=$1 and status='submitted' order by submitted_at desc limit 1) as questionnaire`, [i.engagementId, i.projectId]);
   await c.query(`insert into ops.growth_managers (organization_id, client_id, project_id, agent_id, war_room_thread_id, memory_refs) values ($1,$2,$3,$4,$5,$6)`,
     [m.organizationId, i.clientId, i.projectId, agent.id, thread, JSON.stringify(refs ?? {})]);
+  await seedGrowthMemory(c, m.organizationId, i.projectId); // references become memory records with provenance
   await c.query(`insert into ops.ai_thread_participants (organization_id, thread_id, participant_kind, participant_id) values ($1,$2,'agent',$3) on conflict do nothing`, [m.organizationId, thread, agent.id]);
   await warRoomNote(c, m.organizationId, i.projectId, `Project activated by the owner. ${client.name}'s Growth Manager was created (no model runs until it is certified and agent actions are allowed).`, `activate:${i.projectId}`);
   await audit(c, ctx, { action: 'growth_manager.create', subjectType: 'agent_identity', subjectId: agent.id, outcome: 'succeeded', scope: { project_id: i.projectId } });

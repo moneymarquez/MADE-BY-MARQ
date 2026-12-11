@@ -1,0 +1,18 @@
+set search_path = ops;
+drop trigger if exists tasks_war_room_events on tasks;
+drop function if exists war_room_task_trigger();
+drop function if exists war_room_assignee_name(text, uuid);
+drop function if exists war_room_event(uuid, uuid, uuid, text, text, jsonb);
+drop table if exists growth_opportunities;
+drop table if exists growth_findings;
+drop table if exists growth_check_runs;
+drop table if exists growth_memory;
+drop table if exists team_messages;
+drop table if exists team_thread_members;
+drop table if exists team_threads;
+drop table if exists war_room_attachments;
+drop table if exists war_room_mentions;
+drop table if exists member_notifications;
+drop table if exists war_room_assignments;
+drop table if exists war_room_events;
+drop table if exists war_room_settings;

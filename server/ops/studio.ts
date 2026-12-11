@@ -8,6 +8,7 @@ import { contentHash } from './crypto';
 import { projectScope } from './delivery';
 import { warRoomNote } from './onboarding-flow';
 import { deliveryView } from './delivery-targets';
+import { growthDashboard } from './growth';
 
 // Studio (master brief §7, §8; W2). Read models over the ONE shared task
 // queue (ops.tasks): no second task list, no stored progress. Every figure
@@ -487,32 +488,7 @@ export async function projectMap(ctx: Ctx, projectId: string) {
 }
 
 // ── Growth Manager: Monitor & Improve ───────────────────────────────────
+// The dashboard lives in growth.ts (run 2 WS-B); this route keeps its URL.
 export async function growthView(ctx: Ctx, projectId: string) {
-  const { m } = await projectScope(ctx.db, ctx, projectId);
-  const gm = await one<{ id: string; agent_id: string; name: string; status: string; current_focus: string | null; last_review_at: Date | null; memory_refs: Record<string, string | null>; war_room_thread_id: string | null; created_at: Date }>(ctx.db,
-    `select g.id, g.agent_id, a.name, a.status, g.current_focus, g.last_review_at, g.memory_refs, g.war_room_thread_id, g.created_at
-       from ops.growth_managers g join ops.agent_identities a on a.id=g.agent_id where g.organization_id=$1 and g.project_id=$2`, [m.organizationId, projectId]);
-  const project = (await one<{ client_id: string }>(ctx.db, `select client_id from ops.projects where id=$1`, [projectId]))!;
-  const [issues, modules, recent] = await Promise.all([
-    many<{ id: string; title: string; severity: string; created_at: Date }>(ctx.db, `select i.id, i.title, i.severity, i.created_at from ops.service_issues i join ops.service_plans s on s.id=i.service_plan_id
-        where i.organization_id=$1 and s.project_id=$2 and i.status='open' order by i.created_at desc`, [m.organizationId, projectId]),
-    many<{ status: string; n: number }>(ctx.db, `select status, count(*)::int n from ops.client_module_installations where organization_id=$1 and client_id=$2 group by status order by status`, [m.organizationId, project.client_id]),
-    gm?.war_room_thread_id ? many(ctx.db, `select id, author_kind, body, created_at from ops.ai_messages where thread_id=$1 order by seq desc limit 5`, [gm.war_room_thread_id]) : Promise.resolve([]),
-  ]);
-  const na = (reason: string) => ({ available: false as const, reason });
-  return {
-    manager: gm ? { agentId: gm.agent_id, name: gm.name, status: gm.status, createdAt: gm.created_at, memory: Object.keys(gm.memory_refs ?? {}).filter((k) => gm.memory_refs[k]) } : null,
-    lastReview: gm?.last_review_at ? { available: true, at: gm.last_review_at } : na('No review has run. The Growth Manager has no running model until it is certified and agent actions are allowed.'),
-    currentFocus: gm?.current_focus ? { available: true, text: gm.current_focus } : na('No focus recorded yet.'),
-    leads: na('No ad platform or analytics source is connected for this client, so qualified leads and cost per lead are not measured.'),
-    health: [
-      { key: 'website', label: 'Website', ...na('No uptime or performance monitor is connected.') },
-      { key: 'marketing', label: 'Marketing', ...na('No ad account is connected.') },
-      { key: 'seo', label: 'SEO', ...na('Search Console and Business Profile are not connected.') },
-      { key: 'automation', label: 'Automation', ...(modules.length ? { available: true, detail: modules.map((x) => `${x.n} ${x.status}`).join(', ') } : na('No automation modules are installed for this client.')) },
-      { key: 'crm', label: 'Service issues', ...(issues.length ? { available: true, detail: `${issues.length} open` } : { available: true, detail: 'None open' }) },
-    ],
-    opportunities: issues.map((i) => ({ id: i.id, title: i.title, severity: i.severity, openedAt: i.created_at, needsApproval: true })),
-    coordination: recent,
-  };
+  return growthDashboard(ctx, projectId);
 }
