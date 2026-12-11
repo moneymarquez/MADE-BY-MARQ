@@ -13,10 +13,29 @@ import { contactType, formatPhone, lie, localTime, orderFindings, type PitchBody
 // order, atomic outcomes, suppression, callbacks and the Interested intake.
 // Calls are manual click-to-call: nothing here dials, texts or emails.
 
-export const OUTCOMES = ['no_answer', 'voicemail', 'front_desk', 'wrong_number', 'declined', 'callback', 'interested', 'do_not_contact'] as const;
+export const OUTCOMES = ['no_answer', 'voicemail', 'front_desk', 'wrong_number', 'declined', 'callback', 'interested', 'do_not_contact', 'not_interested', 'meeting_booked'] as const;
 export type Outcome = (typeof OUTCOMES)[number];
 const ELIGIBLE = ['qualified', 'no_answer', 'voicemail', 'gatekeeper'];
 const sees = (m: MembershipRef, caller: string | null) => m.role === 'owner' || m.role === 'manager' || !caller || caller === m.id;
+
+// ── Leases (0027): one active holder per lead ───────────────────────────
+// A session takes a lease on each of its leads; it is renewed while the
+// caller works them and released when the session closes. Expiry is checked
+// against the request clock, so an abandoned tab frees its leads.
+export const LEASE_MS = 2 * 60 * 60 * 1000;
+const LEASED_BY_OTHER = (oppExpr: string, memberParam: string, nowParam: string) =>
+  `exists (select 1 from ops.lie_leases l where l.opportunity_id=${oppExpr} and l.membership_id<>${memberParam} and l.expires_at > ${nowParam})`;
+async function leaseHolder(q: Queryable, opportunityId: string, now: Date) {
+  return one<{ membership_id: string; expires_at: Date }>(q, `select membership_id, expires_at from ops.lie_leases where opportunity_id=$1 and expires_at > $2`, [opportunityId, now]);
+}
+/** Staff cannot act on a lead another caller holds; owners and managers can. */
+export async function assertNotLeasedByOther(q: Queryable, m: MembershipRef, opportunityId: string, now: Date) {
+  const holder = await leaseHolder(q, opportunityId, now);
+  if (holder && holder.membership_id !== m.id && m.role === 'staff') throw conflict('leased', 'Another caller is working this business right now.');
+}
+async function renewLeases(q: Queryable, m: MembershipRef, sessionId: string, now: Date) {
+  await q.query(`update ops.lie_leases set expires_at=$3 where session_id=$1 and membership_id=$2`, [sessionId, m.id, new Date(now.getTime() + LEASE_MS)]);
+}
 
 // ── Pitch templates ─────────────────────────────────────────────────────
 export async function ensurePitchTemplates(q: Queryable, orgId: string) {
@@ -79,10 +98,10 @@ export async function eligible(ctx: Ctx, f: { campaignId?: string; limit?: numbe
       where o.organization_id=$1 and o.status = any($2) and ($3::uuid is null or o.campaign_id=$3) and b.phone_e164 is not null
         and not ${SUPPRESSED_SQL}
         and not exists (select 1 from ops.lie_follow_ups u where u.opportunity_id=o.id and u.status='open')
-        and not exists (select 1 from ops.lie_call_sessions s where s.organization_id=o.organization_id and s.status='open' and o.id = any(s.opportunity_ids) and s.caller_membership_id <> $5)
+        and not ${LEASED_BY_OTHER('o.id', '$5', '$7')}
         and (o.caller_membership_id is null or o.caller_membership_id=$5 or $6)
       order by (o.status='qualified') desc, o.last_attempt_at nulls first, o.created_at limit $4`,
-    [m.organizationId, ELIGIBLE, f.campaignId ?? null, Math.min(f.limit ?? 100, 300), m.id, m.role !== 'staff']);
+    [m.organizationId, ELIGIBLE, f.campaignId ?? null, Math.min(f.limit ?? 100, 300), m.id, m.role !== 'staff', ctx.now()]);
 }
 
 export async function startSession(ctx: Ctx, i: { opportunityIds?: string[]; size?: number; campaignId?: string; idempotencyKey: string }) {
@@ -100,9 +119,24 @@ export async function startSession(ctx: Ctx, i: { opportunityIds?: string[]; siz
     ids = [...new Set(i.opportunityIds)].slice(0, 30);
   } else ids = pool.slice(0, size).map((p) => p.id);
   if (!ids.length) throw conflict('empty', 'No eligible businesses to call. Run Find Leads or check Follow-ups.');
+  const now = ctx.now();
   return tx(ctx.db, async (c) => {
-    const row = (await one<{ id: string }>(c, `insert into ops.lie_call_sessions (organization_id, caller_membership_id, opportunity_ids, idempotency_key) values ($1,$2,$3,$4) returning id`, [m.organizationId, m.id, ids, i.idempotencyKey]))!;
-    await audit(c, ctx, { action: 'lie.session_start', subjectType: 'lie_call_session', subjectId: row.id, outcome: 'succeeded', metadata: { size: ids.length } });
+    // Take the leases first, in a stable order; a lead another caller took a
+    // moment ago (a concurrent start) is dropped from an automatic pick and
+    // refused for an explicit one.
+    const got = new Set((await many<{ opportunity_id: string }>(c,
+      `insert into ops.lie_leases as l (opportunity_id, organization_id, membership_id, expires_at)
+       select x, $1, $2, $3 from unnest($4::uuid[]) as x order by x
+       on conflict (opportunity_id) do update set membership_id=excluded.membership_id, session_id=null, acquired_at=$5, expires_at=excluded.expires_at
+         where l.expires_at <= $5 or l.membership_id = excluded.membership_id
+       returning opportunity_id`, [m.organizationId, m.id, new Date(now.getTime() + LEASE_MS), ids, now])).map((r) => r.opportunity_id));
+    const lost = ids.filter((x) => !got.has(x));
+    if (lost.length && i.opportunityIds?.length) throw conflict('leased', `${lost.length} of the selected businesses were just taken by another caller.`);
+    const keep = ids.filter((x) => got.has(x));
+    if (!keep.length) throw conflict('empty', 'Another caller just took these businesses. Start again for a fresh set.');
+    const row = (await one<{ id: string }>(c, `insert into ops.lie_call_sessions (organization_id, caller_membership_id, opportunity_ids, idempotency_key) values ($1,$2,$3,$4) returning id`, [m.organizationId, m.id, keep, i.idempotencyKey]))!;
+    await c.query(`update ops.lie_leases set session_id=$1 where opportunity_id = any($2::uuid[]) and membership_id=$3`, [row.id, keep, m.id]);
+    await audit(c, ctx, { action: 'lie.session_start', subjectType: 'lie_call_session', subjectId: row.id, outcome: 'succeeded', metadata: { size: keep.length } });
     return { id: row.id, replayed: false };
   });
 }
@@ -127,6 +161,7 @@ export async function moveSession(ctx: Ctx, id: string, position: number) {
     const s = await sessionFor(c, m, id, true);
     if (position < 0 || position >= s.opportunity_ids.length) throw invalid('No lead at that position.');
     await c.query(`update ops.lie_call_sessions set position=$2, updated_at=now() where id=$1`, [id, position]);
+    await renewLeases(c, m, id, ctx.now());
     return { position };
   });
 }
@@ -139,6 +174,7 @@ export async function saveDraft(ctx: Ctx, id: string, opportunityId: string, dra
     const s = await sessionFor(c, m, id, true);
     if (!s.opportunity_ids.includes(opportunityId)) throw invalid('That business is not in this session.');
     await c.query(`update ops.lie_call_sessions set drafts = jsonb_set(drafts, array[$2::text], $3::jsonb, true), updated_at=now() where id=$1`, [id, opportunityId, JSON.stringify({ ...draft, saved_at: ctx.now().toISOString() })]);
+    await renewLeases(c, m, id, ctx.now());
     return { ok: true };
   });
 }
@@ -146,6 +182,7 @@ export async function closeSession(ctx: Ctx, id: string) {
   const m = internal(ctx);
   await sessionFor(ctx.db, m, id);
   await ctx.db.query(`update ops.lie_call_sessions set status='abandoned', updated_at=now() where id=$1 and status='open'`, [id]);
+  await ctx.db.query(`delete from ops.lie_leases where session_id=$1`, [id]);
   return { ok: true };
 }
 
@@ -169,6 +206,11 @@ export async function showcase(ctx: Ctx, opportunityId: string) {
     one(ctx.db, `select reason, created_at from ops.lie_suppressions where organization_id=$1 and lifted_at is null and (business_id=$2 or phone_e164=$3) limit 1`, [m.organizationId, b.id, b.phone_e164]),
     one(ctx.db, `select * from ops.lie_bookings where opportunity_id=$1 order by created_at desc limit 1`, [opportunityId]),
   ]);
+  // Social links as the place listing gave them (not cross-checked), and the
+  // current lease so the screen can say who is working the lead.
+  const listingSocials = (await many<{ url: string }>(ctx.db,
+    `select distinct jsonb_array_elements_text(case when jsonb_typeof(raw->'socials')='array' then raw->'socials' else '[]'::jsonb end) as url from ops.lie_candidates where business_id=$1 limit 20`, [b.id])).map((r) => r.url);
+  const lease = await one<{ membership_id: string; expires_at: Date }>(ctx.db, `select membership_id, expires_at from ops.lie_leases where opportunity_id=$1 and expires_at > $2`, [opportunityId, ctx.now()]);
   if (interest && m.role === 'staff' && interest.updated_by !== m.id) delete interest.private_impressions;
   const tz = b.timezone ?? 'America/Denver';
   const site = (evidence as Array<{ kind: string; outcome: string }>).find((e) => e.kind === 'website' && e.outcome === 'ok') ?? (evidence as Array<{ kind: string }>).find((e) => e.kind === 'website') ?? null;
@@ -185,7 +227,18 @@ export async function showcase(ctx: Ctx, opportunityId: string) {
     maps_search_url: `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${b.name} ${b.hq_city ?? ''} ${b.state ?? ''}`.trim())}`,
     findings: orderFindings(findings), evidence, attempts, follow_ups: followUps, interest, booking,
     offers, recommended_offer: o.recommended_offer, post_call: lie().post_call,
+    listing_socials: listingSocials.filter((u) => /^https:\/\//.test(u)),
+    score: evidenceScore(findings as Array<{ strength: number; status: string }>),
+    lease: lease ? { mine: lease.membership_id === m.id, expires_at: lease.expires_at } : null,
   };
+}
+
+/** A plain evidence score: the sum of the strengths (1–5) of findings that
+ *  are open or confirmed by the owner. Dismissed findings do not count. It
+ *  ranks leads; it is not a probability. */
+export function evidenceScore(fs: Array<{ strength: number; status: string }>) {
+  const live = fs.filter((f) => f.status !== 'dismissed');
+  return { value: live.reduce((n, f) => n + f.strength, 0), findings: live.length, basis: 'Sum of finding strengths (1–5 each), dismissed findings excluded.' };
 }
 
 // ── Outcomes ────────────────────────────────────────────────────────────
@@ -195,8 +248,8 @@ export interface OutcomeInput {
   callback?: { reason: string; localDateTime: string; timezone: string; askFor?: string | null; assignTo?: string | null } | null;
   pitchVersionId?: string | null; offerKey?: string | null; priceQuotedUsd?: number | null; dialedPhone?: string | null;
 }
-const DEFAULT_REACHED: Record<Outcome, 'nobody' | 'gatekeeper' | 'owner' | 'other'> = { no_answer: 'nobody', voicemail: 'nobody', front_desk: 'gatekeeper', wrong_number: 'other', declined: 'owner', callback: 'gatekeeper', interested: 'owner', do_not_contact: 'other' };
-const STATUS_FOR: Record<Outcome, string> = { no_answer: 'no_answer', voicemail: 'voicemail', front_desk: 'gatekeeper', wrong_number: 'wrong_number', declined: 'declined', callback: 'callback', interested: 'interested', do_not_contact: 'do_not_contact' };
+const DEFAULT_REACHED: Record<Outcome, 'nobody' | 'gatekeeper' | 'owner' | 'other'> = { no_answer: 'nobody', voicemail: 'nobody', front_desk: 'gatekeeper', wrong_number: 'other', declined: 'owner', callback: 'gatekeeper', interested: 'owner', do_not_contact: 'other', not_interested: 'owner', meeting_booked: 'owner' };
+const STATUS_FOR: Record<Outcome, string> = { no_answer: 'no_answer', voicemail: 'voicemail', front_desk: 'gatekeeper', wrong_number: 'wrong_number', declined: 'declined', callback: 'callback', interested: 'interested', do_not_contact: 'do_not_contact', not_interested: 'declined', meeting_booked: 'booked' };
 
 export function localToInstant(local: string, tz: string): Date {
   const mm = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})$/.exec(local);
@@ -223,6 +276,8 @@ export async function recordOutcome(ctx: Ctx, opportunityId: string, i: OutcomeI
     const o = await one<{ id: string; status: string; business_id: string; caller_membership_id: string | null; version: number }>(c, `select * from ops.lie_opportunities where id=$1 and organization_id=$2 for update`, [opportunityId, m.organizationId]);
     if (!o || !sees(m, o.caller_membership_id)) throw notFound('opportunity');
     if (o.status === 'do_not_contact') throw conflict('suppressed', 'This business asked not to be contacted.');
+    await assertNotLeasedByOther(c, m, opportunityId, ctx.now());
+    if (i.outcome === 'meeting_booked' && o.status !== 'booked') throw conflict('book_first', 'Book the meeting first; the outcome is recorded with the booking.');
     let s: SessionRow | null = null;
     if (i.sessionId) {
       s = await sessionFor(c, m, i.sessionId, true);
@@ -231,7 +286,7 @@ export async function recordOutcome(ctx: Ctx, opportunityId: string, i: OutcomeI
     if (i.pitchVersionId && !(await one(c, `select 1 from ops.lie_pitch_versions where id=$1 and organization_id=$2`, [i.pitchVersionId, m.organizationId]))) throw invalid('Unknown pitch version.');
     const b = (await one<{ phone_e164: string | null; website_domain: string | null }>(c, `select phone_e164, website_domain from ops.lie_businesses where id=$1`, [o.business_id]))!;
     const reached = i.reached ?? DEFAULT_REACHED[i.outcome];
-    const interest = i.interest ?? (i.outcome === 'interested' ? 'interested' : i.outcome === 'declined' ? 'none' : 'unknown');
+    const interest = i.interest ?? (i.outcome === 'interested' || i.outcome === 'meeting_booked' ? 'interested' : i.outcome === 'declined' || i.outcome === 'not_interested' ? 'none' : 'unknown');
     const a = (await one<{ id: string }>(c,
       `insert into ops.lie_call_attempts (organization_id, session_id, opportunity_id, caller_membership_id, dialed_phone, outcome, reached, interest, next_action, declined_stage, declined_reason, exact_words, notes, pitch_version_id, offer_key, price_quoted_usd, idempotency_key)
        values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17) returning id`,
@@ -261,6 +316,8 @@ export async function recordOutcome(ctx: Ctx, opportunityId: string, i: OutcomeI
       delete drafts[opportunityId];
       await c.query(`update ops.lie_call_sessions set position=$2, drafts=$3, status=case when $2 >= cardinality(opportunity_ids) then 'completed' else status end, updated_at=now() where id=$1`,
         [s.id, pos, JSON.stringify(drafts)]);
+      if (pos >= s.opportunity_ids.length) await c.query(`delete from ops.lie_leases where session_id=$1`, [s.id]);
+      else await renewLeases(c, m, s.id, ctx.now());
       next = s.opportunity_ids[pos] ?? null;
     }
     await audit(c, ctx, { action: 'lie.call_outcome', subjectType: 'lie_opportunity', subjectId: opportunityId, outcome: 'succeeded', metadata: { outcome: i.outcome, reached, interest } });
@@ -349,6 +406,7 @@ export async function saveInterest(ctx: Ctx, opportunityId: string, i: InterestI
   return tx(ctx.db, async (c) => {
     const o = await one<{ caller_membership_id: string | null }>(c, `select caller_membership_id from ops.lie_opportunities where id=$1 and organization_id=$2 for update`, [opportunityId, m.organizationId]);
     if (!o || !sees(m, o.caller_membership_id)) throw notFound('opportunity');
+    await assertNotLeasedByOther(c, m, opportunityId, ctx.now());
     const cur = await one<{ version: number }>(c, `select version from ops.lie_interest where opportunity_id=$1`, [opportunityId]);
     if (cur && i.expectedVersion != null && cur.version !== i.expectedVersion) throw conflict('version_conflict', 'This intake was updated elsewhere. Reload to see the latest.');
     const vals = [opportunityId, m.organizationId, i.contactName ?? null, i.contactRole ?? null, i.bestPhone ?? null, email, i.calendarPref ?? null, i.recap ?? null, i.problemsFeedback ?? null,
