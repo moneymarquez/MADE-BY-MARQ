@@ -8,7 +8,7 @@ import { contentHash } from './crypto';
 import { addArtifactVersion } from './delivery';
 import { isPractice } from './practice';
 import { PROMPT_VERSION, SIDE_EFFECT_ACTIONS, agentGate } from './academy';
-import { fixtureGateway, redactSecrets, SECRET_PROBE, renderContext, type GatewayDocument, type GatewayResponse, type ModelGateway } from './model-gateway';
+import { fixtureGateway, ModelSpendError, redactSecrets, SECRET_PROBE, renderContext, type GatewayDocument, type GatewayResponse, type ModelGateway } from './model-gateway';
 import { afterReview } from './academy-loop';
 
 // Agent runtime (master brief §7, §8, §9, §14; MB-8.5, MB-14.5). Every
@@ -198,7 +198,12 @@ export async function startAgentRun(ctx: Ctx, i: { agentId: string; taskId: stri
   } catch (err) {
     const cancelledRun = err instanceof RunCancelled;
     const reason = cancelledRun ? (err as Error).message : (err as Error).message || 'The model call failed.';
-    await finish(ctx, m, runId, task, practice, { stage: cancelledRun ? 'cancelled' : 'failed', status: cancelledRun ? 'cancelled' : 'failed', reason });
+    // A failure after the provider spent tokens (refusal, unpriced returned
+    // model) still books its cost: run cost, the agent's spend and the ledger.
+    const spent = err instanceof ModelSpendError
+      ? { cost: err.spent.costMinor, inputTokens: err.spent.usage.inputTokens, outputTokens: err.spent.usage.outputTokens, priceVerified: err.spent.priceVerified, model: err.spent.model }
+      : {};
+    await finish(ctx, m, runId, task, practice, { stage: cancelledRun ? 'cancelled' : 'failed', status: cancelledRun ? 'cancelled' : 'failed', reason, ...spent });
     return { runId, status: cancelledRun ? 'cancelled' : 'failed', stage: cancelledRun ? 'cancelled' : 'failed', reason, replayed: false };
   }
   const usage = { cost: out.costMinor, inputTokens: out.usage.inputTokens, outputTokens: out.usage.outputTokens, priceVerified: out.priceVerified, model: out.model, actions: out.proposedActions };

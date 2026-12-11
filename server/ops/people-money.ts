@@ -100,12 +100,25 @@ export async function setCommissionRule(ctx: Ctx, partnerId: string, i: { kind: 
   });
 }
 
+/** Live attributions of the organization resolved to clients, with the one
+ *  that earns for each client. A client can end up with more than one live
+ *  attribution (a lead credited before it was linked to an already credited
+ *  client, or merged duplicate leads); only one payee ever earns on a
+ *  client's payments: the earliest attributed_at, then the earliest
+ *  recorded (created_at), then the lowest id. Deterministic, and a later
+ *  credit can never take earnings from an earlier one. */
+const CREDITED_CLIENTS = `
+  select distinct on (coalesce(a.client_id, l.client_id)) coalesce(a.client_id, l.client_id) client_id, a.id attribution_id, a.partner_id, a.membership_id
+    from ops.referral_attributions a left join ops.leads l on l.id=a.lead_id and l.organization_id=a.organization_id
+   where a.organization_id=$1 and a.voided_at is null and coalesce(a.client_id, l.client_id) is not null
+   order by coalesce(a.client_id, l.client_id), a.attributed_at, a.created_at, a.id`;
+
 // ── Attribution ─────────────────────────────────────────────────────────
 export async function listAttributions(ctx: Ctx) {
   const m = await mgr(ctx, 'referral.attributions_view');
   return many(ctx.db,
     `select a.id, a.partner_id, p.name partner, a.membership_id, coalesce(mm.display_name, mm.email) member, a.lead_id, l.business_name lead, coalesce(a.client_id, l.client_id) client_id, c.name client,
-            a.attributed_at, a.note, a.voided_at, a.void_reason
+            a.attributed_at, a.note, a.voided_at, a.void_reason, a.id in (select attribution_id from (${CREDITED_CLIENTS}) w) earns
        from ops.referral_attributions a left join ops.referral_partners p on p.id=a.partner_id left join ops.memberships mm on mm.id=a.membership_id
        left join ops.leads l on l.id=a.lead_id left join ops.clients c on c.id=coalesce(a.client_id, l.client_id)
       where a.organization_id=$1 and ($2 or a.partner_id is not null) order by a.attributed_at desc limit 500`, [m.organizationId, m.role === 'owner']);
@@ -117,18 +130,28 @@ export async function attribute(ctx: Ctx, i: { partnerId?: string | null; member
   // Crediting a team member feeds their compensation: owner only.
   const m = i.membershipId ? await requireOwnerStepUp(ctx, ctx.db, 'referral.attribute_member') : await mgr(ctx, 'referral.attribute');
   return tx(ctx.db, async (c) => {
+    // One live attribution per client (directly or through its lead) and per
+    // lead. Two partial unique indexes (0044) cannot see a lead attribution
+    // and a client attribution as the same client, so every attribution in
+    // the organization is serialized on one transaction lock, and the lead
+    // row is share-locked so a conversion cannot link it mid-check. A lead
+    // linked to an already credited client AFTER this check (conversion, a
+    // merged duplicate) is resolved when commission is calculated: see
+    // CREDITED_CLIENTS (one payee per client, the first credit wins).
+    await c.query(`select pg_advisory_xact_lock(hashtext('referral_attribution:' || $1::text))`, [m.organizationId]);
     if (i.partnerId && !(await one(c, `select 1 from ops.referral_partners where id=$1 and organization_id=$2 and status='active'`, [i.partnerId, m.organizationId]))) throw notFound('partner');
     if (i.membershipId && !(await one(c, `select 1 from ops.memberships where id=$1 and organization_id=$2 and role in ('owner','manager','staff')`, [i.membershipId, m.organizationId]))) throw notFound('team member');
     const clientId = i.clientId ?? null;
+    let leadClient: string | null = null;
     if (i.leadId) {
-      const l = await one<{ client_id: string | null }>(c, `select client_id from ops.leads where id=$1 and organization_id=$2`, [i.leadId, m.organizationId]);
+      const l = await one<{ client_id: string | null }>(c, `select client_id from ops.leads where id=$1 and organization_id=$2 for share`, [i.leadId, m.organizationId]);
       if (!l) throw notFound('lead');
       if (clientId && l.client_id && clientId !== l.client_id) throw invalid('That lead belongs to another client.');
+      leadClient = l.client_id;
     }
     if (clientId && !(await one(c, `select 1 from ops.clients where id=$1 and organization_id=$2`, [clientId, m.organizationId]))) throw notFound('client');
-    const effectiveClient = clientId ?? (i.leadId ? (await one<{ client_id: string | null }>(c, `select client_id from ops.leads where id=$1`, [i.leadId]))!.client_id : null);
-    // One live attribution per client (through its lead or directly) and per lead.
-    const taken = await one(c, `select 1 from ops.referral_attributions a left join ops.leads l on l.id=a.lead_id
+    const effectiveClient = clientId ?? leadClient;
+    const taken = await one(c, `select 1 from ops.referral_attributions a left join ops.leads l on l.id=a.lead_id and l.organization_id=a.organization_id
         where a.organization_id=$1 and a.voided_at is null and (($2::uuid is not null and a.lead_id=$2) or ($3::uuid is not null and coalesce(a.client_id, l.client_id)=$3))`, [m.organizationId, i.leadId ?? null, effectiveClient]);
     if (taken) throw conflict('already_attributed', 'This lead or client is already credited. Void that credit first.');
     const r = (await one<{ id: string }>(c,
@@ -156,18 +179,21 @@ const payeeCol = (p: Payee): ['partner_id' | 'membership_id', string] => ('partn
 
 async function paymentsFor(q: Queryable, orgId: string, payee: Payee, livemode: boolean, tz: string): Promise<PaymentRow[]> {
   const [col, val] = payeeCol(payee);
-  const rows = await many<{ id: string; client_id: string; kind: 'payment' | 'refund'; amount_minor: string; occurred_at: Date; first_payment_id: string | null }>(q,
-    `with cl as (
-       select distinct coalesce(a.client_id, l.client_id) client_id from ops.referral_attributions a left join ops.leads l on l.id=a.lead_id
-        where a.organization_id=$1 and a.voided_at is null and a.${col}=$2 and coalesce(a.client_id, l.client_id) is not null),
+  // Money kinds: payments, refunds and `dispute` (the final debit of a lost
+  // dispute). dispute_hold / dispute_release are left out: a won dispute is
+  // a hold and an equal release, so it leaves commission untouched; an open
+  // dispute leaves it earned until the dispute is lost.
+  const rows = await many<{ id: string; client_id: string; installment_id: string; kind: 'payment' | 'refund' | 'dispute'; amount_minor: string; occurred_at: Date; first_payment_id: string | null }>(q,
+    `with cl as (select client_id from (${CREDITED_CLIENTS}) w where w.${col}=$2),
      pay as (
-       select le.id, s.client_id, le.kind, le.amount_minor, le.occurred_at
-         from ops.ledger_entries le join ops.billing_installments i on i.id=le.subject_id join ops.billing_schedules s on s.id=i.schedule_id
-        where le.organization_id=$1 and le.subject_type='billing_installment' and le.kind in ('payment','refund') and le.currency='usd' and le.livemode=$3 and not le.is_demo
+       select le.id, s.client_id, le.subject_id installment_id, le.kind, le.amount_minor, le.occurred_at
+         from ops.ledger_entries le join ops.billing_installments i on i.id=le.subject_id and i.organization_id=le.organization_id
+         join ops.billing_schedules s on s.id=i.schedule_id and s.organization_id=le.organization_id
+        where le.organization_id=$1 and le.subject_type='billing_installment' and le.kind in ('payment','refund','dispute') and le.currency='usd' and le.livemode=$3 and not le.is_demo
           and s.client_id in (select client_id from cl))
      select p.*, (select f.id from pay f where f.client_id=p.client_id and f.kind='payment' order by f.occurred_at, f.id limit 1) first_payment_id from pay p order by p.occurred_at, p.id`,
     [orgId, val, livemode]);
-  return rows.map((r) => ({ id: r.id, clientId: r.client_id, kind: r.kind, amountMinor: n(r.amount_minor), occurredAt: new Date(r.occurred_at).toISOString(),
+  return rows.map((r) => ({ id: r.id, clientId: r.client_id, installmentId: r.installment_id, kind: r.kind, amountMinor: n(r.amount_minor), occurredAt: new Date(r.occurred_at).toISOString(),
     day: localDay(new Date(r.occurred_at), tz), firstPaymentOfClient: r.first_payment_id === r.id }));
 }
 

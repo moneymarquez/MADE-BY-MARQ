@@ -22,8 +22,8 @@ type R = { status: number; body: any };
 const ok = (r: R, what = '') => { if (r.status !== 200) throw new Error(`${what} → ${r.status} ${JSON.stringify(r.body)}`); return r.body; };
 
 describe('WS-I pure rules', () => {
-  const pay = (id: string, clientId: string, amountMinor: number, day: string, first = false, kind: 'payment' | 'refund' = 'payment'): PaymentRow =>
-    ({ id, clientId, kind, amountMinor, day, occurredAt: `${day}T12:00:00.000Z`, firstPaymentOfClient: first });
+  const pay = (id: string, clientId: string, amountMinor: number, day: string, first = false, kind: 'payment' | 'refund' = 'payment', installmentId = id): PaymentRow =>
+    ({ id, clientId, kind, amountMinor, installmentId, day, occurredAt: `${day}T12:00:00.000Z`, firstPaymentOfClient: first });
 
   it('commission rules: version in effect by day, percentage with refunds, flat once', () => {
     const rules = [
@@ -33,10 +33,13 @@ describe('WS-I pure rules', () => {
     expect(ruleOn(rules, '2025-12-31')).toBeNull();
     expect(ruleOn(rules, '2026-05-31')!.version).toBe(1);
     expect(ruleOn(rules, '2026-06-01')!.version).toBe(2);
-    const lines = commissionLines([pay('a', 'c1', 100_000, '2026-03-01', true), pay('b', 'c1', 100_000, '2026-07-01'), pay('r', 'c1', -20_001, '2026-07-02', false, 'refund'), pay('z', 'c1', 5_000, '2025-12-01')], rules);
+    // The refund (on b's installment) reverses what b earned at 15%.
+    const lines = commissionLines([pay('a', 'c1', 100_000, '2026-03-01', true), pay('b', 'c1', 100_000, '2026-07-01'), pay('r', 'c1', -20_001, '2026-07-02', false, 'refund', 'b'), pay('z', 'c1', 5_000, '2025-12-01')], rules);
     expect(lines.map((l) => [l.paymentId, l.commissionMinor, l.ruleVersion])).toEqual([['a', 10_000, 1], ['b', 15_000, 2], ['r', -3_000, 2]]);
     const flat = commissionLines([pay('a', 'c1', 100_000, '2026-03-01', true), pay('b', 'c1', 50_000, '2026-04-01'), pay('r', 'c1', -100_000, '2026-04-02', false, 'refund')],
       [{ version: 1, kind: 'flat', percentBp: null, flatMinor: 25_000, effectiveFrom: '2026-01-01' }]);
+    // A refund of a later payment leaves the flat commission alone; WS-M: a
+    // refund of the first payment itself reverses it (see ws-m-money).
     expect(flat.map((l) => l.commissionMinor)).toEqual([25_000]);
   });
 
