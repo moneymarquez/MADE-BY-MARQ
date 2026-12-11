@@ -50,6 +50,8 @@ import { registerLieRoutes } from './lie-routes';
 import { registerAiRoutes } from './ai-routes';
 import { inbox as taskInbox } from './task-inbox';
 import { registerStudioRoutes } from './studio-routes';
+import { registerAnalyticsRoutes } from './analytics-routes';
+import { registerBillingRoutes } from './billing-routes';
 import * as qual from './qualification';
 import { safeEqual } from './crypto';
 import { transition, blockers, nextStage, STAGES, type EngagementRow } from './lifecycle';
@@ -565,6 +567,8 @@ export async function buildOpsApp(deps: OpsAppDeps): Promise<FastifyInstance> {
   registerLieRoutes(route, db, guestGuard);
   registerAiRoutes(route, db);
   registerStudioRoutes(route, db);
+  registerAnalyticsRoutes(route, db);
+  registerBillingRoutes(route, db);
   route('POST', '/api/q/:token/submit', { params: token, body: z.object({ answers: z.record(z.string(), z.unknown()) }) }, async (ctx, { params, body, req }) => { guestGuard(req); return qn.guestSubmit(ctx, params.token, body.answers); });
 
   // ── Appointments & deliveries ─────────────────────────────────────────

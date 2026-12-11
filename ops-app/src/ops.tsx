@@ -28,6 +28,7 @@ import { TaskDeskHome } from './taskinbox';
 import { PersonPage } from './person';
 
 import { Billing } from './billing';
+import { Analytics } from './analytics/analytics';
 
 import { ScalingMap } from './scalingmap';
 import { OnboardingSection } from './onboarding/onboarding';
@@ -239,8 +240,8 @@ function Section({ name, rest, me, go, refresh }: { name: string; rest: string[]
     case 'projects': return rest[0] ? <ProjectDetail id={rest[0]} me={me} /> : <Projects go={go} role={me.membership!.role} />;
     case 'taskdesk': return <TaskDeskHome rest={rest} who={{ role: me.membership!.role as 'owner' | 'manager' | 'staff', membershipId: me.membership!.id }} />;
     case 'team': return rest[0] === 'person' && rest[1] ? <PersonPage key={rest[1]} id={rest[1]} /> : <Team me={me} refresh={refresh} />;
-    case 'billing': return <Billing />;
-    case 'analytics': return <Analytics owner={me.membership!.role === 'owner'} />;
+    case 'billing': return <Billing rest={rest} role={me.membership!.role} />;
+    case 'analytics': return <Analytics rest={rest} role={me.membership!.role} />;
     default: return null;
   }
 }
@@ -1142,66 +1143,6 @@ function Profile({ me, refresh }: { me: Me; refresh: () => void }) {
       </form>
       {a.node}
     </section>
-  );
-}
-
-// ── Analytics ───────────────────────────────────────────────────────────
-function Analytics({ owner }: { owner: boolean }) {
-  const op = useAction();
-  const iso = (d: Date) => d.toISOString().slice(0, 10);
-  const [from, setFrom] = useState(() => iso(new Date(Date.now() - 90 * 86400_000)));
-  const [to, setTo] = useState(() => iso(new Date(Date.now() + 86400_000)));
-  const [demo, setDemo] = useState(false);
-  const q = `from=${encodeURIComponent(new Date(from).toISOString())}&to=${encodeURIComponent(new Date(to).toISOString())}${demo ? '&includeDemo=true' : ''}`;
-  const [r, reload] = useResource<any>(`/api/analytics?${q}`);
-  return (
-    <>
-      <div className="row filters wrap">
-        <Field label="From"><input type="date" value={from} onChange={(e) => setFrom(e.target.value)} /></Field>
-        <Field label="To"><input type="date" value={to} onChange={(e) => setTo(e.target.value)} /></Field>
-        <label className="check"><input type="checkbox" checked={demo} onChange={(e) => setDemo(e.target.checked)} /> Include demo data</label>
-      </div>
-      <View r={r} retry={reload}>
-        {(d) => (
-          <div className="grid">
-            <section className="card wide" aria-labelledby="an-f">
-              <h2 id="an-f">Funnel</h2>
-              <p className="muted small">{d.funnel.cohort} engagements opened in range · metrics {d.metricsVersion} · see the metric dictionary for definitions</p>
-              <Table empty="" rows={d.funnel.stages} cols={[['Stage', (s) => label(s.stage)], ['Engagements', (s) => s.engagements], ['Of cohort', (s) => `${Math.round((s.rate ?? 0) * 100)}%`]]} />
-            </section>
-            <section className="card" aria-labelledby="an-s">
-              <h2 id="an-s">Lead sources</h2>
-              <Table empty="No leads in range." rows={d.sources} cols={[['Source', (s) => s.source], ['Leads', (s) => s.leads], ['Converted', (s) => s.converted]]} />
-            </section>
-            <section className="card" aria-labelledby="an-b">
-              <h2 id="an-b">Billing</h2>
-              <Table empty="No billing activity in range." rows={Array.isArray(d.billing) ? d.billing : d.billing.rows ?? []} cols={[['Kind', (b) => label(b.kind)], ['Currency', (b) => (b.currency ?? '').toUpperCase()], ['Total', (b) => money(b.total_minor ?? b.amount_minor ?? 0, b.currency ?? 'usd')]]} />
-            </section>
-            <section className="card" aria-labelledby="an-o">
-              <h2 id="an-o">Operations</h2>
-              <ul className="kv">
-                <li><span>Queue pending</span><span>{d.operations.queue.pending}</span></li>
-                <li><span>Dead-lettered</span><span>{d.operations.queue.dead}</span></li>
-                <li><span>Needs reconciliation</span><span>{d.operations.receipts.reconcile}</span></li>
-                <li><span>Retrying</span><span>{d.operations.queue.retrying}</span></li>
-                <li><span>Oldest pending job</span><span>{d.operations.queue.oldest_s == null ? '—' : `${Math.round(d.operations.queue.oldest_s / 60)} min`}</span></li>
-                <li><span>Webhooks unprocessed / rejected (30 days)</span><span>{d.operations.receipts.unprocessed} / {d.operations.receipts.rejected}</span></li>
-              </ul>
-              <h3>Dead-lettered jobs</h3>
-              <Table empty="No failed jobs." rows={d.operations.deadJobs} cols={[
-                ['Job', (j) => label(j.kind)], ['Attempts', (j) => j.attempts], ['Last error', (j) => j.last_error ?? '—'], ['Created', (j) => when(j.created_at)],
-                ['Action', (j) => owner ? <button type="button" disabled={op.busy} onClick={() => void op.run(async () => { await post(`/api/outbox/${j.id}/replay`, {}); reload(); }, 'Job queued again.')}>Replay</button> : '—'],
-              ]} />
-              <h3>Needs reconciliation</h3>
-              <Table empty="Nothing to reconcile." rows={d.operations.reconciliation} cols={[
-                ['Provider', (x) => x.provider], ['Event', (x) => x.kind], ['Reason', (x) => x.outcome_reason ?? '—'], ['Received', (x) => when(x.received_at)],
-              ]} />
-              {op.node}
-            </section>
-          </div>
-        )}
-      </View>
-    </>
   );
 }
 

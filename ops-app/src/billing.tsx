@@ -1,9 +1,14 @@
-import { useState, type ReactNode } from 'react';
-import { Badge, Field, Table, View, day, label, money, post, useAction, useAsk, useResource, when } from './lib';
+import { useState, type FormEvent, type ReactNode } from 'react';
+import { Badge, Dialog, Field, Table, View, day, label, money, post, put, useAction, useAsk, useResource, when } from './lib';
+import { Bars, Facts, Fig, PairBars, Panel, PeriodFilter, PeriodNote, Switch, Tabs, periodQuery, usePeriod, type PeriodValue } from './analytics/charts';
 
-// DEV-040: Billing tab v1. Owner: everything. Manager: read-only balances
-// and payment states (D-11), no history, no export, no actions. Staff and
-// clients never reach this section (the server answers 403 as well).
+// Billing (master brief §12): Overview, Client billing, Expenses, Services
+// & pricing and Financial forecast. Owner: everything. Manager: read-only
+// balances and payment states (D-11), no history, export, expenses,
+// forecast or actions. Staff and clients never reach this section (the
+// server answers 403 as well). The DEV-040 ledger view (balances, payments
+// with pay-link rotate/revoke, reconciliation queue, history) lives in
+// Client billing, unchanged.
 //
 // There is deliberately no "mark paid" and no refund button: payments are
 // marked paid only by a signed Stripe event, and refunds are issued in the
@@ -29,7 +34,9 @@ async function download(view: 'ledger' | 'installments') {
   URL.revokeObjectURL(url);
 }
 
-export function Billing() {
+/** Client billing ledger (DEV-040, unchanged behaviour): balances,
+ *  payments with rotate/revoke, the reconciliation queue and history. */
+function BillingLedger() {
   const [r, reload] = useResource<any>('/api/billing');
   const [q, reloadQ] = useResource<any>('/api/billing/reconciliation');
   const a = useAction();
@@ -41,26 +48,15 @@ export function Billing() {
     <View r={r} retry={reload}>
       {(d) => (
         <div className="grid">
-          <section className="card wide" aria-labelledby="bl-mode">
-            <h2 id="bl-mode">Payments mode</h2>
-            <p className="row wrap">
-              <Badge v={d.mode} /> <span>{MODE_TEXT[d.mode] ?? d.mode}{d.paused ? ' · paused: no new pay links or checkouts' : ''}</span>
-            </p>
-            <p className="muted small">Amounts come only from the ledger and signed Stripe events. There is no “mark paid” here, and no refund button: refunds are issued in the Stripe Dashboard and arrive by webhook.</p>
-            {d.canExport ? (
-              <div className="row wrap">
-                <button type="button" className="secondary" disabled={a.busy} onClick={() => void a.run(() => download('ledger'), 'Ledger CSV downloaded. The export is recorded in the audit log.')}>Export ledger (CSV)</button>
-                <button type="button" className="secondary" disabled={a.busy} onClick={() => void a.run(() => download('installments'), 'Payments CSV downloaded. The export is recorded in the audit log.')}>Export payments (CSV)</button>
-              </div>
-            ) : <p className="muted small">Read-only view. Exports and actions are for the owner.</p>}
-            {a.node}
-            {link ? (
+          {link ? (
+            <section className="card wide" aria-labelledby="bl-link">
+              <h2 id="bl-link">New pay link</h2>
               <Field label="New pay link (shown once)" hint={`Expires ${day(link.expiresAt)}. Earlier links for this payment no longer work. Send it only to the client.`}>
                 <input readOnly value={link.url} onFocus={(x) => x.currentTarget.select()} />
               </Field>
-            ) : null}
-          </section>
-
+            </section>
+          ) : null}
+          {a.node ? <div className="wide">{a.node}</div> : null}
           <section className="card wide" aria-labelledby="bl-bal">
             <h2 id="bl-bal">Balances by engagement</h2>
             <Table empty="No billing schedules yet. A schedule starts when a client signs." rows={d.balances} cols={[
@@ -145,3 +141,300 @@ export function Billing() {
     </View>
   );
 }
+
+type Role = 'owner' | 'manager' | 'staff' | 'client';
+const usd = (n: number | string) => money(n, 'usd');
+const TABS = [
+  { key: 'overview', label: 'Overview' },
+  { key: 'clients', label: 'Client billing' },
+  { key: 'expenses', label: 'Expenses' },
+  { key: 'pricing', label: 'Services & pricing' },
+  { key: 'forecast', label: 'Financial forecast' },
+];
+
+export function Billing({ rest = [], role = 'owner' }: { rest?: string[]; role?: Role }) {
+  const owner = role === 'owner';
+  const tabs = owner ? TABS : TABS.filter((t) => t.key !== 'expenses' && t.key !== 'forecast');
+  const tab = tabs.some((t) => t.key === rest[0]) || ['expenses', 'forecast'].includes(rest[0] ?? '') ? rest[0] : 'overview';
+  return (
+    <div className="an-page">
+      <Tabs base="/app/billing" tabs={tabs} current={tab} />
+      {tab === 'overview' ? <Overview owner={owner} />
+        : tab === 'clients' ? <ClientBilling />
+          : tab === 'expenses' ? <Expenses />
+            : tab === 'pricing' ? <Pricing owner={owner} />
+              : <Forecast />}
+    </div>
+  );
+}
+
+// ── Overview ─────────────────────────────────────────────────────────────
+function Overview({ owner }: { owner: boolean }) {
+  const [period, setPeriod] = usePeriod('30');
+  const [r, reload] = useResource<any>(`/api/billing/summary?${periodQuery(period)}`);
+  const a = useAction();
+  return (
+    <>
+      <PeriodFilter value={period} onChange={setPeriod} />
+      <View r={r} retry={reload}>
+        {(d) => (
+          <div className="an-grid">
+            <Panel title="Cash and recurring revenue" support="Cash is the net of every payment, refund and dispute entry in the ledger. Amounts come only from the ledger and signed Stripe events.">
+              <PeriodNote period={d.period} />
+              <Facts rows={[
+                ['Cash collected', usd(d.cashCollected.net_minor), `${usd(d.cashCollected.payments_minor)} paid · ${usd(d.cashCollected.refunds_minor)} refunded · ${usd(d.cashCollected.disputes_minor)} disputes`],
+                ['Monthly recurring revenue', <Fig key="mrr" f={d.mrr} fmt={usd} />, d.mrr.plans ? `${d.mrr.plans} active recurring plans` : undefined],
+                ['Outstanding (due now)', usd(d.outstanding.total_minor), `${d.outstanding.count} payments`],
+                ['Upcoming (next 30 days)', usd(d.upcoming.total_minor), `${d.upcoming.count} payments`],
+                ['Open reconciliation items', String(d.openReconciliation), d.openReconciliation ? 'Resolve them in Client billing.' : undefined],
+              ]} />
+            </Panel>
+            <Panel title="Payments mode" support="There is no “mark paid” here, and no refund button: refunds are issued in the Stripe Dashboard and arrive by webhook.">
+              <p className="row wrap"><Badge v={d.mode} /> <span>{MODE_TEXT[d.mode] ?? d.mode}{d.paused ? ' · paused: no new pay links or checkouts' : ''}</span></p>
+              <p className="an-note">Figures below are {d.reportedMode === 'live' ? 'live payments' : 'test payments'}; test and live money are never added together.</p>
+              {d.canExport && owner ? (
+                <div className="an-actions">
+                  <button type="button" className="secondary" disabled={a.busy} onClick={() => void a.run(() => download('ledger'), 'Ledger CSV downloaded. The export is recorded in the audit log.')}>Export ledger (CSV)</button>
+                  <button type="button" className="secondary" disabled={a.busy} onClick={() => void a.run(() => download('installments'), 'Payments CSV downloaded. The export is recorded in the audit log.')}>Export payments (CSV)</button>
+                </div>
+              ) : <p className="an-note">Read-only view. Exports and actions are for the owner.</p>}
+              {a.node}
+            </Panel>
+            <Panel title="Cash collected by month" support="The last six months, in the business time zone.">
+              <Bars caption="Net cash collected per month" columns={['Month', 'Cash collected']} empty="No payments yet."
+                rows={d.collectedByMonth.some((m: any) => m.net_minor) ? d.collectedByMonth.map((m: any) => ({ label: m.month, value: m.net_minor, display: usd(m.net_minor) })) : []} />
+            </Panel>
+            <Panel title="Due now and upcoming" support="Unpaid installments due now, then those due in the next 30 days.">
+              <Table empty="Nothing is due." rows={[...d.outstanding.rows, ...d.upcoming.rows]} cols={[
+                ['Payment', (i) => <>{i.client_name} · {i.engagement_title}<span className="an-sub">#{i.sequence} · due {day(i.due_at)}</span></>],
+                ['Amount', (i) => usd(i.amount_minor)], ['Status', (i) => <Badge v={new Date(i.due_at) <= new Date() ? 'overdue' : i.status} />],
+              ]} />
+            </Panel>
+          </div>
+        )}
+      </View>
+    </>
+  );
+}
+
+// ── Client billing ───────────────────────────────────────────────────────
+function ClientBilling() {
+  const [r, reload] = useResource<any>('/api/billing/clients');
+  return (
+    <>
+    <div className="an-grid">
+      <Panel title="Contracts, plans and schedules" wide support="Per client: agreements, recurring service plans and billing schedules with what has been paid (ledger) and what is still owed.">
+        <View r={r} retry={reload}>
+          {(d) => (
+            <Table empty="No client has a contract or billing schedule yet. A schedule starts when a client signs." rows={d.clients} cols={[
+              ['Client', (c) => c.name],
+              ['Contracts', (c) => c.contracts.length ? c.contracts.map((x: any) => <span key={x.id} className="an-sub">{x.engagement} v{x.version}: {label(x.status)}{x.environment !== 'live' ? ` (${x.environment})` : ''}</span>) : '—'],
+              ['Plans', (c) => c.plans.length ? c.plans.map((x: any) => <span key={x.id} className="an-sub">{label(x.cadence)} · {label(x.status)}{x.billed ? '' : ' · not billed'}</span>) : '—'],
+              ['Schedules', (c) => c.schedules.length ? c.schedules.map((x: any) => (
+                <span key={x.id} className="an-sub">{x.engagement}: {money(x.total_minor, x.currency)} · paid {money(x.paid_minor, x.currency)} · owed {money(x.owed_minor, x.currency)} · {x.installments} installments{x.livemode ? '' : ' · test'}</span>
+              )) : '—'],
+            ]} />
+          )}
+        </View>
+      </Panel>
+    </div>
+    <BillingLedger />
+    </>
+  );
+}
+
+// ── Expenses (owner only) ────────────────────────────────────────────────
+const CATEGORIES = ['software', 'ai', 'infrastructure', 'team', 'contractor', 'advertising'];
+const CAT_LABEL: Record<string, string> = { software: 'Software', ai: 'AI', infrastructure: 'Infrastructure', team: 'Team', contractor: 'Contractor', advertising: 'Advertising' };
+const ALLOC_LABEL: Record<string, string> = { overhead: 'Overhead (shared)', acquisition: 'Acquisition (our own marketing and sales)', client: 'One client', service: 'One service' };
+
+function Expenses() {
+  const [period, setPeriod] = usePeriod('90');
+  const [voided, setVoided] = useState(false);
+  const [r, reload] = useResource<any>(`/api/billing/expenses?${periodQuery(period)}${voided ? '&includeVoided=true' : ''}`);
+  const [edit, setEdit] = useState<any | null>(null);
+  const a = useAction();
+  const ask = useAsk();
+  return (
+    <>
+      <PeriodFilter value={period} onChange={setPeriod}>
+        <button type="button" className="secondary sm" aria-pressed={voided} onClick={() => setVoided(!voided)}>{voided ? 'Hide voided' : 'Show voided'}</button>
+      </PeriodFilter>
+      <View r={r} retry={reload}>
+        {(d) => (
+          <div className="an-grid">
+            <Panel title="Expenses" support="Your own bookkeeping entries. An expense is a record, not a payment: nothing here charges, pays or refunds anyone. A mistaken entry is voided with a reason, never deleted.">
+              <PeriodNote period={d.period} />
+              <Facts rows={[
+                ['Operating expenses', usd(d.totals.operating_minor)],
+                ['Client ad funds (kept separate)', usd(d.totals.client_ad_funds_minor), 'Not our expense and not our revenue'],
+              ]} />
+              <div className="an-actions"><button type="button" onClick={() => setEdit({})}>Add expense</button></div>
+              {a.node}
+            </Panel>
+            <Panel title="By category" support="Operating expenses in the period (client ad funds excluded).">
+              <Bars caption="Expenses by category" columns={['Category', 'Amount']} empty="No expenses recorded in this period."
+                rows={d.byCategory.filter((c: any) => c.total_minor).map((c: any) => ({ label: CAT_LABEL[c.category], value: c.total_minor, display: usd(c.total_minor) }))} />
+            </Panel>
+            <Panel title="Entries" wide>
+              <Table empty="No expenses recorded in this period." rows={d.rows} cols={[
+                ['Date', (x) => x.incurred_on], ['Expense', (x) => <>{x.description}<span className="an-sub">{CAT_LABEL[x.category]}{x.vendor ? ` · ${x.vendor}` : ''}{x.recurrence !== 'none' ? ` · repeats ${x.recurrence}` : ''}</span></>],
+                ['Amount', (x) => usd(x.amount_minor)],
+                ['Belongs to', (x) => <>{x.allocation === 'client' ? x.client_name : x.allocation === 'service' ? x.service_code : label(x.allocation)}{x.channel ? <span className="an-sub">channel {label(x.channel)}</span> : null}{x.client_ad_funds ? <span className="an-sub">client ad funds</span> : null}</>],
+                ['', (x) => x.voided_at ? <span className="an-na">Voided: {x.void_reason}</span> : (
+                  <div className="an-actions">
+                    <button type="button" className="secondary sm" aria-label={`Edit: ${x.description}`} onClick={() => setEdit(x)}>Edit</button>
+                    <button type="button" className="secondary sm" aria-label={`Void: ${x.description}`} disabled={a.busy} onClick={() => void (async () => {
+                      const v = await ask.ask({ title: 'Void this expense', body: 'It stays in the record, marked void, and no longer counts. Nothing is paid or refunded.', fields: [{ name: 'reason', label: 'Reason (recorded)', type: 'textarea', required: true }], confirmLabel: 'Void expense', danger: true });
+                      if (v) await a.run(async () => { await post(`/api/billing/expenses/${x.id}/void`, { reason: v.reason }); reload(); }, 'Expense voided.');
+                    })()}>Void</button>
+                  </div>
+                )],
+              ]} />
+            </Panel>
+            <ExpenseForm row={edit} clients={d.clients} onClose={() => setEdit(null)} onSaved={(msg) => { setEdit(null); a.setMsg({ ok: true, text: msg }); reload(); }} />
+            {ask.node}
+          </div>
+        )}
+      </View>
+    </>
+  );
+}
+
+function ExpenseForm({ row, clients, onClose, onSaved }: { row: any | null; clients: Array<{ id: string; name: string }>; onClose: () => void; onSaved: (msg: string) => void }) {
+  return row ? <ExpenseFormOpen key={row.id ?? 'new'} row={row} clients={clients} onClose={onClose} onSaved={onSaved} /> : null;
+}
+function ExpenseFormOpen({ row, clients, onClose, onSaved }: { row: any; clients: Array<{ id: string; name: string }>; onClose: () => void; onSaved: (msg: string) => void }) {
+  const [f, setF] = useState({
+    category: row.category ?? 'software', description: row.description ?? '', vendor: row.vendor ?? '', amount: row.amount_minor ? (Number(row.amount_minor) / 100).toFixed(2) : '',
+    incurredOn: row.incurred_on ?? new Date().toISOString().slice(0, 10), recurrence: row.recurrence ?? 'none', allocation: row.allocation ?? 'overhead', clientId: row.client_id ?? '',
+    serviceCode: row.service_code ?? '', channel: row.channel ?? '', clientAdFunds: Boolean(row.client_ad_funds), note: row.note ?? '',
+  });
+  const a = useAction();
+  const set = (k: keyof typeof f) => (e: { target: { value: string } }) => setF({ ...f, [k]: e.target.value });
+  const submit = (e: FormEvent) => {
+    e.preventDefault();
+    // Dollars and cents typed by the owner become whole cents (minor units).
+    const m = /^\d{1,9}(\.\d{1,2})?$/.exec(f.amount.trim());
+    if (!m) { a.setMsg({ ok: false, text: 'Enter the amount in dollars, for example 49.99.' }); return; }
+    const [whole, cents = ''] = f.amount.trim().split('.');
+    const body = {
+      category: f.category, description: f.description, vendor: f.vendor || null, amountMinor: Number(whole) * 100 + Number(cents.padEnd(2, '0')), incurredOn: f.incurredOn, recurrence: f.recurrence,
+      allocation: f.allocation, clientId: f.allocation === 'client' ? f.clientId || null : null, serviceCode: f.allocation === 'service' ? f.serviceCode.trim().toUpperCase() || null : null,
+      channel: f.channel.trim() ? f.channel.trim().toLowerCase().replace(/[^a-z0-9_]+/g, '_') : null, clientAdFunds: f.allocation === 'client' && f.clientAdFunds, note: f.note || null,
+    };
+    void a.run(async () => {
+      if (row.id) await put(`/api/billing/expenses/${row.id}`, { ...body, version: row.version });
+      else await post('/api/billing/expenses', body);
+      onSaved(row.id ? 'Expense updated.' : 'Expense recorded.');
+    });
+  };
+  return (
+    <Dialog open title={row.id ? 'Edit expense' : 'Add expense'} onClose={onClose}>
+      <form className="an-form two" onSubmit={submit}>
+        <Field label="Category"><select value={f.category} onChange={set('category')}>{CATEGORIES.map((c) => <option key={c} value={c}>{CAT_LABEL[c]}</option>)}</select></Field>
+        <Field label="Amount (USD)"><input required inputMode="decimal" value={f.amount} onChange={set('amount')} placeholder="0.00" /></Field>
+        <div className="full"><Field label="Description"><input required maxLength={300} value={f.description} onChange={set('description')} /></Field></div>
+        <Field label="Vendor (optional)"><input maxLength={200} value={f.vendor} onChange={set('vendor')} /></Field>
+        <Field label="Date"><input required type="date" value={f.incurredOn} onChange={set('incurredOn')} /></Field>
+        <Field label="Repeats (for the forecast)"><select value={f.recurrence} onChange={set('recurrence')}><option value="none">Does not repeat</option><option value="monthly">Monthly</option><option value="yearly">Yearly</option></select></Field>
+        <Field label="Belongs to"><select value={f.allocation} onChange={set('allocation')}>{Object.entries(ALLOC_LABEL).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></Field>
+        {f.allocation === 'client' ? (
+          <>
+            <Field label="Client"><select required value={f.clientId} onChange={set('clientId')}><option value="">Choose a client</option>{clients.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select></Field>
+            <div className="full">
+              <Switch checked={f.clientAdFunds} label="Client ad funds (money held for this client’s own ads; kept out of profit)" onChange={(v) => setF({ ...f, clientAdFunds: v })} />
+            </div>
+          </>
+        ) : null}
+        {f.allocation === 'service' ? <Field label="Service code (from the catalog)"><input required value={f.serviceCode} onChange={set('serviceCode')} placeholder="WEB-BUILD" /></Field> : null}
+        {f.allocation === 'acquisition' ? <Field label="Channel (optional)" hint="For example prospecting, referral or website_audit."><input value={f.channel} onChange={set('channel')} /></Field> : null}
+        <div className="full"><Field label="Note (optional)"><textarea rows={2} maxLength={2000} value={f.note} onChange={set('note')} /></Field></div>
+        <div className="an-actions full"><button type="submit" disabled={a.busy}>{row.id ? 'Save changes' : 'Record expense'}</button><button type="button" className="secondary" onClick={onClose}>Cancel</button></div>
+        <div className="full">{a.node}</div>
+      </form>
+    </Dialog>
+  );
+}
+
+// ── Services & pricing ───────────────────────────────────────────────────
+const mins = (a: number | null, b: number | null) => (a == null && b == null ? '—' : `${Math.round((a ?? b)! / 60)}–${Math.round((b ?? a)! / 60)} h`);
+const range = (v: any) => (!v ? '—' : v.price_min_minor == null && v.price_max_minor == null ? 'No price' : v.price_max_minor != null && v.price_max_minor !== v.price_min_minor && v.price_min_minor != null
+  ? `${money(v.price_min_minor, v.currency)}–${money(v.price_max_minor, v.currency)}` : money(v.price_min_minor ?? v.price_max_minor, v.currency));
+
+function Pricing({ owner }: { owner: boolean }) {
+  const [r, reload] = useResource<any>('/api/billing/pricing');
+  const a = useAction();
+  const ask = useAsk();
+  return (
+    <View r={r} retry={reload}>
+      {(d) => (
+        <div className="an-grid">
+          <Panel title="Services & pricing" wide support="Prices come from the service catalog. A price change is a new version that the owner approves; it applies only to proposals priced after approval. Proposals, agreements and payments already made keep their own amounts.">
+            <Bars caption="Estimated margin per service (approved price less cost estimate)" columns={['Service', 'Estimated margin']} empty="No approved service with a price and a cost estimate yet."
+              rows={d.items.filter((x: any) => x.estimated_margin.value !== null).map((x: any) => ({ label: `${x.code} ${x.name}`, value: x.estimated_margin.value, display: usd(x.estimated_margin.value), note: `${x.estimated_margin.percent}%` }))} />
+            <Table empty="The catalog is empty. Services are added to the catalog first (owner catalog import or Studio)." rows={d.items} cols={[
+              ['Service', (x) => <>{x.code} · {x.name}<span className="an-sub">{x.family}{x.active ? '' : ' · retired'}</span></>],
+              ['Approved price', (x) => x.approved ? <>{range(x.approved)}<span className="an-sub">v{x.approved.version} · approved {day(x.approved.approved_at)}</span></> : <span className="an-na">Not approved</span>],
+              ['Cost estimate', (x) => x.approved?.cost_estimate_minor != null ? usd(x.approved.cost_estimate_minor) : '—'],
+              ['Estimated margin', (x) => <Fig f={x.estimated_margin} fmt={(n) => `${usd(n)} (${x.estimated_margin.percent}%)`} />],
+              ['Delivery estimate', (x) => mins(x.approved?.time_min_minutes ?? null, x.approved?.time_max_minutes ?? null)],
+              ['Contracted', (x) => x.contracted.proposals ? <>{usd(x.contracted.minor)}<span className="an-sub">{x.contracted.proposals} accepted proposals</span></> : '—'],
+              ...(d.showsCosts ? [['Recorded direct cost', (x: any) => x.direct_cost?.minor ? usd(x.direct_cost.minor) : '—']] as Array<[string, (x: any) => ReactNode]> : []),
+              ['Pending change', (x) => x.draft ? <>{range(x.draft)}<span className="an-sub">v{x.draft.version} draft · {owner ? 'approve it in Overview → approvals' : 'waiting for the owner'}</span></> : (
+                x.active ? <button type="button" className="secondary sm" aria-label={`Propose a new price: ${x.code}`} disabled={a.busy} onClick={() => void (async () => {
+                  const v = await ask.ask({ title: `New price for ${x.code}`, body: 'This creates a new version for the owner to approve. It never changes existing proposals, agreements or payments.', fields: [
+                    { name: 'price', label: 'Price (USD)', type: 'number', required: true, min: 0, initial: x.approved?.price_min_minor != null ? Number(x.approved.price_min_minor) / 100 : '' },
+                    { name: 'cost', label: 'Cost estimate (USD, optional)', type: 'number', min: 0, initial: x.approved?.cost_estimate_minor != null ? Number(x.approved.cost_estimate_minor) / 100 : '' }], confirmLabel: 'Send for approval' });
+                  if (!v) return;
+                  await a.run(async () => {
+                    const price = Math.round(Number(v.price) * 100);
+                    const cost = String(v.cost) === '' || Number.isNaN(Number(v.cost)) ? null : Math.round(Number(v.cost) * 100);
+                    const nv = await post<{ id: string }>(`/api/catalog/items/${x.id}/versions`, { priceMinMinor: price, priceMaxMinor: price, ...(cost === null ? {} : { costEstimateMinor: cost }) });
+                    await post(`/api/catalog/versions/${nv.id}/submit`, {});
+                    reload();
+                  }, 'New price sent for the owner’s approval.');
+                })()}>Propose new price</button> : '—'
+              )],
+            ]} />
+            {a.node}
+            {ask.node}
+          </Panel>
+        </div>
+      )}
+    </View>
+  );
+}
+
+// ── Financial forecast (owner only) ──────────────────────────────────────
+function Forecast() {
+  const [r, reload] = useResource<any>('/api/billing/forecast');
+  return (
+    <View r={r} retry={reload}>
+      {(d) => (
+        <div className="an-grid">
+          <Panel title="Money in: projected and actual" support={`Projected is what was scheduled to fall due each month; actual is net cash collected (ledger). Months in ${d.timezone}; ${d.reportedMode} payments.`}>
+            <PairBars caption="Money in per month" series={['Projected (scheduled)', 'Actual (collected)']}
+              rows={d.months.map((m: MonthRow) => ({ label: m.current ? `${m.month} (now)` : m.month, a: m.projected_in_minor, b: m.actual_in_minor, fa: usd(m.projected_in_minor), fb: m.actual_in_minor === null ? '—' : usd(m.actual_in_minor) }))} />
+          </Panel>
+          <Panel title="Money out: projected and actual" support="Projected repeats monthly and yearly expenses from their own month; actual is what was recorded.">
+            <PairBars caption="Money out per month" series={['Projected', 'Actual (recorded)']}
+              rows={d.months.map((m: MonthRow) => ({ label: m.current ? `${m.month} (now)` : m.month, a: m.projected_out_minor, b: m.actual_out_minor, fa: usd(m.projected_out_minor), fb: m.actual_out_minor === null ? '—' : usd(m.actual_out_minor) }))} />
+          </Panel>
+          <Panel title="Cash-flow scenarios" wide support={<>Net cash flow over the next six months from money still owed and projected expenses. Overdue now: {usd(d.overdue_minor)}. Starting balance: <Fig f={d.startingBalance} fmt={usd} /></>}>
+            {d.scenarios.map((s: any) => (
+              <div key={s.key}>
+                <h3>{s.label}</h3>
+                {s.rows ? (
+                  <Bars caption={`Running total: ${s.label}`} columns={['Month', 'Running total']} rows={s.rows.map((x: any) => ({ label: x.month, value: x.cumulative, display: usd(x.cumulative), note: `in ${usd(x.inflow)} · out ${usd(x.outflow)}` }))} />
+                ) : <p className="an-empty">Not available: {s.reason}</p>}
+              </div>
+            ))}
+          </Panel>
+        </div>
+      )}
+    </View>
+  );
+}
+interface MonthRow { month: string; current: boolean; projected_in_minor: number; actual_in_minor: number | null; projected_out_minor: number; actual_out_minor: number | null }
+export type { PeriodValue };
