@@ -167,11 +167,27 @@ Human and agent identities are separate tables and separate principal kinds; aud
 | | Rotate or revoke a pay link from Billing (`/api/billing/installments/:id/pay-link/rotate`, `…/revoke`; reuses the pay-link functions; audited) | step-up | — | — | billing-tab, browser |
 | | Issue or revoke a pay link from the client record (`POST /api/installments/:id/pay-link`, `…/pay-link/revoke`; D-42: owner only, the same as the Billing tab; the button shows only for the owner) | ✓ | — (403) | — | pay-links |
 | | Export ledger or payments CSV (`POST /api/billing/export`; integers of minor units plus currency; formula cells escaped; audited) | step-up | — | — | billing-tab |
+| | Billing v2 Overview (`GET /api/billing/summary`): cash collected, MRR, outstanding, upcoming 30 days, cash by month | ✓ | ✓ (read-only) | — (403, denial audited) | analytics-billing, browser-analytics |
+| | Billing v2 Client billing (`GET /api/billing/clients`): contracts, service plans, schedules per client | ✓ | ✓ (read-only) | — (403) | analytics-billing, browser-analytics |
+| | Services & pricing (`GET /api/billing/pricing`): versions, delivery estimates, estimated margins; direct cost shown to the owner only. New prices are proposed as catalog versions (D-28, owner approval, future-only) | ✓ | ✓ (read-only, no costs) | — (403) | analytics-billing, browser-analytics |
+| | Expenses (`GET/POST /api/billing/expenses`, `PUT /api/billing/expenses/:id` with version, `POST …/:id/void`): bookkeeping only, minor units, void not delete, every write audited (`expense.create/update/void`) | ✓ | — (403, denial audited) | — (403) | analytics-billing, browser-analytics |
+| | Financial forecast (`GET /api/billing/forecast`): projected vs actual cash, scenarios (audited `billing.forecast`) | ✓ | — (403, denial audited) | — (403) | analytics-billing, browser-analytics |
+| | Charge, refund or move money from Billing v2 | — | — | — | none: no such route; amounts typed in the browser never reach Stripe |
+| Proposals (G3) | Option cost and margin (`GET /api/proposals/:id/costs`): internal estimated delivery cost per option (owner-set, else the catalog estimate), margin and margin %. Not part of the proposal row, its content hash, the commercial panel, approvals, portal, pay links or agreements | ✓ | — (403, denial audited `proposal.costs`) | — (403) | g3, browser-g3 |
+| | Set an option's cost (`PUT /api/proposals/:id/costs/:option`, version-checked, audited `proposal.cost_set` with from/to; no money moves, approval flow unchanged) | ✓ | — (403, audited) | — (403) | g3, browser-g3 |
+| Leads (G3) | Record a contact attempt on a lead (`POST /api/leads/:id/contact-attempts`, append-only, audited `lead.contact_attempt`; nothing is sent) and list them | ✓ | ✓ | — (403) | g3 |
 
 
 | Scaling Map | Company map (`GET /api/scaling-map`): phase and stage counts, bottlenecks, pending approvals, integrations not live (read-only) | ✓ | ✓ | scoped (only their companies; approvals without a company hidden) | scalingmap, browser |
 | | Client map (`GET /api/clients/:id/scaling-map`): journey, gates, blockers, milestones, approvals (read-only) | ✓ | ✓ | scoped (404 otherwise) | scalingmap, browser |
+| | Project Scaling Map delivery targets (in `GET /api/studio/projects/:id/map` header): on track / at risk / late from real tasks | ✓ | ✓ | scoped (read only) | g3, browser-g3 |
+| | Set, adjust or clear a delivery target (`PUT /api/studio/projects/:id/targets`, version-checked, audited `delivery_target.set` / `.clear`) | ✓ | ✓ | — (403, denial audited) | g3, browser-g3 |
 | Analytics | Funnel, sources, latency, billing, agents, operations | ✓ | ✓ | — | lifecycle (E02), browser |
+| | Made by Marq (`GET /api/analytics/agency`): calls funnel, rates, conversion by group, channels, recommendations, cash collected | ✓ | ✓ (acquisition spend and CAC shown as "Owner only") | — (403, denial audited) | analytics-billing, browser-analytics |
+| | Client growth (`GET /api/analytics/growth`, `…/growth/clients/:id`): portfolio and per-client score with evidence | ✓ | ✓ | — (403) | analytics-billing, browser-analytics |
+| | Client growth writes: scope switch (`PUT …/scope`, reason required to turn off), new metric, reading (append-only), archive metric; each audited `growth.*` | ✓ | ✓ | — (403) | analytics-billing, browser-analytics |
+| | AI workforce (`GET /api/analytics/workforce`): verified tasks, first-pass acceptance, corrections, reliability, cost per verified task, per agent | ✓ | ✓ | — (403) | analytics-billing, browser-analytics |
+| | Profitability (`GET /api/analytics/profitability`): recognized revenue, collected cash, expenses, operating profit before tax, contribution margins (audited `analytics.profitability`) | ✓ | — (403 "Only the owner can do this.", denial audited) | — (403) | analytics-billing, browser-analytics |
 | | Replay a dead-lettered job | ✓ | — | — | outbox-crm |
 | Home (`/app/home`, Dec 11 design) | Dashboard (`GET /api/dashboard`): active clients, calls due, attention, workforce, activity, schedule, projects | ✓ | ✓ | scoped (their companies; only their own finished tasks in activity) | dashboard, browser-home |
 | | New leads and revenue month to date on the dashboard | ✓ | ✓ | — (shown as "—" with a reason) | dashboard, browser-home |

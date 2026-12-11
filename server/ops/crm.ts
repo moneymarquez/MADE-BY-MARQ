@@ -552,14 +552,22 @@ export async function importApply(ctx: Ctx, batchId: string) {
 export async function importRollback(ctx: Ctx, batchId: string) {
   return tx(ctx.db, async (c) => {
     const m = await requireOwnerStepUp(ctx, c, 'import.rollback');
-    const touched = await one<{ n: number }>(c, `select count(*)::int as n from ops.leads where import_batch_id=$1 and (client_id is not null or status='converted')`, [batchId]);
+    const org = m.organizationId;
+    // The batch must belong to the caller's organization; every statement below is scoped to it too.
+    const batch = await one<{ id: string }>(c, `select id from ops.import_batches where id=$1 and organization_id=$2 for update`, [batchId, org]);
+    if (!batch) throw notFound('import batch');
+    // Lock the batch's leads so a contact attempt cannot be recorded between the checks and the delete.
+    await c.query(`select id from ops.leads where import_batch_id=$1 and organization_id=$2 for update`, [batchId, org]);
+    const touched = await one<{ n: number }>(c, `select count(*)::int as n from ops.leads where import_batch_id=$1 and organization_id=$2 and (client_id is not null or status='converted')`, [batchId, org]);
     if (touched!.n > 0) throw conflict('in_use', `${touched!.n} imported leads were already converted; roll those back by hand.`);
-    await c.query(`delete from ops.attributions where lead_id in (select id from ops.leads where import_batch_id=$1)`, [batchId]);
-    await c.query(`update ops.leads set duplicate_of = null where duplicate_of in (select id from ops.leads where import_batch_id=$1)`, [batchId]);
-    await c.query(`delete from ops.domain_events where organization_id=$2 and dedupe_key in (select 'lead:' || id from ops.leads where import_batch_id=$1)`, [batchId, m.organizationId]);
-    const r = await c.query(`delete from ops.leads where import_batch_id=$1 and organization_id=$2`, [batchId, m.organizationId]);
-    await c.query(`delete from ops.external_id_map where import_batch_id=$1`, [batchId]);
-    await c.query(`update ops.import_batches set status='rejected' where id=$1`, [batchId]);
+    const contacted = await one<{ n: number }>(c, `select count(distinct a.lead_id)::int as n from ops.lead_contact_attempts a join ops.leads l on l.id=a.lead_id and l.organization_id=a.organization_id where l.import_batch_id=$1 and l.organization_id=$2`, [batchId, org]);
+    if (contacted!.n > 0) throw conflict('in_use', `${contacted!.n} imported leads already have recorded contact attempts, which are kept permanently; this import can no longer be rolled back.`);
+    await c.query(`delete from ops.attributions where lead_id in (select id from ops.leads where import_batch_id=$1 and organization_id=$2)`, [batchId, org]);
+    await c.query(`update ops.leads set duplicate_of = null where organization_id=$2 and duplicate_of in (select id from ops.leads where import_batch_id=$1 and organization_id=$2)`, [batchId, org]);
+    await c.query(`delete from ops.domain_events where organization_id=$2 and dedupe_key in (select 'lead:' || id from ops.leads where import_batch_id=$1 and organization_id=$2)`, [batchId, org]);
+    const r = await c.query(`delete from ops.leads where import_batch_id=$1 and organization_id=$2`, [batchId, org]);
+    await c.query(`delete from ops.external_id_map where import_batch_id=$1 and organization_id=$2`, [batchId, org]);
+    await c.query(`update ops.import_batches set status='rejected' where id=$1 and organization_id=$2`, [batchId, org]);
     await audit(c, ctx, { action: 'import.rollback', subjectType: 'import_batch', subjectId: batchId, outcome: 'succeeded', metadata: { removed: r.rowCount } });
     return { removed: r.rowCount };
   });

@@ -335,7 +335,8 @@ export const label = (s: string) => s.replace(/_/g, ' ');
 export function Table({ cols, rows, empty, emptyState }: { cols: Array<[string, (r: any) => ReactNode]>; rows: any[]; empty: string; emptyState?: ReactNode }) {
   if (!rows.length) return emptyState ? <>{emptyState}</> : <Empty title={empty} />;
   return (
-    <div className="table-wrap">
+    // Focusable so a keyboard can scroll a table that is wider than the screen.
+    <div className="table-wrap" tabIndex={0} role="region" aria-label={`${cols.slice(0, 3).map(([h]) => h).join(', ')} table`}>
       <table>
         <thead><tr>{cols.map(([h]) => <th key={h} scope="col">{h}</th>)}</tr></thead>
         <tbody>{rows.map((r, i) => <tr key={r.id ?? i}>{cols.map(([h, f]) => <td key={h} data-label={h}>{f(r)}</td>)}</tr>)}</tbody>

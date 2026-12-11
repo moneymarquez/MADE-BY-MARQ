@@ -50,22 +50,41 @@ export function AiWorkspace({ open, onClose, initialAgentId = null }: { open: bo
     return () => { live = false; };
   }, [open, initialAgentId]);
   const close = () => { setThread(null); setGroup(false); onClose(); };
+  const wide = useWide();
   return (
-    <dialog ref={ref} className="mbm ai-sheet" aria-labelledby="ai-title" onClose={close} onCancel={(e) => { e.preventDefault(); close(); }}>
+    <dialog ref={ref} className={wide ? 'mbm ai-sheet wide' : 'mbm ai-sheet'} aria-labelledby="ai-title" onClose={close} onCancel={(e) => { e.preventDefault(); close(); }}>
       {open ? (
         <div className="ai-inner">
           <header className="ai-head">
-            {thread || group ? <button type="button" className="ai-iconbtn" onClick={() => { setThread(null); setGroup(false); }} aria-label="Back to the workspace"><Back /></button> : <span className="ai-iconbtn-gap" />}
-            <h2 id="ai-title">{thread ? 'Conversation' : group ? 'New group conversation' : 'AI workspace'}</h2>
+            {!wide && (thread || group) ? <button type="button" className="ai-iconbtn" onClick={() => { setThread(null); setGroup(false); }} aria-label="Back to the workspace"><Back /></button> : <span className="ai-iconbtn-gap" />}
+            <h2 id="ai-title">{wide ? 'AI workspace' : thread ? 'Conversation' : group ? 'New group conversation' : 'AI workspace'}</h2>
             <button type="button" className="ai-iconbtn" onClick={close} aria-label="Close the AI workspace"><Close /></button>
           </header>
-          <div className="ai-body">
-            {thread ? <Thread id={thread} /> : group ? <NewGroup onCreated={(id) => { setGroup(false); setThread(id); }} /> : <Home open={setThread} newGroup={() => setGroup(true)} />}
-          </div>
+          {wide ? (
+            // Desktop command center: conversations on the left, the open one beside them.
+            <div className="ai-split">
+              <div className="ai-body ai-pane-list"><Home open={(t) => { setGroup(false); setThread(t); }} newGroup={() => { setThread(null); setGroup(true); }} /></div>
+              <div className="ai-body ai-pane-main">
+                {thread ? <Thread key={thread} id={thread} /> : group ? <NewGroup onCreated={(id) => { setGroup(false); setThread(id); }} />
+                  : <p className="ai-sub ai-pick">Choose a conversation or an agent on the left, or start a group conversation.</p>}
+              </div>
+            </div>
+          ) : (
+            <div className="ai-body">
+              {thread ? <Thread id={thread} /> : group ? <NewGroup onCreated={(id) => { setGroup(false); setThread(id); }} /> : <Home open={setThread} newGroup={() => setGroup(true)} />}
+            </div>
+          )}
         </div>
       ) : null}
     </dialog>
   );
+}
+
+function useWide() {
+  const q = '(min-width: 1000px)';
+  const [w, setW] = useState(() => window.matchMedia(q).matches);
+  useEffect(() => { const m = window.matchMedia(q); const f = () => setW(m.matches); m.addEventListener('change', f); return () => m.removeEventListener('change', f); }, []);
+  return w;
 }
 
 function Home({ open, newGroup }: { open: (id: string) => void; newGroup: () => void }) {

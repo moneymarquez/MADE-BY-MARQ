@@ -1,0 +1,40 @@
+/* Task Desk inbox (master brief §9). Tokens from ui/home.css (.mbm). */
+.tin { font-family: var(--m-font); }
+.tin-tabs { display: flex; gap: 20px; border-bottom: 1px solid var(--m-line); margin-bottom: 20px; }
+.tin-tabs a { padding: 10px 0; margin-bottom: -1px; border-bottom: 2px solid transparent; font-weight: 600; color: var(--m-muted); }
+.mbm .tin-tabs a[aria-current='page'] { background: transparent; color: var(--m-ink); border-bottom-color: var(--m-ink); }
+.tin-seg { display: grid; grid-template-columns: repeat(3, 1fr); gap: 2px; padding: 2px; border-radius: 12px; background: #f1f1f3; margin-bottom: 16px; max-width: 560px; }
+.tin-seg button { min-height: 40px; border: 0; border-radius: 10px; background: transparent; font: 600 14px var(--m-font); color: var(--m-ink-2); cursor: pointer; white-space: normal; }
+.tin-seg button[aria-selected='true'] { background: #fff; color: var(--m-ink); box-shadow: 0 1px 3px rgba(0, 0, 0, .12); }
+.tin-count { display: inline-block; min-width: 20px; padding: 0 6px; border-radius: 999px; background: var(--m-gold-soft); color: var(--m-gold-ink); font-size: 12px; line-height: 20px; }
+.tin-empty { padding: 16px; border: 1px solid var(--m-line); border-radius: var(--m-radius); color: var(--m-muted); }
+.tin-list { list-style: none; margin: 0; padding: 0; border: 1px solid var(--m-line); border-radius: var(--m-radius); background: #fff; }
+.tin-item + .tin-item { border-top: 1px solid var(--m-line); }
+.tin-item summary { display: grid; grid-template-columns: 44px minmax(0, 1fr) auto; align-items: center; gap: 12px; min-height: 56px; padding: 10px 16px; cursor: pointer; list-style: none; }
+.tin-item summary::-webkit-details-marker { display: none; }
+.tin-prio { height: 6px; border-radius: 3px; background: var(--m-track); overflow: hidden; }
+.tin-prio i { display: block; height: 100%; background: var(--m-gold); }
+.tin-main { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.tin-title { font-weight: 600; font-size: 15.5px; line-height: 1.3; overflow-wrap: anywhere; }
+.tin-sub { font-size: 13.5px; color: var(--m-muted); overflow-wrap: anywhere; }
+.tin-due { font-size: 13px; color: var(--m-muted); text-align: right; }
+.tin-due.late { color: #a12a1f; font-weight: 600; }
+.tin-body { padding: 0 16px 16px 72px; }
+.tin-objective { margin: 0 0 8px; }
+.tin-facts { display: grid; gap: 6px; margin: 0 0 12px; }
+.tin-facts div { display: grid; grid-template-columns: 120px 1fr; gap: 8px; }
+.tin-facts dt { color: var(--m-muted); font-size: 13.5px; }
+.tin-facts dd { margin: 0; font-size: 14px; }
+/* "How to do this": scrolls inside itself, never takes the whole screen (§9). */
+.tin-howto { max-height: min(240px, 32vh); overflow-y: auto; padding: 12px 14px; border-radius: 12px; background: #fafafa; border: 1px solid var(--m-line); }
+.tin-howto h3 { margin: 0 0 8px; font-size: 14px; }
+.tin-howto ol { margin: 0; padding-left: 20px; display: grid; gap: 6px; font-size: 14px; }
+.tin-howto a, .tin-howto p { font-size: 14px; }
+.tin-howto a { text-decoration: underline; }
+.tin-open { display: inline-flex; align-items: center; min-height: 40px; margin-top: 12px; padding: 0 16px; border-radius: 12px; background: var(--m-ink); color: #fff !important; font-weight: 600; }
+@container main (max-width: 520px) {
+  .tin-item summary { grid-template-columns: 28px minmax(0, 1fr); }
+  .tin-due { grid-column: 2; text-align: left; }
+  .tin-body { padding-left: 16px; }
+  .tin-facts div { grid-template-columns: 1fr; gap: 2px; }
+}

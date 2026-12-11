@@ -7,8 +7,8 @@ import { fixtureTotp } from '../../server/ops/auth/idp';
 import { harness, key, TEST_DB, type Harness, type Session } from './harness';
 
 // LIE screens in a real browser (fixtures only, no network, no outreach):
-// Find Leads with a finished run, the full-screen call dialog on desktop
-// and phone, the Interested drawer with booking, Follow-ups, Scoreboard
+// Find Leads with a finished run, the calling workspace on desktop and
+// phone, the Interested drawer (meeting prep) with booking, Follow-ups, Scoreboard
 // and the prospect's questionnaire with palette swatches. axe on each.
 // Screenshots go to LIE_SHOTS (or test-results). Skips without a built
 // dist-ops, Playwright or TEST_DATABASE_URL.
@@ -49,6 +49,15 @@ const ok = (r: { status: number; body: any }, what: string) => { if (r.status !=
     await h.app.listen({ port: PORT, host: '127.0.0.1' });
     const owner = await h.user('owner@lie-ui.test', 'owner');
     caller = await h.user('caller@lie-ui.test', 'staff');
+    // §13: the LIE routes enforce dialing permissions; without a saved policy
+    // staff get the basic preset (no lead searches, no proposals), so the
+    // owner sets this caller's policy through the real API (fresh step-up).
+    await owner.stepUp();
+    ok(await owner.put(`/api/team/dialing/${caller.membershipId}`, {
+      expectedVersion: 0, scopes: { assigned_leads: true, neighborhoods: false, shared_pool: false }, dailyCallGoal: 20,
+      capabilities: { business_intelligence: true, client_showcase: true, approved_pitches: true, book_appointments: true, log_follow_ups: true, create_lead_searches: true, assign_leads: false, send_proposals: true, offer_discounts: false },
+      discountLimitPercent: null, territories: [], industries: [], campaignIds: [], clientIds: [],
+    }), 'dialing policy');
     const camp = ok(await caller.post('/api/lie/searches', { name: 'Sandy plumbers', mode: 'free_scrape', territoryMode: 'user_selected', state: 'UT', counties: ['Salt Lake'], cities: ['Sandy'], industries: ['plumbing'], problemFilters: [] }), 'campaign');
     const run = ok(await caller.post(`/api/lie/searches/${camp.id}/runs`, { file: 'sandy-fixture.ndjson', target: 10, idempotencyKey: key() }), 'run');
     for (let i = 0; i < 40; i++) { const r = await h.work(); if (!r.done && !r.retried) break; }
@@ -92,7 +101,7 @@ const ok = (r: { status: number; body: any }, what: string) => { if (r.status !=
   }
   const shot = (page: any, name: string, fullPage = false) => page.screenshot({ path: join(SHOTS, `${name}.png`), fullPage });
 
-  it('Find Leads, call dialog, drawer, follow-ups, scoreboard (three viewports)', async () => {
+  it('Find Leads, calling workspace, drawer, follow-ups, scoreboard (three viewports)', async () => {
     const ctx = await browser.newContext({ bypassCSP: true, viewport: { width: 1440, height: 900 } });
     const page = await ctx.newPage();
     await signIn(page, 'caller@lie-ui.test');
@@ -107,29 +116,27 @@ const ok = (r: { status: number; body: any }, what: string) => { if (r.status !=
       await shot(page, `find-leads-${name}`, true);
     }
 
-    // Call dialog, desktop: two columns, pinned strip, outcome bar.
+    // Calling workspace, desktop: three-column showcase, persistent outcome column.
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto(`${ORIGIN}/app/outreach/calls`);
     await page.getByRole('heading', { name: 'Call queue' }).waitFor();
     await page.getByRole('spinbutton', { name: 'Session size' }).fill('5');
     await page.getByRole('button', { name: /Start dialing 5/ }).click();
-    const dlg = page.locator('dialog.lie-call');
-    await dlg.getByText('Lead 1 of 5').waitFor();
-    await dlg.getByRole('region', { name: 'Pain points content' }).waitFor();
-    expect(await dlg.locator('.lie-col').count()).toBe(2);
-    const first = await dlg.locator('.lie-company').innerText();
-    await dlg.getByRole('region', { name: 'Notes content' }).getByRole('textbox').fill('Spoke to nobody yet');
-    await page.waitForTimeout(1200); // draft autosave
-    await axe(page, 'call dialog (desktop)');
-    await shot(page, 'call-dialog-desktop');
-    // Each panel scrolls on its own; a saved outcome advances with a clean card.
-    await dlg.getByRole('button', { name: 'No answer' }).click();
-    await dlg.getByText('Lead 2 of 5').waitFor();
-    expect(await dlg.locator('.lie-company').innerText()).not.toBe(first);
-    expect(await dlg.getByRole('region', { name: 'Notes content' }).getByRole('textbox').inputValue()).toBe('');
-    // Interested drawer with booking.
-    await dlg.getByRole('button', { name: 'Interested', exact: true }).click();
-    const drawer = dlg.getByRole('complementary', { name: 'Interested' });
+    await page.waitForURL(/\/app\/outreach\/call\/[0-9a-f-]{36}$/);
+    await page.getByText(/Prospect 1 of 5/).waitFor();
+    await page.getByRole('heading', { name: 'Pain points' }).waitFor();
+    const cols = await page.locator('.or-showcase').evaluate((el: any) => (globalThis as any).getComputedStyle(el).gridTemplateColumns.split(' ').length);
+    expect(cols).toBe(3);
+    const first = await page.locator('.or-company').innerText();
+    await axe(page, 'calling workspace (desktop)');
+    await shot(page, 'call-workspace-desktop');
+    // A saved outcome advances to a clean card.
+    await page.getByRole('button', { name: 'No answer' }).click();
+    await page.getByText(/Prospect 2 of 5/).waitFor();
+    expect(await page.locator('.or-company').innerText()).not.toBe(first);
+    // Intake and meeting prep (the Interested drawer, inline) with booking.
+    await page.getByRole('button', { name: 'Intake and meeting prep' }).click();
+    const drawer = page.getByRole('complementary', { name: 'Interested' });
     await drawer.getByRole('heading', { name: 'Booking' }).waitFor();
     await drawer.getByLabel('Name').fill('Jordan Lee');
     await drawer.getByLabel('Best email').fill('jordan@prospect.example');
@@ -142,27 +149,26 @@ const ok = (r: { status: number; body: any }, what: string) => { if (r.status !=
     await drawer.getByRole('button', { name: 'Review' }).click();
     await drawer.getByRole('button', { name: 'Confirm booking' }).waitFor();
     await axe(page, 'interested drawer (desktop)');
-    await shot(page, 'interested-drawer-desktop');
+    await shot(page, 'interested-drawer-desktop', true);
     await drawer.getByRole('button', { name: 'Confirm booking' }).click();
     await drawer.getByText('Booked.').waitFor();
     await drawer.getByText(/waits for owner approval in Deliveries/).waitFor();
     await shot(page, 'booking-status-desktop');
     await drawer.getByRole('button', { name: 'Close drawer' }).click();
-    await dlg.getByText('Lead 3 of 5').waitFor();
+    await page.getByText(/Prospect 3 of 5/).waitFor();
 
-    // Phone: one panel at a time, same outcome bar.
+    // Phone: one column, natural scroll, same tabs and outcome.
     await page.setViewportSize({ width: 390, height: 844 });
-    await dlg.getByRole('tablist', { name: 'Panels' }).waitFor();
-    expect(await dlg.locator('.lie-panel').count()).toBe(1);
-    await axe(page, 'call dialog (phone)');
-    await shot(page, 'call-dialog-phone');
-    await dlg.getByRole('tab', { name: 'Pitch' }).click();
-    await shot(page, 'call-dialog-phone-pitch');
+    expect(await page.locator('.or-showcase').evaluate((el: any) => (globalThis as any).getComputedStyle(el).gridTemplateColumns.split(' ').length)).toBe(1);
+    await axe(page, 'calling workspace (phone)');
+    await shot(page, 'call-workspace-phone', true);
+    await page.getByRole('tab', { name: 'Pitch' }).click();
+    await shot(page, 'call-workspace-phone-pitch');
     await page.setViewportSize({ width: 820, height: 1180 });
-    await shot(page, 'call-dialog-tablet');
-    await dlg.getByRole('button', { name: 'Close', exact: true }).click();
-    await page.getByRole('button', { name: 'Leave' }).click();
-    await dlg.waitFor({ state: 'detached' });
+    // The shell opens its side drawer when the viewport crosses into tablet; reload for a clean tablet view.
+    await page.reload();
+    await page.getByRole('tab', { name: 'Showcase' }).click();
+    await shot(page, 'call-workspace-tablet');
 
     for (const [name, w, hgt] of [['desktop', 1440, 900], ['phone', 390, 844]] as const) {
       await page.setViewportSize({ width: w, height: hgt });
@@ -179,8 +185,9 @@ const ok = (r: { status: number; body: any }, what: string) => { if (r.status !=
     // Reopen a follow-up's showcase without a session.
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto(`${ORIGIN}/app/outreach/follow-ups`);
-    await page.getByRole('button', { name: 'Reopen showcase' }).first().click();
-    await page.locator('dialog.lie-call').getByText('Follow-up', { exact: false }).first().waitFor();
+    await page.getByRole('link', { name: 'Reopen showcase' }).first().click();
+    await page.getByText(/Reopened lead/).waitFor();
+    await page.getByRole('heading', { name: 'Call outcome' }).waitFor();
     await ctx.close();
   }, 180_000);
 

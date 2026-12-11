@@ -7,6 +7,7 @@ import { ApiError, conflict, denied, fromPg, invalid, notFound } from './errors'
 import { newToken, normalizeEmail, sha256 } from './crypto';
 import { revokeUserSessions } from './auth/sessions';
 import { flaggedTasks } from './people';
+import { startFromInvitation, type Track } from './team-onboarding';
 
 // Team Portal: invitations (expiring, hashed, email-bound, one-time claim),
 // membership lifecycle (review_requested → active → suspended/offboarded),
@@ -20,10 +21,11 @@ export const STAFF_ONBOARDING = [
   { key: 'academy', title: 'Academy: role SOP reviewed' },
 ] as const;
 
-export async function createInvitation(ctx: Ctx, i: { email: string; role: Role; clientId?: string | null }) {
+export async function createInvitation(ctx: Ctx, i: { email: string; role: Role; clientId?: string | null; track?: Track | null; paperwork?: string[] }) {
   const email = normalizeEmail(i.email);
   if (!email) throw invalid('That email address does not look right.');
   if ((i.role === 'client') !== Boolean(i.clientId)) throw invalid('Client invitations need a company; team invitations must not have one.');
+  if (i.role === 'client' && (i.track || i.paperwork?.length)) throw invalid('Client invitations have no role track or team paperwork.');
   try {
     return await tx(ctx.db, async (c) => {
       const m = await requireOwnerStepUp(ctx, c, 'invitation.create');
@@ -32,11 +34,11 @@ export async function createInvitation(ctx: Ctx, i: { email: string; role: Role;
       const token = newToken();
       const row = await one<{ id: string; expires_at: Date }>(
         c,
-        `insert into ops.invitations (organization_id, email, role, client_id, token_hash, expires_at, created_by)
-         values ($1,$2,$3,$4,$5, now() + make_interval(hours => $6), $7) returning id, expires_at`,
-        [m.organizationId, email, i.role, i.clientId ?? null, sha256(token), ctx.cfg.inviteTtlHours, m.id],
+        `insert into ops.invitations (organization_id, email, role, client_id, token_hash, expires_at, created_by, track, paperwork)
+         values ($1,$2,$3,$4,$5, now() + make_interval(hours => $6), $7, $8, $9) returning id, expires_at`,
+        [m.organizationId, email, i.role, i.clientId ?? null, sha256(token), ctx.cfg.inviteTtlHours, m.id, i.track ?? null, [...new Set(i.paperwork ?? [])]],
       );
-      await audit(c, ctx, { action: 'invitation.create', subjectType: 'invitation', subjectId: row!.id, outcome: 'succeeded', metadata: { role: i.role, email } });
+      await audit(c, ctx, { action: 'invitation.create', subjectType: 'invitation', subjectId: row!.id, outcome: 'succeeded', metadata: { role: i.role, email, track: i.track ?? null, paperwork: i.paperwork ?? [] } });
       // The token is returned exactly once; only its hash is stored.
       return { id: row!.id, expiresAt: row!.expires_at, claimUrl: `${ctx.cfg.publicOrigin}/login#/claim/${token}` };
     });
@@ -63,11 +65,11 @@ export async function claimInvitation(ctx: Ctx, token: string) {
   if (p.aal !== 'aal2') throw new ApiError(401, 'mfa_required', 'Set up your authenticator app before accepting.');
   if (!/^[A-Za-z0-9_-]{20,100}$/.test(token)) throw invalid('That invitation link is not valid.');
   return tx(ctx.db, async (c) => {
-    const inv = await one<{ id: string; organization_id: string; email: string; role: Role; client_id: string | null; created_by: string | null; username: string | null }>(
+    const inv = await one<{ id: string; organization_id: string; email: string; role: Role; client_id: string | null; created_by: string | null; username: string | null; track: Track | null; paperwork: string[] }>(
       c,
       `update ops.invitations set claimed_at = now(), claimed_user_id = $2
         where token_hash = $1 and claimed_at is null and revoked_at is null and expires_at > now() and email = $3
-        returning id, organization_id, email, role, client_id, created_by, username`,
+        returning id, organization_id, email, role, client_id, created_by, username, track, paperwork`,
       [sha256(token), p.userId, p.email.toLowerCase()],
     );
     if (!inv) {
@@ -103,6 +105,9 @@ export async function claimInvitation(ctx: Ctx, token: string) {
       throw fromPg(err) ?? err;
     }
     await c.query(`update ops.invitations set membership_id=$2 where id=$1`, [inv.id, mem!.id]);
+    // Team invitations start the human onboarding pipeline (paperwork →
+    // profile → assessment → owner review), team-onboarding.ts.
+    if (status === 'review_requested') await startFromInvitation(c, inv.organization_id, mem!.id, inv.track, inv.paperwork ?? []);
     await audit(c, { ...ctx, principal: { ...p, membership: { id: mem!.id, organizationId: inv.organization_id, role: inv.role, status: status as 'active', clientId: inv.client_id, email: inv.email, displayName: null } } },
       { action: 'invitation.claim', subjectType: 'membership', subjectId: mem!.id, outcome: 'succeeded', organizationId: inv.organization_id, metadata: { role: inv.role, status } });
     return { membershipId: mem!.id, status, role: inv.role };
@@ -125,6 +130,15 @@ export async function setMembershipStatus(ctx: Ctx, membershipId: string, status
       if (!others!.n) throw invalid('The organization must keep at least one active owner.');
     }
     await c.query(`update ops.memberships set status=$2, status_changed_at=now(), status_changed_by=$3 where id=$1`, [target.id, status, owner.id]);
+    // Activating someone straight from review is an owner override of the
+    // onboarding pipeline: their onboarding row (if any) becomes active too,
+    // so dialing and scoped work are not left switched off by a stale stage.
+    let onboardingOverride = false;
+    if (status === 'active' && target.status === 'review_requested') {
+      onboardingOverride = Boolean((await c.query(`update ops.team_onboarding set stage='active', activated_by=$2, activated_at=now(), version=version+1, updated_at=now()
+          where membership_id=$1 and stage <> 'active'`, [target.id, owner.id])).rowCount);
+    }
+    if (status === 'offboarded') await c.query(`update ops.team_onboarding set stage='offboarded', version=version+1, updated_at=now() where membership_id=$1`, [target.id]);
     let sessions = 0;
     if (status !== 'active') {
       if (target.user_id) sessions = await revokeUserSessions(c, target.user_id, `membership ${status}`);
@@ -136,7 +150,7 @@ export async function setMembershipStatus(ctx: Ctx, membershipId: string, status
         await c.query(`update ops.invitations set revoked_at=now(), revoked_by=$2 where created_by=$1 and claimed_at is null and revoked_at is null`, [target.id, owner.id]);
       }
     }
-    await audit(c, ctx, { action: `membership.${status}`, subjectType: 'membership', subjectId: target.id, outcome: 'succeeded', metadata: { reason, sessions_revoked: sessions } });
+    await audit(c, ctx, { action: `membership.${status}`, subjectType: 'membership', subjectId: target.id, outcome: 'succeeded', metadata: { reason, sessions_revoked: sessions, ...(onboardingOverride ? { onboarding_override: true } : {}) } });
     return { ok: true, sessionsRevoked: sessions };
   });
 }

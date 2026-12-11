@@ -48,6 +48,14 @@ import * as billing from './billing';
 import * as sm from './scalingmap';
 import { registerLieRoutes } from './lie-routes';
 import { registerAiRoutes } from './ai-routes';
+import { inbox as taskInbox } from './task-inbox';
+import { registerStudioRoutes } from './studio-routes';
+import { registerQuestionnaireFlowRoutes } from './questionnaire-flow-routes';
+import { registerAnalyticsRoutes } from './analytics-routes';
+import { registerBillingRoutes } from './billing-routes';
+import { registerTeamRoutes } from './team-routes';
+import { registerPortalRoutes } from './portal-routes';
+import { registerG3Routes } from './g3-routes';
 import * as qual from './qualification';
 import { safeEqual } from './crypto';
 import { transition, blockers, nextStage, STAGES, type EngagementRow } from './lifecycle';
@@ -547,7 +555,7 @@ export async function buildOpsApp(deps: OpsAppDeps): Promise<FastifyInstance> {
 
   // ── Questionnaires (staff) ────────────────────────────────────────────
   route('GET', '/api/questionnaires', {}, (ctx) => qn.listTemplates(ctx));
-  route('POST', '/api/questionnaires', { body: z.object({ key: z.string().regex(/^[a-z0-9][a-z0-9-]{1,62}$/), name: shortText(), questions: z.array(z.object({ key: z.string().max(41), prompt: shortText(500), type: z.enum(['text', 'long', 'number', 'choice', 'contact']), category: z.string().max(80).optional(), options: z.array(z.string().max(200)).max(20).optional(), required: z.boolean().optional() })).min(1).max(80) }) },
+  route('POST', '/api/questionnaires', { body: z.object({ key: z.string().regex(/^[a-z0-9][a-z0-9-]{1,62}$/), name: shortText(), questions: z.array(z.object({ key: z.string().max(41), prompt: shortText(500), type: z.enum(['text', 'long', 'number', 'choice', 'contact', 'palette', 'upload']), category: z.string().max(80).optional(), options: z.array(z.string().max(200)).max(20).optional(), required: z.boolean().optional() })).min(1).max(80) }) },
     (ctx, { body }) => qn.createVersion(ctx, body.key, body.name, body.questions));
   route('POST', '/api/questionnaires/versions/:id/publish', { params: idParams, body: empty.optional() }, (ctx, { params }) => qn.publishVersion(ctx, params.id));
   route('POST', '/api/engagements/:id/questionnaire-links', { params: idParams, body: z.object({ contactId: uuid, versionId: uuid.optional() }) }, (ctx, { params, body }) => qn.createLink(ctx, params.id, body.contactId, body.versionId));
@@ -561,7 +569,14 @@ export async function buildOpsApp(deps: OpsAppDeps): Promise<FastifyInstance> {
   route('GET', '/api/q/:token', { params: token }, async (_ctx, { params, req }) => { guestGuard(req); return qn.guestLoad(db, params.token); });
   route('POST', '/api/q/:token/autosave', { params: token, body: z.object({ answers: z.record(z.string(), z.unknown()) }) }, async (ctx, { params, body, req }) => { guestGuard(req); return qn.guestAutosave(ctx, params.token, body.answers); });
   registerLieRoutes(route, db, guestGuard);
+  registerQuestionnaireFlowRoutes(route, db, guestGuard);
   registerAiRoutes(route, db);
+  registerStudioRoutes(route, db);
+  registerAnalyticsRoutes(route, db);
+  registerBillingRoutes(route, db);
+  registerTeamRoutes(route, db);
+  registerPortalRoutes(route, db);
+  registerG3Routes(route, db);
   route('POST', '/api/q/:token/submit', { params: token, body: z.object({ answers: z.record(z.string(), z.unknown()) }) }, async (ctx, { params, body, req }) => { guestGuard(req); return qn.guestSubmit(ctx, params.token, body.answers); });
 
   // ── Appointments & deliveries ─────────────────────────────────────────
@@ -847,6 +862,7 @@ export async function buildOpsApp(deps: OpsAppDeps): Promise<FastifyInstance> {
   // ── Task Desk: field-guide workflows on the catalog; runs → tasks ──────
   // Internal roles read; owner/manager start runs (owner_manual: owner);
   // clients never. Every run creates or links one project task.
+  route('GET', '/api/task-inbox', {}, (ctx) => taskInbox(ctx));
   route('GET', '/api/task-desk', { query: z.object({
     q: z.string().trim().max(120).optional(), audience: z.enum(cat.AUDIENCES).optional(), implementation: z.enum([...cat.IMPLEMENTATION_STATUSES, 'unknown']).optional(),
     mode: z.enum(cat.EXECUTION_MODES).optional(), state: z.enum(['approved', 'draft']).optional(),
