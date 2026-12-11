@@ -84,7 +84,7 @@ Workstream files: W0 lead (this folder), W1 `ws-1.md`, W2 `ws-2.md`, W3
 | MB-4.12 | Lead Pool: same expandable intelligence card everywhere, filters, batch select | MB §4 | W1 | Done | `pool.tsx`, `intel.tsx` (`IntelCard`), `lie-outreach.ts` (`pool`); tests: lie-outreach pool; browser-outreach pool | — |
 | MB-4.13 | Custom neighborhoods (create, assign, move, remove, archive, Continue calling) | MB §4 | W1 | Done | `pool.tsx`, `lie-outreach.ts`, migration 0027; tests: lie-outreach (outsider 404, foreign business 400, audits) | — |
 | MB-4.14 | Queue leasing: two reps never call the same lead | MB §4 | W1 | Done | `server/ops/lie-calls.ts`, migration 0027; tests: lie-outreach leases (concurrent starts disjoint, expiry), staff2 409 `leased` (implemented (2h lease, renewed on activity, released on close or expiry)) | — |
-| MB-4.15 | Pitch folders / conversion tracking per pitch | MB §4 | W1 | Partial | `pages.tsx`; tests: — (partial (folders by stage; no per-pitch conversion stats)) | — |
+| MB-4.15 | Pitch folders / conversion tracking per pitch | MB §4 | W1 + G2 | Done | `GET /api/lie/pitches/stats` (calls → conversations → interested → meetings per pitch version; rates from 10 calls, else "Not enough data"); Pitches page "Pitch results"; `tests/ops/g2.test.ts`, `browser-g2.test.ts` | — |
 
 ## §5 Calling workspace
 
@@ -172,7 +172,7 @@ Workstream files: W0 lead (this folder), W1 `ws-1.md`, W2 `ws-2.md`, W3
 | MB-10.5 | Help: Growth Manager labelled AI, human escalation, tickets/messages with attachments | MB §10 | W4 | Done | same; tests: `portal-v2.test.ts` tickets/attachments (Done (AI not switched on; every message goes to a person)) | — |
 | MB-10.6 | Owner read-only View as client | MB §10 | W4 | Done | `portal.tsx`, `portal-v2.ts`; tests: `portal-v2.test.ts`, browser (Done: `portal.html#/view/<clientId>`, audited `portal.view_as`; non-owner sent back) | Lead: add a "View as client" link on the client record |
 | MB-10.7 | Strict client isolation, negatives | MB §10 | W4 | Done | `portal-v2.ts` (`portalViewer`, `assertClientAccess`, 404 no oracle); tests: `portal-v2.test.ts` | — |
-| MB-10.8 | Portal authoring screens on the client record (reviews, change log, weekly update, resources, metrics) | MB §10 | W4 | Partial | APIs under `/api/clients/:id/portal*` with tests in `portal-v2.test.ts`; no authoring screen yet; the owner "View as client" link is on the client record (`browser-team.test.ts`) | — |
+| MB-10.8 | Portal authoring screens on the client record (reviews, change log, weekly update, resources, metrics) | MB §10 | W4 + G2 | Done | `ops-app/src/portal-authoring.tsx` on the client record (owner/manager; staff reply to requests only; revenue owner-only via step-up); `browser-g2.test.ts` (author → seen in View as client), `g2.test.ts` | — |
 
 ## §11 Analytics
 
@@ -220,7 +220,7 @@ Workstream files: W0 lead (this folder), W1 `ws-1.md`, W2 `ws-2.md`, W3
 | MB-13.11 | `SalesHome` + rep-scoped GET | MB §13 | W4 | Done | `ops-app/src/team/SalesHome.tsx`, `/api/team/sales-home`; tests: `team-dialing.test.ts` sales home | Lead/W0: mount `SalesHome` for sales staff |
 | MB-13.12 | Staff Overview is a role-specific workspace, not the owner dashboard | MB §13 | W4 | Done | `ops-app/src/staffhome.tsx` (sales home for sales/no track, own Task Desk work otherwise, welcome walkthrough until saved); `browser-home.test.ts` staff test | — |
 | MB-13.13 | New hire in review completes onboarding inside the review gate | MB §13 | W4 | Done | `ops.tsx` Gate + `MyOnboarding`; `browser-team.test.ts` review gate test; server `team-dialing.test.ts` | — |
-| MB-13.14 | Dialing capabilities enforced on every LIE request | MB §13 | W4 + lead | Partial | `server/ops/lie-dialing.ts` + `lie-routes.ts`: 8 capabilities with scope checks on the action routes; `tests/ops/lie-dialing.test.ts` (10). Not wired: `offer_discounts` (no route takes a discount); some read-only list routes; the UI does not yet hide screens a rep lacks (server refuses with 403) | — |
+| MB-13.14 | Dialing capabilities enforced on every LIE request | MB §13 | W4 + lead + G2 | Partial | Server: `server/ops/lie-dialing.ts` (8 capabilities with scope) + `tests/ops/lie-dialing.test.ts` (10). UI: staff screens hide or explain what a rep lacks (`ops-app/src/outreach/perm.tsx`, `browser-g2.test.ts`). Left: `offer_discounts` (no route takes a discount); questionnaire-builder buttons in `lie-call.tsx` still show (server refuses) | — |
 | MB-13.15 | Compensation | MB §13 | W4 | Blocked | No compensation table; shows "Not available" | Decide where compensation is recorded |
 
 ## §14 Academy and global AI workspace
