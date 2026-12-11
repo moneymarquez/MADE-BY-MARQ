@@ -66,6 +66,40 @@ Workstream files: W0 lead (this folder), W1 `ws-1.md`, W2 `ws-2.md`, W3
 | MB-3.7 | Mockup figures are not seed data; metrics link to records | MB §3 | W0 | Done | No seed; every metric is a link | — |
 | MB-3.8 | Loads even before pending migrations; reference shown on error | MB §3 (honest errors) | W0 | Done | PR #66 commit 6669478 + test | OT-DEPLOY: run migrations |
 
+## §4 Outreach and lead acquisition
+
+| ID | Requirement | Source | WS | Status | Implementation / evidence | Owner action |
+|---|---|---|---|---|---|---|
+| MB-4.1 | Outreach home: title, subtitle, daily goal progress, Continue calling | MB §4 | W1 | Done | `ops-app/src/outreach/index.tsx`, `ui.tsx`, `server/ops/lie-outreach.ts` (`home`, `goalProgress`); tests: lie-outreach "home"; browser-outreach home | — |
+| MB-4.2 | Lead workspace group (Find leads, Call queue, Follow-ups, Analytics, Pitches) with real counts | MB §4 | W1 | Done | `index.tsx`, `pages.tsx`; tests: lie-outreach "home"; browser-outreach | — |
+| MB-4.3 | Lead generation channels (6) with icons, subtitles, real count badges (omitted with no data), full dashboards at `/app/outreach/channel/<key>` | MB §4 | W1 | Done | `channels.tsx`, `lie-outreach.ts` (`channel`); tests: lie-outreach "channels + authz"; browser-outreach paid ads | — |
+| MB-4.4 | Paid advertising / Organic: performance first, 7/30/90 filters, spend/leads/CPL/revenue shown as "Not available — connect …" plus steps | MB §4 | W1 | Partial | `channels.tsx`, `lie-outreach.ts`; tests: as above (implemented (not connected, honestly)) | Approve and connect Meta/Google Ads and an organic analytics connector |
+| MB-4.5 | Business prospecting / Website inquiries / Referrals / Recruitment dashboards from real data | MB §4 | W1 | Done | `lie-outreach.ts`; tests: lie-outreach channels (staff 403, other org) (implemented (owner/manager; staff see a plain note)) | — |
+| MB-4.6 | CAC, partner commissions, interview pipeline for recruitment | MB §4 | W1 | Partial | `lie-outreach.ts`; tests: — (partial (no data source in the schema; labelled not available)) | Decide the data sources |
+| MB-4.7 | Find leads: three methods (Free scrape / High demand / Growth signals) feeding existing discovery runs | MB §4 | W1 | Done | `find.tsx`, `lie.tsx` (`NewSearch` preset); tests: browser-lie, browser-outreach (implemented (fixture extracts only)) | — |
+| MB-4.8 | Interactive US map (us-atlas + topojson-client + d3-geo geoAlbersUsa SVG, lazy chunk), state→county zoom, multi-select, county search, keyboard equivalents | MB §4 | W1 | Done | `map.tsx`, `find.tsx`, `us-atlas.d.ts`, package.json deps; tests: browser-outreach (49+ states, 29 UT counties, select Utah County) | — |
+| MB-4.9 | Coverage colours (green untouched, orange working, red worked; a state is never red as a whole) | MB §4 | W1 | Done | `lie-outreach.ts` (`coverage`), `map.tsx`; tests: lie-outreach coverage; browser-outreach (`path.st.worked` = 0) | — |
+| MB-4.10 | City-level zoom / radius search | MB §4 | W1 | Partial | —; tests: — (partial (city filter in search and pool only)) | Approve a Census places import beyond the seed list |
+| MB-4.11 | Demand overlay (NOAA) behind a flag; fixture in tests; off in prod | MB §4 | W1 | Done | `server/ops/lie-demand.ts`, migration 0028, `find.tsx`; tests: lie-outreach demand (fixture, off=409, staff refused); browser-outreach shows the off state (implemented (off by default: `OPS_LIE_DEMAND` unset)) | Owner task: approve api.weather.gov and set `OPS_LIE_DEMAND=noaa` |
+| MB-4.12 | Lead Pool: same expandable intelligence card everywhere, filters, batch select | MB §4 | W1 | Done | `pool.tsx`, `intel.tsx` (`IntelCard`), `lie-outreach.ts` (`pool`); tests: lie-outreach pool; browser-outreach pool | — |
+| MB-4.13 | Custom neighborhoods (create, assign, move, remove, archive, Continue calling) | MB §4 | W1 | Done | `pool.tsx`, `lie-outreach.ts`, migration 0027; tests: lie-outreach (outsider 404, foreign business 400, audits) | — |
+| MB-4.14 | Queue leasing: two reps never call the same lead | MB §4 | W1 | Done | `server/ops/lie-calls.ts`, migration 0027; tests: lie-outreach leases (concurrent starts disjoint, expiry), staff2 409 `leased` (implemented (2h lease, renewed on activity, released on close or expiry)) | — |
+| MB-4.15 | Pitch folders / conversion tracking per pitch | MB §4 | W1 | Partial | `pages.tsx`; tests: — (partial (folders by stage; no per-pitch conversion stats)) | — |
+
+## §5 Calling workspace
+
+| ID | Requirement | Source | WS | Status | Implementation / evidence | Owner action |
+|---|---|---|---|---|---|---|
+| MB-5.1 | Breadcrumb "Call queue / <county>", prospect x of N, daily goal | MB §5 | W1 | Done | `workspace.tsx`, `ui.tsx`; tests: browser-lie, browser-outreach | — |
+| MB-5.2 | Business facts, Copy phone, black "Call business" `tel:` button | MB §5 | W1 | Done | `workspace.tsx`; tests: browser-outreach (tel: href) | — |
+| MB-5.3 | Tabs Showcase / Roadmap / Pitch that keep their state | MB §5 | W1 | Done | `workspace.tsx`; tests: browser-lie, browser-outreach | — |
+| MB-5.4 | Showcase order: Reviews & reputation, Website (no website found vs confirmed none), Pain points, How we can help, Social media (verified, listing, or labelled search fallback), Previous interactions (the only collapsed section), Call outcome always at the bottom; no nested collapses | MB §5 | W1 | Done | `intel.tsx`, `workspace.tsx`, `lie-calls.ts` (listing_socials, score); tests: browser-lie | Connect the screenshot and review providers (owner task) to fill reputation and screenshots |
+| MB-5.5 | "Confirmed no website" signal | MB §5 | W1 | Partial | `intel.tsx`; tests: — (partial (only from a recorded rep confirmation or a dead site; no external verification)) | — |
+| MB-5.6 | Outcomes: No answer, Not interested, Callback (Not available / Spoke to receptionist / Bad timing, date and time in the prospect's time zone), Interested (notes + follow-up), Do not contact (global suppression) | MB §5 | W1 | Done | `workspace.tsx`, `lie-calls.ts`, migration 0027; tests: lie-outreach outcomes (Denver tz conversion); browser-outreach callback | — |
+| MB-5.7 | Meeting booked: names, phone with "Use number I called", email, service (Revamp / Basic scale / Complete full scale / New build), real availability, no double booking, creates the onboarding prospect through `lie-booking.ts` | MB §5 | W1 | Done | `workspace.tsx`, `lie-outreach.ts` (`meetingBooked`); tests: lie-outreach (replay, slot gone, slot_taken 409, leased 409, invalid service 400) (implemented (the invitation stays a draft for owner approval while calendar/email flags are off)) | — |
+| MB-5.8 | Desktop ≥700px multi-column via container query; phone natural scroll | MB §5 | W1 | Done | `outreach.css`; tests: browser-lie (3 columns at 1440, 1 at 390), browser-outreach (>1 at 1280, 1 at 390) | — |
+| MB-5.9 | Remove only the small dark "Proposed website concept" promo card; keep the showcase system | MB §5 | W1 | Done | `intel.tsx`; tests: browser-outreach asserts it is absent | — |
+
 ## §6 Onboarding and activation
 
 | ID | Requirement | Source | WS | Status | Implementation / evidence | Owner action |
@@ -126,6 +160,35 @@ Workstream files: W0 lead (this folder), W1 `ws-1.md`, W2 `ws-2.md`, W3
 | MB-9.9 | Service catalog, automation registry, proposal/task planner, Academy SOP, Explain/Guided Mode | MB §9, RB §8–10 | — | Partial (earlier) | Catalog registry (0017), modules, plan generation, Academy exist; a full Explain/Guided Mode content system (RB §8) is not built | OT-BRIEF-01 for content |
 | MB-9.10 | Every workflow: official API docs/auth/scopes/limits/pricing/terms/owner-only steps/manual fallback; classifications conditional until verified | MB §9 | — | Partial (earlier) | Field-guide rows keep source links and "Status unknown"/"Description only" labels; provider facts unverified (network blocked here) | OT-NET-01 |
 | MB-9.11 | No live autonomy before certification, permissions, budget and approval | MB §9 | — | Done (earlier) | `agentGate` in `server/ops/academy.ts`; `OPS_FLAG_AGENT_ACTIONS` off | OT-AGENT-01 |
+
+## §11 Analytics
+
+| ID | Requirement | Source | WS | Status | Implementation / evidence | Owner action |
+|---|---|---|---|---|---|---|
+| MB-11.1 | Made by Marq: calls → conversations → interested → meetings → closed | MB §11 | W3 | Done | `server/ops/analytics-sections.ts` (`agency`), `ops-app/src/analytics/analytics.tsx`; tests: analytics-billing "agency funnel", analytics-calc funnel (Done (cohort: businesses first called in the period)) | — |
+| MB-11.2 | contact / interest / meeting-to-close / overall rates | MB §11 | W3 | Done | `server/ops/analytics-calc.ts`; tests: analytics-calc rates (Done; empty denominator shows "—") | — |
+| MB-11.3 | acquisition channels | MB §11 | W3 | Done | analytics-sections.ts; tests: browser-analytics (Done (first-touch channel else intake source)) | — |
+| MB-11.4 | conversion by industry, territory, pitch, person, service | MB §11 | W3 | Done | analytics-sections.ts, analytics-calc.ts `funnelBy`; tests: analytics-billing, analytics-calc (Done ("Not recorded" for missing values)) | — |
+| MB-11.5 | revenue and CAC ("Not available" until spend recorded) | MB §11 | W3 | Done | analytics-sections.ts; tests: analytics-billing (CAC 2,500; manager null) (Done; CAC owner-only, manager sees "Owner only") | Record acquisition expenses to see CAC |
+| MB-11.6 | recommendations only when data-derived | MB §11 | W3 | Done | analytics-calc.ts `recommendations`; tests: analytics-calc (Done (min 20 dialed per group; each with evidence)) | — |
+| MB-11.7 | Client growth score 0–100, weights 30/25/15/15/15, scope, confidence | MB §11 | W3 | Done | migration 0031, analytics-calc.ts `growthScore`, analytics-sections.ts; tests: analytics-calc growth, analytics-billing growth (42, 0.45 → 0.64) (Done; missing data lowers confidence, not score; readings append-only) | Add metrics/baselines per client (none exist yet; no data invented) |
+| MB-11.8 | AI workforce: verified tasks, first-pass, corrections, reliability, cost/task, per agent, Academy link | MB §11 | W3 | Done | analytics-sections.ts `workforce`; tests: analytics-billing workforce (Done (links `/app/team`)) | — |
+| MB-11.9 | Profitability: recognized vs collected, expenses, operating profit before tax, margins by client/service, ad funds separate, overhead documented | MB §11 | W3 | Done | analytics-sections.ts `profitability`, metric-dictionary.md; tests: analytics-billing profitability (Done, owner only (audited)) | OT-FIN-01 below |
+| MB-11.10 | date filters 7/30/90/custom | MB §11 | W3 | Done | `server/ops/analytics-period.ts`, `ops-app/src/analytics/charts.tsx`; tests: analytics-calc periods, browser-analytics (Done (business time zone)) | — |
+| MB-11.11 | owner/manager server-enforced; finance owner-only | MB §11 | W3 | Done | analytics-routes.ts, analytics-period.ts `requireRoleAudited`; tests: analytics-billing "staff and client denied", "other org isolated" (Done; denials audited) | — |
+| MB-11.12 | permissions.md, metric-dictionary.md new version | MB §11 | W3 | Done | `docs/crm/permissions.md`, `docs/crm/metric-dictionary.md`; tests: — | — |
+
+## §12 Billing
+
+| ID | Requirement | Source | WS | Status | Implementation / evidence | Owner action |
+|---|---|---|---|---|---|---|
+| MB-12.1 | Overview: cash collected, MRR, outstanding, upcoming | MB §12 | W3 | Done | `server/ops/billing-finance.ts`, `ops-app/src/billing.tsx`; tests: analytics-billing overview (net = ledger sum) (Done; MRR "Not available" until a service plan is linked to a schedule) | — |
+| MB-12.2 | Client billing | MB §12 | W3 | Done | billing.tsx (`BillingLedger`), billing-finance.ts `clientBilling`; tests: billing-tab 12/12, analytics-billing (Done; the existing balances, pay-link rotate/revoke, reconciliation queue and history moved here unchanged) | — |
+| MB-12.3 | Expenses: owner-only CRUD, six categories, minor units, bookkeeping only | MB §12 | W3 | Done | migration 0031, billing-finance.ts, billing-routes.ts; tests: analytics-billing expense CRUD + audit, owner-only, isolation; browser-analytics records 49.99 → 4999 (Done; edit with version check, void not delete, every write audited) | — |
+| MB-12.4 | Services & pricing: versioned, future-only, delivery estimates, margins | MB §12 | W3 | Done | billing-finance.ts `pricing`, billing.tsx; tests: analytics-billing pricing (v1 60%, v2 66.7%, old proposal unchanged) (Done; new prices go through catalog versions (D-28 owner approval); proposals/installments keep their own amounts) | Approve proposed price versions in Approvals |
+| MB-12.5 | Financial forecast: projected vs actual, cash-flow scenarios | MB §12 | W3 | Done | billing-finance.ts `forecast`; tests: analytics-billing forecast (Done, owner only; starting balance "Not available" (no bank feed)) | — |
+| MB-12.6 | No live payment action, refund or charge; browser amounts never reach Stripe | MB §12 | W3 | Done | No such routes or buttons in `billing-routes.ts`; `tests/ops/browser-analytics.test.ts` and `browser.test.ts` assert no mark-paid/refund buttons | — |
+| MB-12.7 | EcoDeMarq billing history | MB §12 | W3 | Blocked | Not migrated (D-21 open) | OT-FIN-02: decide import (read-only) or start fresh |
 
 ## §14 Academy and global AI workspace
 

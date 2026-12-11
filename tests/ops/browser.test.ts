@@ -1234,14 +1234,20 @@ const VIEWPORTS = [
     await page.waitForURL(`${ORIGIN}/app/billing`);
     await shown(page.getByRole('heading', { name: 'Billing', level: 1 }));
     const main = page.locator('main');
-    await expect.poll(() => main.innerText()).toContain('Balances by engagement');
-    await expect.poll(() => main.getByRole('table').first().innerText()).toContain('Billing UI Co');
+    // Overview tab (brief §12): payment mode and the ledger export.
     await expect.poll(() => main.innerText()).toContain('Payments off');
-    await expect.poll(() => main.innerText()).toContain('dp_ui_orphan');
     await expect.poll(() => main.getByRole('button', { name: /^Export ledger/ }).count()).toBe(1);
     await noMoneyButtons(page);
     await page.waitForLoadState('networkidle');
-    await axe(page, 'billing (desktop)');
+    await axe(page, 'billing overview (desktop)');
+    // Client billing tab: balances, links and the reconciliation queue.
+    await page.goto(`${ORIGIN}/app/billing/clients`);
+    await expect.poll(() => main.innerText()).toContain('Balances by engagement');
+    await expect.poll(() => main.getByRole('table').first().innerText()).toContain('Billing UI Co');
+    await expect.poll(() => main.innerText()).toContain('dp_ui_orphan');
+    await noMoneyButtons(page);
+    await page.waitForLoadState('networkidle');
+    await axe(page, 'billing clients (desktop)');
 
     await main.getByRole('button', { name: /^Resolve: unmatched event/ }).click();
     await page.getByLabel('Resolution note').fill('Test dispute, not a client');
@@ -1272,6 +1278,8 @@ const VIEWPORTS = [
     await expect.poll(() => navNames(page)).toContain('Billing');
     await page.getByRole('navigation', { name: 'Sections' }).getByRole('link', { name: 'Billing' }).click();
     await page.waitForURL(`${ORIGIN}/app/billing`);
+    await expect.poll(() => page.locator('main').innerText()).toContain('Payments off');
+    await page.goto(`${ORIGIN}/app/billing/clients`);
     await expect.poll(() => page.locator('main').innerText()).toContain('Billing UI Co');
     await expect.poll(() => page.locator('main').innerText()).toContain('Nothing to reconcile.');
     await noMoneyButtons(page);

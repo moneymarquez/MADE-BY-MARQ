@@ -17,7 +17,7 @@ Environments: `staging` = the authorized staging ops app with `OPS_ENVIRONMENT=s
 
 | Total | Completed or closed | Remaining | Open (can do now) | Decision needed | Blocked by another task |
 |---|---|---|---|---|---|
-| 47 | 5 | 42 | 22 | 5 | 15 |
+| 51 | 5 | 46 | 22 | 9 | 15 |
 
 ### Blocking a working staging app (do in this order)
 1. **OT-STAGING-01**: staging app, database and migrations on Dokploy.
@@ -59,6 +59,10 @@ OT-STAGING-02 (rollout decision), OT-STRIPE-02 (payment order), OT-STRIPE-03 (li
 
 | ID | Task | Status | Blocks | Steps |
 |---|---|---|---|---|
+| OT-FIN-01 | Accountant review: recognized revenue (installment due date) vs on delivery; "operating profit before tax" definition | decision needed | trusting Profitability figures | [section](#ot-fin-01--accountant-review-of-revenue-recognition) |
+| OT-FIN-02 | Billing history: import EcoDeMarq history read-only or start fresh (D-21) | decision needed | historical billing totals | [section](#ot-fin-02--billing-history-import-or-start-fresh) |
+| OT-ADS-01 | Approve and connect Meta Ads, Google Ads and an organic analytics source | decision needed | Paid ads / Organic channel dashboards (show "Not available") | [section](#ot-ads-01--connect-ad-and-organic-sources) |
+| OT-LIE-06 | Approve NOAA demand data: allow api.weather.gov and set `OPS_LIE_DEMAND=noaa` | decision needed | High-demand lead search overlay | [section](#ot-lie-06--approve-noaa-demand-data) |
 | OT-DEPLOY-01 | Apply the pending ops migrations on production (fixes "dashboard couldn't load" on `/app/home`), then deploy PR #66 staging → production | open (after you merge PR #66) | the new screens on production | [section](#ot-deploy-01--apply-migrations-and-deploy-the-master-run) |
 | OT-PWA-01 | Install the app on your iPhone and iPad and confirm the icon, name and standalone window | open (after OT-DEPLOY-01) | sign-off of the PWA | [section](#ot-pwa-01--install-check-on-iphone-and-ipad) |
 | OT-DESIGN-04 | Approve the full shell and new screens (phone, iPad, desktop); supersedes OT-DESIGN-03's "menu only on desktop" point | open | design sign-off | [section](#ot-design-04--approve-the-full-shell-and-new-screens) |
@@ -682,6 +686,50 @@ Never set `OPS_FIXTURE_AUTH_SECRET` on staging or production; fixture auth is re
 - **Owner:** owner · **Environment:** staging (or the screenshots on PR #66) · **Checkpoint:** design sign-off for the master run
 
 **Action and reason.** The master brief asks for two layouts: a phone workspace and a desktop command center (also used on iPad). Desktop and iPad now have a left sidebar that can be hidden; this replaces OT-DESIGN-03's "navigation only in the menu on desktop" point. Screenshots at phone, iPad and desktop widths are linked from `docs/crm/run/2026-12-11-master/HANDOFF.md`. Reply "approved" or list the changes per screen.
+
+**Evidence / date:** _none yet._
+
+---
+
+## OT-FIN-01 — Accountant review of revenue recognition
+
+- [ ] **Status:** decision needed
+- **Owner:** owner + CPA · **Environment:** none · **Checkpoint:** relying on Analytics → Profitability
+
+**Action and reason.** Profitability shows recognized revenue on a billing basis (installment due date) and "operating profit before tax". This is a management figure, not tax accounting. Ask your CPA whether service revenue should be recognized on delivery instead. The definition is versioned in `docs/crm/metric-dictionary.md` (2026-12-11.1), so it can change without losing history.
+
+**Evidence / date:** _none yet._
+
+---
+
+## OT-FIN-02 — Billing history: import or start fresh
+
+- [ ] **Status:** decision needed (D-21)
+- **Owner:** owner · **Environment:** production · **Checkpoint:** historical billing totals
+
+**Action and reason.** Billing totals start from the ops ledger only. No EcoDeMarq data was migrated. Choose: import EcoDeMarq billing history as read-only records marked `source = ecodemarq`, or start fresh. Claude builds the import only after you decide.
+
+**Evidence / date:** _none yet._
+
+---
+
+## OT-ADS-01 — Connect ad and organic sources
+
+- [ ] **Status:** decision needed
+- **Owner:** owner · **Environment:** staging first · **Checkpoint:** Paid ads and Organic channel dashboards
+
+**Action and reason.** Outreach → Paid advertising and Organic show spend, leads, CPL and revenue as "Not available — connect …" because no source is connected. Decide which accounts to connect (Meta Ads, Google Ads, Google Search Console / Analytics). Each needs its own read-only credential added through the environment's secret settings, never in chat. Nothing is connected or spent until you approve.
+
+**Evidence / date:** _none yet._
+
+---
+
+## OT-LIE-06 — Approve NOAA demand data
+
+- [ ] **Status:** decision needed
+- **Owner:** owner · **Environment:** staging first · **Checkpoint:** "High demand" lead search overlay
+
+**Action and reason.** The High-demand search method can use public NOAA weather alerts (free, no key) to highlight counties with storm demand. It is off (`OPS_LIE_DEMAND` unset), and tests use a fixture. To turn it on: allow outbound `api.weather.gov` from the ops app, set `OPS_LIE_DEMAND=noaa` in Dokploy → Environment, redeploy, and check Outreach → Find leads → High demand.
 
 **Evidence / date:** _none yet._
 
