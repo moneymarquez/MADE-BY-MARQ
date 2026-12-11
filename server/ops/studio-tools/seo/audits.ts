@@ -140,17 +140,21 @@ export async function runAudit(ctx: Ctx, siteId: string, i: { strategy: Strategy
 
 export async function auditsView(ctx: Ctx, projectId: string) {
   const { p, m } = await seoProject(ctx.db, ctx, projectId);
-  const [ss, runs, issues] = await Promise.all([
+  const lead = m.role === 'owner' || m.role === 'manager';
+  const [ss, runs, issues, people, agents] = await Promise.all([
     sites(ctx.db, m.organizationId, p.id),
     many<RunRow>(ctx.db, `select ${RUN_COLS} from ops.seo_audit_runs where organization_id=$1 and project_id=$2 order by created_at desc limit 60`, [m.organizationId, p.id]),
     issueRows(ctx.db, m.organizationId, p.id),
+    lead ? many<{ id: string; name: string }>(ctx.db, `select id, coalesce(display_name, email) as name from ops.memberships where organization_id=$1 and status='active' and role <> 'client' order by 2`, [m.organizationId]) : Promise.resolve([]),
+    lead ? many<{ id: string; name: string }>(ctx.db, `select ai.id, ai.name from ops.agent_assignments aa join ops.agent_identities ai on ai.id=aa.agent_id where aa.organization_id=$1 and aa.project_id=$2 and aa.revoked_at is null and ai.status='active' order by ai.name`, [m.organizationId, p.id]) : Promise.resolve([]),
   ]);
   return {
     sites: ss.map((s) => ({ ...s, testSite: isFixtureHost(s.url), provider: (({ mode, reason }) => ({ mode, reason }))(chooseAuditor(ctx, s.url)) })),
     runs: runs.map((r) => ({ id: r.id, siteId: r.site_id, provider: r.provider, methodKey: r.method_key, strategy: r.strategy, status: r.status, reason: r.reason, score: r.score, deductions: r.deductions, findingsCount: r.findings.length, pagesCount: r.pages.length, trigger: r.trigger, createdAt: r.created_at })),
     issues,
     scoring: { points: { critical: 20, high: 10, medium: 5, low: 2 }, ruleCap: 30, text: 'Score = 100 minus points per finding (critical 20, high 10, medium 5, low 2); one rule takes at most 30 points; never below 0. An issue is resolved only when a later audit by the same provider measures the URL again and no longer finds it.' },
-    canDelegate: m.role === 'owner' || m.role === 'manager',
+    canDelegate: lead,
+    assignees: { people, agents },
   };
 }
 
