@@ -771,6 +771,8 @@ Run 2 added Studio → Marketing (strategy, campaigns, creatives, calendar). A c
 
 **Compensation (run 2).** Team → People → the person → Compensation: record each person's actual plan (base, commission rates, referral terms). Until you do, their "My compensation" page says "No plan recorded in the app". Commissions are calculated and shown in the app; paying them stays outside it.
 
+Two commission rules to confirm or change (built as described, `docs/crm/run/2026-12-11-run2/ws-m.md`): (1) commission stays earned while a dispute is open and is reversed only if the dispute is lost; (2) a flat referral bounty is reversed, pro rata, when the first payment is refunded or charged back.
+
 **Evidence / date:** _none yet._
 
 ---
