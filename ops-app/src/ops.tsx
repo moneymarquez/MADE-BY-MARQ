@@ -21,8 +21,9 @@ import { WhatsAppPanel, WhatsAppTemplates } from './whatsapp';
 import { QualificationSettings } from './qualification';
 import { DiagnosticNote, DiagnosticPanel } from './diagnostic';
 import { QuestionModules } from './adaptive';
-import { ProjectWorkflowRuns, RunWorkflowCard, TaskDesk, TaskDeskRunDialog, type LinkedTask } from './taskdesk';
+import { ProjectWorkflowRuns, RunWorkflowCard, TaskDeskRunDialog, type LinkedTask } from './taskdesk';
 import { ProjectProgress } from './progress';
+import { TaskDeskHome } from './taskinbox';
 
 import { PersonPage } from './person';
 
@@ -233,7 +234,7 @@ function Section({ name, rest, me, go, refresh }: { name: string; rest: string[]
     case 'outreach': return rest[0] === 'client' && rest[1] ? <ClientDetail id={rest[1]} me={me} go={go} /> : <Crm tab={rest[0] ?? 'pipeline'} me={me} go={go} />;
     case 'onboarding': return <Onboarding />;
     case 'projects': return rest[0] ? <ProjectDetail id={rest[0]} me={me} /> : <Projects go={go} role={me.membership!.role} />;
-    case 'taskdesk': return <TaskDesk rest={rest} who={{ role: me.membership!.role as 'owner' | 'manager' | 'staff', membershipId: me.membership!.id }} />;
+    case 'taskdesk': return <TaskDeskHome rest={rest} who={{ role: me.membership!.role as 'owner' | 'manager' | 'staff', membershipId: me.membership!.id }} />;
     case 'team': return rest[0] === 'person' && rest[1] ? <PersonPage key={rest[1]} id={rest[1]} /> : <Team me={me} refresh={refresh} />;
     case 'billing': return <Billing />;
     case 'analytics': return <Analytics owner={me.membership!.role === 'owner'} />;

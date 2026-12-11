@@ -48,6 +48,7 @@ import * as billing from './billing';
 import * as sm from './scalingmap';
 import { registerLieRoutes } from './lie-routes';
 import { registerAiRoutes } from './ai-routes';
+import { inbox as taskInbox } from './task-inbox';
 import * as qual from './qualification';
 import { safeEqual } from './crypto';
 import { transition, blockers, nextStage, STAGES, type EngagementRow } from './lifecycle';
@@ -847,6 +848,7 @@ export async function buildOpsApp(deps: OpsAppDeps): Promise<FastifyInstance> {
   // ── Task Desk: field-guide workflows on the catalog; runs → tasks ──────
   // Internal roles read; owner/manager start runs (owner_manual: owner);
   // clients never. Every run creates or links one project task.
+  route('GET', '/api/task-inbox', {}, (ctx) => taskInbox(ctx));
   route('GET', '/api/task-desk', { query: z.object({
     q: z.string().trim().max(120).optional(), audience: z.enum(cat.AUDIENCES).optional(), implementation: z.enum([...cat.IMPLEMENTATION_STATUSES, 'unknown']).optional(),
     mode: z.enum(cat.EXECUTION_MODES).optional(), state: z.enum(['approved', 'draft']).optional(),

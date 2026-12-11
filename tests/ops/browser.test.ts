@@ -723,6 +723,10 @@ const VIEWPORTS = [
       await expect.poll(() => navNames(page)).toContain('Task Desk');
       await page.goto(`${ORIGIN}/app/taskdesk`);
       await shown(page.getByRole('heading', { name: 'Task Desk', level: 1 }));
+      // The inbox opens first (brief §9); the workflow library is the second tab.
+      await shown(page.getByRole('tab', { name: /^Needs me/ }));
+      await page.getByRole('navigation', { name: 'Task Desk' }).getByRole('link', { name: 'Workflows' }).click();
+      await page.waitForURL(`${ORIGIN}/app/taskdesk/workflows`);
       await shown(page.getByText(/Showing 137 of 137 workflows/));
       await page.getByLabel('Search workflows').fill('customer segments');
       await shown(page.getByText(/Showing 1 of 137 workflows/));
@@ -745,6 +749,18 @@ const VIEWPORTS = [
       await dialog.getByRole('button', { name: 'Close' }).click();
       await shown(page.getByRole('cell', { name: 'Desk Diner launch' }));
       await axe(page, `task desk after run (${vp.name})`);
+      // The run's task is now in the manager's inbox; its "How to do this" panel scrolls inside
+      // itself (at most 240px or 32% of the screen) and links back to the workflow guide.
+      await page.goto(`${ORIGIN}/app/taskdesk`);
+      const row = page.locator('.tin-item').filter({ hasText: 'Desk Diner' }).first();
+      await row.locator('summary').click();
+      const howto = row.getByRole('region', { name: /^How to do this/ });
+      await shown(howto);
+      const [maxH, h2] = await howto.evaluate((e: any) => [parseFloat((globalThis as any).getComputedStyle(e).maxHeight), e.getBoundingClientRect().height]);
+      expect(maxH).toBeLessThanOrEqual(Math.min(240, vp.height * 0.32) + 0.5);
+      expect(h2).toBeLessThanOrEqual(maxH + 0.5);
+      await shown(howto.getByRole('link', { name: /FG-003 workflow guide/ }));
+      await axe(page, `task desk inbox expanded (${vp.name})`);
       await ctx.close();
     }
     const runs = (await h.db.query(`select r.mode, r.status, t.origin, t.assignee_kind from ops.workflow_runs r join ops.tasks t on t.id=r.task_id join ops.catalog_items i on i.id=r.catalog_item_id where i.code='FG-003'`)).rows;
