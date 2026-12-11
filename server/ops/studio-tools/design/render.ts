@@ -100,15 +100,15 @@ const BASE_CSS = (d: WebsiteDoc) => {
   return `*{box-sizing:border-box}html,body{margin:0}body{font-family:${font(d.fonts.body)};color:#111111;background:${bg};font-size:16px;line-height:1.5;overflow-wrap:anywhere}
 .draft{position:sticky;top:0;z-index:5;background:#FFF4D6;color:#5A3E00;font:600 13px/1.3 system-ui,sans-serif;padding:6px 12px;text-align:center;border-bottom:1px solid #E8D4A0}
 section.sec{padding:48px 20px}.wrap{max-width:1120px;margin:0 auto;display:grid;gap:16px}
-.split .wrap{grid-template-columns:1fr}.grid .wrap{grid-template-columns:repeat(auto-fit,minmax(220px,1fr))}
+.split .wrap{grid-template-columns:1fr}.al-center>.el{justify-self:center}.al-right>.el{justify-self:end}.grid .wrap{grid-template-columns:repeat(auto-fit,minmax(220px,1fr))}
 @media (min-width:700px){.split .wrap{grid-template-columns:1fr 1fr;align-items:center}}
 h1,h2,h3{margin:0;line-height:1.15}h1{font-size:40px}h2{font-size:28px}h3{font-size:20px}p{margin:0}
 @media (min-width:700px){h1{font-size:56px}h2{font-size:34px}}
 .nav{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px}.nav .brand{font-weight:700;font-size:20px}.nav ul{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:16px}.nav a{color:inherit;text-decoration:none;font-weight:500}
-.img{display:block;max-width:100%;height:auto;object-fit:cover;border-radius:12px}.img-missing{display:grid;place-items:center;min-height:180px;border:2px dashed #9A9AA0;border-radius:12px;color:#48484D;font:500 14px system-ui,sans-serif;background:#F7F7F8}
+.img{display:block;width:100%;max-width:100%;height:auto;object-fit:cover;border-radius:12px}.img-missing{display:grid;place-items:center;min-height:180px;border:2px dashed #9A9AA0;border-radius:12px;color:#48484D;font:500 14px system-ui,sans-serif;background:#F7F7F8}
 .btn{display:inline-block;justify-self:start;padding:12px 22px;border-radius:10px;text-decoration:none;font-weight:600}
 .form{display:grid;gap:8px;max-width:520px}.form input,.form textarea{font:inherit;padding:10px 12px;border:1px solid #C8C8CE;border-radius:8px;width:100%}.form button{justify-self:start;margin-top:8px;padding:12px 22px;border:0;border-radius:10px;font:inherit;font-weight:600}
-body.mbm-edit [data-el]{cursor:pointer}body.mbm-edit [data-el]:hover{outline:2px dashed #1F4FD1;outline-offset:2px}
+body.mbm-edit [data-el]{cursor:pointer}body.mbm-edit [data-el]:not(main):hover{outline:2px dashed #1F4FD1;outline-offset:2px}
 [data-feedback]{outline:2px dashed #B45309;outline-offset:3px}[data-selected]{outline:3px solid #1F4FD1 !important;outline-offset:2px}`;
 };
 
@@ -122,7 +122,7 @@ export function renderWebsite(d: WebsiteDoc, assets: AssetMap, pageId?: string |
     const bg = color(s.style.background, '#FFFFFF');
     const st = css({ ...s.style, align: undefined }, [`background:${bg}`, `color:${color(s.style.color, inkOn(bg))}`]);
     const anchor = s.name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40);
-    return `<section id="${esc(anchor)}" ${attrs(s.id, `Section: ${s.name}`, st, `sec ${['stack', 'split', 'grid'].includes(s.layout) ? s.layout : 'stack'}`)}><div class="wrap"${s.style.align ? ` style="text-align:${s.style.align}"` : ''}>${s.elements.map((e) => element(e, s, d, assets)).join('')}</div></section>`;
+    return `<section id="${esc(anchor)}" ${attrs(s.id, `Section: ${s.name}`, st, `sec ${['stack', 'split', 'grid'].includes(s.layout) ? s.layout : 'stack'}`)}><div class="wrap${s.style.align === 'center' ? ' al-center' : s.style.align === 'right' ? ' al-right' : ''}"${s.style.align ? ` style="text-align:${s.style.align}"` : ''}>${s.elements.map((e) => element(e, s, d, assets)).join('')}</div></section>`;
   }).join('');
   return `${head(`${d.title} · ${page.name}`, BASE_CSS(d))}<body>${draftNote(d)}<main data-el="${esc(page.id)}" data-label="Page: ${esc(page.name)}">${body}</main></body></html>`;
 }
@@ -208,6 +208,6 @@ export function renderDoc(d: DesignDoc, assets: AssetMap, part?: string | null):
 
 /** A reference image (a client upload) on its own, for side-by-side compare. */
 export function renderReference(name: string, uri: string | null, reason: string): string {
-  const img = uri && dataUri(uri) ? `<img src="${uri}" alt="${esc(name)}" style="display:block;max-width:100%;height:auto;margin:0 auto">` : `<p style="font:500 15px system-ui,sans-serif;color:#48484D;padding:24px;text-align:center">${esc(reason)}</p>`;
+  const img = uri && dataUri(uri) ? `<img src="${uri}" alt="${esc(name)}" style="display:block;width:100%;height:auto;margin:0 auto">` : `<p style="font:500 15px system-ui,sans-serif;color:#48484D;padding:24px;text-align:center">${esc(reason)}</p>`;
   return `${head(name, '*{box-sizing:border-box}html,body{margin:0;background:#F2F2F4}')}<body><main style="padding:12px">${img}</main></body></html>`;
 }
