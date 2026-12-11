@@ -28,7 +28,7 @@ const WIDTHS = [
   { w: 820, h: 1180 }, { w: 1180, h: 820 }, { w: 1440, h: 900 }, { w: 1920, h: 1080 },
 ] as const;
 export const SCREENS = [
-  'overview', 'overview/inbox', 'outreach', 'onboarding', 'studio', 'scaling-map',
+  'overview', 'overview/inbox', 'overview/calendar', 'outreach', 'onboarding', 'studio', 'scaling-map',
   'taskdesk', 'taskdesk/workflows', 'billing', 'analytics', 'team',
 ];
 // Screenshots for the comparison are kept at the three reference sizes.

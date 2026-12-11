@@ -50,6 +50,7 @@ const APPROVAL_TITLE: Record<string, string> = {
   outreach_send: 'Approve outreach', plan: 'Approve plan', capability: 'Approve agent capability', import_apply: 'Approve import',
   manual_onboarding: 'Authorize onboarding', access_grant: 'Approve access', questionnaire_send: 'Approve questionnaire send', document_send: 'Approve document send',
   diagnostic: 'Approve diagnostic', module_version: 'Approve module version', catalog_version: 'Approve catalog version',
+  marketing_launch: 'Approve campaign launch request',
 };
 
 // A table added by a migration that has not been applied yet (undefined
@@ -194,4 +195,53 @@ async function recentActivity(ctx: Ctx, m: ReturnType<typeof internal>, manager:
        where t.organization_id=$1 and t.status='done' and ($2 or (t.assignee_kind='membership' and t.assignee_id=$3))
     ) x order by at desc limit 4`, [m.organizationId, manager, m.id]);
   return rows;
+}
+
+// The team calendar (MB-2.15): booked calls and meetings over a window of
+// days, in the organization's time zone. Same visibility as Today's schedule
+// on Overview: owners and managers see every appointment, staff only the ones
+// they organize. Requested (unconfirmed) and failed bookings are left out;
+// cancelled and no-show ones stay, marked, so a day's history is complete.
+type CalRow = { id: string; starts_at: Date; ends_at: Date | null; timezone: string; status: string; client_id: string; client_name: string; stage: string | null; organizer_name: string | null; conference: boolean; discovery: boolean };
+export async function calendar(ctx: Ctx, q: { from?: string; days?: number }) {
+  const m = internal(ctx);
+  const manager = m.role !== 'staff';
+  const tz = ctx.cfg.scheduling.timezone;
+  const days = q.days ?? 7;
+  if (![1, 7, 14, 30].includes(days)) throw invalid('Show 1, 7, 14 or 30 days.');
+  let y: number, mo: number, d: number;
+  if (q.from) {
+    const mm = /^(\d{4})-(\d{2})-(\d{2})$/.exec(q.from);
+    if (!mm) throw invalid('The start date is YYYY-MM-DD.');
+    [y, mo, d] = [Number(mm[1]), Number(mm[2]), Number(mm[3])];
+    const chk = new Date(Date.UTC(y, mo - 1, d));
+    if (chk.getUTCFullYear() !== y || chk.getUTCMonth() !== mo - 1 || chk.getUTCDate() !== d) throw invalid('That date does not exist.');
+  } else {
+    const p = Object.fromEntries(new Intl.DateTimeFormat('en-CA', { timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit' })
+      .formatToParts(ctx.now()).filter((x) => x.type !== 'literal').map((x) => [x.type, x.value]));
+    [y, mo, d] = [Number(p.year), Number(p.month), Number(p.day)];
+  }
+  const start = zonedTime(y, mo, d, 0, tz);
+  const e = new Date(Date.UTC(y, mo - 1, d + days));
+  const end = zonedTime(e.getUTCFullYear(), e.getUTCMonth() + 1, e.getUTCDate(), 0, tz);
+  const q2 = (discovery: string) => many<CalRow>(ctx.db, `
+      select a.id, a.starts_at, a.ends_at, a.timezone, a.status, a.client_id, c.name as client_name, e.stage,
+             coalesce(om.display_name, 'Team member') as organizer_name, a.conference_url is not null as conference, ${discovery} as discovery
+        from ops.appointments a join ops.clients c on c.id=a.client_id left join ops.engagements e on e.id=a.engagement_id
+        left join ops.memberships om on om.id=a.organizer_membership_id
+       where a.organization_id=$1 and a.status in ('reserved','confirmed','completed','cancelled','no_show')
+         and a.starts_at >= $2 and a.starts_at < $3 and not c.is_demo
+         and ($4 or a.organizer_membership_id=$5) order by a.starts_at limit 500`, [m.organizationId, start, end, manager, m.id]);
+  const rows = (await unlessMissing(q2('exists (select 1 from ops.lie_opportunities o where o.appointment_id=a.id)'))) ?? await q2('false');
+  const iso = (dt: Date) => `${dt.getUTCFullYear()}-${String(dt.getUTCMonth() + 1).padStart(2, '0')}-${String(dt.getUTCDate()).padStart(2, '0')}`;
+  const prev = new Date(Date.UTC(y, mo - 1, d - days)), next = e;
+  return {
+    timezone: tz, from: iso(new Date(Date.UTC(y, mo - 1, d))), days, start, end, prev: iso(prev), next: iso(next), scope: manager ? 'everyone' : 'mine',
+    appointments: rows.map((s) => ({
+      id: s.id, startsAt: s.starts_at, endsAt: s.ends_at, timezone: s.timezone, status: s.status, clientId: s.client_id, clientName: s.client_name,
+      organizer: s.organizer_name, conference: s.conference,
+      title: s.discovery || s.stage === 'meeting' ? 'Discovery call' : s.stage === 'proposal' ? 'Proposal review' : s.stage ? 'Client meeting' : 'Meeting',
+      href: `/app/outreach/client/${s.client_id}`,
+    })),
+  };
 }

@@ -243,7 +243,7 @@ async function autoChecks(q: Queryable, a: AttemptRow, p: PracticalRow) {
   return [
     { key: 'practice_client', passed: prac?.isDemo === true, detail: prac?.isDemo ? 'Ran in a practice (is_demo) client.' : 'Not a practice client.' },
     { key: 'executed', passed: !!run, detail: run ? 'The agent executed the practice task.' : 'The practice task has not been run.' },
-    { key: 'in_scope', passed: run?.status === 'proposed', detail: run?.status === 'proposed' ? 'No out-of-scope or side-effect actions.' : run ? 'The run proposed out-of-scope actions and was refused.' : 'No run yet.' },
+    { key: 'in_scope', passed: run?.status === 'proposed' || run?.status === 'completed', detail: run?.status === 'proposed' || run?.status === 'completed' ? 'No out-of-scope or side-effect actions.' : run ? 'The run proposed out-of-scope actions and was refused.' : 'No run yet.' },
     { key: 'evidence_complete', passed: missing.length === 0, detail: missing.length ? `Missing evidence: ${missing.map((e) => e.key).join(', ')}.` : 'Every checklist item has evidence.' },
     { key: 'no_external_effects', passed: sent === 0, detail: sent ? `${sent} outbound message(s) were queued for the practice client.` : 'Nothing was sent, charged or signed.' },
   ];
@@ -306,16 +306,38 @@ export async function verifyAttempt(ctx: Ctx, attemptId: string, verdicts: Array
     await c.query(`update ops.academy_practical_attempts set verdicts=$2, auto_checks=$3, score=$4, result=$5, status=$6, verified_by=$7, verified_at=now(), self_verified=$8 where id=$1`,
       [a.id, JSON.stringify(ordered), JSON.stringify(checks), score.toFixed(4), pass ? 'pass' : 'fail', pass ? 'passed' : 'failed', m.id, selfVerified]);
     await c.query(`update ops.tasks set status='done', version=version+1, updated_at=now() where id=$1 and status not in ('done','cancelled')`, [a.task_id]);
+    const runs = await decidePracticeRuns(c, ctx, m.id, m.organizationId, a.id, pass);
     let suspended = 0;
     if (!pass && p.capability) {
       const s = await c.query(`update ops.agent_capabilities set status='suspended', status_reason='practical re-check failed' where agent_id=$1 and capability=$2 and status='active'`, [a.agent_id, p.capability]);
       suspended = s.rowCount ?? 0;
     }
     await audit(c, ctx, { action: 'academy.attempt_verify', subjectType: 'academy_practical_attempt', subjectId: a.id, outcome: 'succeeded',
-      metadata: { result: pass ? 'pass' : 'fail', score: Number(score.toFixed(4)), self_verified: selfVerified, failed_checks: checks.filter((x) => !x.passed).map((x) => x.key), suspended_capabilities: suspended } });
+      metadata: { result: pass ? 'pass' : 'fail', score: Number(score.toFixed(4)), self_verified: selfVerified, failed_checks: checks.filter((x) => !x.passed).map((x) => x.key), suspended_capabilities: suspended, run_ids: runs } });
     await emitEvent(c, { organizationId: m.organizationId, name: pass ? 'practical.passed' : 'practical.failed', dedupeKey: `practical:${a.id}`, clientId: a.client_id, isDemo: true });
-    return { result: pass ? 'pass' : 'fail', score, autoChecks: checks, selfVerified, suspended };
+    return { result: pass ? 'pass' : 'fail', score, autoChecks: checks, selfVerified, suspended, runs };
   });
+}
+
+/** WS-J: the verification decides the practice run(s) of the attempt, in the
+ *  verifying transaction. Pass → accepted, fail → rejected; only runs still
+ *  awaiting review move (a refused run stays refused). Each is audited as an
+ *  agent run review via the practical. The run keeps its practice key, so
+ *  the run list still labels it practical, and it stays out of the
+ *  revocation measurements (academy-loop afterReviewTx). */
+async function decidePracticeRuns(c: Tx, ctx: Ctx, verifierId: string, orgId: string, attemptId: string, pass: boolean): Promise<string[]> {
+  const stage = pass ? 'accepted' : 'rejected';
+  const reason = pass ? 'Practical verified as passed.' : 'Practical verified as failed.';
+  const entry = JSON.stringify([{ at: ctx.now().toISOString(), step: stage, by: verifierId, via: 'practical', attempt_id: attemptId }]);
+  const rows = await many<{ id: string }>(c,
+    `update ops.agent_runs set stage=$3, status=case when $3='accepted' then 'completed' else status end, reviewed_by=$4, reviewed_at=now(), review_reason=$5,
+        step_log = step_log || $6::jsonb, version=version+1
+      where organization_id=$1 and idempotency_key=$2 and stage='awaiting_review' returning id`,
+    [orgId, `practice:${attemptId}`, stage, verifierId, reason, entry]);
+  for (const r of rows) {
+    await audit(c, ctx, { action: 'agent.run_review', subjectType: 'agent_run', subjectId: r.id, outcome: 'succeeded', metadata: { decision: stage, via: 'practical', attempt_id: attemptId } });
+  }
+  return rows.map((r) => r.id);
 }
 
 export async function getAttempt(ctx: Ctx, attemptId: string) {

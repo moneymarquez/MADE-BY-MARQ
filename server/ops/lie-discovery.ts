@@ -12,6 +12,7 @@ import {
   addressKey, businessKey, callCard, canonCity, contactType, detect, lie, normalizePhone, ownDomain, qualify, rankTerritories, recommendOffer, screen, territoryCities, timezoneFor,
   type Page, type RawCandidate, type RunLimits,
 } from './lie-model';
+import { fileTownsOf, inRadius, type Radius } from './places';
 
 // LIE discovery: campaign → run → candidates → canonical business/branch →
 // evidence/findings → opportunity. A run is a persisted job with a cursor
@@ -102,7 +103,9 @@ export async function savePreferences(ctx: Ctx, prefs: Record<string, unknown>) 
 // ── Campaigns ───────────────────────────────────────────────────────────
 export interface CampaignInput {
   name: string; mode: (typeof MODES)[number]; territoryMode: 'user_selected' | 'agent_recommended'; state: string; counties: string[]; cities: string[];
-  industries: string[]; problemFilters: string[]; forClientId?: string | null; signal?: { date: string; description: string; source_url: string; kind: 'weather_warning' | 'documented_impact' | 'opening' | 'expansion' | 'new_service' } | null;
+  industries: string[]; problemFilters: string[]; forClientId?: string | null;
+  /** MB-4.10: optional radius search around a point (miles). */
+  radius?: Radius | null; signal?: { date: string; description: string; source_url: string; kind: 'weather_warning' | 'documented_impact' | 'opening' | 'expansion' | 'new_service' } | null;
 }
 export async function createCampaign(ctx: Ctx, i: CampaignInput) {
   const m = internal(ctx);
@@ -115,11 +118,11 @@ export async function createCampaign(ctx: Ctx, i: CampaignInput) {
   if (i.territoryMode === 'agent_recommended') recommendation = await recommendTerritory(ctx, { state: i.state, industries: i.industries });
   return tx(ctx.db, async (c) => {
     const row = (await one<{ id: string }>(c,
-      `insert into ops.lie_campaigns (organization_id, name, for_client_id, mode, territory_mode, state, counties, cities, industries, problem_filters, signal, recommendation, created_by)
-       values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13) returning id`,
+      `insert into ops.lie_campaigns (organization_id, name, for_client_id, mode, territory_mode, state, counties, cities, industries, problem_filters, signal, recommendation, created_by, radius)
+       values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14) returning id`,
       [m.organizationId, i.name.trim(), i.forClientId ?? null, i.mode, i.territoryMode, i.state, i.counties, i.cities, i.industries, i.problemFilters,
-        i.signal ? JSON.stringify(i.signal) : null, recommendation ? JSON.stringify(recommendation) : null, m.id]))!;
-    await audit(c, ctx, { action: 'lie.campaign_create', subjectType: 'lie_campaign', subjectId: row.id, outcome: 'succeeded', metadata: { mode: i.mode, state: i.state } });
+        i.signal ? JSON.stringify(i.signal) : null, recommendation ? JSON.stringify(recommendation) : null, m.id, i.radius ? JSON.stringify(i.radius) : null]))!;
+    await audit(c, ctx, { action: 'lie.campaign_create', subjectType: 'lie_campaign', subjectId: row.id, outcome: 'succeeded', metadata: { mode: i.mode, state: i.state, ...(i.radius ? { radius: i.radius } : {}) } });
     return { id: row.id, recommendation };
   });
 }
@@ -187,7 +190,7 @@ const enqueueStep = (q: Queryable, orgId: string, runId: string, step: number, c
   enqueue(q, { organizationId: orgId, kind: 'lie.run_step', dedupeKey: `lie.run:${runId}:${step}`, payload: { runId }, correlationId, runAfter, maxAttempts: 5 });
 
 interface RunRow { id: string; organization_id: string; campaign_id: string; status: string; target: number; cursor: { file: string; offset: number; step: number; total: number }; limits: RunLimits; usage: { pages: number; browser_seconds: number; tokens: number; cash_cents: number }; stage_counts: Record<string, number>; failures: Array<Record<string, unknown>> }
-interface CampaignRow { id: string; mode: string; state: string; counties: string[]; cities: string[]; industries: string[]; problem_filters: string[]; signal: Record<string, string> | null }
+interface CampaignRow { id: string; mode: string; state: string; counties: string[]; cities: string[]; industries: string[]; problem_filters: string[]; signal: Record<string, string> | null; radius?: Radius | null }
 
 export async function setRunStatus(ctx: Ctx, runId: string, action: 'pause' | 'resume' | 'cancel') {
   const m = internal(ctx);
@@ -266,7 +269,8 @@ export async function runStep(ctx: Ctx, runId: string): Promise<'continued' | 'd
   const r0 = await one<RunRow>(ctx.db, `select * from ops.lie_runs where id=$1`, [runId]);
   if (!r0 || r0.status !== 'running') return 'idle';
   const camp = (await one<CampaignRow>(ctx.db, `select * from ops.lie_campaigns where id=$1`, [r0.campaign_id]))!;
-  const scopeCities = territoryCities(lie(), camp.state, camp.counties ?? [], camp.cities ?? []);
+  // Towns of the chosen counties from the seed list and, when imported, the Census places file.
+  const scopeCities = [...new Set([...territoryCities(lie(), camp.state, camp.counties ?? [], camp.cities ?? []), ...fileTownsOf(camp.state, camp.counties ?? [])])];
   const rows = readExtract(r0.cursor.file);
   const slice = rows.slice(r0.cursor.offset, r0.cursor.offset + r0.limits.per_page);
   const orgId = r0.organization_id;
@@ -284,6 +288,8 @@ export async function runStep(ctx: Ctx, runId: string): Promise<'continued' | 'd
     bump('scanned');
     const sc = screen(raw, { industries: camp.industries, cities: scopeCities });
     if (sc.stage === 'rejected' && (sc.reason === 'industry_not_selected' || sc.reason === 'outside_territory')) { bump('out_of_scope'); continue; }
+    // Radius search: outside the circle, or no coordinates to place it, is out of scope.
+    if (camp.radius && !inRadius(camp.radius, raw)) { bump('out_of_scope'); bump('outside_radius'); continue; }
     const pre = await tx(ctx.db, async (c) => {
       const exists = await one<{ id: string }>(c, `select id from ops.lie_candidates where run_id=$1 and source_id=$2`, [runId, raw.source_id]);
       if (exists) return null;

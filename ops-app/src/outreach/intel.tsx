@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Badge, View, label, post, useAction, useAsk, useResource, when } from '../lib';
 import { OIcon } from './icons';
+import { WebsiteEvidence } from './website-evidence';
 
 // The precomputed intelligence for one lead, in the order the caller reads
 // it (master brief §5): Reviews & reputation, Website, Pain points, How we
@@ -54,8 +55,6 @@ function Website({ d }: { d: any }) {
   return (
     <section className="or-sec" data-area="web" aria-labelledby={`web-${d.opportunity.id}`}>
       <h3 id={`web-${d.opportunity.id}`}><OIcon name="globe" size={18} /> Website</h3>
-      {state === 'none_found' ? <p><strong>No website found.</strong> The listing has none and no page was checked. That is not proof they have no site: ask.</p> : null}
-      {state === 'confirmed_none' ? <p><strong>Confirmed: no website.</strong> A check found no site for this business.</p> : null}
       {state === 'has_site' ? (
         <>
           <p className="or-break"><a href={url} target="_blank" rel="noopener noreferrer">{url} ↗</a></p>
@@ -65,6 +64,8 @@ function Website({ d }: { d: any }) {
           <p className="small"><strong>Mobile and forms:</strong> {mobile.length ? mobile.map((f) => f.customer_task).join('; ') : w ? 'No mobile or form problem found on the checked pages.' : 'Unknown until the page is checked.'}</p>
         </>
       ) : null}
+      {/* MB-5.5: the no-website verdict comes only from dated evidence with its source. */}
+      <WebsiteEvidence businessId={d.business.id} />
     </section>
   );
 }

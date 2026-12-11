@@ -221,3 +221,27 @@ summary.or-row::-webkit-details-marker { display: none; }
 .or-pitchstats > li { flex-direction: column; align-items: stretch; gap: 4px; }
 .or-ps-counts > div { padding: 6px 0; }
 .or-ps-counts dd { overflow-wrap: anywhere; }
+
+/* Run 2 WS-I: city markers, radius search, website evidence, people and money panels. */
+.or-map.picking, .or-map.picking path { cursor: crosshair; }
+.or-map circle.city { fill: #1f4e99; stroke: #fff; vector-effect: non-scaling-stroke; stroke-width: 1px; }
+.or-map circle.radius { fill: rgba(31, 78, 153, .12); stroke: #1f4e99; vector-effect: non-scaling-stroke; stroke-width: 2px; stroke-dasharray: 6 4; }
+.or-map circle.radius-c { fill: #0b0b0b; stroke: #fff; vector-effect: non-scaling-stroke; stroke-width: 1.5px; }
+.or-cityradius, .or-radius { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.or-radius { border: 1px solid var(--m-line); border-radius: 10px; padding: 12px; margin: 0; }
+.or-row-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.or-row-actions > button { max-width: 100%; white-space: normal; text-align: left; height: auto; }
+.or-chip { display: inline-flex; align-items: center; gap: 4px; padding: 0 8px; margin: 2px 4px 2px 0; border-radius: 999px; background: var(--m-idle-bg); color: var(--m-idle-ink); }
+.or-chip .link { min-width: 24px; min-height: 24px; }
+.or-evidence { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.or-evidence > li { border-top: 1px solid var(--m-line); padding-top: 6px; overflow-wrap: anywhere; }
+.or-evidence > li:first-child { border-top: 0; padding-top: 0; }
+.or-pm { display: flex; flex-direction: column; gap: 12px; min-width: 0; margin-top: 12px; }
+.or-pm-grid { display: grid; grid-template-columns: 1fr; gap: 12px; }
+@container main (min-width: 900px) { .or-pm-grid { grid-template-columns: 1fr 1fr; } }
+.or-pm form.or-inline { display: grid; grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr)); gap: 8px 12px; align-items: end; }
+.or-pm .or-plain > li > span { min-width: 0; overflow-wrap: anywhere; }
+.or-stages { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.or-stages > li { display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.or-plain > li > details.or-full { flex-basis: 100%; min-width: 0; }
+.or-pm h4 { margin: 8px 0 0; font: 650 14px/1.3 var(--m-font); }

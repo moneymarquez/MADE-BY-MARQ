@@ -74,7 +74,7 @@ function Agency({ period, owner }: { period: PeriodValue; owner: boolean }) {
               ['Cash collected', usd(d.revenue.collected.net_minor), `${usd(d.revenue.collected.payments_minor)} paid, ${usd(d.revenue.collected.refunds_minor)} refunded`],
               ['New paying clients', String(d.revenue.newPayingClients), 'First payment in the period'],
               ['Acquisition spend', owner ? (d.revenue.acquisitionSpendMinor === null ? <span className="an-na">None recorded</span> : usd(d.revenue.acquisitionSpendMinor)) : <span className="an-na">Owner only</span>],
-              ['Customer acquisition cost', <Fig key="cac" f={d.revenue.cac} fmt={usd} />, 'Acquisition spend ÷ new paying clients'],
+              ['Customer acquisition cost', <Fig key="cac" f={d.revenue.cac} fmt={usd} />, d.revenue.commissionsMinor ? `(Acquisition spend + ${usd(d.revenue.commissionsMinor)} commissions) ÷ new paying clients` : '(Acquisition spend + earned commissions) ÷ new paying clients'],
             ]} />
           </Panel>
 
@@ -123,18 +123,32 @@ function duration(sec: number | null): string {
 function SpeedToLead({ s }: { s: any }) {
   const o = s.overall;
   return (
-    <Panel title="Speed to lead" wide support={<>Time from a lead’s creation (website inquiry, intake, manual lead or LIE prospect) to its first recorded contact attempt, for leads created in the period. Leads not contacted yet are counted, not timed. LIE prospects from discovery runs are listed by channel but left out of the headline figures. Target: within {s.targetSeconds / 60} minutes.</>}>
+    <Panel title="Speed to lead" wide support={<>Time from a lead’s creation (website inquiry, intake, manual lead or LIE prospect) to its first recorded contact attempt, for leads created in the period. Leads not contacted yet are counted, not timed. Quality is the qualification outcome (converted or qualified vs disqualified or opted out). LIE prospects from discovery runs are listed by channel but left out of the headline figures. Target: within {s.targetSeconds / 60} minutes.</>}>
       <Facts rows={[
         ['Median', duration(o.medianSeconds), `${o.contacted} of ${o.leads} leads contacted`],
         ['90th percentile', duration(o.p90Seconds), '9 in 10 contacted leads were reached this fast or faster'],
         ['Within 5 minutes', pct(o.within5Minutes), ofText(o.within5Minutes)],
         ['Not contacted yet', String(o.notContacted), 'No recorded attempt'],
+        ...(o.missedRate ? [
+          ['Missed inquiries', String(o.missed), `${pct(o.missedRate)} of leads had no recorded response within ${s.targetSeconds / 60} minutes; ${o.missedAfterHours} of the ${o.afterHours} that arrived outside working hours were missed`] as [string, string, string],
+          ['Booking rate', pct(o.bookingRate), ofText(o.bookingRate)] as [string, string, string],
+          ['Lead quality', pct(o.quality.rate), `${o.quality.qualified} qualified, ${o.quality.disqualified} disqualified, ${o.quality.unknown} without a qualification outcome`] as [string, string, string],
+        ] : []),
       ]} />
+      {o.stages ? (
+        <Facts rows={[
+          ['Inquiry → in CRM (median)', duration(o.stages.receivedToCrm), 'Form received to the lead record'],
+          ['In CRM → notification sent', duration(o.stages.crmToNotified), 'In-app notification to owners and managers'],
+          ['Notification → first authorized response', duration(o.stages.notifiedToResponse), 'Recorded attempt, released message or call'],
+          ['First response → booking', duration(o.stages.responseToBooking), 'Appointment reserved, confirmed or held'],
+        ]} />
+      ) : null}
       <Bars caption="Median time to first contact by channel" columns={['Channel', 'Median']} empty="No leads created in this period."
         rows={s.byChannel.map((g: any) => ({ label: label(g.channel), value: g.medianSeconds ?? 0, display: duration(g.medianSeconds), note: `${g.contacted} of ${g.leads} contacted` }))} />
       <Table empty="No leads created in this period." rows={s.byChannel} cols={[
         ['Channel', (g) => label(g.channel)], ['Contacted', (g) => `${g.contacted} of ${g.leads}`], ['Not contacted yet', (g) => g.notContacted],
         ['Median', (g) => duration(g.medianSeconds)], ['90th percentile', (g) => duration(g.p90Seconds)], ['Within 5 minutes', (g) => pct(g.within5Minutes)],
+        ['Missed', (g) => g.missed ?? '—'], ['Booked', (g) => (g.bookingRate ? `${g.booked} (${pct(g.bookingRate)})` : '—')], ['Quality', (g) => (g.quality ? pct(g.quality.rate) : '—')],
       ]} />
     </Panel>
   );

@@ -2,6 +2,7 @@ import { useState, type FormEvent } from 'react';
 import { View, navigate, post, useAction, useAsk, useResource } from '../lib';
 import { Bar, Mark, Row, deptLabel, shortDate, statusLabel } from './parts';
 import { DeliveryTargets } from './targets';
+import { WarRoomPanel } from './war-room';
 
 // Scaling Map for one project (master brief §8, W2): Roadmap, Live
 // execution, Dependencies and War Room over the same records (approved
@@ -39,7 +40,7 @@ export function ProjectMap({ id, view, owner }: { id: string; view?: string; own
               {current === 'roadmap' ? <Roadmap d={d} />
                 : current === 'live' ? <Live d={d} id={id} owner={owner} reload={reload} />
                   : current === 'dependencies' ? <Dependencies d={d} />
-                    : <WarRoom d={d} reload={reload} />}
+                    : <WarRoom id={id} />}
             </div>
           </>
         )}
@@ -198,36 +199,7 @@ function Dependencies({ d }: { d: any }) {
   );
 }
 
-function WarRoom({ d, reload }: { d: any; reload: () => void }) {
-  const w = d.warRoom;
-  const a = useAction();
-  const [body, setBody] = useState('');
-  if (!w.threadId) return <p className="ws-note">{w.note}</p>;
-  const send = (e: FormEvent) => {
-    e.preventDefault();
-    void a.run(async () => { await post(`/api/ai/threads/${w.threadId}/messages`, { body, idempotencyKey: `wr-${crypto.randomUUID()}` }); setBody(''); reload(); });
-  };
-  return (
-    <div className="ws-cols">
-      <section aria-labelledby="wr-log">
-        <h2 id="wr-log" className="ws-h2">Coordination</h2>
-        <p className="ws-note" style={{ marginTop: 0 }}>Mode: efficient. {w.note}</p>
-        {w.messages.length ? (
-          <ul className="ws-msgs" style={{ marginTop: 12 }}>
-            {w.messages.map((m: any) => <li key={m.id} className={m.author_kind}><span className="who">{m.author_kind === 'system' ? 'Status note' : m.author_kind === 'membership' ? 'Team' : m.author_kind} · {shortDate(m.created_at)}</span>{m.body}</li>)}
-          </ul>
-        ) : <p className="ws-note">No messages yet.</p>}
-        <form className="ws-form" onSubmit={send} style={{ marginTop: 12 }}>
-          <label>Message the War Room<textarea required maxLength={8000} value={body} onChange={(e) => setBody(e.target.value)} /></label>
-          <div className="ws-actions" style={{ marginTop: 0 }}><button type="submit" disabled={a.busy}>Post</button></div>
-          {a.node}
-        </form>
-      </section>
-      <section aria-labelledby="wr-who">
-        <h2 id="wr-who" className="ws-h2">Participants</h2>
-        <ul className="ws-rows ws-card">{w.participants.map((p: any, i: number) => <li key={i}><Row title={p.name ?? 'Unknown'} support={p.kind === 'agent' ? `Agent · ${p.status === 'active' ? 'active' : `${p.status}, no model running`}` : p.kind === 'orchestrator' ? 'Orchestrator · runs only when agent actions are allowed' : 'Team member'} /></li>)}</ul>
-        <p className="ws-note">Deep collaboration and manual agent selection need certified agents and a budget; until then the War Room records event notes only.</p>
-      </section>
-    </div>
-  );
+// War Room view: the full collaboration panel (run 2 WS-B, war-room.tsx).
+function WarRoom({ id }: { id: string }) {
+  return <WarRoomPanel projectId={id} />;
 }

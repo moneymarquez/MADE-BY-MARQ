@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Badge, Empty, Table, View, day, label, useResource } from './lib';
+import { Toggle } from './ui/switch';
 
 // Scaling Map v1 (DEV-120). The company map and one company's map, both
 // read-only and computed on the server (no figure is worked out here).
@@ -41,7 +42,7 @@ function CompanyMap() {
         <>
           <div className="row map-tools">
             <button type="button" className="secondary sm" aria-pressed={list} onClick={() => setList((x) => !x)}>List view</button>
-            <label className="check"><input type="checkbox" checked={demo} onChange={(e) => setDemo(e.target.checked)} /> Include practice data</label>
+            <Toggle checked={demo} onChange={setDemo}>Include practice data</Toggle>
             <span className="muted small">Showing {d.scope === 'organization' ? 'the whole organization' : 'only your companies'}. <LiveTag />, as of {new Date(d.generatedAt).toLocaleTimeString()}.</span>
           </div>
           <div className="grid">

@@ -10,6 +10,8 @@ import * as pre from './lie-presales';
 import { scoreboard } from './lie-score';
 import * as out from './lie-outreach';
 import * as dem from './lie-demand';
+import { lie } from './lie-model';
+import { withRadiusCounties } from './places';
 import { dial, dialBusiness, dialCampaign, dialFollowUp, dialLead, dialNeighborhoodMembers, dialNewNeighborhood, dialNewSearch, dialQuestionnaire } from './lie-dialing';
 
 // LIE HTTP routes (/api/lie/*, and the guest questionnaire at /api/lq/*).
@@ -39,7 +41,9 @@ export function registerLieRoutes(route: Route, db: Db, guestGuard: (req: Fastif
     name: text(200).min(1), mode: z.enum(disc.MODES), territoryMode: z.enum(['user_selected', 'agent_recommended']), state: z.string().regex(/^[A-Z]{2}$/),
     counties: strs(20), cities: strs(200), industries: strs(30, 40).min(1), problemFilters: strs(15, 40), forClientId: uuid.nullish(),
     signal: z.object({ date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), description: text(500).min(1), source_url: z.string().url().max(500), kind: z.enum(['weather_warning', 'documented_impact', 'opening', 'expansion', 'new_service']) }).nullish(),
-  }).strict() }, async (ctx, { body }) => { await dialNewSearch(ctx, body); return disc.createCampaign(ctx, body); });
+    // MB-4.10 radius search (miles around a point); counties it touches are checked like chosen counties.
+    radius: z.object({ lat: z.number().min(-90).max(90), lng: z.number().min(-180).max(180), miles: z.number().min(0.5).max(100), label: opt(120) }).strict().nullish(),
+  }).strict() }, async (ctx, { body }) => { const b = withRadiusCounties(body); await dialNewSearch(ctx, b); return disc.createCampaign(ctx, b); });
   route('GET', '/api/lie/territory', { query: z.object({ state: z.string().regex(/^[A-Z]{2}$/), industries: z.string().max(400).optional() }) },
     async (ctx, { query }) => { await dial(ctx, 'business_intelligence'); return disc.recommendTerritory(ctx, { state: query.state, industries: query.industries ? query.industries.split(',') : [] }); });
   route('GET', '/api/lie/runs', { query: z.object({ campaignId: uuid.optional() }) }, async (ctx, { query }) => { await dial(ctx, 'create_lead_searches'); return disc.listRuns(ctx, query.campaignId); });
@@ -79,7 +83,14 @@ export function registerLieRoutes(route: Route, db: Db, guestGuard: (req: Fastif
     notes: opt(8000), exactWords: opt(2000), nextAction: opt(300), declinedStage: opt(30), declinedReason: opt(30),
     callback: z.object({ reason: text(300).min(1), localDateTime: localDT, timezone: z.string().max(64), askFor: opt(120), assignTo: uuid.nullish() }).nullish(),
     pitchVersionId: uuid.nullish(), offerKey: opt(40), priceQuotedUsd: z.number().int().min(0).max(1_000_000).nullish(), dialedPhone: opt(40),
-  }).strict() }, async (ctx, { params, body }) => { await dialLead(ctx, 'log_follow_ups', params.id, { scope: 'assigned_leads' as const }); return calls.recordOutcome(ctx, params.id, body); });
+  }).strict() }, async (ctx, { params, body }) => {
+    await dialLead(ctx, 'log_follow_ups', params.id, { scope: 'assigned_leads' as const });
+    // A price quoted below the offer's opening price is a discount: it needs
+    // "Offer authorized discounts" and must be within the person's limit.
+    const discount = discountPercent(body.offerKey, body.priceQuotedUsd);
+    if (discount > 0) await dialLead(ctx, 'offer_discounts', params.id, { scope: 'assigned_leads' as const, discountPercent: discount });
+    return calls.recordOutcome(ctx, params.id, body);
+  });
   route('PUT', '/api/lie/opportunities/:id/interest', { params: id, body: z.object({
     contactName: opt(200), contactRole: opt(120), bestPhone: opt(40), email: opt(254), calendarPref: z.enum(['google', 'apple', 'outlook', 'other']).nullish(),
     recap: opt(), problemsFeedback: opt(), servicesPitched: strs(), servicesWanted: strs(), meetingValue: opt(), attendees: opt(500), tags: strs(10, 40),
@@ -152,4 +163,13 @@ export function registerLieRoutes(route: Route, db: Db, guestGuard: (req: Fastif
   route('POST', '/api/lq/:token/palette', { params: tok, body: z.object({ color: z.string().max(30).optional(), custom: z.object({ background: z.string().max(9), text: z.string().max(9), accent: z.string().max(9), button_text: z.string().max(9) }).optional() }) },
     async (_ctx, { params, body, req }) => { guestGuard(req); return pre.guestPalette(db, params.token, body); });
   route('POST', '/api/lq/:token/domains', { params: tok, body: z.object({ domains: z.array(z.string().max(100)).min(1).max(3) }) }, async (ctx, { params, body, req }) => { guestGuard(req); return pre.guestDomains(ctx, params.token, body.domains); });
+}
+
+/** Whole-percent discount of a quoted price against the offer's opening
+ *  price (0 when there is no offer, no opening price or no quote). */
+export function discountPercent(offerKey: string | null | undefined, priceUsd: number | null | undefined): number {
+  if (!offerKey || priceUsd == null) return 0;
+  const offer = lie().offers.find((o) => o.key === offerKey);
+  if (!offer?.opening_usd || priceUsd >= offer.opening_usd) return 0;
+  return Math.ceil(((offer.opening_usd - priceUsd) / offer.opening_usd) * 100);
 }

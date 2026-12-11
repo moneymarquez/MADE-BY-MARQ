@@ -70,7 +70,9 @@ export function SourceNote({ c }: { c: any }) {
   );
 }
 
-export interface SearchPreset { mode?: string; state?: string; counties?: string[]; signal?: { date: string; description: string; url: string; kind: string } | null; industries?: string[] }
+export interface SearchPreset { mode?: string; state?: string; counties?: string[]; signal?: { date: string; description: string; url: string; kind: string } | null; industries?: string[];
+  /** MB-4.10: cities and a radius chosen on the Find leads map. */
+  cities?: string[]; radius?: { lat: number; lng: number; miles: number; label: string | null } | null }
 export function NewSearch({ c, onRun, preset }: { c: any; onRun: (id: string) => void; preset?: SearchPreset }) {
   const states = Object.keys(c.places);
   const [f, setF] = useState(() => ({
@@ -86,6 +88,7 @@ export function NewSearch({ c, onRun, preset }: { c: any; onRun: (id: string) =>
     if (!preset) return;
     setF((cur) => ({
       ...cur, mode: preset.mode ?? cur.mode, state: preset.state && states.includes(preset.state) ? preset.state : cur.state, counties: preset.counties ?? cur.counties,
+      cities: preset.cities?.length ? [...new Set([...cur.cities, ...preset.cities])] : cur.cities,
       industries: preset.industries?.length ? preset.industries : cur.industries,
       ...(preset.signal ? { sigDate: preset.signal.date, sigDesc: preset.signal.description, sigUrl: preset.signal.url, sigKind: preset.signal.kind } : {}),
     }));
@@ -116,8 +119,9 @@ export function NewSearch({ c, onRun, preset }: { c: any; onRun: (id: string) =>
     void a.run(async () => {
       const signal = f.mode === 'free_scrape' ? null : { date: f.sigDate, description: f.sigDesc, source_url: f.sigUrl, kind: f.mode === 'high_demand' ? f.sigKind : f.sigKind === 'weather_warning' || f.sigKind === 'documented_impact' ? 'opening' : f.sigKind };
       const camp = await post('/api/lie/searches', {
-        name: f.name || `${MODE_LABEL[f.mode]} — ${f.cities.join(', ') || f.counties.join(', ') || f.state}`, mode: f.mode, territoryMode: f.territoryMode, state: f.state,
+        name: f.name || `${MODE_LABEL[f.mode]} — ${preset?.radius ? `${preset.radius.miles} mi around ${preset.radius.label ?? `${preset.radius.lat}, ${preset.radius.lng}`}` : f.cities.join(', ') || f.counties.join(', ') || f.state}`, mode: f.mode, territoryMode: f.territoryMode, state: f.state,
         counties: f.counties, cities: f.cities, industries: f.industries, problemFilters: f.problemFilters, signal,
+        radius: preset?.radius && preset.state === f.state ? { lat: preset.radius.lat, lng: preset.radius.lng, miles: preset.radius.miles, label: preset.radius.label } : null,
       });
       const run = await post(`/api/lie/searches/${camp.id}/runs`, { file: f.file, target: f.target, idempotencyKey: key(), limits: { pages: f.pages, pages_per_business: f.pagesPerBusiness, per_page: f.perPage } });
       onRun(run.id);
@@ -152,6 +156,7 @@ export function NewSearch({ c, onRun, preset }: { c: any; onRun: (id: string) =>
 
         <fieldset className="option">
           <legend>Territory</legend>
+          {preset?.radius && preset.state === f.state ? <p className="small" data-testid="radius-note"><strong>Radius:</strong> {preset.radius.miles} miles around {preset.radius.label ?? `${preset.radius.lat}, ${preset.radius.lng}`} (set on the map above). Only businesses inside the circle are searched.</p> : null}
           <div className="row">
             <label className="check"><input type="radio" name="lie-terr" checked={f.territoryMode === 'user_selected'} onChange={() => set({ territoryMode: 'user_selected' })} /> I choose</label>
             <label className="check"><input type="radio" name="lie-terr" checked={f.territoryMode === 'agent_recommended'} onChange={() => set({ territoryMode: 'agent_recommended' })} /> Recommend one from our results</label>

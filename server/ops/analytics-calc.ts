@@ -256,22 +256,67 @@ export function percentile(values: number[], p: number): number | null {
   return s[lo] + (s[hi] - s[lo]) * (pos - lo);
 }
 
-export interface LeadTiming { channel: string | null; createdAt: Date | string; firstAttemptAt: Date | string | null }
+export interface LeadTiming {
+  channel: string | null; createdAt: Date | string; firstAttemptAt: Date | string | null;
+  // Run 2 (WS-I) stage timestamps, all optional so older callers still work:
+  // in CRM (row created), in-app notification sent, booking; the
+  // qualification outcome; and whether the inquiry arrived outside working hours.
+  inCrmAt?: Date | string | null; notifiedAt?: Date | string | null; bookedAt?: Date | string | null;
+  quality?: 'qualified' | 'disqualified' | 'unknown' | null; afterHours?: boolean;
+}
+export interface StageMedians { receivedToCrm: number | null; crmToNotified: number | null; notifiedToResponse: number | null; responseToBooking: number | null }
 export interface SpeedGroup {
   channel: string; leads: number; contacted: number; notContacted: number;
   medianSeconds: number | null; p90Seconds: number | null; within5Minutes: Rate;
+  /** No recorded attempt within the target (never, or later than the target). */
+  missed: number; missedRate: Rate;
+  afterHours: number; missedAfterHours: number;
+  booked: number; bookingRate: Rate;
+  quality: { qualified: number; disqualified: number; unknown: number; rate: Rate };
+  stages: StageMedians;
 }
 const SPEED_TARGET_SECONDS = 300;
+
+const gap = (from: Date | string | null | undefined, to: Date | string | null | undefined) =>
+  from == null || to == null ? null : Math.max(0, (+new Date(to) - +new Date(from)) / 1000);
+const medianOf = (xs: Array<number | null>) => {
+  const v = percentile(xs.filter((x): x is number => x !== null), 0.5);
+  return v === null ? null : Math.round(v);
+};
 
 function speedGroup(channel: string, rows: LeadTiming[]): SpeedGroup {
   const secs = rows.filter((r) => r.firstAttemptAt != null)
     .map((r) => Math.max(0, (+new Date(r.firstAttemptAt!) - +new Date(r.createdAt)) / 1000));
   const round = (x: number | null) => (x === null ? null : Math.round(x));
+  const isMissed = (r: LeadTiming) => { const g = gap(r.createdAt, r.firstAttemptAt); return g === null || g > SPEED_TARGET_SECONDS; };
+  const missed = rows.filter(isMissed).length;
+  const booked = rows.filter((r) => r.bookedAt != null).length;
+  const q = { qualified: rows.filter((r) => r.quality === 'qualified').length, disqualified: rows.filter((r) => r.quality === 'disqualified').length };
   return {
     channel, leads: rows.length, contacted: secs.length, notContacted: rows.length - secs.length,
     medianSeconds: round(percentile(secs, 0.5)), p90Seconds: round(percentile(secs, 0.9)),
     within5Minutes: rate(secs.filter((x) => x <= SPEED_TARGET_SECONDS).length, secs.length, 'leads contacted'),
+    missed, missedRate: rate(missed, rows.length, 'leads received'),
+    afterHours: rows.filter((r) => r.afterHours).length, missedAfterHours: rows.filter((r) => r.afterHours && isMissed(r)).length,
+    booked, bookingRate: rate(booked, rows.length, 'leads received'),
+    quality: { ...q, unknown: rows.length - q.qualified - q.disqualified, rate: rate(q.qualified, q.qualified + q.disqualified, 'leads with a qualification outcome') },
+    stages: {
+      receivedToCrm: medianOf(rows.map((r) => gap(r.createdAt, r.inCrmAt))),
+      crmToNotified: medianOf(rows.map((r) => gap(r.inCrmAt ?? r.createdAt, r.notifiedAt))),
+      notifiedToResponse: medianOf(rows.map((r) => gap(r.notifiedAt, r.firstAttemptAt))),
+      responseToBooking: medianOf(rows.map((r) => gap(r.firstAttemptAt, r.bookedAt))),
+    },
   };
+}
+
+/** True when `at` falls outside the working days and hours (minutes after
+ *  local midnight) in `timezone`. */
+export function outsideHours(at: Date | string, rules: { timezone: string; dayStart: number; dayEnd: number; days: number[] }): boolean {
+  const parts = Object.fromEntries(new Intl.DateTimeFormat('en-US', { timeZone: rules.timezone, weekday: 'short', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
+    .formatToParts(new Date(at)).filter((x) => x.type !== 'literal').map((x) => [x.type, x.value]));
+  const iso = ({ Mon: 1, Tue: 2, Wed: 3, Thu: 4, Fri: 5, Sat: 6, Sun: 7 } as Record<string, number>)[parts.weekday] ?? 0;
+  const minutes = Number(parts.hour) * 60 + Number(parts.minute);
+  return !rules.days.includes(iso) || minutes < rules.dayStart || minutes >= rules.dayEnd;
 }
 
 /** Time from a lead's creation to its first recorded contact attempt:

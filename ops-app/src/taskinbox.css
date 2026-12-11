@@ -31,6 +31,8 @@
 .tin-howto ol { margin: 0; padding-left: 20px; display: grid; gap: 6px; font-size: 14px; }
 .tin-howto a, .tin-howto p { font-size: 14px; }
 .tin-howto a { text-decoration: underline; }
+.tin-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 12px; }
+.tin-actions .tin-open { margin-top: 0; }
 .tin-open { display: inline-flex; align-items: center; min-height: 40px; margin-top: 12px; padding: 0 16px; border-radius: 12px; background: var(--m-ink); color: #fff !important; font-weight: 600; }
 @container main (max-width: 520px) {
   .tin-item summary { grid-template-columns: 28px minmax(0, 1fr); }

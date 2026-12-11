@@ -3,6 +3,7 @@ import { Dialog, Field, View, day, label, post, useAction, useAsk, useResource, 
 import { DialingPermissions } from './Permissions';
 import { Bars, Pill, initials, statusText } from './ui';
 import { MyCalendar, MyChecklist, Profile, type TeamMe } from './legacy';
+import { CompensationPanel } from './Compensation';
 
 // Team → People: counts, invite, every person with status, and an
 // expandable profile (profile, availability, work, permissions,
@@ -209,8 +210,8 @@ function PersonDetail({ person, owner, self, sales, days, onChanged }: { person:
               <h3 id={`cp-${person.id}`}>Compensation</h3>
               <ul className="tm-kv">
                 <li><span>Their expectation</span><span>{ob.state === 'ready' && ob.data.answers?.comp_expectation ? `${ob.data.answers.comp_expectation}${ob.data.answers.comp_model ? ` (${ob.data.answers.comp_model})` : ''}` : 'Not given'}</span></li>
-                <li><span>Agreed compensation</span><span>Not available: recorded in their signed agreement, not in the app.</span></li>
               </ul>
+              {owner || self ? <CompensationPanel membershipId={person.id} idPrefix={`cp-${person.id}`} /> : <p className="tm-sub">Agreed pay and commission are visible to the owner and to the person only.</p>}
             </section>
             <section className="tm-section span" aria-labelledby={`ac-${person.id}`}>
               <h3 id={`ac-${person.id}`}>Activity</h3>

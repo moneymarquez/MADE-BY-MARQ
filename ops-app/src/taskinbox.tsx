@@ -1,6 +1,8 @@
 import { useState } from 'react';
 import { View, label, useResource, when } from './lib';
 import { TaskDesk } from './taskdesk';
+import { TaskGuide } from './taskguide';
+import { IntegrationsRegistry } from './registry';
 import './taskinbox.css';
 
 // Task Desk (master brief §9): a prioritized inbox of real work — Needs me,
@@ -23,15 +25,16 @@ const GROUPS = [
 ] as const;
 
 export function TaskDeskHome({ rest, who }: { rest: string[]; who: { role: Role; membershipId: string } }) {
-  const tab = rest[0] === 'workflows' ? 'workflows' : rest[0] ? 'detail' : 'inbox';
+  const tab = rest[0] === 'workflows' ? 'workflows' : rest[0] === 'integrations' ? 'integrations' : rest[0] ? 'detail' : 'inbox';
   if (tab === 'detail') return <TaskDesk rest={rest} who={who} />;
   return (
     <div className="tin">
       <nav className="tin-tabs" aria-label="Task Desk">
         <a href="/app/taskdesk" aria-current={tab === 'inbox' ? 'page' : undefined}>Inbox</a>
         <a href="/app/taskdesk/workflows" aria-current={tab === 'workflows' ? 'page' : undefined}>Workflows</a>
+        <a href="/app/taskdesk/integrations" aria-current={tab === 'integrations' ? 'page' : undefined}>Integrations</a>
       </nav>
-      {tab === 'inbox' ? <InboxView /> : <TaskDesk rest={[]} who={who} />}
+      {tab === 'inbox' ? <InboxView /> : tab === 'integrations' ? <IntegrationsRegistry rest={rest.slice(1)} /> : <TaskDesk rest={[]} who={who} />}
     </div>
   );
 }
@@ -69,6 +72,8 @@ function InboxView() {
 
 function Row({ i }: { i: Item }) {
   const late = i.dueAt && new Date(i.dueAt).getTime() < Date.now();
+  const [guide, setGuide] = useState(false);
+  const taskId = i.type === 'task' ? i.key.slice(5) : null;
   return (
     <li className="tin-item">
       <details>
@@ -92,7 +97,11 @@ function Row({ i }: { i: Item }) {
             {i.steps.length ? <ol>{i.steps.map((s, n) => <li key={n}>{s}</li>)}</ol> : <p>No written steps yet. Open the record to see its details.</p>}
             {i.workflow ? <p><a href={`/app/taskdesk/${encodeURIComponent(i.workflow)}`}>Open the {i.workflow} workflow guide</a> for the manual steps, the agent option and the evidence to keep.</p> : null}
           </div>
-          <a className="tin-open" href={i.href}>Open</a>
+          {taskId && guide ? <TaskGuide taskId={taskId} /> : null}
+          <div className="tin-actions">
+            {taskId ? <button type="button" className="secondary sm" aria-label={`${guide ? 'Hide guide' : 'Explain / Guided'} for ${i.title}`} aria-expanded={guide} onClick={() => setGuide(!guide)}>{guide ? 'Hide guide' : 'Explain / Guided'}</button> : null}
+            <a className="tin-open" href={i.href}>Open</a>
+          </div>
         </div>
       </details>
     </li>

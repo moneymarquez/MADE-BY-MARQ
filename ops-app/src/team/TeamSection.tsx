@@ -5,7 +5,10 @@ import { View, useResource } from '../lib';
 import { Academy, AuditLog, SystemStatus, TeamAdmin, type TeamMe } from './legacy';
 import { OnboardingTab, MyOnboarding } from './Onboarding';
 import { PeopleTab } from './People';
+import { CompensationPanel } from './Compensation';
 import { Pill } from './ui';
+import { AssignmentSwitches, BudgetsPanel, RunsPanel } from './Runtime';
+import { EvaluationLoopPanel, KnowledgePanel, TrainingPerformancePanel } from './AcademyLoop';
 import './team.css';
 
 // /app/team: People, AI workforce, Academy, Onboarding (and Integrations
@@ -34,7 +37,7 @@ export function TeamSection({ rest, me, refresh }: { rest: string[]; me: TeamMe;
       <nav className="tm-tabs" aria-label="Team sections">
         {tabs.map((t) => <a key={t.key} href={`/app/team${t.key ? `/${t.key}` : ''}`} aria-current={tab?.key === t.key ? 'page' : undefined}>{t.title}</a>)}
       </nav>
-      {tab === null ? <Compensation /> : null}
+      {tab === null ? <Compensation id={me.membership!.id} /> : null}
       {tab?.key === '' ? <>
         <PeopleTab me={me} refresh={refresh} />
         {role !== 'staff' ? <TeamAdmin owner={role === 'owner'} /> : null}
@@ -42,6 +45,9 @@ export function TeamSection({ rest, me, refresh }: { rest: string[]; me: TeamMe;
       {tab?.key === 'ai' ? <AiWorkforce owner={role === 'owner'} /> : null}
       {tab?.key === 'academy' ? <>
         {role !== 'staff' ? <Academy owner={role === 'owner'} /> : null}
+        {role !== 'staff' ? <KnowledgePanel /> : null}
+        {role !== 'staff' ? <EvaluationLoopPanel /> : null}
+        {role !== 'staff' ? <TrainingPerformancePanel /> : null}
         <section className="tm-card" aria-labelledby="tm-my-training"><h2 id="tm-my-training">Your role training</h2><MyOnboarding embedded /></section>
         {role !== 'staff' ? <QuestionModules /> : null}
       </> : null}
@@ -60,19 +66,25 @@ export function TeamSection({ rest, me, refresh }: { rest: string[]; me: TeamMe;
 function AiWorkforce({ owner }: { owner: boolean }) {
   const [r, reload] = useResource<any>('/api/academy');
   return (
-    <section className="tm-card" aria-labelledby="tm-ai-h">
-      <h2 id="tm-ai-h">AI workforce</h2>
-      <p className="tm-sub">Agents work only from an approved SOP, inside their budget, and every outward action still needs approval. Agent actions are {r.state === 'ready' && r.data.flags?.agentActions ? 'on' : 'off'}.</p>
-      <View r={r} retry={reload}>{(d) => <AgentsPanel d={d} owner={owner} onDone={reload} />}</View>
-    </section>
+    <>
+      <section className="tm-card" aria-labelledby="tm-ai-h">
+        <h2 id="tm-ai-h">AI workforce</h2>
+        <p className="tm-sub">Agents work only from an approved SOP, inside their budget, and every outward action still needs approval. Agent actions are {r.state === 'ready' && r.data.flags?.agentActions ? 'on' : 'off'}.</p>
+        <View r={r} retry={reload}>{(d) => <AgentsPanel d={d} owner={owner} onDone={reload} />}</View>
+      </section>
+      {r.state === 'ready' ? <AssignmentSwitches assignments={r.data.assignments} onDone={reload} /> : null}
+      <RunsPanel onChange={reload} />
+      <BudgetsPanel owner={owner} />
+    </>
   );
 }
 
-function Compensation() {
+function Compensation({ id }: { id: string }) {
   return (
     <section className="tm-card" aria-labelledby="tm-comp-h">
       <h2 id="tm-comp-h">My compensation</h2>
-      <p className="tm-sub">Not available yet. Your agreed pay is in the agreement you signed in DocuSeal; this app does not store compensation yet. Ask the owner if anything is unclear.</p>
+      <p className="tm-sub">Your plan as the owner recorded it, and commission earned from payments by clients credited to you. Your signed agreement still governs; ask the owner if anything differs.</p>
+      <CompensationPanel membershipId={id} idPrefix="my-comp" />
     </section>
   );
 }

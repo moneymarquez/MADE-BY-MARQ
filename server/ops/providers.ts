@@ -3,6 +3,7 @@ import { namedFlagOn, type OpsConfig } from './config';
 import { fixtureLie, liveLie, offLie, type LieFixtureState, type LieProviders } from './lie-providers';
 import { hmacHex, safeEqual, sha256hex } from './crypto';
 import { GOOGLE_SCOPES, googleCalendar, type CalendarCredentials } from './google';
+import { liveGatewayFromEnv, type ModelGateway } from './model-gateway';
 
 // Provider adapters. Every external system sits behind one of these
 // interfaces. `fixtureProviders()` is the default (OPS_PROVIDER_MODE=fixture):
@@ -167,6 +168,8 @@ export interface MessagingProvider {
 export interface StorageProvider {
   put(key: string, body: Buffer, mime: string): Promise<{ key: string; sha256: string; size: number }>;
   get(key: string): Promise<{ body: Buffer; mime: string } | null>;
+  /** Deletes an object. True when it is gone (already absent counts). */
+  remove?(key: string): Promise<boolean>;
 }
 
 export interface Analyzer { analyze(answers: Record<string, string>): Promise<{ summary: string; signals: string[] }> }
@@ -187,6 +190,9 @@ export interface Providers {
   storage: StorageProvider;
   analyzer: Analyzer;
   agentModel: AgentModel;
+  /** Live model gateway (model-gateway.ts); set only when a live model is
+   *  configured and switched on. Absent = the fixture agentModel. */
+  modelGateway?: ModelGateway;
   /** LIE public-page research and domain lookups (lie-providers.ts). */
   lie: LieProviders;
 }
@@ -231,6 +237,10 @@ export interface FixtureState {
   disputes: ProviderDispute[];
   /** Next agent model outputs (FIFO); default is a deterministic draft. */
   agentScript: Array<{ output: string; costMinor: number; proposedActions?: Array<{ type: string; target?: string }> }>;
+  /** Every request the fixture agent model received (tests inspect context). */
+  agentRequests: Array<{ sop: string; task: string; context: string }>;
+  /** When set, the next agent call waits for this promise (tests cancel mid-run). */
+  agentHold: Promise<void> | null;
   lie: LieFixtureState;
 }
 
@@ -271,6 +281,8 @@ export function fixtureProviders(): Providers & { state: FixtureState } {
     charges: [],
     disputes: [],
     agentScript: [],
+    agentRequests: [],
+    agentHold: null,
     lie: { pages: new Map(), domains: new Map(), fetched: [] },
   };
   const down = (p: string) => {
@@ -460,6 +472,11 @@ export function fixtureProviders(): Providers & { state: FixtureState } {
         down('storage');
         return state.objects.get(key) ?? null;
       },
+      async remove(key) {
+        down('storage');
+        state.objects.delete(key);
+        return true;
+      },
     },
     analyzer: {
       async analyze(answers) {
@@ -472,6 +489,8 @@ export function fixtureProviders(): Providers & { state: FixtureState } {
       model: 'fixture-model-v1',
       async complete(i) {
         down('agent');
+        state.agentRequests.push({ sop: i.sop, task: i.task, context: i.context });
+        if (state.agentHold) { const hold = state.agentHold; state.agentHold = null; await hold; }
         const next = state.agentScript.shift();
         if (next) return { output: next.output, costMinor: next.costMinor, proposedActions: next.proposedActions ?? [] };
         return { output: `DRAFT\nTask: ${i.task.slice(0, 120)}\nEvidence: fixture`, costMinor: 5, proposedActions: [] };
@@ -781,6 +800,13 @@ export function supabaseStorage(cfg: OpsConfig, fetchImpl: typeof fetch): Storag
       if (!res.ok) throw new ProviderError('storage', true, `storage ${res.status}`);
       return { body: Buffer.from(await res.arrayBuffer()), mime: res.headers.get('content-type') ?? 'application/octet-stream' };
     },
+    async remove(key) {
+      // Supabase Storage: DELETE /object/{bucket} with the list of paths.
+      const res = await call(base, { method: 'DELETE', headers: { ...auth, 'Content-Type': 'application/json' }, body: JSON.stringify({ prefixes: [key] }) });
+      if (res.ok || res.status === 404) return true;
+      if (res.status >= 500 || res.status === 429) throw new ProviderError('storage', true, `storage ${res.status}`);
+      throw new ProviderError('storage', false, `storage rejected ${res.status}`);
+    },
   };
 }
 
@@ -811,5 +837,9 @@ export function buildProviders(cfg: OpsConfig, fetchImpl: typeof fetch = globalT
     whatsapp: metaWhatsApp(cfg, fetchImpl),
     // LIE: no request leaves unless OPS_FLAG_LIE_WEB_RESEARCH is on.
     lie: namedFlagOn(cfg, 'OPS_FLAG_LIE_WEB_RESEARCH') ? liveLie(fetchImpl) : offLie(),
+    // Agent model: fixture unless OPS_FLAG_AGENT_LIVE_MODEL, a provider, a
+    // model and its key are all configured (model-gateway.ts). Never in the
+    // test environment, like every other live adapter.
+    modelGateway: cfg.environment === 'test' ? undefined : liveGatewayFromEnv(process.env, env, fetchImpl) ?? undefined,
   };
 }

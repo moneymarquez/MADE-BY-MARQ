@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { ApiError, Badge, Field, View, get, label, post, put, useAction, useAsk, useResource, when } from './lib';
 import { LIE_TZS, PitchEditor } from './lie';
+import { Toggle } from './ui/switch';
+import { Locked, useDialing } from './outreach/perm';
 
 // The full-screen call dialog: one persistent native <dialog> for a whole
 // session (or one lead reopened from Follow-ups). Each lead's card is keyed
@@ -494,8 +496,8 @@ function Booking({ d, onChange }: { d: any; onChange: () => void }) {
                       {slots.slots.slice(0, 12).map((s: any) => <label key={s.start} className={`lie-slot${pick === s.start ? ' on' : ''}`}><input type="radio" name={`slot-${opp}`} checked={pick === s.start} onChange={() => setPick(s.start)} /> <span>{s.prospect_local}<br /><span className="small muted">you: {s.organizer_local}</span></span></label>)}
                     </div>
                   ) : <p className="note warn">No free times in the booking window.</p>}
-                  <label className="check"><input type="checkbox" checked={meet} onChange={(e) => setMeet(e.target.checked)} /> Create Google Meet</label>
-                  <label className="check"><input type="checkbox" checked={invite} onChange={(e) => setInvite(e.target.checked)} /> Send calendar invitation</label>
+                  <Toggle checked={meet} onChange={setMeet}>Create Google Meet</Toggle>
+                  <Toggle checked={invite} onChange={setInvite}>Send calendar invitation</Toggle>
                   <button type="button" disabled={!pick} onClick={() => setReview(true)}>Review</button>
                   {review && chosen ? (
                     <div className="note" role="status">
@@ -526,6 +528,18 @@ function Booking({ d, onChange }: { d: any; onChange: () => void }) {
 }
 
 function QuestionnaireBuilder({ opp }: { opp: string }) {
+  const dial = useDialing();
+  // Drafting and sending a questionnaire need "Send approved proposals" (server: lie-routes.ts).
+  if (!dial.can('send_proposals')) return (
+    <section className="card" aria-labelledby="lie-qn">
+      <h3 id="lie-qn">Questionnaire</h3>
+      <Locked need="send_proposals" what="Drafting and sending questionnaires" />
+    </section>
+  );
+  return <QuestionnaireBuilderBody opp={opp} />;
+}
+
+function QuestionnaireBuilderBody({ opp }: { opp: string }) {
   const [r, reload] = useResource<any[]>(`/api/lie/opportunities/${opp}/questionnaires`);
   const a = useAction();
   const latest = r.state === 'ready' ? r.data[0] : null;

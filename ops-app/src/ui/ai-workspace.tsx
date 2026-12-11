@@ -1,6 +1,10 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import './ai.css';
-import { Empty, View, get, post, useAction, useResource, when } from '../lib';
+import { Empty, View, get, post, useAction, useAsk, useResource, when } from '../lib';
+import { WarRoomPanel } from '../studio/war-room';
+import { reviewDraft } from '../studio/review-draft';
+import { NotificationsSection, TeamSection, TeamThread, NewTeamGroup } from './team-chat';
+import { VoiceDelegation } from './voice-delegation';
 
 // Global AI workspace (brief §6), opened from the header bot icon. History is
 // persistent on the server (/api/ai/*). Agents never "reply" from here: work
@@ -34,6 +38,16 @@ export function AiWorkspace({ open, onClose, initialAgentId = null }: { open: bo
   const ref = useRef<HTMLDialogElement>(null);
   const [thread, setThread] = useState<string | null>(null);
   const [group, setGroup] = useState(false);
+  // War Rooms and team conversations open in the same pane (run 2 WS-B).
+  const [room, setRoom] = useState<string | null>(null);
+  const [team, setTeam] = useState<string | null>(null);
+  const [teamGroup, setTeamGroup] = useState(false);
+  const reset = () => { setThread(null); setGroup(false); setRoom(null); setTeam(null); setTeamGroup(false); };
+  const nav = {
+    open: (t: string) => { reset(); setThread(t); }, newGroup: () => { reset(); setGroup(true); },
+    room: (p: string) => { reset(); setRoom(p); }, team: (t: string) => { reset(); setTeam(t); }, newTeamGroup: () => { reset(); setTeamGroup(true); },
+  };
+  const inside = Boolean(thread || group || room || team || teamGroup);
   useEffect(() => {
     const d = ref.current;
     if (!d) return;
@@ -49,29 +63,30 @@ export function AiWorkspace({ open, onClose, initialAgentId = null }: { open: bo
       .then((t) => { if (live) setThread(t.id); }, () => { /* the workspace home still shows the agent list */ });
     return () => { live = false; };
   }, [open, initialAgentId]);
-  const close = () => { setThread(null); setGroup(false); onClose(); };
+  const close = () => { reset(); onClose(); };
   const wide = useWide();
   return (
     <dialog ref={ref} className={wide ? 'mbm ai-sheet wide' : 'mbm ai-sheet'} aria-labelledby="ai-title" onClose={close} onCancel={(e) => { e.preventDefault(); close(); }}>
       {open ? (
         <div className="ai-inner">
           <header className="ai-head">
-            {!wide && (thread || group) ? <button type="button" className="ai-iconbtn" onClick={() => { setThread(null); setGroup(false); }} aria-label="Back to the workspace"><Back /></button> : <span className="ai-iconbtn-gap" />}
-            <h2 id="ai-title">{wide ? 'AI workspace' : thread ? 'Conversation' : group ? 'New group conversation' : 'AI workspace'}</h2>
+            {!wide && inside ? <button type="button" className="ai-iconbtn" onClick={reset} aria-label="Back to the workspace"><Back /></button> : <span className="ai-iconbtn-gap" />}
+            <h2 id="ai-title">{wide ? 'AI workspace' : thread || team ? 'Conversation' : room ? 'War Room' : group ? 'New group conversation' : teamGroup ? 'New team group' : 'AI workspace'}</h2>
             <button type="button" className="ai-iconbtn" onClick={close} aria-label="Close the AI workspace"><Close /></button>
           </header>
+          <VoiceDelegation wide={wide} />
           {wide ? (
             // Desktop command center: conversations on the left, the open one beside them.
             <div className="ai-split">
-              <div className="ai-body ai-pane-list"><Home open={(t) => { setGroup(false); setThread(t); }} newGroup={() => { setThread(null); setGroup(true); }} /></div>
+              <div className="ai-body ai-pane-list"><Home nav={nav} /></div>
               <div className="ai-body ai-pane-main">
-                {thread ? <Thread key={thread} id={thread} /> : group ? <NewGroup onCreated={(id) => { setGroup(false); setThread(id); }} />
-                  : <p className="ai-sub ai-pick">Choose a conversation or an agent on the left, or start a group conversation.</p>}
+                <Pane thread={thread} group={group} room={room} team={team} teamGroup={teamGroup} nav={nav}
+                  empty={<p className="ai-sub ai-pick">Choose a conversation, a War Room, a teammate or an agent on the left, or start a group conversation.</p>} />
               </div>
             </div>
           ) : (
             <div className="ai-body">
-              {thread ? <Thread id={thread} /> : group ? <NewGroup onCreated={(id) => { setGroup(false); setThread(id); }} /> : <Home open={setThread} newGroup={() => setGroup(true)} />}
+              <Pane thread={thread} group={group} room={room} team={team} teamGroup={teamGroup} nav={nav} empty={<Home nav={nav} />} />
             </div>
           )}
         </div>
@@ -87,7 +102,22 @@ function useWide() {
   return w;
 }
 
-function Home({ open, newGroup }: { open: (id: string) => void; newGroup: () => void }) {
+type Nav = { open: (id: string) => void; newGroup: () => void; room: (projectId: string) => void; team: (id: string) => void; newTeamGroup: () => void };
+
+function Pane({ thread, group, room, team, teamGroup, nav, empty }: { thread: string | null; group: boolean; room: string | null; team: string | null; teamGroup: boolean; nav: Nav; empty: ReactNode }) {
+  if (thread) return <Thread key={thread} id={thread} />;
+  if (group) return <NewGroup onCreated={nav.open} />;
+  if (room) return <WarRoomPanel key={room} projectId={room} compact />;
+  if (team) return <TeamThread key={team} id={team} />;
+  if (teamGroup) return <NewTeamGroup onCreated={nav.team} />;
+  return <>{empty}</>;
+}
+
+function Home({ nav }: { nav: Nav }) {
+  const { newGroup } = nav;
+  const [rooms] = useResource<any[]>('/api/war-rooms');
+  const roomByThread = new Map((rooms.state === 'ready' ? rooms.data : []).map((x: any) => [x.threadId, x.projectId]));
+  const open = (id: string) => (roomByThread.has(id) ? nav.room(roomByThread.get(id)!) : nav.open(id));
   const [r, reload] = useResource<any>('/api/ai/workspace');
   const a = useAction();
   const start = (body: Record<string, unknown>) => a.run(async () => {
@@ -100,6 +130,25 @@ function Home({ open, newGroup }: { open: (id: string) => void; newGroup: () => 
         <>
           {a.node}
           {!d.flags.agentActions ? <p className="ai-note" role="note">Agent actions are switched off, so agents do not run. Conversations are still saved.</p> : null}
+          <NotificationsSection />
+          <section aria-labelledby="ai-rooms-h">
+            <h3 id="ai-rooms-h" className="ai-h">War Rooms</h3>
+            {rooms.state !== 'ready' ? null : rooms.data.length === 0 ? <Empty title="No War Rooms yet." why="A War Room opens when the owner activates a client project." /> : (
+              <ul className="ai-card ai-list">
+                {rooms.data.map((w: any) => (
+                  <li key={w.projectId}>
+                    <button type="button" className="ai-row" onClick={() => nav.room(w.projectId)}>
+                      <ChatIcon />
+                      <span className="ai-text"><strong>{w.clientName}</strong>
+                        <span className="ai-sub">{w.mode === 'deep' ? 'Deep collaboration' : w.mode === 'manual' ? 'Manual' : 'Efficient'}{w.paused ? ' · agents paused' : ''} · {w.openAssignments} open assignment(s){w.lastMessage ? ` · ${w.lastMessage}` : ''}</span></span>
+                      <Chevron />
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
+          <TeamSection openThread={nav.team} newGroup={nav.newTeamGroup} />
           <section aria-labelledby="ai-agents-h">
             <h3 id="ai-agents-h" className="ai-h">Agents</h3>
             {d.agents.length === 0 ? <Empty title="No agents yet." why="Create one in Team → Academy." /> : (
@@ -209,7 +258,8 @@ function Thread({ id }: { id: string }) {
     if (!text.trim()) return;
     void a.run(async () => { await post(`/api/ai/threads/${id}/messages`, { body: text.trim(), idempotencyKey: newKey() }); setText(''); reload(); });
   };
-  const reviewIt = (mid: string, decision: 'accepted' | 'rejected') => a.run(async () => { await post(`/api/ai/messages/${mid}/review`, { decision }); reload(); }, decision === 'accepted' ? 'Accepted.' : 'Rejected.');
+  const q = useAsk();
+  const reviewIt = (mid: string, decision: 'accepted' | 'rejected') => reviewDraft(q.ask, a.run, mid, decision, reload);
   return (
     <View r={r} retry={reload}>
       {(d) => (
@@ -233,9 +283,10 @@ function Thread({ id }: { id: string }) {
                 ) : null}
               </li>
             ))}
-            <div ref={end} />
           </ol>
+          <div ref={end} />
           {a.node}
+          {q.node}
           {d.canDelegate ? <Delegate threadId={id} thread={d.thread} agents={d.participants.filter((p: any) => p.kind === 'agent')} onDone={reload} /> : null}
           <form className="ai-composer" onSubmit={send}>
             <label className="sr-only" htmlFor={`ai-msg-${id}`}>Message</label>

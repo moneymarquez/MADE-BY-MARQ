@@ -5,6 +5,8 @@ import { assertClientAccess, clientScope, internal, requireRole } from './authz'
 import { audit } from './audit';
 import { ApiError, conflict, invalid, notFound } from './errors';
 import { runAgentTask } from './academy';
+import { onReview as warRoomReviewed } from './war-room';
+import { checkReviewReason, reviewRunTx } from './agent-runtime';
 
 // AI workspace (brief §6): persistent conversations with agents. This module
 // stores history and routes work through the existing supervised runner
@@ -278,18 +280,32 @@ export async function delegate(ctx: Ctx, threadId: string, i: { agentId: string;
   return { requestId, status, reason, runId, replayed: false };
 }
 
-export async function review(ctx: Ctx, messageId: string, i: { decision: 'accepted' | 'rejected'; note?: string | null }) {
+/** Review of agent work in a conversation. When the work came from an agent
+ *  run (every Delegate result does), the run is decided in the same
+ *  transaction through agent-runtime reviewRunTx: same stage change, task
+ *  evidence or rejected draft, lesson candidate, revocation measurements and
+ *  audit as Team → AI workforce → Runs (WS-J). A rejection then needs a
+ *  reason (it becomes an Academy lesson), and a run already decided there is
+ *  a 409 here. */
+export async function review(ctx: Ctx, messageId: string, i: { decision: 'accepted' | 'rejected'; note?: string | null; lessonScope?: 'client' | 'department' | 'agency' | null }) {
   const m = requireRole(ctx, 'owner', 'manager');
-  const msg = await one<{ id: string; thread_id: string; kind: string }>(ctx.db, `select id, thread_id, kind from ops.ai_messages where id=$1 and organization_id=$2`, [messageId, m.organizationId]);
+  const msg = await one<{ id: string; thread_id: string; kind: string; task_id: string | null; agent_run_id: string | null }>(ctx.db, `select id, thread_id, kind, task_id, agent_run_id from ops.ai_messages where id=$1 and organization_id=$2`, [messageId, m.organizationId]);
   if (!msg) throw notFound('message');
   await loadThread(ctx.db, m, msg.thread_id);
   if (msg.kind !== 'agent_output') throw invalid('Only agent work can be reviewed.');
+  if (msg.agent_run_id) checkReviewReason({ decision: i.decision, reason: i.note });
   return tx(ctx.db, async (c) => {
     const done = await one(c, `select 1 from ops.ai_messages where reviews_message_id=$1 and kind='review'`, [msg.id]);
     if (done) throw conflict('already_reviewed', 'This work was already reviewed.');
+    const run = msg.agent_run_id
+      ? await reviewRunTx(c, ctx, m, msg.agent_run_id, { decision: i.decision, reason: i.note ?? null, lessonScope: i.lessonScope ?? null }, { fromMessageId: msg.id })
+      : null;
     const body = `${i.decision === 'accepted' ? 'Accepted' : 'Rejected'}${i.note?.trim() ? `: ${i.note.trim()}` : '.'}`;
-    const id = await insertMessage(c, m.organizationId, msg.thread_id, { authorKind: 'membership', authorId: m.id, kind: 'review', body, reviewsMessageId: msg.id, key: `review:${msg.id}` });
-    await audit(c, ctx, { action: 'ai.review', subjectType: 'ai_message', subjectId: msg.id, outcome: 'succeeded', metadata: { decision: i.decision } });
-    return { id, decision: i.decision };
+    const id = await insertMessage(c, m.organizationId, msg.thread_id, { authorKind: 'membership', authorId: m.id, kind: 'review', body, reviewsMessageId: msg.id, agentRunId: msg.agent_run_id, taskId: msg.task_id, key: `review:${msg.id}` });
+    // A review in a War Room is also an event there (run accepted / rejected).
+    const key = (await one<{ idempotency_key: string }>(c, `select idempotency_key from ops.ai_threads where id=$1`, [msg.thread_id]))!.idempotency_key;
+    if (id) await warRoomReviewed(c, m.organizationId, key, id, i.decision, msg.task_id);
+    await audit(c, ctx, { action: 'ai.review', subjectType: 'ai_message', subjectId: msg.id, outcome: 'succeeded', metadata: { decision: i.decision, agent_run_id: msg.agent_run_id } });
+    return { id, decision: i.decision, runId: msg.agent_run_id, lessonCandidateId: run?.knowledgeId ?? null, revoked: run?.revoked ?? false };
   });
 }

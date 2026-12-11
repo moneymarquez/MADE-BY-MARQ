@@ -50,12 +50,18 @@ import { registerLieRoutes } from './lie-routes';
 import { registerAiRoutes } from './ai-routes';
 import { inbox as taskInbox } from './task-inbox';
 import { registerStudioRoutes } from './studio-routes';
+import { registerStudioToolRoutes } from './studio-tools';
 import { registerQuestionnaireFlowRoutes } from './questionnaire-flow-routes';
 import { registerAnalyticsRoutes } from './analytics-routes';
 import { registerBillingRoutes } from './billing-routes';
 import { registerTeamRoutes } from './team-routes';
 import { registerPortalRoutes } from './portal-routes';
 import { registerG3Routes } from './g3-routes';
+import { registerCollabRoutes } from './collab-routes';
+import { registerVoiceRoutes } from './voice-routes';
+import { registerAgentRuntimeRoutes } from './agent-runtime-routes';
+import { registerOutreachPeopleRoutes } from './outreach-people-routes';
+import { registerGuidedRoutes } from './guided-routes';
 import * as qual from './qualification';
 import { safeEqual } from './crypto';
 import { transition, blockers, nextStage, STAGES, type EngagementRow } from './lifecycle';
@@ -105,7 +111,7 @@ const SECURITY_HEADERS: Record<string, string> = {
   'Referrer-Policy': 'no-referrer',
   'X-Frame-Options': 'DENY',
   'Content-Security-Policy': "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'self'; frame-src https:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
-  'Permissions-Policy': 'camera=(), microphone=(), geolocation=()',
+  'Permissions-Policy': 'camera=(), microphone=(self), geolocation=()',
   'Cross-Origin-Opener-Policy': 'same-origin',
 };
 
@@ -572,11 +578,17 @@ export async function buildOpsApp(deps: OpsAppDeps): Promise<FastifyInstance> {
   registerQuestionnaireFlowRoutes(route, db, guestGuard);
   registerAiRoutes(route, db);
   registerStudioRoutes(route, db);
+  registerStudioToolRoutes(route, db);
   registerAnalyticsRoutes(route, db);
   registerBillingRoutes(route, db);
   registerTeamRoutes(route, db);
   registerPortalRoutes(route, db);
   registerG3Routes(route, db);
+  registerCollabRoutes(route, db);
+  registerVoiceRoutes(route, db);
+  registerAgentRuntimeRoutes(route, db);
+  registerOutreachPeopleRoutes(route, db);
+  registerGuidedRoutes(route, db);
   route('POST', '/api/q/:token/submit', { params: token, body: z.object({ answers: z.record(z.string(), z.unknown()) }) }, async (ctx, { params, body, req }) => { guestGuard(req); return qn.guestSubmit(ctx, params.token, body.answers); });
 
   // ── Appointments & deliveries ─────────────────────────────────────────
@@ -944,6 +956,7 @@ export async function buildOpsApp(deps: OpsAppDeps): Promise<FastifyInstance> {
   route('GET', '/api/overview', {}, (ctx) => an.overview(ctx));
   // Home dashboard (owner-approved design, Dec 11) and its one setting.
   route('GET', '/api/dashboard', {}, (ctx) => dash.dashboard(ctx));
+  route('GET', '/api/calendar', { query: z.object({ from: z.string().max(10).optional(), days: z.coerce.number().int().optional() }).strict() }, (ctx, { query }) => dash.calendar(ctx, query));
   route('PUT', '/api/dashboard/settings', { body: z.object({ dailyCallGoal: z.number().int().min(1).max(200) }).strict() }, (ctx, { body }) => dash.saveDashboardSettings(ctx, body));
   const range = z.object({ from: iso, to: iso, includeDemo: z.enum(['true', 'false']).optional(), currency: z.string().length(3).optional() });
   route('GET', '/api/analytics', { query: range }, async (ctx, { query }) => {

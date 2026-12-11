@@ -159,6 +159,7 @@ export function HomeShell({ user, allowed, signOut, children, initialAgentId = n
           <li><button type="button" onClick={() => setPanel('settings')}><HIcon name="gear" size={22} /><span>Settings and layout</span></button></li>
           <li><a href="/app/team/integrations" onClick={() => setPanel(null)}><HIcon name="layers" size={22} /><span>Integrations</span></a></li>
           <li><a href="/app/team" onClick={() => setPanel(null)}><HIcon name="user" size={22} /><span>Profile and team</span></a></li>
+          <li><a href="/app/overview/calendar" onClick={() => setPanel(null)}><HIcon name="calendar" size={22} /><span>Calendar</span></a></li>
           <li><a href="/app/overview/inbox" onClick={() => setPanel(null)}><Icon name="overview" /><span>Approvals and inbox</span></a></li>
           <li><button type="button" onClick={signOut}><Icon name="signout" /><span>Sign out</span></button></li>
         </ul>

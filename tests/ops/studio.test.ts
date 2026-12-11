@@ -217,7 +217,13 @@ describeDb('onboarding lifecycle and Studio', () => {
 
     // Takeover: owner only; snapshot preserved; edits kept on return.
     expect((await manager.post(`/api/studio/tasks/${home}/takeover`, { reason: 'Client wants a different hero' })).status).toBe(403);
+    // An agent run queued on the job is cancelled by the takeover (run 2).
+    const gmAgent = (await h.db.query(`select agent_id from ops.growth_managers where project_id=$1`, [projectId])).rows[0].agent_id;
+    const queued = (await h.db.query(`insert into ops.agent_runs (organization_id, agent_id, project_id, task_id, capability, model, prompt_version, status, stage, idempotency_key)
+       values ($1,$2,$3,$4,'draft_task_output','fixture','v1','proposed','queued','takeover-test') returning id`, [h.orgId, gmAgent, projectId, home])).rows[0].id;
     const tk = ok(await owner.post(`/api/studio/tasks/${home}/takeover`, { reason: 'Client wants a different hero' }));
+    expect(tk.cancelledAgentRuns).toBe(1);
+    expect((await h.db.query(`select stage, cancel_reason from ops.agent_runs where id=$1`, [queued])).rows[0]).toMatchObject({ stage: 'cancelled', cancel_reason: expect.stringMatching(/took the job over/) });
     expect((await owner.post(`/api/studio/tasks/${home}/takeover`, { reason: 'Again please' })).body.code).toBe('already_taken_over');
     const view = ok(await owner.get(`/api/studio/takeovers/${tk.takeoverId}`));
     expect(view.snapshot.title).toBe('Homepage design');
