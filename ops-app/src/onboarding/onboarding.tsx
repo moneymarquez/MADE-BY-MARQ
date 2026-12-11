@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import { Dialog, Empty, View, navigate, post, useAction, useResource } from '../lib';
 import { Bar, Mark, Row, shortDate } from '../studio/parts';
+import { PlanTools, TailoredQuestionnaire } from './generated';
 import { PhoneEntry } from './phone-entry';
 
 // Onboarding (master brief §6, W2). Every profile shows the exact seven
@@ -129,7 +130,7 @@ function ProfilePage({ id }: { id: string }) {
             </div>
             <Discovery d={d} id={id} reload={reload} />
             <Questionnaire d={d} id={id} reload={reload} />
-            <BusinessPlan d={d} id={id} reload={reload} />
+            <BusinessPlan key={d.plan.latest?.version ?? 0} d={d} id={id} reload={reload} />
             <ProposalContract d={d} />
           </>
         )}
@@ -295,15 +296,18 @@ function Questionnaire({ d, id, reload }: { d: any; id: string; reload: () => vo
   const q = d.questionnaire;
   const reviewed = (v: string) => q.reviews.find((r: any) => r.questionnaire_version_id === v);
   const contact = d.contacts.find((c: any) => c.email) ?? null;
+  // Tailored templates belong to one profile; hide other profiles' ones.
+  const own = `tailored-${String(d.engagement.id).replace(/-/g, '')}`;
+  const published = q.published.filter((v: any) => !String(v.key ?? '').startsWith('tailored-') || v.key === own);
   const submitted = q.submissions.find((s: any) => s.status === 'submitted') || q.adaptive.find((s: any) => s.status === 'submitted');
   return (
     <section className="ws-section" aria-labelledby="pf-q">
       <h2 id="pf-q">Questionnaire</h2>
       <div className="ws-card">
         <p className="ws-note" style={{ marginTop: 0 }}>{submitted ? `Submitted ${shortDate(submitted.submitted_at)}.` : 'Not submitted yet.'} {submitted?.entry_channel === 'team' ? `Entered during a call by ${submitted.entered_by_name ?? 'a team member'}. ` : ''}Review a questionnaire before a private link is made. The link's message waits as a draft for approval; nothing is sent from here. For answers given by phone, use "Fill in during a call" below (the same questionnaire); the adaptive questionnaire stays on the <a href={`/app/outreach/client/${d.engagement.clientId}`}>company record</a>.</p>
-        {q.published.length ? (
+        {published.length ? (
           <ul className="ws-rows" style={{ marginTop: 8 }}>
-            {q.published.map((v: any) => {
+            {published.map((v: any) => {
               const rv = reviewed(v.id);
               return (
                 <li key={v.id}>
@@ -321,6 +325,7 @@ function Questionnaire({ d, id, reload }: { d: any; id: string; reload: () => vo
           </ul>
         ) : <p className="ws-note">No questionnaire is published yet. Build one under Team → Questionnaires.</p>}
         {a.node}
+        <TailoredQuestionnaire id={id} reload={reload} />
       </div>
       <PhoneEntry d={d} id={id} reload={reload} />
     </section>
@@ -342,6 +347,7 @@ function BusinessPlan({ d, id, reload }: { d: any; id: string; reload: () => voi
       <h2 id="pf-plan">Business plan &amp; mockups</h2>
       <div className="ws-card">
         <p className="ws-note" style={{ marginTop: 0 }}>{latest ? `Version ${latest.version} · ${latest.status === 'ready' ? 'ready for presentation' : 'draft'} · ${shortDate(latest.created_at)}` : 'No version yet.'} Every save is a new version. Use actual baselines; label modeled scenarios as such. No guarantees.</p>
+        <PlanTools id={id} reload={reload} />
         <div className="ws-plan ws-form" style={{ marginTop: 12 }}>
           {d.plan.sections.map((s: any) => (
             <label key={s.key}>{s.label}<textarea value={draft[s.key] ?? ''} maxLength={20000} onChange={(e) => setDraft({ ...draft, [s.key]: e.target.value })} /></label>

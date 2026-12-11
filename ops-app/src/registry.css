@@ -1,0 +1,32 @@
+/* Registry facts (master brief §9). Each fact: value, source, verified date.
+   Rows wrap; nothing scrolls sideways at 375px. */
+.rg { min-width: 0; font-family: var(--m-font, system-ui, sans-serif); color: var(--m-ink, #0b0b0b); }
+.rg h2 { margin: 0 0 6px; }
+.rg-page { display: grid; gap: 12px; min-width: 0; }
+.rg-class { margin: 0 0 10px; font-size: 14px; line-height: 20px; }
+.rg-chip { display: inline-block; padding: 0 10px; border: 1px dashed #6b6b70; border-radius: 999px; font-size: 12.5px; line-height: 22px; color: #3a3a3e; white-space: nowrap; }
+.rg-chip.ok { border: 1px solid #1f7a3a; color: #1f5c2e; background: #eef7f0; }
+.rg-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 0; }
+.rg-list > li { border-bottom: 1px solid var(--m-line, #ececee); padding: 8px 0; min-width: 0; }
+.rg-list > li:last-child { border-bottom: 0; }
+.rg-row { display: flex; gap: 10px; align-items: flex-start; justify-content: space-between; min-width: 0; }
+.rg-link { text-decoration: none; color: inherit; padding: 4px 0; }
+.rg-link:focus-visible { outline: 2px solid var(--m-ink, #0b0b0b); outline-offset: 2px; border-radius: 6px; }
+.rg-main { display: grid; gap: 2px; min-width: 0; flex: 1 1 auto; overflow-wrap: anywhere; }
+.rg-label { font-weight: 600; font-size: 14.5px; }
+.rg-value { font-size: 14px; white-space: pre-wrap; }
+.rg-meta { color: var(--m-muted, #6b6b70); font-size: 13px; margin: 0; }
+.rg-meta a { color: inherit; text-decoration: underline; }
+.rg-form { display: grid; gap: 8px; margin-top: 8px; padding: 10px 12px; border-radius: 10px; background: #fafafa; border: 1px solid var(--m-line, #ececee); }
+.rg-form label { display: grid; gap: 4px; font-size: 13.5px; font-weight: 600; }
+.rg-form textarea, .rg-form input { width: 100%; box-sizing: border-box; min-width: 0; font: 400 15px var(--m-font, system-ui); }
+.rg-form textarea { min-height: 72px; }
+.rg-switch { display: flex; align-items: center; gap: 10px; font-size: 14px; }
+.rg-switch button { position: relative; flex: none; width: 51px; height: 31px; min-height: 31px; border-radius: 999px; border: 0; padding: 0; background: #8e8e93; cursor: pointer; }
+.rg-switch button span { position: absolute; top: 2px; left: 2px; width: 27px; height: 27px; border-radius: 50%; background: #fff; box-shadow: 0 2px 4px rgba(0, 0, 0, .2); transition: transform .15s; }
+.rg-switch button[aria-checked='true'] { background: #1f8a46; }
+.rg-switch button[aria-checked='true'] span { transform: translateX(20px); }
+.rg-switch button:focus-visible { outline: 2px solid var(--m-ink, #0b0b0b); outline-offset: 2px; }
+.rg-actions { display: flex; gap: 8px; }
+@media (prefers-reduced-motion: reduce) { .rg-switch button span { transition: none; } }
+@container main (max-width: 520px) { .rg-row { flex-wrap: wrap; } }

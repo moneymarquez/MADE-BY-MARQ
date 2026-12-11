@@ -61,6 +61,7 @@ import { registerCollabRoutes } from './collab-routes';
 import { registerVoiceRoutes } from './voice-routes';
 import { registerAgentRuntimeRoutes } from './agent-runtime-routes';
 import { registerOutreachPeopleRoutes } from './outreach-people-routes';
+import { registerGuidedRoutes } from './guided-routes';
 import * as qual from './qualification';
 import { safeEqual } from './crypto';
 import { transition, blockers, nextStage, STAGES, type EngagementRow } from './lifecycle';
@@ -587,6 +588,7 @@ export async function buildOpsApp(deps: OpsAppDeps): Promise<FastifyInstance> {
   registerVoiceRoutes(route, db);
   registerAgentRuntimeRoutes(route, db);
   registerOutreachPeopleRoutes(route, db);
+  registerGuidedRoutes(route, db);
   route('POST', '/api/q/:token/submit', { params: token, body: z.object({ answers: z.record(z.string(), z.unknown()) }) }, async (ctx, { params, body, req }) => { guestGuard(req); return qn.guestSubmit(ctx, params.token, body.answers); });
 
   // ── Appointments & deliveries ─────────────────────────────────────────

@@ -56,6 +56,10 @@ export const PLAN_SECTIONS = [
   { key: 'success_metrics', label: 'Success metrics' },
 ] as const;
 export const PLAN_KEYS = PLAN_SECTIONS.map((s) => s.key) as unknown as readonly [string, ...string[]];
+/** The content hash of a plan version: sections plus the structured
+ *  objectives, milestones and departments (0043). Owner approval binds it. */
+export const planHash = (p: { sections: Record<string, string>; objectives?: unknown[] | null; milestones?: unknown[] | null; departments?: string[] | null }) =>
+  contentHash({ sections: p.sections, objectives: p.objectives ?? [], milestones: p.milestones ?? [], departments: p.departments ?? [] });
 
 interface Facts {
   id: string; client_id: string; title: string; stage: string; status: string; client_name: string; updated_at: Date; created_at: Date;
@@ -255,15 +259,19 @@ export async function savePlan(ctx: Ctx, engagementId: string, i: { basedOnVersi
     const { e, m } = await engagementFor(ctx, c, engagementId);
     if (i.markReady && m.role === 'staff') throw denied('Only an owner or manager marks the plan ready.');
     await c.query(`select id from ops.engagements where id=$1 for update`, [engagementId]);
-    const latest = await one<{ version: number; sections: Record<string, string> }>(c, `select version, sections from ops.business_plan_versions where organization_id=$1 and engagement_id=$2 order by version desc limit 1`, [m.organizationId, engagementId]);
+    const latest = await one<{ version: number; sections: Record<string, string>; objectives: unknown[]; milestones: unknown[]; departments: string[]; provenance: Record<string, unknown> }>(c,
+      `select version, sections, objectives, milestones, departments, provenance from ops.business_plan_versions where organization_id=$1 and engagement_id=$2 order by version desc limit 1`, [m.organizationId, engagementId]);
     const current = latest?.version ?? 0;
     if (current !== i.basedOnVersion) throw conflict('stale', `The plan is now at version ${current}; reload before editing.`, { current });
     const sections = Object.fromEntries(PLAN_SECTIONS.map((s) => [s.key, (i.sections[s.key] ?? latest?.sections?.[s.key] ?? '').toString().slice(0, 20000)]));
     const status = i.markReady ? 'ready' : 'draft';
     if (status === 'ready' && Object.values(sections).every((v) => !v.trim())) throw conflict('empty_plan', 'Write at least one section before marking the plan ready.');
-    const v = (await one<{ id: string }>(c, `insert into ops.business_plan_versions (organization_id, client_id, engagement_id, version, based_on_version, sections, status, change_summary, content_hash, created_by)
-       values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) returning id`,
-      [m.organizationId, e.client_id, engagementId, current + 1, current || null, JSON.stringify(sections), status, i.changeSummary.trim(), contentHash(sections), m.id]))!;
+    // The structured objectives, milestones and departments (0043) carry forward unchanged.
+    const carried = { objectives: latest?.objectives ?? [], milestones: latest?.milestones ?? [], departments: latest?.departments ?? [] };
+    const v = (await one<{ id: string }>(c, `insert into ops.business_plan_versions (organization_id, client_id, engagement_id, version, based_on_version, sections, status, change_summary, content_hash, created_by, objectives, milestones, departments, provenance)
+       values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14) returning id`,
+      [m.organizationId, e.client_id, engagementId, current + 1, current || null, JSON.stringify(sections), status, i.changeSummary.trim(), planHash({ sections, ...carried }), m.id,
+        JSON.stringify(carried.objectives), JSON.stringify(carried.milestones), carried.departments, JSON.stringify(latest?.provenance ?? {})]))!;
     await audit(c, ctx, { action: 'onboarding.plan_save', subjectType: 'business_plan_version', subjectId: v.id, outcome: 'succeeded', version: current + 1, metadata: { status } });
     return { id: v.id, version: current + 1, status };
   });
