@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import type { Db, Route } from './route';
 import * as b from './backend/service';
+import { developmentView, setRepository } from './backend/development';
 
 // Backend Studio routes (master brief §7, MB-7.5 Backend). Bodies are
 // strict; authorization, scope and audit live in backend/service.ts.
@@ -14,6 +15,9 @@ const https = z.string().trim().max(500).regex(/^https:\/\/\S+$/, 'must start wi
 export function registerBackendToolRoutes(route: Route, _db: Db) {
   route('GET', '/api/studio-tools/backend/dashboard', {}, (ctx) => b.backendDashboard(ctx));
   route('GET', '/api/studio-tools/backend/projects/:id', { params: id }, (ctx, { params }) => b.backendProject(ctx, params.id));
+  // Client development view (WS-L): records only; nothing calls GitHub.
+  route('GET', '/api/studio-tools/backend/projects/:id/development', { params: id }, (ctx, { params }) => developmentView(ctx, params.id));
+  route('PUT', '/api/studio-tools/backend/projects/:id/repository', { params: id, body: z.object({ url: https.nullable() }).strict() }, (ctx, { params, body }) => setRepository(ctx, params.id, body));
   route('GET', '/api/studio-tools/backend/projects/:id/costs', { params: id }, (ctx, { params }) => b.backendCosts(ctx, params.id));
   route('PUT', '/api/studio-tools/backend/projects/:id/environments/:kind', {
     params: z.object({ id: uuid, kind }),
