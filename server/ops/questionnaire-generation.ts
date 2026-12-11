@@ -198,7 +198,7 @@ export async function generateQuestionnaire(ctx: Ctx, engagementId: string, i: {
     await audit(ctx.db, ctx, { action: 'questionnaire.generate', subjectType: 'engagement', subjectId: engagementId, outcome: 'denied', metadata: { reason: 'role' } });
     throw denied('Only an owner or manager generates a questionnaire.');
   }
-  const agent = await tryAgent(ctx, i.agent, 'questionnaire_generation');
+  const agent = await tryAgent(ctx, i.agent, 'questionnaire_generation', e.client_id);
   return tx(ctx.db, async (c) => {
     await c.query(`select id from ops.engagements where id=$1 for update`, [engagementId]);
     const set = await gatherEvidence(c, m.organizationId, engagementId, e.client_id);

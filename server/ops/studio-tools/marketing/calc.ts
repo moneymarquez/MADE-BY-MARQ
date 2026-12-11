@@ -25,12 +25,19 @@ const DAY = 86_400_000;
 export const usd = (minor: number) => `$${(minor / 100).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 export const daysBetween = (from: string, to: string) => Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / DAY) + 1;
 
-/** The most the campaign can spend under its budget: a daily budget for
- *  30 days, or the whole lifetime budget. What the owner's cap must cover. */
+/** Days a daily budget is committed for: the campaign's dates when both
+ *  are set, otherwise 30 (with no end date the spend cap is the stop). */
+export function commitmentDays(c: Pick<CampaignBudget, 'start_on' | 'end_on'>): number {
+  return c.start_on && c.end_on ? Math.max(1, daysBetween(c.start_on, c.end_on)) : 30;
+}
+
+/** The most the campaign can spend under its budget: a daily budget over
+ *  its dates (30 days without both), or the whole lifetime budget. What
+ *  the owner's cap must cover. */
 export function commitmentMinor(c: CampaignBudget): number | null {
   if (c.platform === 'organic') return 0;
   if (c.budget_minor == null || !c.budget_type) return null;
-  return c.budget_type === 'daily' ? c.budget_minor * 30 : c.budget_minor;
+  return c.budget_type === 'daily' ? c.budget_minor * commitmentDays(c) : c.budget_minor;
 }
 
 export interface Assumptions { cpcMinor: number | null; ctrBp: number | null; convBp: number | null }
@@ -79,6 +86,10 @@ export function launchHash(c: CampaignBudget & { id: string; name: string; objec
  *  beyond the cap always needs a new approval. */
 export function keepsAuthorization(prev: CampaignBudget, next: CampaignBudget, capMinor: number): boolean {
   if (prev.platform !== next.platform) return false;
+  // Running longer than approved needs a new approval, even within the cap:
+  // an earlier start, a later end, or an end date removed.
+  if (next.start_on !== prev.start_on && (!next.start_on || (prev.start_on && next.start_on < prev.start_on))) return false;
+  if (next.end_on !== prev.end_on && (!next.end_on || (prev.end_on && next.end_on > prev.end_on))) return false;
   const n = commitmentMinor(next);
   return n != null && n <= capMinor;
 }

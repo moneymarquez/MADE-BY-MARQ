@@ -1,7 +1,7 @@
 import type { Queryable } from './db';
 import { many, one } from './db';
 import type { Ctx, MembershipRef } from './context';
-import { assertClientAccess, internal } from './authz';
+import { assertClientAccess, internal, member } from './authz';
 import { ApiError, notFound } from './errors';
 import { runAgentTask } from './academy';
 
@@ -137,8 +137,13 @@ export interface AgentOutcome { requested: boolean; status: 'not_requested' | 'r
  *  refusal is returned in plain words; the caller then uses the rule-based
  *  result. An agent's output is a DRAFT artifact for a person to review,
  *  never merged automatically. */
-export async function tryAgent(ctx: Ctx, attempt: AgentAttempt | null | undefined, capability: string): Promise<AgentOutcome> {
+export async function tryAgent(ctx: Ctx, attempt: AgentAttempt | null | undefined, capability: string, clientId: string): Promise<AgentOutcome> {
   if (!attempt) return { requested: false, status: 'not_requested', reason: null, artifactVersionId: null, runId: null };
+  // The task must belong to this client: another client's run is never
+  // recorded as this generation's agent result.
+  const own = await one<{ id: string }>(ctx.db, `select t.id from ops.tasks t join ops.projects p on p.id=t.project_id where t.id=$1 and t.organization_id=$2 and p.client_id=$3`,
+    [attempt.taskId, member(ctx).organizationId, clientId]);
+  if (!own) return { requested: true, status: 'refused', reason: 'That task does not belong to this client.', artifactVersionId: null, runId: null };
   try {
     const r = await runAgentTask(ctx, attempt.agentId, attempt.taskId, capability, `${capability}:${attempt.taskId}:${attempt.agentId}:${Date.now()}`);
     const art = (r as { artifactVersionId?: string }).artifactVersionId ?? null;

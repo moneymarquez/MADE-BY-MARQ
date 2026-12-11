@@ -2,6 +2,13 @@ set search_path = ops;
 drop table if exists capability_revocations;
 alter table sop_versions drop constraint if exists sop_versions_restored_from_fk;
 alter table sop_versions drop column if exists restored_from;
+-- Controlled and regression evaluations have no meaning before 0036: the
+-- older certification query would read them as SOP evaluations.
+update agent_capabilities set evaluation_id = null,
+       status = case when status = 'active' then 'suspended' else status end,
+       status_reason = case when status = 'active' then 'Rolled back below 0036: its evaluation no longer exists.' else status_reason end
+ where evaluation_id in (select id from evaluations where kind is distinct from 'sop');
+delete from evaluations where kind is distinct from 'sop';
 drop index if exists evaluations_capability;
 alter table evaluations drop constraint if exists evaluations_previous_fk;
 alter table evaluations drop constraint if exists evaluations_capability_kind;

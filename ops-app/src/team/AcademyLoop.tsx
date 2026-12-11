@@ -98,7 +98,7 @@ export function EvaluationLoopPanel() {
                           </label>
                           <button type="button" className="tm-btn secondary" disabled={a.busy} onClick={() => void a.run(async () => post(`/api/academy/sops/${s.id}/controlled-evaluation`, { capability: pick[s.id] ?? d.scenarioSets[0].capability }),
                             (x: any) => ({ ok: x.passed, text: `Controlled evaluation ${x.passed ? 'passed' : 'failed'} (score ${Number(x.score).toFixed(2)}).` })).then(reload)}>Run evaluation</button>
-                          {s.capabilities_in_use.length ? <button type="button" className="tm-btn secondary" disabled={a.busy} onClick={() => void a.run(async () => post(`/api/academy/sops/${s.id}/regression`, {}), (x: any) => `Regression run for ${x.length} capability(ies).`).then(reload)}>Run regression</button> : null}
+                          {s.capabilities_in_use.length ? <button type="button" className="tm-btn secondary" disabled={a.busy} onClick={() => void a.run(async () => post(`/api/academy/sops/${s.id}/regression`, {}), (x: any[]) => { const sk = x.filter((r) => r.skipped); return `Regression run for ${x.length - sk.length} capability(ies).${sk.length ? ` Not run for ${sk.length}: ${sk[0].skipped}` : ''}`; }).then(reload)}>Run regression</button> : null}
                         </span>
                       </li>
                     ))}

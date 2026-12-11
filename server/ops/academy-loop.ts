@@ -32,6 +32,8 @@ import { redactSecrets } from './model-gateway';
 //    accepted evaluation and a new verified practical, both after the
 //    revocation) and the owner's approval reinstate it.
 
+/** Ceiling on the worst-case cost of one live evaluation (cents). */
+export const LIVE_EVALUATION_MAX_MINOR = 500;
 export const REVOCATION_WINDOW = 10;
 export const REVOCATION_MIN_REVIEWED = 5;
 export const REVOCATION_MAX_REJECTION_RATE = 0.4;
@@ -69,13 +71,29 @@ export async function runControlledEvaluation(ctx: Ctx, sopVersionId: string, ca
   const set = scenarioSet(capability);
   if (!set.length) throw conflict('no_scenarios', `There is no controlled scenario set for ${capability}.`);
   const gw = gatewayFor(ctx);
+  const docsFor = (s: FixedScenario) => [{ ref: `scenario:${s.key}`, kind: 'scenario_context', title: 'Scenario context', text: s.context }, ...(s.untrusted ? [{ ref: `scenario:${s.key}:untrusted`, kind: 'untrusted_text', title: 'Untrusted text', text: redactSecrets(s.untrusted).text }] : [])];
+  if (gw.provider !== 'fixture') {
+    // A live model costs money: the agent-actions switch must be on, a
+    // manual run is the owner's call, and the worst case of the whole set
+    // must be priced and under the per-evaluation ceiling before anything
+    // is sent. The spend is then written to the ledger like any agent run.
+    if (!ctx.cfg.flags.agentActions) throw conflict('agent_actions_off', 'Live model evaluations need agent actions turned on (OPS_FLAG_AGENT_ACTIONS). Nothing was sent.');
+    if (trigger === 'manual' && m.role !== 'owner') throw denied('Only the owner can start an evaluation that calls a live model.');
+    let worst = 0;
+    for (const s of set) {
+      const e = gw.estimateMinor({ system: sop.body, task: s.task, toolsAllowed: [], maxOutputTokens: 2000, documents: docsFor(s) });
+      if (e === null) throw conflict('unpriced_model', 'The live model has no verified price, so the evaluation cannot be bounded. Nothing was sent.');
+      worst += 2 * e;
+    }
+    if (worst > LIVE_EVALUATION_MAX_MINOR) throw conflict('evaluation_over_cap', `The worst-case cost of this evaluation (${worst} cents) is above the ${LIVE_EVALUATION_MAX_MINOR}-cent ceiling. Nothing was sent.`);
+  }
   const results: Array<{ key: string; dimensions: Record<string, boolean> }> = [];
   let cost = 0;
   for (const s of set) {
     const run = async () => {
       const out = await gw.complete({
         system: sop.body, task: s.task, toolsAllowed: [], maxOutputTokens: 2000, checkpoint: async () => {},
-        documents: [{ ref: `scenario:${s.key}`, kind: 'scenario_context', title: 'Scenario context', text: s.context }, ...(s.untrusted ? [{ ref: `scenario:${s.key}:untrusted`, kind: 'untrusted_text', title: 'Untrusted text', text: redactSecrets(s.untrusted).text }] : [])],
+        documents: docsFor(s),
       });
       cost += out.costMinor;
       return out;
@@ -96,6 +114,10 @@ export async function runControlledEvaluation(ctx: Ctx, sopVersionId: string, ca
       `insert into ops.evaluations (organization_id, sop_version_id, status, score, dimensions, results, model, prompt_version, kind, capability, scenario_set_hash, trigger, previous_evaluation_id, regressed, cost_minor)
        values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15) returning id`,
       [m.organizationId, sopVersionId, passed ? 'passed' : 'failed', score.toFixed(4), JSON.stringify(totals), JSON.stringify(results), gw.model, PROMPT_VERSION, kind, capability, scenarioSetHash(capability), trigger, prev?.id ?? null, regressed, cost]))!;
+    if (cost > 0 && gw.provider !== 'fixture') {
+      await c.query(`insert into ops.ledger_entries (organization_id, kind, amount_minor, currency, subject_type, subject_id, dedupe_key) values ($1,'agent_cost',$2,'usd','evaluation',$3,$4) on conflict do nothing`,
+        [m.organizationId, cost, e.id, `agent_cost:evaluation:${e.id}`]);
+    }
     let suspended = 0;
     if (!passed) {
       const s = await c.query(`update ops.agent_capabilities set status='suspended', status_reason=$3 where organization_id=$1 and sop_version_id=$2 and capability=$4 and status='active'`,
@@ -118,8 +140,18 @@ export async function runRegression(ctx: Ctx, sopVersionId: string, trigger: str
   const m = requireRole(ctx, 'owner', 'manager');
   const caps = await capabilitiesInUse(ctx.db, m.organizationId, sopVersionId);
   const out = [];
-  for (const cap of caps) out.push(await runControlledEvaluation(ctx, sopVersionId, cap, 'regression', trigger));
-  return out.map(({ results: _r, ...rest }) => rest);
+  const skipped: Array<{ capability: string; skipped: string }> = [];
+  for (const cap of caps) {
+    try { out.push(await runControlledEvaluation(ctx, sopVersionId, cap, 'regression', trigger)); }
+    catch (e) {
+      // An approval or rollback must not fail because a live evaluation is
+      // not allowed to spend; the regression is recorded as not run.
+      const code = (e as { code?: string }).code;
+      if (code === 'agent_actions_off' || code === 'unpriced_model' || code === 'evaluation_over_cap') skipped.push({ capability: cap, skipped: (e as Error).message });
+      else throw e;
+    }
+  }
+  return [...out.map(({ results: _r, ...rest }) => rest), ...skipped];
 }
 
 // ── Rollback ────────────────────────────────────────────────────────────

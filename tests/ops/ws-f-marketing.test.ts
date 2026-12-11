@@ -40,6 +40,13 @@ describe('WS-F pure rules', () => {
     expect(keepsAuthorization(daily, { ...daily, budget_minor: 4000 }, 150_000)).toBe(true);
     expect(keepsAuthorization(daily, { ...daily, budget_minor: 5001 }, 150_000)).toBe(false);
     expect(keepsAuthorization(daily, { ...daily, platform: 'google' }, 150_000)).toBe(false);
+    // Dates bound the commitment, and running longer needs a new approval.
+    const dated = { ...daily, start_on: '2027-01-01', end_on: '2027-01-10' };
+    expect(commitmentMinor(dated)).toBe(50_000);
+    expect(keepsAuthorization(dated, { ...dated, end_on: '2027-01-05' }, 50_000)).toBe(true);
+    expect(keepsAuthorization(dated, { ...dated, end_on: '2027-12-31' }, 50_000)).toBe(false);
+    expect(keepsAuthorization(dated, { ...dated, end_on: null }, 150_000)).toBe(false);
+    expect(keepsAuthorization(dated, { ...dated, start_on: '2026-12-20' }, 150_000)).toBe(false);
     const c = { ...daily, id: 'x', name: 'n', objective: 'leads' };
     expect(launchHash(c, 150_000)).toBe(launchHash({ ...c }, 150_000));
     expect(launchHash(c, 150_000)).not.toBe(launchHash(c, 150_001));
@@ -247,7 +254,7 @@ describeDb('WS-F Marketing Studio', () => {
     expect(u.status).toBe('draft');
     let c = (await ws(owner)).campaigns[0];
     expect(c.authorizedCapMinor).toBeNull();
-    expect(c.lastDecision).toContain('above the approved spend cap');
+    expect(c.lastDecision).toContain('go beyond what was approved');
     expect(await audits('marketing.campaign_authorization_dropped')).toBe(1);
     const req = ok(await manager.post(`${B}/plans/${campaign.id}/request-launch`, { spendCapMinor: 200_000, expectedVersion: c.version }));
     u = ok(await manager.put(`${B}/plans/${campaign.id}`, { ...body, budgetMinor: 6500, expectedVersion: req.version }));

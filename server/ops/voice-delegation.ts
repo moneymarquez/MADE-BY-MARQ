@@ -366,6 +366,10 @@ async function modelStructure(ctx: Ctx, m: MembershipRef, agentId: string, sop: 
     out = { output: '', costMinor: 0, proposedActions: [] };
     status = 'failed'; reason = (err as Error).message;
   }
+  // providers.agentModel is the fixture in every mode. Its scripted cost is
+  // booked only in fixture mode (so budget accounting is exercised in
+  // tests); outside it, fixture output is never recorded as real spend.
+  if (ctx.providers.mode !== 'fixture' && ctx.providers.agentModel.model.startsWith('fixture')) out = { ...out, costMinor: 0 };
   let items: ProposedItem[] | null = null;
   if (status === 'proposed' && out.proposedActions.length) { status = 'refused'; reason = `Refused proposed action(s): ${out.proposedActions.map((a) => a.type).join(', ')}`; }
   if (status === 'proposed') {
@@ -446,6 +450,8 @@ export async function updateItem(ctx: Ctx, itemId: string, i: ItemPatch) {
     if (i.status !== undefined) set('status', i.status);
     if (!sets.length) return { id: it.id, version: it.version };
     const r = (await one<{ version: number }>(c, `update ops.voice_assignments set ${sets.join(', ')}, version=version+1, updated_at=now() where id=$1 returning version`, vals))!;
+    await audit(c, ctx, { action: 'voice.item_update', subjectType: 'voice_assignment', subjectId: it.id, outcome: 'succeeded', version: r.version,
+      metadata: { fields: Object.keys(i).filter((k) => k !== 'expectedVersion' && (i as unknown as Record<string, unknown>)[k] !== undefined), status_to: i.status ?? null, project_id: projectId ?? null } });
     return { id: it.id, version: r.version };
   });
 }

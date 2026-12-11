@@ -5,7 +5,7 @@ import { clientScope, internal, requireOwnerStepUp, requireRole } from './authz'
 import { audit } from './audit';
 import { ApiError, conflict, denied, invalid, notFound } from './errors';
 import { projectScope } from './delivery';
-import { runAgentTask } from './academy';
+import { startAgentRun } from './agent-runtime';
 import { postAgentMessage } from './ai-workspace';
 
 // War Room per client project (master brief §8, §14; run 2 WS-B).
@@ -18,7 +18,7 @@ import { postAgentMessage } from './ai-workspace';
 //  - human messages with @mentions of agents and people. An @agent mention
 //    with "assign" creates a real ops.tasks row assigned to that agent, with
 //    acceptance criteria from the message and a link back to it; the agent
-//    only ever runs through academy.runAgentTask (certification, budget,
+//    only ever runs through agent-runtime.startAgentRun (certification, budget,
 //    assignment and the OPS_FLAG_AGENT_ACTIONS gate). No agent reply is
 //    ever written here: a run either produces a draft the runner recorded,
 //    or a system note saying exactly why it did not run;
@@ -401,7 +401,11 @@ export async function runAssignment(ctx: Ctx, assignmentId: string, i: { idempot
   }
   let status: string; let reason: string | null = null; let runId: string | null = null; let replayed = false;
   try {
-    const r = await runAgentTask(ctx, a.agent_id, a.task_id, 'draft_task_output', `wr:${assignmentId}:${i.idempotencyKey}`);
+    // The cap is checked again inside the runner, under its locks, with the
+    // project's reserved runs and this run's estimate, so concurrent runs
+    // cannot together pass it.
+    const r = await startAgentRun(ctx, { agentId: a.agent_id, taskId: a.task_id, capability: 'draft_task_output', idempotencyKey: `wr:${assignmentId}:${i.idempotencyKey}`,
+      extraProjectCap: u.capMinor == null ? null : { capMinor: u.capMinor, label: 'The War Room spend cap' } });
     status = r.status; reason = r.reason ?? null; runId = r.runId ?? null; replayed = Boolean(r.replayed);
   } catch (err) {
     if (!(err instanceof ApiError) || err.status >= 500) throw err;

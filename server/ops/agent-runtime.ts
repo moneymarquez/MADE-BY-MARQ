@@ -123,7 +123,9 @@ async function replay(q: Queryable, orgId: string, key: string): Promise<RunResu
   return p ? { runId: p.id, status: p.status, stage: p.stage, reason: p.refusal_reason, artifactVersionId: p.output_ref?.artifact_version_id ?? null, replayed: true } : null;
 }
 
-export async function startAgentRun(ctx: Ctx, i: { agentId: string; taskId: string; capability: string; idempotencyKey?: string }): Promise<RunResult> {
+/** extraProjectCap: an additional ceiling on the project's spent + reserved
+ *  (the War Room spend cap), checked under the same locks as the budget caps. */
+export async function startAgentRun(ctx: Ctx, i: { agentId: string; taskId: string; capability: string; idempotencyKey?: string; extraProjectCap?: { capMinor: number; label: string } | null }): Promise<RunResult> {
   const m = requireRole(ctx, 'owner', 'manager');
   const task = await one<TaskRow>(ctx.db, `select t.*, ops.task_department(t) as department from ops.tasks t where t.id=$1 and t.organization_id=$2`, [i.taskId, m.organizationId]);
   if (!task) throw notFound('task');
@@ -165,7 +167,13 @@ export async function startAgentRun(ctx: Ctx, i: { agentId: string; taskId: stri
     await c.query(`select id from ops.tasks where id=$1 for update`, [task.id]);
     await c.query(`select id from ops.agent_identities where id=$1 for update`, [i.agentId]);
     const all = [...reasons];
-    if (!all.length) all.push(...capRefusals(await capsFor(c, m.organizationId, { taskId: task.id, projectId: task.project_id, agentId: i.agentId }, runId), estimate ?? 0));
+    if (!all.length) {
+      const caps = await capsFor(c, m.organizationId, { taskId: task.id, projectId: task.project_id, agentId: i.agentId }, runId);
+      all.push(...capRefusals(caps, estimate ?? 0));
+      const p = caps.find((x) => x.scope === 'project')!;
+      if (i.extraProjectCap && p.spentMinor + p.reservedMinor + (estimate ?? 0) > i.extraProjectCap.capMinor)
+        all.push(`${i.extraProjectCap.label} reached: ${p.spentMinor} spent${p.reservedMinor ? ` and ${p.reservedMinor} reserved` : ''} of ${i.extraProjectCap.capMinor}; this run needs up to ${estimate ?? 0}.`);
+    }
     const cancelled = await one<{ cancel_reason: string | null }>(c, `select cancel_reason from ops.agent_runs where id=$1 and cancel_requested_at is not null`, [runId]);
     if (cancelled) return { ok: false as const, stage: 'cancelled', reason: cancelled.cancel_reason ?? 'Cancelled before it started.' };
     if (all.length) return { ok: false as const, stage: 'refused', reason: all.join(' ') };
@@ -387,7 +395,9 @@ export async function setBudgetCap(ctx: Ctx, i: { scope: 'task' | 'project' | 'a
       const spent = (await one<{ spent: string }>(c, `select coalesce(sum(r.cost_minor),0)::bigint spent from ops.agent_runs r left join ops.projects p on p.id=r.project_id left join ops.clients cl on cl.id=p.client_id
           where r.organization_id=$1 and ${where} and r.stage not in ('queued','running','refused') and not coalesce(cl.is_demo,false)`, [m.organizationId, ...params]))!;
       const spentNow = i.scope === 'agent' ? Number((await one<{ s: string }>(c, `select spent_minor s from ops.agent_identities where id=$1`, [i.id]))!.s) : Number(spent.spent);
-      if (spentNow >= i.capMinor) stopped = await stopRuns(c, ctx, where, params, m.organizationId, `Budget cap for this ${i.scope} was lowered to ${i.capMinor} (${spentNow} already spent).`);
+      const reserved = Number((await one<{ r: string }>(c, `select coalesce(sum(r.estimate_minor),0)::bigint r from ops.agent_runs r left join ops.projects p on p.id=r.project_id left join ops.clients cl on cl.id=p.client_id
+          where r.organization_id=$1 and ${where} and r.stage in ('queued','running') and not coalesce(cl.is_demo,false)`, [m.organizationId, ...params]))!.r);
+      if (spentNow + reserved > i.capMinor) stopped = await stopRuns(c, ctx, where, params, m.organizationId, `Budget cap for this ${i.scope} was lowered to ${i.capMinor} (${spentNow} already spent${reserved ? `, ${reserved} reserved by open runs` : ''}).`);
     }
     await audit(c, ctx, { action: 'agent.budget_set', subjectType: i.scope === 'agent' ? 'agent' : i.scope, subjectId: i.id, outcome: 'succeeded', scope: projectId ? { project_id: projectId } : undefined, metadata: { scope: i.scope, from, to: i.capMinor, stopped_runs: stopped } });
     return { ok: true, from, to: i.capMinor, stoppedRuns: stopped };

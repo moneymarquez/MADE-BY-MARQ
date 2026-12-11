@@ -302,6 +302,33 @@ describeDb('ws-a agent runtime and Academy loop', () => {
     expect(loop.scenarioSets.find((s: { capability: string }) => s.capability === 'draft_task_output').hash).toMatch(/^[0-9a-f]{16,}/);
   });
 
+  it('a live-model evaluation is bounded: owner only, priced, under the ceiling, and booked to the ledger', async () => {
+    let calls = 0;
+    let estimate: number | null = 10;
+    const live = {
+      provider: 'test-live', model: 'test-live-model',
+      estimateMinor: () => estimate,
+      async complete() { calls += 1; return { output: 'DRAFT\nEvidence: Task: synthetic', proposedActions: [], usage: { inputTokens: 10, outputTokens: 10 }, costMinor: 3, model: 'test-live-model', provider: 'test-live', priceVerified: false }; },
+    };
+    (h.providers as any).modelGateway = live;
+    try {
+      const path = `/api/academy/sops/${sopId}/controlled-evaluation`;
+      expect((await manager.post(path, { capability: 'draft_task_output' })).status).toBe(403);
+      estimate = null;
+      expect((await owner.post(path, { capability: 'draft_task_output' })).body.code).toBe('unpriced_model');
+      estimate = 100; // 6 calls x 100 > 500
+      expect((await owner.post(path, { capability: 'draft_task_output' })).body.code).toBe('evaluation_over_cap');
+      expect(calls).toBe(0);
+      estimate = 10;
+      const e = ok(await owner.post(path, { capability: 'draft_task_output' }));
+      expect(calls).toBe(6);
+      const led = (await h.db.query(`select amount_minor from ops.ledger_entries where kind='agent_cost' and subject_type='evaluation' and subject_id=$1`, [e.id])).rows;
+      expect(led.map((r: any) => Number(r.amount_minor))).toEqual([18]);
+    } finally {
+      (h.providers as any).modelGateway = undefined;
+    }
+  });
+
   it('automatic revocation when the rejection rate crosses the threshold; re-certification and owner approval reinstate', async () => {
     // Window starts at certification; reviews before now count. Reject until the rule fires.
     await h.db.query(`update ops.agent_capabilities set certified_at=now() where agent_id=$1`, [agentId]);

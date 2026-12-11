@@ -6,7 +6,7 @@ import { requireOwnerStepUp } from '../../authz';
 import { requestApproval } from '../../commercial';
 import { conflict, invalid, notFound } from '../../errors';
 import { OT_ADS, accountState, isLead, projectAccess, requireLead, trackingState } from './common';
-import { PLATFORM_LABEL, usd, commitmentMinor, estimate30, keepsAuthorization, launchHash, type Platform } from './calc';
+import { PLATFORM_LABEL, usd, commitmentDays, commitmentMinor, estimate30, keepsAuthorization, launchHash, type Platform } from './calc';
 import type { StrategyRow } from './strategy';
 
 // Campaigns (master brief §7): platform, objective, budget, a 30-day
@@ -66,7 +66,7 @@ export function campaignView(ctx: Pick<Ctx, 'cfg'>, c: CampaignRow, x: { strateg
   const canRequest = c.status === 'draft' && !!s && x.approvedCreatives > 0 && commitment != null;
   return {
     id: c.id, name: c.name, platform: c.platform, platformLabel: PLATFORM_LABEL[c.platform], objective: c.objective, formats: c.formats,
-    budgetType: c.budget_type, budgetMinor: n(c.budget_minor), startOn: c.start_on, endOn: c.end_on, commitmentMinor: commitment,
+    budgetType: c.budget_type, budgetMinor: n(c.budget_minor), startOn: c.start_on, endOn: c.end_on, commitmentMinor: commitment, commitmentDays: c.budget_type === 'daily' ? commitmentDays(b) : null,
     assumptions: { cpcMinor: n(c.assumed_cpc_minor), ctrBp: c.assumed_ctr_bp, convBp: c.assumed_conv_bp, note: c.assumptions_note },
     estimate: est,
     status: c.status, statusLabel: statusLabel(c), launched: false,
@@ -144,7 +144,7 @@ export async function updateCampaign(ctx: Ctx, campaignId: string, i: CampaignIn
     } else if (row.status === 'approved_not_launched' && termsChanged) {
       if (!keepsAuthorization(budgetOf(row), next, Number(row.authorized_cap_minor))) {
         status = 'draft'; clearAuth = true;
-        note = 'The authorization was removed: the new budget is above the approved spend cap (or the platform changed). Request launch again.';
+        note = 'The authorization was removed: the new budget or dates go beyond what was approved (or the platform changed). Request launch again.';
         await audit(c, ctx, { action: 'marketing.campaign_authorization_dropped', subjectType: 'marketing_campaign', subjectId: row.id, outcome: 'succeeded', scope: { client_id: project.client_id, project_id: row.project_id },
           metadata: { authorized_cap_minor: Number(row.authorized_cap_minor), new_commitment_minor: commitmentMinor(next) } });
       }
@@ -194,7 +194,7 @@ export async function requestLaunch(ctx: Ctx, campaignId: string, i: { spendCapM
     const missing = [strategy ? null : 'an approved strategy', k.approved ? null : 'an approved creative', commitment == null ? 'a budget' : null].filter(Boolean);
     if (missing.length) throw conflict('not_ready', `Before requesting launch, add ${missing.join(', ')}.`);
     if (row.platform === 'organic' ? i.spendCapMinor !== 0 : i.spendCapMinor < commitment!) {
-      throw invalid(row.platform === 'organic' ? 'An organic campaign has a spend cap of 0.' : `The spend cap must cover the budget: at least ${usd(commitment!)} for ${row.budget_type === 'daily' ? '30 days of the daily budget' : 'the lifetime budget'}.`);
+      throw invalid(row.platform === 'organic' ? 'An organic campaign has a spend cap of 0.' : `The spend cap must cover the budget: at least ${usd(commitment!)} for ${row.budget_type === 'daily' ? `${commitmentDays(budgetOf(row))} days of the daily budget` : 'the lifetime budget'}.`);
     }
     const hash = launchHash({ ...budgetOf(row), id: row.id, name: row.name, objective: row.objective }, i.spendCapMinor);
     const a = await requestApproval(c, ctx, {
@@ -225,6 +225,8 @@ export async function decideLaunch(ctx: Ctx, campaignId: string, i: { approve: b
     if (current !== a.subject_hash) {
       await c.query(`update ops.approvals set status='invalidated', decided_by=$2, decided_at=now(), reason='campaign changed' where id=$1`, [a.id, owner.id]);
       await c.query(`update ops.marketing_campaigns set status='draft', requested_cap_minor=null, last_decision='The request no longer matched the campaign and was withdrawn.', version=version+1, updated_at=now() where id=$1`, [row.id]);
+      await audit(c, ctx, { action: 'approval.invalidate', subjectType: 'marketing_campaign', subjectId: row.id, outcome: 'succeeded', scope: { client_id: project.client_id, project_id: row.project_id },
+        metadata: { kind: 'marketing_launch', approval_id: a.id, reason: 'campaign changed' } });
       return { status: 'invalidated' };
     }
     if (!i.approve && !i.reason) throw invalid('Give a reason for rejecting.');

@@ -3,7 +3,7 @@ import { describeDb, harness, key, type Harness, type Session } from './harness'
 import { graphProblems, receptionistTemplate, simulate, type Graph } from '../../server/ops/studio-tools/automation/graph';
 import { defaultReceptionist, firstSlot, runScript, withinHours, type ReceptionistConfig } from '../../server/ops/studio-tools/automation/receptionist';
 import { matchIntegrations } from '../../server/ops/studio-tools/backend/service';
-import { fixtureHealth, publicHttpsUrl } from '../../server/ops/studio-tools/backend/health';
+import { fixtureHealth, httpHealth, publicHttpsUrl, publicOnlyLookup } from '../../server/ops/studio-tools/backend/health';
 
 // Run 2 workstream E (MB-7.5 Automation and Backend): workflow documents
 // with versions, the deterministic simulator (side effects recorded as
@@ -109,6 +109,15 @@ describe('backend pure rules', () => {
     for (const u of ['http://example.com', 'https://localhost', 'https://10.0.0.1', 'https://db.internal', 'https://user:pw@example.com']) expect(publicHttpsUrl(u)).toBeNull();
     expect(await fixtureHealth.check('https://shop.example.com', new Date(0))).toMatchObject({ mode: 'fixture', ok: true, detail: 'Fixture result: no request was sent.' });
     expect((await fixtureHealth.check('https://down.example.com', new Date(0))).ok).toBe(false);
+  });
+  it('the live checker never reaches a private address, whatever the name says', async () => {
+    expect(publicHttpsUrl('https://example.com:8443/')).toBeNull();
+    // "localhost.example" style names: the name looks public, the address is not.
+    const err = await new Promise<Error | null>((res) => publicOnlyLookup('localhost', {}, (e) => res(e)));
+    expect(err?.message).toBe('private_address');
+    const r = await httpHealth.check('https://127.0.0.1.nip.io/', new Date(0));
+    expect(r.ok).toBe(false);
+    expect(r.statusCode).toBeNull();
   });
   it('integrations match the purchased scope only', () => {
     const m = matchIntegrations([{ label: 'Service: Shopify store build (SHOP-1)', text: 'shop-1 shopify store build ecommerce' }]);

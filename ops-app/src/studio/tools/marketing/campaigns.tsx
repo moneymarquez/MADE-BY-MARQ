@@ -112,7 +112,7 @@ function CampaignCard({ c, can, reload }: { c: Any; can: Any; reload: () => void
   const requestLaunch = async () => {
     const v = await q.ask({
       title: `Request launch: ${c.name}`,
-      body: <p className="ws-note" style={{ marginTop: 0 }}>This asks the owner to authorize a spend cap. Even when approved, nothing launches until an ad account is connected (OT-ADS-01). {c.platform === 'organic' ? 'Organic campaigns have a cap of $0.' : `The cap must cover ${usd(c.commitmentMinor)} (${c.budgetType === 'daily' ? '30 days of the daily budget' : 'the lifetime budget'}).`}</p>,
+      body: <p className="ws-note" style={{ marginTop: 0 }}>This asks the owner to authorize a spend cap. Even when approved, nothing launches until an ad account is connected (OT-ADS-01). {c.platform === 'organic' ? 'Organic campaigns have a cap of $0.' : `The cap must cover ${usd(c.commitmentMinor)} (${c.budgetType === 'daily' ? `${c.commitmentDays ?? 30} days of the daily budget` : 'the lifetime budget'}).`}</p>,
       fields: c.platform === 'organic' ? [] : [{ name: 'cap', label: 'Spend cap in dollars', type: 'number', required: true, min: 0, initial: c.commitmentMinor / 100 }],
       confirmLabel: 'Send to the owner',
     });

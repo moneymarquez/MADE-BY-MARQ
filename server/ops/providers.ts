@@ -838,7 +838,8 @@ export function buildProviders(cfg: OpsConfig, fetchImpl: typeof fetch = globalT
     // LIE: no request leaves unless OPS_FLAG_LIE_WEB_RESEARCH is on.
     lie: namedFlagOn(cfg, 'OPS_FLAG_LIE_WEB_RESEARCH') ? liveLie(fetchImpl) : offLie(),
     // Agent model: fixture unless OPS_FLAG_AGENT_LIVE_MODEL, a provider, a
-    // model and its key are all configured (model-gateway.ts).
-    modelGateway: liveGatewayFromEnv(process.env, env, fetchImpl) ?? undefined,
+    // model and its key are all configured (model-gateway.ts). Never in the
+    // test environment, like every other live adapter.
+    modelGateway: cfg.environment === 'test' ? undefined : liveGatewayFromEnv(process.env, env, fetchImpl) ?? undefined,
   };
 }

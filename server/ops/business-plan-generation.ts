@@ -196,7 +196,7 @@ export async function generatePlan(ctx: Ctx, engagementId: string, i: { basedOnV
     await audit(ctx.db, ctx, { action: 'business_plan.generate', subjectType: 'engagement', subjectId: engagementId, outcome: 'denied', metadata: { reason: 'role' } });
     throw denied('Only an owner or manager generates the business plan.');
   }
-  const agent = await tryAgent(ctx, i.agent, 'business_plan_generation');
+  const agent = await tryAgent(ctx, i.agent, 'business_plan_generation', e.client_id);
   return tx(ctx.db, async (c) => {
     await c.query(`select id from ops.engagements where id=$1 for update`, [engagementId]);
     const latest = await one<PlanRow>(c, `select * from ops.business_plan_versions where organization_id=$1 and engagement_id=$2 order by version desc limit 1`, [m.organizationId, engagementId]);

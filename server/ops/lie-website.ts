@@ -89,7 +89,7 @@ export async function deadSiteCheck(ctx: Ctx, businessId: string) {
   if (!b.website) throw invalid('This business has no listed website to check. Use website research or ask on the call.');
   requireResearch(ctx);
   const page = await ctx.providers.lie.fetchPage(b.website, ctx.now());
-  const result: WebsiteResult = page.outcome === 'ok' ? 'has_website' : page.outcome === 'not_found' || page.outcome === 'error' ? 'no_website' : 'inconclusive';
+  const result: WebsiteResult = page.outcome === 'ok' ? 'has_website' : page.outcome === 'not_found' ? 'no_website' : 'inconclusive';
   return tx(ctx.db, async (c) => {
     const r = await one<{ id: string }>(c,
       `insert into ops.lie_website_checks (organization_id, business_id, kind, result, source, url, observed_at, detail, recorded_by)
