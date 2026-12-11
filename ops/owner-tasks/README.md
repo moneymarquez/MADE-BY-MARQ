@@ -17,7 +17,7 @@ Environments: `staging` = the authorized staging ops app with `OPS_ENVIRONMENT=s
 
 | Total | Completed or closed | Remaining | Open (can do now) | Decision needed | Blocked by another task |
 |---|---|---|---|---|---|
-| 53 | 5 | 48 | 22 | 10 | 16 |
+| 54 | 5 | 49 | 22 | 11 | 16 |
 
 ### Blocking a working staging app (do in this order)
 1. **OT-STAGING-01**: staging app, database and migrations on Dokploy.
@@ -59,13 +59,14 @@ OT-STAGING-02 (rollout decision), OT-STRIPE-02 (payment order), OT-STRIPE-03 (li
 
 | ID | Task | Status | Blocks | Steps |
 |---|---|---|---|---|
-| OT-VOICE-01 | Choose a speech-to-text provider and budget for voice delegation in the AI workspace | decision needed | voice delegation (brief §14) | [section](#ot-voice-01--speech-provider-for-voice-delegation) |
-| OT-TEAM-01 | Right after deploying PR #66, set each rep's dialing permissions (Team → People → Permissions) | open (after OT-DEPLOY-01) | reps' lead searches, Lead Pool and neighborhoods | [section](#ot-team-01--set-each-reps-dialing-permissions) |
+| OT-VOICE-01 | Choose a speech-to-text provider and budget; voice delegation is built (run 2) with a test transcriber | decision needed | live transcription of voice notes (brief §14) | [section](#ot-voice-01--speech-provider-for-voice-delegation) |
+| OT-TEAM-01 | After deploying, set each rep's dialing permissions and record each person's compensation plan | open (after OT-DEPLOY-01) | reps' lead searches, Lead Pool and neighborhoods | [section](#ot-team-01--set-each-reps-dialing-permissions) |
 | OT-FIN-01 | Accountant review: recognized revenue (installment due date) vs on delivery; "operating profit before tax" definition | decision needed | trusting Profitability figures | [section](#ot-fin-01--accountant-review-of-revenue-recognition) |
 | OT-FIN-02 | Billing history: import EcoDeMarq history read-only or start fresh (D-21) | decision needed | historical billing totals | [section](#ot-fin-02--billing-history-import-or-start-fresh) |
 | OT-ADS-01 | Approve and connect Meta Ads, Google Ads and an organic analytics source | decision needed | Paid ads / Organic channel dashboards (show "Not available") | [section](#ot-ads-01--connect-ad-and-organic-sources) |
+| OT-SEO-01 | Optional: create a Google Cloud key restricted to the PageSpeed Insights API for real SEO audits | decision needed | live page-speed scores in Studio → SEO (fixture until then) | [section](#ot-seo-01--pagespeed-insights-key-for-seo-audits) |
 | OT-LIE-06 | Approve NOAA demand data: allow api.weather.gov and set `OPS_LIE_DEMAND=noaa` | decision needed | High-demand lead search overlay | [section](#ot-lie-06--approve-noaa-demand-data) |
-| OT-DEPLOY-01 | Apply the pending ops migrations on production (fixes "dashboard couldn't load" on `/app/home`), then deploy PR #66 staging → production | open (after you merge PR #66) | the new screens on production | [section](#ot-deploy-01--apply-migrations-and-deploy-the-master-run) |
+| OT-DEPLOY-01 | Apply the pending ops migrations on production (fixes "dashboard couldn't load" on `/app/home`), then deploy PR #66 and the run-2 PR staging → production | open (PR #66 merged; run-2 PR pending your review) | the new screens on production | [section](#ot-deploy-01--apply-migrations-and-deploy-the-master-run) |
 | OT-PWA-01 | Install the app on your iPhone and iPad and confirm the icon, name and standalone window | open (after OT-DEPLOY-01) | sign-off of the PWA | [section](#ot-pwa-01--install-check-on-iphone-and-ipad) |
 | OT-DESIGN-04 | Approve the full shell and new screens (phone, iPad, desktop); supersedes OT-DESIGN-03's "menu only on desktop" point | open | design sign-off | [section](#ot-design-04--approve-the-full-shell-and-new-screens) |
 | OT-REVIEW-02 | Review the Dec 10 draft PRs | open (all Dec 10 decisions answered; PR review remains) | merging | [section](#ot-review-02--review-the-december-10-reconciliation-and-authorize-the-first-work) |
@@ -457,10 +458,15 @@ Approving a send needs the deliveries panel from DEV-004 (`docs/crm/plan/06-impl
 1. Team → Academy: read each draft SOP and its provenance. Approve (step-up) only the versions you accept. Overlapping roles (orchestrator vs assistant) need your call.
 2. Run the fixture evaluation for each approved version; review the result (pass / fail / needs work).
 3. Create an agent identity with a **budget** (minor units), grant only the capabilities you accept, and assign it to specific projects.
-4. **Model account and spend:** the agent runner currently uses a **fixture model** only. Decide the model provider account, monthly spend limit and whether any agent may run against real data. Claude then adds the variables here.
+4. **Model account and spend:** the agent runner currently uses a **fixture model** only. Decide the model provider account, monthly spend limit and whether any agent may run against real data.
+
+Run 2 built the runtime (queued → running → review, cancellation, cost per task, budget caps checked before each run). These variables turn on real model calls; set them only after the decision above:
 
 | Variable | Value |
 |---|---|
+| `OPS_FLAG_AGENT_LIVE_MODEL` | `true` to call a real model for certified agents |
+| `OPS_AGENT_MODEL_PROVIDER`, `OPS_AGENT_MODEL` | provider (`anthropic` or `openai`) and the model name you chose |
+| `ANTHROPIC_API_KEY` or `OPENAI_API_KEY` | the key, in Dokploy only; the Anthropic console is https://console.anthropic.com (set a monthly spend limit there too) |
 | `OPS_FLAG_AGENT_ACTIONS` | `true` only after the steps above. Off = agents can draft nothing. |
 
 **Blocks:** D05 beyond fixtures. **Safe verification:** an approved SOP version runs a fixture assignment that ends in owner review, and the approval record is in the audit log (Team → Audit once DEV-006 is merged). **Evidence / date:** _none yet._
@@ -664,6 +670,8 @@ Never set `OPS_FIXTURE_AUTH_SECRET` on staging or production; fixture auth is re
 
 **Action and reason.** Production `/app/home` shows "dashboard couldn't load" because the ops migrations were never applied there. The master run (PR #66) adds more migrations. Follow `docs/crm/run/2026-12-11-master/DEPLOY.md` exactly: backup, deploy the image to staging, `node dist-server/ops.js migrate:status`, `migrate`, check `/readyz` returns 200, run the smoke tests, then repeat on production with the same image tag. No provider flag is switched on.
 
+**Run 2 (after you merge its PR):** migrations 0036–0044 and the extra smoke tests are in `docs/crm/run/2026-12-11-run2/DEPLOY.md`. No new required variable. `migrate` applies every pending migration in order, so if run 1 was never applied, one `migrate` covers both.
+
 **Evidence / date:** _none yet._
 
 ---
@@ -722,6 +730,23 @@ Never set `OPS_FIXTURE_AUTH_SECRET` on staging or production; fixture auth is re
 
 **Action and reason.** Outreach → Paid advertising and Organic show spend, leads, CPL and revenue as "Not available — connect …" because no source is connected. Decide which accounts to connect (Meta Ads, Google Ads, Google Search Console / Analytics). Each needs its own read-only credential added through the environment's secret settings, never in chat. Nothing is connected or spent until you approve.
 
+Run 2 added Studio → Marketing (strategy, campaigns, creatives, calendar). A campaign launch goes to your approval queue; approving records the spend cap only and never launches an ad. Launching needs these connections first.
+
+**Evidence / date:** _none yet._
+
+---
+
+## OT-SEO-01 — PageSpeed Insights key for SEO audits
+
+- [ ] **Status:** decision needed (optional)
+- **Owner:** owner · **Environment:** staging first · **Checkpoint:** real page-speed scores in Studio → SEO
+
+**Action and reason.** Studio → SEO runs audits against a test page-speed source until a key is set. The PageSpeed Insights API is a free Google API with a daily quota.
+1. In Google Cloud console (https://console.cloud.google.com/apis/library/pagespeedonline.googleapis.com) enable the PageSpeed Insights API in a Made by Marq project.
+2. Create an API key (APIs & Services → Credentials) and restrict it to the PageSpeed Insights API.
+3. In Dokploy → the ops app → Environment set `OPS_PAGESPEED_API_KEY` and `OPS_FLAG_SEO_PAGESPEED=true`, then redeploy. Never paste the key into chat.
+4. Studio → SEO → a client site → Run audit: the result names PageSpeed as its source.
+
 **Evidence / date:** _none yet._
 
 ---
@@ -744,6 +769,8 @@ Never set `OPS_FIXTURE_AUTH_SECRET` on staging or production; fixture auth is re
 
 **Action and reason.** The server now enforces dialing permissions on every lead route. A rep with no saved policy gets the basic preset: their assigned leads only, with no lead searches, shared pool, neighborhoods or questionnaire sends. For each rep, open Team → People → the rep → Permissions and turn on the switches they need. Also set their territories, industries and daily goal. Saving asks for your authenticator code, and every change is versioned and audited.
 
+**Compensation (run 2).** Team → People → the person → Compensation: record each person's actual plan (base, commission rates, referral terms). Until you do, their "My compensation" page says "No plan recorded in the app". Commissions are calculated and shown in the app; paying them stays outside it.
+
 **Evidence / date:** _none yet._
 
 ---
@@ -753,7 +780,14 @@ Never set `OPS_FIXTURE_AUTH_SECRET` on staging or production; fixture auth is re
 - [ ] **Status:** decision needed
 - **Owner:** owner · **Environment:** none · **Checkpoint:** voice delegation (speak → Orchestrator structures it → you review → delegate)
 
-**Action and reason.** Voice delegation needs a speech-to-text provider. That means a paid API, an account and a monthly cap. Nothing was chosen or built, and no provider was contacted. Pick one, or say "not now". Its key will go only into the environment's secret settings, never into chat.
+**Action and reason.** Run 2 built voice delegation in the AI workspace: recording permission per person, consent, audio retention, the Orchestrator's structured draft, your review and the delegated tasks. Tests use a test transcriber, so nothing is sent anywhere. Live transcription needs a paid speech-to-text API, an account and a monthly cap. No provider was chosen or contacted.
+
+1. Pick one of the supported providers (Deepgram, OpenAI or AssemblyAI) and check its current per-minute price on its own pricing page, or say "not now".
+2. Ask counsel to read the consent text shown before recording (with OT-LEGAL-02).
+3. In Dokploy → the ops app → Environment, set `OPS_VOICE_TRANSCRIPTION_PROVIDER` (`deepgram`, `openai` or `assemblyai`) and the matching key (`OPS_DEEPGRAM_API_KEY`, `OPS_OPENAI_API_KEY` or `OPS_ASSEMBLYAI_API_KEY`), then `OPS_FLAG_VOICE_TRANSCRIPTION=true`. Live calls also need `OPS_PROVIDER_MODE=live`. Never paste the key into chat.
+4. In the app: Settings → voice recording on, then grant recording to each person who should use it.
+
+**Safe verification:** record a ten-second note on staging and check that the draft appears for your review and nothing is delegated until you approve it.
 
 **Evidence / date:** _none yet._
 
