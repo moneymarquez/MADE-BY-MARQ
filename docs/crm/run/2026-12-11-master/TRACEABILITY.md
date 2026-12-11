@@ -38,7 +38,7 @@ Workstream files: W0 lead (this folder), W1 `ws-1.md`, W2 `ws-2.md`, W3
 | MB-2.1 | Real MBM script wordmark, white, charcoal sans-serif headings, gold accent | MB §2, V brand | W0 | Done | `ui/home.tsx` header uses `assets/wordmark-charcoal.png`; `.mbm-page` headings sans-serif (`home-layout.css`) | — |
 | MB-2.2 | 16px card padding, 8px title/support, 24px section gaps; readable wrapping | MB §2, V spacing | all | Partial | Applied to the new shell and new screens; older screens inside the shell keep their DEV-021 cards (see W1–W4 notes) | — |
 | MB-2.3 | No simulated device frames, status bars, floating orb | MB §2 | W0 | Done | None in the app or preview | — |
-| MB-2.4 | Switches (green/gray) for permissions/settings; no strikethrough | MB §2, V switches | W4 | see ws-4 | | |
+| MB-2.4 | Switches (green/gray) for permissions/settings; no strikethrough | MB §2, V switches | W4, W3 | Partial | Dialing permissions use `role=switch` controls (`ops-app/src/team/ui.tsx`, keyboard-tested in `browser-team.test.ts`); Analytics "Include practice data" is a switch. Older screens (Team → People "My onboarding" checklist, some legacy forms) still use checkboxes | — |
 | MB-2.5 | Accessible names, focus, contrast, keyboard, reduced motion, honest states | MB §2 | all | Done (shell) | axe at 390/820/1440 in `tests/ops/browser.test.ts`; skip link; focus return on drawer close; focusable wide tables (`lib.tsx` Table) | — |
 | MB-2.6 | Two layouts only: phone and desktop command center (iPad = desktop) | MB §2 | W0 | Done | `useLayout` in `ui/home.tsx` (≥700px = desktop); test "iPad and desktop: command-center sidebar…" | — |
 | MB-2.7 | Installable PWA: manifest, icons, standalone, secure SW + update handling, no private data cached | MB §2 | W0 | Done | `ops-app/public/manifest.webmanifest`, `sw.js` (caches only `/assets/` and icons; never `/api/` or page HTML), `offline.html`, `ui/pwa.tsx` update bar; `server/static.ts` no-cache for sw/manifest; browser test checks manifest, icons, headers | OT-PWA-01: install on the iPad home screen and confirm desktop layout |
@@ -51,7 +51,7 @@ Workstream files: W0 lead (this folder), W1 `ws-1.md`, W2 `ws-2.md`, W3
 | MB-2.14 | Hamburger left, centered script logo, black bot icon before profile; no bottom bar | MB §2 | W0 | Done | `HomeShell`; test asserts no bottom bar and nothing pinned at the bottom | — |
 | MB-2.15 | Bot opens AI workspace; profile → settings/integrations; Calendar from Overview | MB §2 | W0/W4 | Partial | Bot and profile done; Integrations page in W4; Calendar is the Overview "Today's schedule" | — |
 | MB-2.16 | Scaling Map/Task Desk/Projects nested in Studio; Academy in Team and AI analytics | MB §2 | W0/W2/W4 | Partial | Nav nesting done; Studio landing W2; Academy placement W4/W3 | — |
-| MB-2.17 | Client portal separate four-tab navigation | MB §2, §10 | W4 | see ws-4 | | |
+| MB-2.17 | Client portal separate four-tab navigation | MB §2, §10 | W4 | Done | `ops-app/src/portal-home.tsx` Home/Progress/Numbers/Help with phone bottom nav; `browser-team.test.ts` (390 and 1280, axe) | — |
 
 ## §3 Overview
 
