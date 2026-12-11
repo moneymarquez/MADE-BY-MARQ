@@ -50,6 +50,7 @@ import { registerLieRoutes } from './lie-routes';
 import { registerAiRoutes } from './ai-routes';
 import { inbox as taskInbox } from './task-inbox';
 import { registerStudioRoutes } from './studio-routes';
+import { registerQuestionnaireFlowRoutes } from './questionnaire-flow-routes';
 import { registerAnalyticsRoutes } from './analytics-routes';
 import { registerBillingRoutes } from './billing-routes';
 import { registerTeamRoutes } from './team-routes';
@@ -567,6 +568,7 @@ export async function buildOpsApp(deps: OpsAppDeps): Promise<FastifyInstance> {
   route('GET', '/api/q/:token', { params: token }, async (_ctx, { params, req }) => { guestGuard(req); return qn.guestLoad(db, params.token); });
   route('POST', '/api/q/:token/autosave', { params: token, body: z.object({ answers: z.record(z.string(), z.unknown()) }) }, async (ctx, { params, body, req }) => { guestGuard(req); return qn.guestAutosave(ctx, params.token, body.answers); });
   registerLieRoutes(route, db, guestGuard);
+  registerQuestionnaireFlowRoutes(route, db, guestGuard);
   registerAiRoutes(route, db);
   registerStudioRoutes(route, db);
   registerAnalyticsRoutes(route, db);

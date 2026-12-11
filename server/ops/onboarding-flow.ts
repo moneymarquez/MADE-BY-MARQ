@@ -174,6 +174,10 @@ export async function profile(ctx: Ctx, engagementId: string) {
   const [f] = await loadFacts(ctx.db, m, 'e.id=$2', [engagementId]);
   if (!f) throw notFound('profile');
   const readiness = await projectReadiness(ctx.db, m.organizationId, engagementId);
+  // The system questionnaires (website audit; client onboarding with brand
+  // colors and uploads) exist in every organization (G1, MB-6.6/6.7).
+  await qn.ensureLegacyTemplate(ctx.db, m.organizationId);
+  await qn.ensureOnboardingTemplate(ctx.db, m.organizationId);
   const [contacts, lead, meetings, notes, discovery, plans, questionnaires, reviews, links, submissions, adaptive, proposals, agreements, activation] = await Promise.all([
     many(ctx.db, `select id, full_name, email, phone, is_primary from ops.contacts where organization_id=$1 and client_id=$2 and archived_at is null order by is_primary desc, full_name`, [m.organizationId, e.client_id]),
     one(ctx.db, `select id, source, status, business_name, created_at from ops.leads where organization_id=$1 and engagement_id=$2 order by created_at limit 1`, [m.organizationId, engagementId]),
@@ -187,7 +191,8 @@ export async function profile(ctx: Ctx, engagementId: string) {
                    where v.organization_id=$1 and v.status='published' order by t.name, v.version desc`, [m.organizationId]),
     many(ctx.db, `select questionnaire_version_id, note, reviewed_at, link_id from ops.questionnaire_reviews where organization_id=$1 and engagement_id=$2`, [m.organizationId, engagementId]),
     many(ctx.db, `select id, version_id, expires_at, revoked_at, created_at from ops.questionnaire_links where organization_id=$1 and engagement_id=$2 order by created_at desc`, [m.organizationId, engagementId]),
-    many(ctx.db, `select id, status, submitted_at from ops.questionnaire_submissions where organization_id=$1 and engagement_id=$2 order by submitted_at desc nulls last`, [m.organizationId, engagementId]),
+    many(ctx.db, `select s.id, s.status, s.submitted_at, s.version_id, s.entry_channel, coalesce(mm.display_name, mm.email) as entered_by_name from ops.questionnaire_submissions s left join ops.memberships mm on mm.id=s.entered_by
+                   where s.organization_id=$1 and s.engagement_id=$2 order by s.submitted_at desc nulls last`, [m.organizationId, engagementId]),
     many(ctx.db, `select id, status, submitted_at from ops.adaptive_questionnaires where organization_id=$1 and engagement_id=$2 order by created_at desc`, [m.organizationId, engagementId]),
     many(ctx.db, `select id, version, status, total_minor, currency, options is not null as has_options, created_at from ops.proposal_versions where organization_id=$1 and engagement_id=$2 order by version desc`, [m.organizationId, engagementId]).catch(() =>
       many(ctx.db, `select id, version, status, total_minor, currency, false as has_options, created_at from ops.proposal_versions where organization_id=$1 and engagement_id=$2 order by version desc`, [m.organizationId, engagementId])),

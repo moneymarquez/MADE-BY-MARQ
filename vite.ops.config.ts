@@ -11,7 +11,7 @@ export default defineConfig({
   build: {
     outDir: resolve(__dirname, 'dist-ops'),
     emptyOutDir: true,
-    rollupOptions: { input: { index: resolve(__dirname, 'ops-app/index.html'), portal: resolve(__dirname, 'ops-app/portal.html') } },
+    rollupOptions: { input: { index: resolve(__dirname, 'ops-app/index.html'), portal: resolve(__dirname, 'ops-app/portal.html'), questionnaire: resolve(__dirname, 'ops-app/questionnaire.html') } },
   },
   server: { port: 5174, proxy: { '/api': { target: process.env.OPS_DEV_API || 'http://localhost:3100', changeOrigin: false } } },
 });
