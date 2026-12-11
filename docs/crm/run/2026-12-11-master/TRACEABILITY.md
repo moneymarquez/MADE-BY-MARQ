@@ -251,7 +251,7 @@ Workstream files: W0 lead (this folder), W1 `ws-1.md`, W2 `ws-2.md`, W3
 | MB-15.6 | Payments and contracts unchanged and gated | MB §15 | lead | Done | Existing pay-link, reconciliation, billing-tab and DocuSeal fixture tests pass; no live action routes added; flags stay off | — |
 | MB-15.7 | Responsive layouts and PWA | MB §15 | lead | Done | `browser-screens.test.ts` at 375/390/430/820/1180/1440/1920 (no sideways scroll, correct layout, axe); manifest, icons, sw headers and offline page in `browser.test.ts` | OT-PWA-01 (real device install) |
 | MB-15.8 | Backup and restore | MB §15 | lead | Partial | Backup and restore drill tests run in run 2 against local Postgres 16 with migrations 0001–0044 (`backup-restore.test.ts`, `backup.test.ts`). Not run against the production host or a real bucket | OT-BACKUP-01 |
-| MB-15.9 | Visual comparison with the references | MB §15 | lead | Partial | Real screenshots in `screens/` compared by eye with the package visuals; owner approval pending | OT-DESIGN-04 |
+| MB-15.9 | Visual comparison with the references | MB §15 | lead | Partial | Real screenshots regenerated after run 2 at 390/820/1440 for every main screen, Calendar included (`../2026-12-11-run2/screens/`, from `browser-screens.test.ts`); run 1's set stays in `screens/`. Compared by eye; owner approval pending | OT-DESIGN-04 |
 | MB-15.10 | Independent code review | MB §15 | lead | Done | REVIEW.md: 1 blocking + 6 should-fix; all fixed or answered, with regression tests | — |
 | MB-15.11 | CI green on the PR head | MB §15 | lead | Done | All CI checks green on `dc99243` (ops, test, image, Cloudflare preview); full local suite 818/818 on the same code. Later commits change only docs | — |
 
