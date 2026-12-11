@@ -4,7 +4,7 @@
 
 .mbm-app { min-height: 100dvh; background: var(--m-bg); }
 .mbm *, .mbm *::before, .mbm *::after { box-sizing: border-box; }
-.mbm a { color: inherit; text-decoration: none; }
+.mbm a:not(.button) { color: inherit; text-decoration: none; }
 .mbm :focus-visible { outline: none; box-shadow: var(--m-focus); border-radius: 10px; }
 .mbm-skip { position: absolute; left: -999px; top: 8px; z-index: 30; background: #fff; padding: 8px 12px; border-radius: 10px; }
 .mbm-skip:focus { left: 8px; }

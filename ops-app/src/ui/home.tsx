@@ -196,11 +196,11 @@ function SettingsDialog({ open, onClose, pref, setPref }: { open: boolean; onClo
     <dialog ref={ref} className="mbm mbm-popover" aria-labelledby="mbm-set-h">
       <form onSubmit={save}>
         <h2 id="mbm-set-h">Settings</h2>
-        <label className="mbm-field">
-          <span>Daily cold-call goal</span>
-          <input type="number" inputMode="numeric" min={1} max={200} required value={goal} onChange={(e) => { touched.current = true; setGoal(e.target.value); }} />
-          <small className="mbm-muted">Calls due counts down as you record call outcomes in Outreach → Call Queue.</small>
-        </label>
+        <div className="mbm-field">
+          <label htmlFor="mbm-goal">Daily cold-call goal</label>
+          <input id="mbm-goal" type="number" inputMode="numeric" min={1} max={200} required value={goal} aria-describedby="mbm-goal-hint" onChange={(e) => { touched.current = true; setGoal(e.target.value); }} />
+          <small id="mbm-goal-hint" className="mbm-muted">Calls due counts down as you record call outcomes in Outreach → Call Queue.</small>
+        </div>
         <fieldset className="mbm-field mbm-seg-field">
           <legend>Layout on this device</legend>
           <div className="mbm-seg" role="radiogroup" aria-label="Layout on this device">

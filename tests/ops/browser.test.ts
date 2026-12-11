@@ -88,25 +88,27 @@ const VIEWPORTS = [
     // Runs in the browser page (DOM globals are not in this file's lib).
     const res = await page.evaluate(async () => {
       const g = globalThis as any;
-      const r = await (g.axe as { run: (c: unknown, o: unknown) => Promise<{ violations: Array<{ id: string; impact: string; nodes: unknown[] }> }> }).run(g.document, { runOnly: ['wcag2a', 'wcag2aa', 'wcag21aa'] });
-      return r.violations.map((v) => ({ id: v.id, impact: v.impact, n: v.nodes.length }));
+      const r = await (g.axe as { run: (c: unknown, o: unknown) => Promise<{ violations: Array<{ id: string; impact: string; nodes: Array<{ target: unknown[] }> }> }> }).run(g.document, { runOnly: ['wcag2a', 'wcag2aa', 'wcag21aa'] });
+      return r.violations.map((v) => ({ id: v.id, impact: v.impact, n: v.nodes.length, at: String(v.nodes[0]?.target?.[0] ?? '') }));
     });
     expect(res, `axe violations on ${where}`).toEqual([]);
   }
 
   async function navNames(page: Page) {
-    const menu = page.getByRole('button', { name: 'More' });
+    const menu = page.getByRole('button', { name: 'Menu' });
+    const side = page.getByRole('button', { name: 'Show sidebar' });
     if (await menu.isVisible()) await menu.click();
-    return page.getByRole('navigation', { name: 'Sections' }).getByRole('link').allInnerTexts();
+    else if (await side.isVisible()) await side.click();
+    return page.getByRole('navigation', { name: 'Sections' }).first().getByRole('link').allInnerTexts();
   }
 
   for (const vp of VIEWPORTS) {
-    it(`owner sees all nine sections, each accessible (${vp.name})`, async () => {
+    it(`owner sees every section, each accessible (${vp.name})`, async () => {
       const ctx = await browser.newContext({ bypassCSP: true, viewport: { width: vp.width, height: vp.height } });
       const page = await ctx.newPage();
       await signIn(page, 'owner@ui.test');
-      await expect.poll(() => navNames(page)).toEqual(['Overview', 'Scaling Map', 'Outreach', 'Onboarding', 'Projects', 'Task Desk', 'Billing', 'Analytics', 'Team']);
-      for (const s of ['overview', 'outreach/pipeline', 'outreach/leads', 'onboarding', 'projects', 'taskdesk', 'billing', 'team', 'analytics']) {
+      await expect.poll(() => navNames(page)).toEqual(['Overview', 'Outreach', 'Onboarding', 'Studio', 'Projects', 'Scaling Map', 'Task Desk', 'Billing', 'Analytics', 'Team']);
+      for (const s of ['overview', 'overview/inbox', 'outreach/pipeline', 'outreach/leads', 'onboarding', 'studio', 'projects', 'scaling-map', 'taskdesk', 'billing', 'team', 'analytics']) {
         await page.goto(`${ORIGIN}/app/${s}`);
         await page.locator('main [role=status]').first().waitFor({ state: 'detached', timeout: 5000 }).catch(() => {});
         await page.waitForLoadState('networkidle');
@@ -121,7 +123,7 @@ const VIEWPORTS = [
       const ctx = await browser.newContext({ bypassCSP: true, viewport: { width: vp.width, height: vp.height } });
       const page = await ctx.newPage();
       await signIn(page, 'staff@ui.test');
-      await expect.poll(() => navNames(page)).toEqual(['Overview', 'Scaling Map', 'Outreach', 'Onboarding', 'Projects', 'Task Desk', 'Team']);
+      await expect.poll(() => navNames(page)).toEqual(['Overview', 'Outreach', 'Onboarding', 'Studio', 'Projects', 'Scaling Map', 'Task Desk', 'Team']);
       for (const s of ['analytics', 'billing']) {
         await page.goto(`${ORIGIN}/app/${s}`);
         await shown(page.getByText('You don’t have access to this'));
@@ -170,7 +172,10 @@ const VIEWPORTS = [
     await ctx.close();
   }, 60_000);
 
-  it('phone shell: safe-area viewport, 16px fields, pinned bar, modal More sheet (phone)', async () => {
+  // Master brief §2 (Dec 11): one shell at every size. Phones: hamburger menu (a modal drawer), no bottom
+  // bar. iPad and desktop: the command center with a collapsible sidebar. A per-device Automatic / Mobile /
+  // Desktop preference overrides the automatic choice. Installable (manifest + service worker).
+  it('phone shell: safe-area viewport, 16px fields, no bottom bar, modal menu drawer (phone)', async () => {
     const ctx = await browser.newContext({ bypassCSP: true, viewport: { width: 390, height: 844 } });
     const page = await ctx.newPage();
     await signIn(page, 'staff@ui.test'); // the owner's sign-ins are near the per-minute limit in this file
@@ -181,120 +186,149 @@ const VIEWPORTS = [
     const sizes = await page.locator('main input, main select, main textarea').evaluateAll((els: any[]) => els.map((e: any) => parseFloat((globalThis as any).getComputedStyle(e).fontSize)));
     expect(sizes.length).toBeGreaterThan(0);
     expect(Math.min(...sizes)).toBeGreaterThanOrEqual(16);
-    // The bottom bar stays on the bottom edge of the screen at the top and at the end of a long page.
-    const bar = page.locator('.bottombar');
-    const barBottom = async () => (await bar.boundingBox())!;
-    let box = await barBottom();
-    expect(Math.round(box.y + box.height)).toBe(844);
-    await page.evaluate(() => (globalThis as any).scrollTo(0, (globalThis as any).document.documentElement.scrollHeight));
-    box = await barBottom();
-    expect(Math.round(box.y + box.height)).toBe(844);
-    // The last thing on the page is not hidden under the bar.
-    const mainPad = await page.locator('#main').evaluate((m: any) => parseFloat((globalThis as any).getComputedStyle(m).paddingBottom));
-    expect(mainPad).toBeGreaterThanOrEqual(box.height);
-    // More opens a modal sheet: the page behind is inert and locked, focus moves in, Sign out is inside.
-    const more = page.getByRole('button', { name: 'More' });
-    await more.click();
-    expect(await page.locator('#main').getAttribute('inert')).not.toBeNull();
-    expect(await page.evaluate(() => (globalThis as any).document.body.classList.contains('sheet-open'))).toBe(true);
-    expect(await page.evaluate(() => (globalThis as any).document.activeElement?.closest('#side') !== null)).toBe(true);
-    await shown(page.locator('#side').getByRole('button', { name: 'Sign out' }));
-    await axe(page, 'More sheet (phone)');
-    // Escape closes it and returns focus to More.
+    // No bottom bar and nothing else pinned to the bottom edge of the shell.
+    expect(await page.locator('.bottombar').count()).toBe(0);
+    expect(await page.getByRole('navigation', { name: 'Quick links' }).count()).toBe(0);
+    expect(await page.locator('.mbm-app').getAttribute('data-layout')).toBe('mobile');
+    const pinned = await page.evaluate(() => {
+      const g = globalThis as any;
+      return [...g.document.querySelectorAll('body *')].filter((e: any) => {
+        const cs = g.getComputedStyle(e);
+        if (cs.position !== 'fixed' && cs.position !== 'sticky') return false;
+        const r = e.getBoundingClientRect();
+        return r.height > 0 && r.bottom >= g.innerHeight - 1 && r.top > g.innerHeight / 2;
+      }).length;
+    });
+    expect(pinned).toBe(0);
+    // The menu is a modal drawer: focus moves in, the sections are inside, Escape closes it and focus returns.
+    const menu = page.getByRole('button', { name: 'Menu' });
+    await menu.click();
+    const drawer = page.locator('dialog.mbm-drawer[open]');
+    await shown(drawer.getByRole('navigation', { name: 'Sections' }));
+    expect(await page.evaluate(() => (globalThis as any).document.activeElement?.closest('dialog.mbm-drawer') !== null)).toBe(true);
+    await axe(page, 'menu drawer (phone)');
     await page.keyboard.press('Escape');
-    expect(await page.locator('#main').getAttribute('inert')).toBeNull();
-    expect(await more.evaluate((b: any) => b === (globalThis as any).document.activeElement)).toBe(true);
-    expect(await page.evaluate(() => (globalThis as any).document.body.classList.contains('sheet-open'))).toBe(false);
-    // Widening past phone size closes an open sheet.
-    await more.click();
-    await page.setViewportSize({ width: 820, height: 1180 });
-    await expect.poll(() => page.locator('#main').getAttribute('inert')).toBeNull();
-    expect(await page.locator('.app-shell').getAttribute('class')).toBe('app-shell');
+    await expect.poll(() => drawer.count()).toBe(0);
+    expect(await menu.evaluate((b: any) => b === (globalThis as any).document.activeElement)).toBe(true);
+    // Widening to a desktop window closes the drawer and shows the sidebar instead.
+    await menu.click();
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await expect.poll(() => page.locator('.mbm-app').getAttribute('data-layout')).toBe('desktop');
+    await expect.poll(() => page.locator('dialog.mbm-drawer[open]').count()).toBe(0);
     await ctx.close();
   }, 60_000);
 
-  // Review follow-up (DEV-100): the bar on a short page, the open More sheet, and nav membership per role.
   for (const role of ['owner', 'staff'] as const) {
-    it(`phone shell: bar flush on a short empty Projects page; More sheet fits above the bar (${role}, phone)`, async () => {
+    it(`phone menu on a short empty Projects page: every item on screen, Sign out reachable (${role}, phone)`, async () => {
       // A fresh account per role: sign-ins are rate limited per account across this file.
       const u = await h.user(`shell-${role}-${randomUUID().slice(0, 8)}@ui.test`, role);
       const ctx = await browser.newContext({ bypassCSP: true, viewport: { width: 390, height: 844 } });
       const page = await ctx.newPage();
       await signIn(page, u.email);
-      const bar = page.locator('.bottombar');
-      const flush = async () => {
-        expect(await bar.isVisible()).toBe(true);
-        const b = (await bar.boundingBox())!;
-        // Headless has no safe area (env() is 0), so the bar's bottom is the viewport's bottom.
-        expect(Math.abs(b.y + b.height - 844)).toBeLessThanOrEqual(1);
-        return b;
-      };
-      // Projects with nothing in it is a short page: the fixed bar still sits on the bottom edge.
       await page.goto(`${ORIGIN}/app/projects`);
       // Since DEV-101 an owner (who may create projects) sees "No projects yet."; staff see the view-only line.
       await shown(page.getByText(role === 'owner' ? 'No projects yet.' : 'No projects you can see yet.', { exact: true }));
-      expect(await page.evaluate(() => (globalThis as any).document.documentElement.scrollHeight)).toBeLessThanOrEqual(844);
-      await flush();
-      // The open More sheet: the bar stays flush, and every link and button in the sheet is fully on
-      // screen above the bar without scrolling.
-      await page.getByRole('button', { name: 'More' }).click();
-      await shown(page.locator('#side').getByRole('button', { name: 'Sign out' }));
-      const b = await flush();
-      const boxes = await page.locator('#side a, #side button').evaluateAll((els: any[]) => els.map((e: any) => {
+      await page.getByRole('button', { name: 'Menu' }).click();
+      const drawer = page.locator('dialog.mbm-drawer[open]');
+      await shown(drawer.getByRole('navigation', { name: 'Sections' }));
+      const boxes = await drawer.locator('a, button').evaluateAll((els: any[]) => els.map((e: any) => {
         const r = e.getBoundingClientRect();
-        return { name: (e.textContent || e.getAttribute('aria-label') || '').trim(), top: r.top, bottom: r.bottom, left: r.left, right: r.right };
+        return { name: (e.textContent || e.getAttribute('aria-label') || '').trim(), top: r.top, bottom: r.bottom, left: r.left, right: r.right, h: r.height };
       }));
       expect(boxes.length).toBeGreaterThan(5);
       for (const x of boxes) {
         expect(x.top, `${x.name} top`).toBeGreaterThanOrEqual(0);
         expect(x.left, `${x.name} left`).toBeGreaterThanOrEqual(0);
         expect(x.right, `${x.name} right`).toBeLessThanOrEqual(390);
-        expect(x.bottom, `${x.name} ends above the bar`).toBeLessThanOrEqual(b.y);
+        expect(x.bottom, `${x.name} bottom`).toBeLessThanOrEqual(844);
+        expect(x.h, `${x.name} touch target`).toBeGreaterThanOrEqual(36);
       }
-      expect(await page.locator('#side').evaluate((s: any) => s.scrollHeight <= s.clientHeight)).toBe(true);
-      // Sign out is reachable: nothing covers its centre point.
-      expect(await page.locator('#side').getByRole('button', { name: 'Sign out' }).evaluate((el: any) => {
+      // The current section is marked; every section the role may open is listed (Studio holds Projects,
+      // Scaling Map and Task Desk; Billing sits under Clients; Analytics is owner and manager only).
+      expect(await drawer.locator('a[aria-current=page]').innerText()).toBe('Projects');
+      expect(await drawer.getByRole('navigation', { name: 'Sections' }).getByRole('link').allInnerTexts()).toEqual(role === 'owner'
+        ? ['Overview', 'Outreach', 'Onboarding', 'Studio', 'Projects', 'Scaling Map', 'Task Desk', 'Billing', 'Analytics', 'Team']
+        : ['Overview', 'Outreach', 'Onboarding', 'Studio', 'Projects', 'Scaling Map', 'Task Desk', 'Team']);
+      if (process.env.OPS_UI_SHOTS) await page.screenshot({ path: join(process.env.OPS_UI_SHOTS, `menu-${role}.png`) });
+      await page.keyboard.press('Escape');
+      // Sign out lives behind the profile icon and nothing covers it.
+      await page.getByRole('button', { name: 'Your profile' }).click();
+      const signOut = page.locator('dialog.mbm-popover[open]').getByRole('button', { name: 'Sign out' });
+      await shown(signOut);
+      expect(await signOut.evaluate((el: any) => {
         const r = el.getBoundingClientRect();
         return el.contains((globalThis as any).document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2));
       })).toBe(true);
-      // B-R10, recorded as it is now: the phone sheet lists every section the role may open, Onboarding included.
-      expect(await page.getByRole('navigation', { name: 'Sections' }).getByRole('link').allInnerTexts()).toEqual(role === 'owner'
-        ? ['Overview', 'Scaling Map', 'Outreach', 'Onboarding', 'Projects', 'Task Desk', 'Billing', 'Analytics', 'Team']
-        : ['Overview', 'Scaling Map', 'Outreach', 'Onboarding', 'Projects', 'Task Desk', 'Team']);
-      if (process.env.OPS_UI_SHOTS) await page.screenshot({ path: join(process.env.OPS_UI_SHOTS, `more-sheet-${role}.png`) });
       await ctx.close();
     }, 60_000);
   }
 
-  it('tablet and desktop keep the sidebar: no bottom bar and no extra main padding (820, 1440)', async () => {
+  it('iPad and desktop: command-center sidebar, no page overflow, layout preference, installable (820, 1440)', async () => {
     const u = await h.user(`shell-wide-${randomUUID().slice(0, 8)}@ui.test`, 'staff');
-    const ctx = await browser.newContext({ bypassCSP: true, viewport: { width: 820, height: 1180 } });
+    const ctx = await browser.newContext({ bypassCSP: true, viewport: { width: 1440, height: 900 } });
     const page = await ctx.newPage();
     await signIn(page, u.email);
-    // Expected main padding-bottom: var(--s5) on tablet, var(--s7) on desktop (as before DEV-100).
-    for (const [w, ht, padVar] of [[820, 1180, '--s5'], [1440, 900, '--s7']] as const) {
-      await page.setViewportSize({ width: w, height: ht });
-      for (const s of ['overview', 'projects']) {
-        await page.goto(`${ORIGIN}/app/${s}`);
-        await page.waitForLoadState('networkidle');
-        expect(await page.locator('.bottombar').evaluate((e: any) => (globalThis as any).getComputedStyle(e).display)).toBe('none');
-        expect(await page.getByRole('button', { name: 'More' }).isVisible()).toBe(false);
-        expect(await page.getByRole('navigation', { name: 'Sections' }).isVisible()).toBe(true);
-        const [got, want] = await page.locator('#main').evaluate((m: any, v: string) => {
-          const g = globalThis as any;
-          const probe = g.document.createElement('div');
-          probe.style.width = `var(${v})`;
-          g.document.body.appendChild(probe);
-          const out = [parseFloat(g.getComputedStyle(m).paddingBottom), parseFloat(g.getComputedStyle(probe).width)];
-          probe.remove();
-          return out;
-        }, padVar);
-        expect(want).toBeGreaterThan(0);
-        expect(got, `main padding-bottom at ${w}px`).toBe(want);
-      }
+    const overflow = () => page.evaluate(() => { const d = (globalThis as any).document.documentElement; return d.scrollWidth - d.clientWidth; });
+    // Desktop: the sidebar is open, holds the sections, marks the current one; there is no menu drawer.
+    for (const s of ['overview', 'projects', 'outreach/pipeline']) {
+      await page.goto(`${ORIGIN}/app/${s}`);
+      await page.waitForLoadState('networkidle');
+      expect(await page.locator('.mbm-app').getAttribute('data-layout')).toBe('desktop');
+      await shown(page.locator('#mbm-side').getByRole('navigation', { name: 'Sections' }));
+      expect(await page.getByRole('button', { name: 'Menu' }).count()).toBe(0);
+      expect(await page.locator('.bottombar').count()).toBe(0);
+      expect(await overflow(), `horizontal overflow on ${s}`).toBeLessThanOrEqual(0);
     }
+    expect(await page.locator('#mbm-side a[aria-current=page]').innerText()).toBe('Outreach');
+    await axe(page, 'desktop sidebar (1440)');
+    // Collapsing the sidebar is remembered on this device.
+    await page.getByRole('button', { name: 'Hide sidebar' }).click();
+    expect(await page.locator('#mbm-side').count()).toBe(0);
+    await page.reload();
+    await shown(page.getByRole('button', { name: 'Show sidebar' }));
+    await page.getByRole('button', { name: 'Show sidebar' }).click();
+    await shown(page.locator('#mbm-side'));
+    // iPad portrait is the desktop layout too (not a rail, not the phone); the sidebar overlays rather than
+    // squeezing the page, and nothing scrolls sideways.
+    await page.setViewportSize({ width: 820, height: 1180 });
+    await page.goto(`${ORIGIN}/app/projects`);
+    await page.waitForLoadState('networkidle');
+    expect(await page.locator('.mbm-app').getAttribute('data-layout')).toBe('desktop');
+    expect(await page.locator('#mbm-side').evaluate((e: any) => (globalThis as any).getComputedStyle(e).position)).toBe('fixed');
+    expect(await overflow()).toBeLessThanOrEqual(0);
+    // Settings → Layout: Mobile forces the phone layout on this device; Automatic restores the desktop.
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.getByRole('button', { name: 'Your profile' }).click();
+    await page.getByRole('button', { name: 'Settings and layout' }).click();
+    await page.getByRole('radio', { name: 'Mobile' }).check();
+    await expect.poll(() => page.locator('.mbm-app').getAttribute('data-layout')).toBe('mobile');
+    await page.keyboard.press('Escape');
+    await page.reload();
+    expect(await page.locator('.mbm-app').getAttribute('data-layout')).toBe('mobile');
+    expect(await page.locator('#mbm-main').evaluate((m: any) => m.getBoundingClientRect().width)).toBeLessThanOrEqual(560);
+    await shown(page.getByRole('button', { name: 'Menu' }));
+    await page.getByRole('button', { name: 'Your profile' }).click();
+    await page.getByRole('button', { name: 'Settings and layout' }).click();
+    await page.getByRole('radio', { name: 'Automatic' }).check();
+    await expect.poll(() => page.locator('.mbm-app').getAttribute('data-layout')).toBe('desktop');
+    // Installable: a manifest with a standalone display and icons, and a worker that is always revalidated.
+    expect(await page.locator('link[rel=manifest]').getAttribute('href')).toBe('/manifest.webmanifest');
+    const man = await page.request.get(`${ORIGIN}/manifest.webmanifest`);
+    expect(man.status()).toBe(200);
+    const m = await man.json();
+    expect(m.display).toBe('standalone');
+    expect(m.start_url).toBe('/app/overview');
+    expect(m.icons.some((i: any) => i.sizes === '512x512' && i.purpose === 'maskable')).toBe(true);
+    for (const i of m.icons) expect((await page.request.get(`${ORIGIN}${i.src}`)).status()).toBe(200);
+    const sw = await page.request.get(`${ORIGIN}/sw.js`);
+    expect(sw.status()).toBe(200);
+    expect(sw.headers()['cache-control']).toBe('no-cache');
+    // The worker never caches API responses or page HTML (records stay on the server).
+    const swText = await sw.text();
+    expect(swText).toContain("url.pathname.startsWith('/api/')");
+    expect((await page.request.get(`${ORIGIN}/offline.html`)).status()).toBe(200);
     await ctx.close();
-  }, 60_000);
+  }, 90_000);
 
   it('owner adds and converts a lead through the UI', async () => {
     const ctx = await browser.newContext({ bypassCSP: true, viewport: { width: 1366, height: 900 } });
@@ -435,7 +469,10 @@ const VIEWPORTS = [
     await page.getByLabel('Message', { exact: true }).fill('Hi Otto, a quick note about spring.');
     await page.getByRole('button', { name: 'Save draft' }).click();
     await shown(page.getByText('Draft, waiting for approval'));
-    await page.getByRole('link', { name: 'Overview' }).first().click();
+    // Outbound drafts are listed under Approvals and inbox, reached from the profile menu.
+    await page.getByRole('button', { name: 'Your profile' }).click();
+    await page.getByRole('link', { name: 'Approvals and inbox' }).click();
+    await page.waitForURL(`${ORIGIN}/app/overview/inbox`);
     await shown(page.getByText(/drafts? waiting for approval, 1 of them outreach/));
     await page.goto(`${ORIGIN}/app/outreach/client/${id}`);
     await page.getByRole('button', { name: 'Approve Spring tune-up' }).click();
@@ -1013,7 +1050,8 @@ const VIEWPORTS = [
     const errors: string[] = [];
     page.on('pageerror', (e: Error) => errors.push(e.message));
     await signIn(page, 'owner-link@ui.test');
-    // Overview: the owner-only D-29 notice, a notice with a link to the evidence and no switch.
+    // Approvals and inbox: the owner-only D-29 notice, a notice with a link to the evidence and no switch.
+    await page.goto(`${ORIGIN}/app/overview/inbox`);
     const notice = page.getByRole('region', { name: 'Decision to review (D-29)' });
     await shown(notice.getByText(/Five diagnostics done: review the evidence and decide whether diagnostics should be required \(D-29\)/));
     await notice.getByRole('link', { name: 'Review the evidence' }).click();
@@ -1066,7 +1104,7 @@ const VIEWPORTS = [
     await ctx.close();
   }, 60_000);
 
-  it('Partner Login: the owner sets a private password, then signs in by username and reaches all seven sections (phone)', async () => {
+  it('Partner Login: the owner sets a private password, then signs in by username and reaches every section (phone)', async () => {
     const { claimUrl } = await bootstrapOwner(h.db, ORIGIN, 'mbm-ui-owner', 'Made by Marq UI', 'zebra@ui.test', 24, 'fluffyzebra');
     const password = `Pw-${randomUUID()}`; // generated per run, never a fixed value
     const ctx = await browser.newContext({ bypassCSP: true, viewport: { width: 390, height: 844 } });
@@ -1085,22 +1123,26 @@ const VIEWPORTS = [
     await page.getByLabel('Authenticator code').fill(fixtureTotp(factorId));
     await page.getByRole('button', { name: 'Verify and sign in' }).click();
     await page.waitForURL(`${ORIGIN}/app/overview`);
-    await shown(page.getByRole('heading', { name: 'Overview', level: 1 }));
-    // All seven sections through the phone "More" sheet, with the active one marked.
-    for (const [name, path] of [['Outreach', 'outreach'], ['Onboarding', 'onboarding'], ['Projects', 'projects'], ['Billing', 'billing'], ['Team', 'team'], ['Analytics', 'analytics'], ['Overview', 'overview']]) {
-      await page.getByRole('button', { name: 'More' }).click();
-      await page.getByRole('navigation', { name: 'Sections' }).getByRole('link', { name }).click();
+    await shown(page.getByRole('heading', { name: /^Good (morning|afternoon|evening), / , level: 1 }));
+    // Every section through the phone menu drawer, with the active one marked.
+    for (const [name, path] of [['Outreach', 'outreach'], ['Onboarding', 'onboarding'], ['Studio', 'studio'], ['Projects', 'projects'], ['Billing', 'billing'], ['Team', 'team'], ['Analytics', 'analytics']]) {
+      await page.getByRole('button', { name: 'Menu' }).click();
+      await page.locator('dialog.mbm-drawer[open]').getByRole('navigation', { name: 'Sections' }).getByRole('link', { name, exact: true }).click();
       await page.waitForURL(`${ORIGIN}/app/${path}`);
       await shown(page.getByRole('heading', { name, level: 1 }));
-      await page.getByRole('button', { name: 'More' }).click();
-      expect(await page.getByRole('navigation', { name: 'Sections' }).getByRole('link', { name }).getAttribute('aria-current')).toBe('page');
-      await page.getByRole('button', { name: 'More' }).click();
+      await page.getByRole('button', { name: 'Menu' }).click();
+      expect(await page.locator('dialog.mbm-drawer[open]').getByRole('navigation', { name: 'Sections' }).getByRole('link', { name, exact: true }).getAttribute('aria-current')).toBe('page');
+      await page.keyboard.press('Escape');
     }
+    await page.getByRole('button', { name: 'Menu' }).click();
+    await page.locator('dialog.mbm-drawer[open]').getByRole('link', { name: 'Overview', exact: true }).click();
+    await page.waitForURL(`${ORIGIN}/app/overview`);
     // A reload keeps the session.
     await page.reload();
-    await shown(page.getByRole('heading', { name: 'Overview', level: 1 }));
+    await shown(page.getByRole('heading', { name: /^Good (morning|afternoon|evening), /, level: 1 }));
     await page.screenshot({ path: join(process.cwd(), 'test-results', 'partner-owner-phone.png'), fullPage: true }).catch(() => {});
-    // Sign out ends it: /app now sends you to /login.
+    // Sign out (behind the profile icon) ends it: /app now sends you to /login.
+    await page.getByRole('button', { name: 'Your profile' }).click();
     await page.getByRole('button', { name: 'Sign out' }).click();
     await page.waitForURL(`${ORIGIN}/login`);
     await page.goto(`${ORIGIN}/app/team`);
@@ -1120,6 +1162,7 @@ const VIEWPORTS = [
     await shown(page.getByRole('heading', { name: 'Team', level: 1 }));
     await page.goto(`${ORIGIN}/login`);
     await page.waitForURL(`${ORIGIN}/app/overview`);
+    await page.getByRole('button', { name: 'Your profile' }).click();
     await page.getByRole('button', { name: 'Sign out' }).click();
     await page.waitForURL(`${ORIGIN}/login`);
     // Forgotten password: request a link, then set a new password on /reset-password.
