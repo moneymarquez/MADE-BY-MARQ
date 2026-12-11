@@ -1,0 +1,12 @@
+set search_path = ops;
+drop table if exists backend_integrations;
+drop table if exists backend_checks;
+drop table if exists backend_environments;
+drop table if exists receptionist_tests;
+drop table if exists receptionist_configs;
+drop table if exists automation_takeovers;
+drop table if exists automation_runs;
+drop table if exists automation_node_revisions;
+drop table if exists automation_workflow_versions;
+drop function if exists automation_workflow_versions_immutable();
+drop table if exists automation_workflows;
