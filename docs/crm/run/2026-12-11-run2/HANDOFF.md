@@ -51,7 +51,7 @@ after the independent review to close the gaps A–I left
 
 ## 4. Verification
 
-- Full suite (`npx vitest run tests/ops`, after `npm run build:ops`): **@@FULL@@**.
+- Full suite (`npx vitest run tests/ops`, after `npm run build:ops`): **915/915 tests in 92 files** (Dec 11, after all thirteen workstreams merged).
 - Both typechecks clean; lint has no errors (existing warnings only).
 - `migrations.test.ts` applies 0001–0046 to an empty database, rolls every one back and applies them again.
 - Backup and restore drill tests pass against local Postgres 16 with every migration.
