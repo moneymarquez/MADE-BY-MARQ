@@ -9,7 +9,8 @@ import { marketingOverview, projectWorkspace } from './marketing/workspace';
 
 // Marketing Studio routes (master brief §7 Marketing Studio; §4 MB-4.4 app
 // side). Validation here (strict bodies); authorization, tenant scoping and
-// audit in ./marketing/*. No route launches a campaign, spends, publishes
+// audit in ./marketing/*. Campaign routes live under /plans: a campaign here is a
+// plan the owner authorizes, never a live ad campaign. No route launches a campaign, spends, publishes
 // or calls a provider.
 
 const uuid = z.string().regex(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i, 'must be an id');
@@ -63,16 +64,16 @@ export function registerMarketingToolRoutes(route: Route, db: Db) {
     (ctx, { params, body }) => decideStrategy(ctx, params.id, params.version, body.approve, body.note));
 
   // ── Campaigns (never launched; launch = owner approval with a cap) ──
-  route('POST', `${base}/projects/:id/campaigns`, { params: id, body: campaignBody.strict() }, (ctx, { params, body }) => createCampaign(ctx, params.id, body));
-  route('PUT', `${base}/campaigns/:id`, { params: id, body: campaignBody.extend({ expectedVersion: version }).strict() }, (ctx, { params, body }) => updateCampaign(ctx, params.id, body));
-  route('PUT', `${base}/campaigns/:id/assumptions`, { params: id, body: z.object({
+  route('POST', `${base}/projects/:id/plans`, { params: id, body: campaignBody.strict() }, (ctx, { params, body }) => createCampaign(ctx, params.id, body));
+  route('PUT', `${base}/plans/:id`, { params: id, body: campaignBody.extend({ expectedVersion: version }).strict() }, (ctx, { params, body }) => updateCampaign(ctx, params.id, body));
+  route('PUT', `${base}/plans/:id/assumptions`, { params: id, body: z.object({
     cpcMinor: minor(1_000_000).nullable(), ctrBp: z.number().int().min(1).max(10_000).nullable(), convBp: z.number().int().min(1).max(10_000).nullable(), note: optText(1000), expectedVersion: version,
   }).strict() }, (ctx, { params, body }) => setAssumptions(ctx, params.id, body));
-  route('POST', `${base}/campaigns/:id/request-launch`, { params: id, body: z.object({ spendCapMinor: z.number().int().min(0).max(100_000_000_000), expectedVersion: version }).strict() },
+  route('POST', `${base}/plans/:id/request-launch`, { params: id, body: z.object({ spendCapMinor: z.number().int().min(0).max(100_000_000_000), expectedVersion: version }).strict() },
     (ctx, { params, body }) => requestLaunch(ctx, params.id, body));
-  route('POST', `${base}/campaigns/:id/launch-decision`, { params: id, body: z.object({ approve: z.boolean(), reason: optText(2000), subjectHash: text(16, 128) }).strict() },
+  route('POST', `${base}/plans/:id/launch-decision`, { params: id, body: z.object({ approve: z.boolean(), reason: optText(2000), subjectHash: text(16, 128) }).strict() },
     (ctx, { params, body }) => decideLaunch(ctx, params.id, body));
-  route('POST', `${base}/campaigns/:id/archive`, { params: id, body: z.object({ expectedVersion: version }).strict() }, (ctx, { params, body }) => archiveCampaign(ctx, params.id, body.expectedVersion));
+  route('POST', `${base}/plans/:id/archive`, { params: id, body: z.object({ expectedVersion: version }).strict() }, (ctx, { params, body }) => archiveCampaign(ctx, params.id, body.expectedVersion));
 
   // ── Creatives (versions, rationale, approval) ───────────────────────
   route('POST', `${base}/projects/:id/creatives`, { params: id, body: z.object({ title: text(1, 160), format: z.enum(FORMATS), campaignId: uuid.nullish().transform((v) => v ?? null), ...versionBody }).strict() },

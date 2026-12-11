@@ -151,10 +151,10 @@ describeDb('WS-F Marketing Studio', () => {
   let campaign: any;
   it('campaign: staff cannot create; readiness from real state; the 30-day estimate uses entered assumptions', async () => {
     const body = { name: 'Storm season leads', platform: 'meta', objective: 'leads', formats: ['feed', 'reels'], budgetType: 'daily', budgetMinor: 5000 };
-    expect((await staff.post(`${B}/projects/${projectId}/campaigns`, body)).status).toBe(403);
-    expect((await manager.post(`${B}/projects/${projectId}/campaigns`, { ...body, platform: 'organic' })).status).toBe(400); // organic has no budget
-    expect((await manager.post(`${B}/projects/${projectId}/campaigns`, { ...body, budgetType: null })).status).toBe(400);
-    ok(await manager.post(`${B}/projects/${projectId}/campaigns`, body));
+    expect((await staff.post(`${B}/projects/${projectId}/plans`, body)).status).toBe(403);
+    expect((await manager.post(`${B}/projects/${projectId}/plans`, { ...body, platform: 'organic' })).status).toBe(400); // organic has no budget
+    expect((await manager.post(`${B}/projects/${projectId}/plans`, { ...body, budgetType: null })).status).toBe(400);
+    ok(await manager.post(`${B}/projects/${projectId}/plans`, body));
     campaign = (await ws()).campaigns[0];
     expect(campaign.status).toBe('draft');
     expect(campaign.launched).toBe(false);
@@ -165,16 +165,16 @@ describeDb('WS-F Marketing Studio', () => {
     expect(campaign.estimate).toMatchObject({ spendMinor: 150_000, clicks: null, leads: null });
     expect(campaign.canRequestLaunch).toBe(false);
     expect(campaign.requestBlockedBy).toBe('an approved creative');
-    const r = await manager.post(`${B}/campaigns/${campaign.id}/request-launch`, { spendCapMinor: 150_000, expectedVersion: campaign.version });
+    const r = await manager.post(`${B}/plans/${campaign.id}/request-launch`, { spendCapMinor: 150_000, expectedVersion: campaign.version });
     expect(r.status).toBe(409);
     expect(r.body.code).toBe('not_ready');
     // Assumptions (owner-entered, shown as assumptions).
-    expect((await staff.put(`${B}/campaigns/${campaign.id}/assumptions`, { cpcMinor: 250, ctrBp: 150, convBp: 500, note: null, expectedVersion: campaign.version })).status).toBe(403);
-    ok(await manager.put(`${B}/campaigns/${campaign.id}/assumptions`, { cpcMinor: 250, ctrBp: 150, convBp: 500, note: 'From the client’s last campaign', expectedVersion: campaign.version }));
-    expect((await manager.put(`${B}/campaigns/${campaign.id}/assumptions`, { cpcMinor: 250, ctrBp: 150, convBp: 500, note: null, expectedVersion: campaign.version })).status).toBe(409);
+    expect((await staff.put(`${B}/plans/${campaign.id}/assumptions`, { cpcMinor: 250, ctrBp: 150, convBp: 500, note: null, expectedVersion: campaign.version })).status).toBe(403);
+    ok(await manager.put(`${B}/plans/${campaign.id}/assumptions`, { cpcMinor: 250, ctrBp: 150, convBp: 500, note: 'From the client’s last campaign', expectedVersion: campaign.version }));
+    expect((await manager.put(`${B}/plans/${campaign.id}/assumptions`, { cpcMinor: 250, ctrBp: 150, convBp: 500, note: null, expectedVersion: campaign.version })).status).toBe(409);
     campaign = (await ws()).campaigns[0];
     expect(campaign.estimate).toMatchObject({ spendMinor: 150_000, clicks: 600, impressions: 40_000, leads: 30, cplMinor: 5000 });
-    expect((await otherOwner.put(`${B}/campaigns/${campaign.id}/assumptions`, { cpcMinor: 1, ctrBp: 1, convBp: 1, note: null, expectedVersion: campaign.version })).status).toBe(404);
+    expect((await otherOwner.put(`${B}/plans/${campaign.id}/assumptions`, { cpcMinor: 1, ctrBp: 1, convBp: 1, note: null, expectedVersion: campaign.version })).status).toBe(404);
   });
 
   it('creatives: versions with rationale, optional Design reference, owner/manager approval', async () => {
@@ -201,12 +201,12 @@ describeDb('WS-F Marketing Studio', () => {
   });
 
   it('request launch: an owner approval with a spend cap; even approved it never launches', async () => {
-    expect((await staff.post(`${B}/campaigns/${campaign.id}/request-launch`, { spendCapMinor: 150_000, expectedVersion: campaign.version })).status).toBe(403);
-    const low = await manager.post(`${B}/campaigns/${campaign.id}/request-launch`, { spendCapMinor: 149_999, expectedVersion: campaign.version });
+    expect((await staff.post(`${B}/plans/${campaign.id}/request-launch`, { spendCapMinor: 150_000, expectedVersion: campaign.version })).status).toBe(403);
+    const low = await manager.post(`${B}/plans/${campaign.id}/request-launch`, { spendCapMinor: 149_999, expectedVersion: campaign.version });
     expect(low.status, JSON.stringify(low.body)).toBe(400);
     expect(low.body.error).toContain('$1,500.00');
-    const req = ok(await manager.post(`${B}/campaigns/${campaign.id}/request-launch`, { spendCapMinor: 150_000, expectedVersion: campaign.version }));
-    expect((await manager.post(`${B}/campaigns/${campaign.id}/request-launch`, { spendCapMinor: 150_000, expectedVersion: req.version })).status).toBe(409);
+    const req = ok(await manager.post(`${B}/plans/${campaign.id}/request-launch`, { spendCapMinor: 150_000, expectedVersion: campaign.version }));
+    expect((await manager.post(`${B}/plans/${campaign.id}/request-launch`, { spendCapMinor: 150_000, expectedVersion: req.version })).status).toBe(409);
     await owner.stepUp();
     const pending = (ok(await owner.get('/api/approvals')) as any[]).find((a) => a.id === req.approvalId);
     expect(pending).toMatchObject({ kind: 'marketing_launch', subject_type: 'marketing_campaign', subject_id: campaign.id });
@@ -218,11 +218,11 @@ describeDb('WS-F Marketing Studio', () => {
     expect(c.approvalHash).toBe(pending.subject_hash);
     expect((await ws(manager)).campaigns[0].approvalHash).toBeNull();
     // Manager cannot decide (audited); other org 404; stale hash 409.
-    expect((await manager.post(`${B}/campaigns/${campaign.id}/launch-decision`, { approve: true, reason: null, subjectHash: pending.subject_hash })).status).toBe(403);
+    expect((await manager.post(`${B}/plans/${campaign.id}/launch-decision`, { approve: true, reason: null, subjectHash: pending.subject_hash })).status).toBe(403);
     expect(await audits('marketing.launch_decide', 'denied')).toBe(1);
-    expect((await otherOwner.post(`${B}/campaigns/${campaign.id}/launch-decision`, { approve: true, reason: null, subjectHash: pending.subject_hash })).status).toBe(404);
-    expect((await owner.post(`${B}/campaigns/${campaign.id}/launch-decision`, { approve: true, reason: null, subjectHash: 'f'.repeat(64) })).status).toBe(409);
-    const dec = ok(await owner.post(`${B}/campaigns/${campaign.id}/launch-decision`, { approve: true, reason: 'Within the season budget', subjectHash: pending.subject_hash }));
+    expect((await otherOwner.post(`${B}/plans/${campaign.id}/launch-decision`, { approve: true, reason: null, subjectHash: pending.subject_hash })).status).toBe(404);
+    expect((await owner.post(`${B}/plans/${campaign.id}/launch-decision`, { approve: true, reason: null, subjectHash: 'f'.repeat(64) })).status).toBe(409);
+    const dec = ok(await owner.post(`${B}/plans/${campaign.id}/launch-decision`, { approve: true, reason: 'Within the season budget', subjectHash: pending.subject_hash }));
     expect(dec).toEqual({ status: 'approved_not_launched', launched: false });
     c = (await ws(owner)).campaigns[0];
     expect(c.status).toBe('approved_not_launched');
@@ -233,32 +233,32 @@ describeDb('WS-F Marketing Studio', () => {
     expect(c.checklist.find((x: any) => x.key === 'account').ready).toBe(false);
     expect((await h.db.query(`select status from ops.approvals where id=$1`, [req.approvalId])).rows[0].status).toBe('approved');
     expect((await h.db.query(`select count(*)::int n from ops.audit_events where action='approval.decide' and subject_id=$1`, [campaign.id])).rows[0].n).toBe(1);
-    expect((await owner.post(`${B}/campaigns/${campaign.id}/launch-decision`, { approve: true, reason: null, subjectHash: pending.subject_hash })).status).toBe(409);
+    expect((await owner.post(`${B}/plans/${campaign.id}/launch-decision`, { approve: true, reason: null, subjectHash: pending.subject_hash })).status).toBe(409);
     campaign = c;
   });
 
   it('no budget increase without a new approval; a pending request is withdrawn when the campaign changes', async () => {
     const body = { name: campaign.name, platform: 'meta', objective: 'leads', formats: ['feed'], budgetType: 'daily', budgetMinor: 4000, startOn: null, endOn: null };
-    let u = ok(await manager.put(`${B}/campaigns/${campaign.id}`, { ...body, expectedVersion: campaign.version }));
+    let u = ok(await manager.put(`${B}/plans/${campaign.id}`, { ...body, expectedVersion: campaign.version }));
     expect(u.status).toBe('approved_not_launched'); // a decrease keeps the authorization
-    expect((await manager.put(`${B}/campaigns/${campaign.id}`, { ...body, budgetMinor: 6000, expectedVersion: campaign.version })).status).toBe(409); // stale version
-    u = ok(await manager.put(`${B}/campaigns/${campaign.id}`, { ...body, budgetMinor: 6000, expectedVersion: u.version }));
+    expect((await manager.put(`${B}/plans/${campaign.id}`, { ...body, budgetMinor: 6000, expectedVersion: campaign.version })).status).toBe(409); // stale version
+    u = ok(await manager.put(`${B}/plans/${campaign.id}`, { ...body, budgetMinor: 6000, expectedVersion: u.version }));
     expect(u.status).toBe('draft');
     let c = (await ws(owner)).campaigns[0];
     expect(c.authorizedCapMinor).toBeNull();
     expect(c.lastDecision).toContain('above the approved spend cap');
     expect(await audits('marketing.campaign_authorization_dropped')).toBe(1);
-    const req = ok(await manager.post(`${B}/campaigns/${campaign.id}/request-launch`, { spendCapMinor: 200_000, expectedVersion: c.version }));
-    u = ok(await manager.put(`${B}/campaigns/${campaign.id}`, { ...body, budgetMinor: 6500, expectedVersion: req.version }));
+    const req = ok(await manager.post(`${B}/plans/${campaign.id}/request-launch`, { spendCapMinor: 200_000, expectedVersion: c.version }));
+    u = ok(await manager.put(`${B}/plans/${campaign.id}`, { ...body, budgetMinor: 6500, expectedVersion: req.version }));
     expect(u.status).toBe('draft');
     expect((await h.db.query(`select status from ops.approvals where id=$1`, [req.approvalId])).rows[0].status).toBe('invalidated');
     c = (await ws(owner)).campaigns[0];
     expect(c.lastDecision).toContain('withdrawn');
     // Rejection needs a reason and returns the campaign to draft.
-    const r2 = ok(await manager.post(`${B}/campaigns/${campaign.id}/request-launch`, { spendCapMinor: 195_000, expectedVersion: c.version }));
+    const r2 = ok(await manager.post(`${B}/plans/${campaign.id}/request-launch`, { spendCapMinor: 195_000, expectedVersion: c.version }));
     const hash = (await ws(owner)).campaigns[0].approvalHash;
-    expect((await owner.post(`${B}/campaigns/${campaign.id}/launch-decision`, { approve: false, reason: null, subjectHash: hash })).status).toBe(400);
-    expect(ok(await owner.post(`${B}/campaigns/${campaign.id}/launch-decision`, { approve: false, reason: 'Wait for spring', subjectHash: hash })).status).toBe('draft');
+    expect((await owner.post(`${B}/plans/${campaign.id}/launch-decision`, { approve: false, reason: null, subjectHash: hash })).status).toBe(400);
+    expect(ok(await owner.post(`${B}/plans/${campaign.id}/launch-decision`, { approve: false, reason: 'Wait for spring', subjectHash: hash })).status).toBe('draft');
     expect((await h.db.query(`select status from ops.approvals where id=$1`, [r2.approvalId])).rows[0].status).toBe('rejected');
   });
 
@@ -345,7 +345,7 @@ describeDb('WS-F Marketing Studio', () => {
   });
 
   it('global dashboard: real campaigns across clients with filters; tenant isolated', async () => {
-    ok(await manager.post(`${B}/projects/${otherProject}/campaigns`, { name: 'Smile search', platform: 'google', objective: 'leads', formats: [], budgetType: 'lifetime', budgetMinor: 90_000, startOn: today, endOn: addDays(today, 59) }));
+    ok(await manager.post(`${B}/projects/${otherProject}/plans`, { name: 'Smile search', platform: 'google', objective: 'leads', formats: [], budgetType: 'lifetime', budgetMinor: 90_000, startOn: today, endOn: addDays(today, 59) }));
     const all = ok(await owner.get(`${B}/overview`));
     expect(all.campaigns.map((c: any) => c.clientName).sort()).toEqual(['Harbor Dental', 'Summit Roofing']);
     expect(all.totals).toMatchObject({ campaigns: 2, launched: 0 });
@@ -366,8 +366,8 @@ describeDb('WS-F Marketing Studio', () => {
 
   it('archive withdraws; audit trail covers privileged writes', async () => {
     const c = (await ws(owner)).campaigns[0];
-    expect((await staff.post(`${B}/campaigns/${c.id}/archive`, { expectedVersion: c.version })).status).toBe(403);
-    ok(await manager.post(`${B}/campaigns/${c.id}/archive`, { expectedVersion: c.version }));
+    expect((await staff.post(`${B}/plans/${c.id}/archive`, { expectedVersion: c.version })).status).toBe(403);
+    ok(await manager.post(`${B}/plans/${c.id}/archive`, { expectedVersion: c.version }));
     expect((await ws(owner)).campaigns).toEqual([]);
     for (const a of ['marketing.strategy_save', 'marketing.campaign_create', 'marketing.campaign_update', 'marketing.launch_request', 'marketing.creative_approve', 'marketing.post_approve', 'marketing.campaign_archive']) {
       expect(await audits(a), a).toBeGreaterThan(0);
