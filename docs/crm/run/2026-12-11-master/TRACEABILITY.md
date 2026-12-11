@@ -65,3 +65,30 @@ Workstream files: W0 lead (this folder), W1 `ws-1.md`, W2 `ws-2.md`, W3
 | MB-3.6 | Today's schedule (real appointments) then Active projects with gold bars | MB §3 | W0 | Done | dashboard API | — |
 | MB-3.7 | Mockup figures are not seed data; metrics link to records | MB §3 | W0 | Done | No seed; every metric is a link | — |
 | MB-3.8 | Loads even before pending migrations; reference shown on error | MB §3 (honest errors) | W0 | Done | PR #66 commit 6669478 + test | OT-DEPLOY: run migrations |
+
+## §9 Task Desk and catalogs
+
+| ID | Requirement | Source | WS | Status | Implementation / evidence | Owner action |
+|---|---|---|---|---|---|---|
+| MB-9.1 | Needs me / Workforce / Client actions prioritized inbox with counts and expandable tasks | MB §9 | W0 | Done | `server/ops/task-inbox.ts`, `ops-app/src/taskinbox.tsx`; `tests/ops/task-inbox.test.ts` (grouping, ordering, staff scope, client items, 401) | — |
+| MB-9.2 | Priority from revenue/launch/acquisition/operations/dependency unlock | MB §9 | W0 | Done | `score()` with reasons shown on each row; unit test | — |
+| MB-9.3 | Each task: objective/why, client/dept/assignee/status, steps, links, dependencies, evidence, guidance/takeover | MB §9 | W0/W2 | Partial | Objective, why, client/project/assignee/status, waiting-on/unlocks, steps, workflow link done. Department and takeover come from W2 (see ws-2); API limits/costs per workflow live on the workflow page | — |
+| MB-9.4 | "How to do this" scrollable panel ≤ ~240px/32vh | MB §9 | W0 | Done | `.tin-howto { max-height: min(240px, 32vh) }`; browser test measures it at phone and desktop | — |
+| MB-9.5 | Owner completes secure authorization, then verify and resume dependencies | MB §9 | W0 | Partial | Approvals route through the existing owner step-up; resume follows from task dependencies. Provider authorizations are owner tasks (OT-*) | per integration |
+| MB-9.6 | One canonical list synced with Progress/Open Tasks, Scaling Map, Growth Manager | MB §9 | W0 | Done (in-app) | Inbox reads the same `ops.tasks`/approvals the project page and Scaling Map read; no second list | — |
+| MB-9.7 | Import all 137 field-guide IDs with nine department groupings, links, bot/manual workflow, evidence | MB §9, FG | — | Done (earlier) | `POST /api/task-desk/import-field-guide`; browser test "Showing 137 of 137 workflows" | — |
+| MB-9.8 | Reconcile missing tasks from the two original catalogs | MB §9 | — | Blocked | Originals not provided | OT-BRIEF-01 |
+| MB-9.9 | Service catalog, automation registry, proposal/task planner, Academy SOP, Explain/Guided Mode | MB §9, RB §8–10 | — | Partial (earlier) | Catalog registry (0017), modules, plan generation, Academy exist; a full Explain/Guided Mode content system (RB §8) is not built | OT-BRIEF-01 for content |
+| MB-9.10 | Every workflow: official API docs/auth/scopes/limits/pricing/terms/owner-only steps/manual fallback; classifications conditional until verified | MB §9 | — | Partial (earlier) | Field-guide rows keep source links and "Status unknown"/"Description only" labels; provider facts unverified (network blocked here) | OT-NET-01 |
+| MB-9.11 | No live autonomy before certification, permissions, budget and approval | MB §9 | — | Done (earlier) | `agentGate` in `server/ops/academy.ts`; `OPS_FLAG_AGENT_ACTIONS` off | OT-AGENT-01 |
+
+## §14 Academy and global AI workspace
+
+| ID | Requirement | Source | WS | Status | Implementation / evidence | Owner action |
+|---|---|---|---|---|---|---|
+| MB-14.1 | Global bot opens agent conversations, Orchestrator, group, War Rooms, team conversations; persistent scoped history | MB §14 | W0 | Partial | DEV-115 AI workspace (`server/ops/ai-workspace.ts`, 0025): direct, orchestrator, group threads with history; War Room threads per client see ws-2 | — |
+| MB-14.2 | Desktop conversation alongside activity/context; mobile full-screen | MB §14 | W0 | Done | Two-pane AI workspace ≥1000px (`ai-workspace.tsx`), full-screen sheet on phones; test in `browser-home.test.ts` | — |
+| MB-14.3 | Actual task creation and delegation with review | MB §14 | W0 | Done (DEV-115) | `POST /api/ai/threads/:id/delegate`, review accept/reject; tests in `tests/ops/ai-workspace.test.ts` | — |
+| MB-14.4 | Voice delegation (speak → Orchestrator structures → review → delegate) | MB §14 | — | Not started | Needs a speech provider decision and budget; no live model is assumed | OT-AGENT-01 (model, budget), new OT-VOICE-01 |
+| MB-14.5 | Approval, pause, cancellation, evidence, permission boundaries, prompt-injection defense, no secrets in context | MB §14 | — | Partial (earlier) | Agent gate, budgets, fixture model; untrusted research is stored as data and never executed | — |
+| MB-14.6 | Academy: provenance, scoped lessons, controlled evaluations, certification, regression, version/rollback, revocation | MB §14 | — | Partial (earlier) | `academy.ts`, `practicals.ts` (0005, 0019); lessons from takeovers see ws-2 | — |
