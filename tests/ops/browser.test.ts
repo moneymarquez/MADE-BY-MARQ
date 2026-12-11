@@ -693,7 +693,7 @@ const VIEWPORTS = [
     await page.getByRole('button', { name: 'Schedule next cycle' }).click();
     await shown(page.getByText('Next cycle scheduled.'));
     await axe(page, 'project detail (tablet)');
-    await page.goto(`${ORIGIN}/app/team`);
+    await page.goto(`${ORIGIN}/app/team/ai`);
     await shown(page.getByRole('heading', { name: 'Agents' }));
     await ctx.close();
   }, 60_000);
@@ -838,7 +838,7 @@ const VIEWPORTS = [
     const ctx = await browser.newContext({ bypassCSP: true, viewport: { width: 1280, height: 900 } });
     const page = await ctx.newPage();
     await signIn(page, 'owner-audit@ui.test');
-    await page.goto(`${ORIGIN}/app/team`);
+    await page.goto(`${ORIGIN}/app/team/integrations`);
     await shown(page.getByRole('heading', { name: 'Audit' }));
     await shown(page.getByRole('heading', { name: 'System' }));
     await shown(page.getByText(/applied · 0 pending/));
@@ -873,7 +873,7 @@ const VIEWPORTS = [
     await site.getByLabel('Yes').check();
     await shown(page.getByLabel('Website address (required)'));
     await axe(page, 'adaptive questionnaire (desktop)');
-    await page.goto(`${ORIGIN}/app/team`);
+    await page.goto(`${ORIGIN}/app/team/academy`);
     await shown(page.getByRole('heading', { name: 'Question modules' }));
     await shown(page.getByText(/how-you-make-money/));
     await ctx.close();
