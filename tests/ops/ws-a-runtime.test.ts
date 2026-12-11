@@ -2,7 +2,7 @@ import { afterAll, beforeAll, expect, it } from 'vitest';
 import { describeDb, harness, type Harness, type Session } from './harness';
 import { SOP_DRAFTS } from '../../server/ops/seed';
 import { passPractical } from './practical-fixture';
-import { costFor, liveGatewayStatus, parseActions, priceOf, redactSecrets, renderContext } from '../../server/ops/model-gateway';
+import { AnthropicGateway, OpenAiStyleGateway, costFor, liveGatewayStatus, parseActions, priceOf, redactSecrets, renderContext } from '../../server/ops/model-gateway';
 import { scenarioSet } from '../../server/ops/academy-loop';
 
 // Run 2 workstream A: agent runtime (lifecycle, cancellation, review,
@@ -324,6 +324,40 @@ describeDb('ws-a agent runtime and Academy loop', () => {
       expect(calls).toBe(6);
       const led = (await h.db.query(`select amount_minor from ops.ledger_entries where kind='agent_cost' and subject_type='evaluation' and subject_id=$1`, [e.id])).rows;
       expect(led.map((r: any) => Number(r.amount_minor))).toEqual([18]);
+    } finally {
+      (h.providers as any).modelGateway = undefined;
+    }
+  });
+
+  it('WS-M: a refused live call still books its cost; a response without usage books the worst-case estimate', async () => {
+    const booked = async (runId: string) => ({
+      run: (await h.db.query(`select stage, status, cost_minor, estimate_minor, input_tokens, output_tokens from ops.agent_runs where id=$1`, [runId])).rows[0],
+      ledger: (await h.db.query(`select amount_minor from ops.ledger_entries where kind='agent_cost' and subject_type='agent_run' and subject_id=$1`, [runId])).rows.map((r: any) => Number(r.amount_minor)),
+    });
+    const spent = async () => Number((await h.db.query(`select spent_minor from ops.agent_identities where id=$1`, [agentId])).rows[0].spent_minor);
+    // Stub client only: no live call.
+    const refusing = { messages: { create: async () => ({ model: 'claude-haiku-5-5', stop_reason: 'refusal', content: [], usage: { input_tokens: 1_000_000, output_tokens: 200_000 } }) as any } };
+    (h.providers as any).modelGateway = new AnthropicGateway('claude-haiku-5-5', 'unused', refusing);
+    try {
+      const before = await spent();
+      const r = await run(await newTask('Refused by the model'));
+      expect(r).toMatchObject({ status: 'failed', stage: 'failed' });
+      expect(r.reason).toMatch(/declined/);
+      const b = await booked(r.runId);
+      expect(b.run).toMatchObject({ status: 'failed', input_tokens: 1_000_000, output_tokens: 200_000 });
+      expect(Number(b.run.cost_minor)).toBe(20);
+      expect(b.ledger).toEqual([20]);
+      expect(await spent()).toBe(before + 20);
+
+      const noUsage = (async () => new Response(JSON.stringify({ choices: [{ message: { content: 'DRAFT\nEvidence: task' } }] }), { status: 200, headers: { 'content-type': 'application/json' } })) as unknown as typeof fetch;
+      (h.providers as any).modelGateway = new OpenAiStyleGateway('claude-opus-5-5', 'unused', noUsage);
+      const r2 = await run(await newTask('Provider without usage'));
+      expect(r2.stage).toBe('awaiting_review');
+      const b2 = await booked(r2.runId);
+      expect(Number(b2.run.cost_minor)).toBe(Number(b2.run.estimate_minor));
+      expect(Number(b2.run.cost_minor)).toBeGreaterThan(0);
+      expect(b2.run.output_tokens).toBe(4000);
+      expect(b2.ledger).toEqual([Number(b2.run.cost_minor)]);
     } finally {
       (h.providers as any).modelGateway = undefined;
     }

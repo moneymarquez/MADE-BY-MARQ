@@ -36,6 +36,27 @@ export interface GatewayResponse {
   model: string;
   provider: string;
   priceVerified: boolean;
+  /** The provider reported no (or incomplete) usage: the missing counts are
+   *  the worst-case estimate (conservativeTokens of the prompt, the full
+   *  output allowance), so the cost is never under-recorded. */
+  usageEstimated?: boolean;
+}
+
+/** The model call failed AFTER the provider spent tokens (a refusal, or a
+ *  model came back that has no price of its own). It carries the cost so the
+ *  caller books it to the run, the agent's spend and the ledger before
+ *  failing the run: caps must count every token the provider bills. */
+// (It mirrors ProviderError's fields rather than extending it: providers.ts
+// imports this module, so the base class is not yet defined when it loads.)
+export class ModelSpendError extends Error {
+  readonly provider = 'agent';
+  readonly retryable = false;
+  readonly ambiguous = false;
+  spent: { costMinor: number; usage: { inputTokens: number; outputTokens: number }; model: string; priceVerified: boolean };
+  constructor(message: string, spent: ModelSpendError['spent']) {
+    super(message);
+    this.spent = spent;
+  }
 }
 export interface ModelGateway {
   readonly provider: string;
@@ -67,8 +88,20 @@ export function costFor(price: ModelPrice, inputTokens: number, outputTokens: nu
   return Math.ceil((inputTokens * price.inputPerMTokMinor + outputTokens * price.outputPerMTokMinor) / 1_000_000);
 }
 
-/** Rough token count (4 characters per token, rounded up) for estimates. */
+/** Rough token count (4 characters per token, rounded up). Used only for
+ *  the usage the deterministic fixture reports; never for a cost ceiling. */
 export const approxTokens = (s: string) => Math.ceil(s.length / 4);
+
+/** Per-message allowance for the provider's own framing tokens. */
+export const MESSAGE_OVERHEAD_TOKENS = 16;
+/** Conservative token count for cost ceilings (estimates, budget caps,
+ *  missing usage): one token per 3 UTF-8 BYTES, rounded up, plus the message
+ *  framing allowance. English runs about 4 characters per token, so this is
+ *  roughly a third high; counting bytes rather than characters keeps it high
+ *  for non-Latin text too (a CJK character is 3 bytes and about 1 token),
+ *  where chars/4 undercounted by up to 4×. It is an upper-bound heuristic,
+ *  not a tokenizer: the actual cost always comes from the provider's usage. */
+export const conservativeTokens = (s: string) => Math.ceil(Buffer.byteLength(s, 'utf8') / 3) + MESSAGE_OVERHEAD_TOKENS;
 
 // ── Untrusted context and secrets ───────────────────────────────────────
 const SECRET_SPANS = /(sk_(?:live|test)_[A-Za-z0-9]+|sk-ant-[A-Za-z0-9_-]+|sk-[A-Za-z0-9]{20,}|whsec_[A-Za-z0-9]+|-----BEGIN[^-]*-----[\s\S]*?(?:-----END[^-]*-----|$)|eyJhbGci[A-Za-z0-9._-]*|\b(?:api[_-]?key|password|passwd|secret|access[_-]?token|auth[_-]?token)\s*[:=]\s*\S+)/gi;
@@ -140,24 +173,35 @@ export function fixtureGateway(m: AgentModel): ModelGateway {
   };
 }
 
-// ── Live adapters (never constructed in tests) ──────────────────────────
-function estimateLive(model: string, req: Omit<GatewayRequest, 'checkpoint'>): number | null {
+// ── Live adapters (tests use an injected stub client / fetch only) ───────
+/** Worst-case input tokens of a request (system + user message). */
+export const worstInputTokens = (req: Omit<GatewayRequest, 'checkpoint'>) => conservativeTokens(systemPrompt(req)) + conservativeTokens(userPrompt(req));
+
+/** Worst-case cost: the conservative input count plus the FULL output
+ *  allowance (max output tokens), at the model's price. */
+export function estimateLive(model: string, req: Omit<GatewayRequest, 'checkpoint'>): number | null {
   const p = priceOf(model);
   if (!p) return null;
-  return costFor(p, approxTokens(systemPrompt(req)) + approxTokens(userPrompt(req)), req.maxOutputTokens);
+  return costFor(p, worstInputTokens(req), req.maxOutputTokens);
 }
+
+/** The slice of the Anthropic SDK the gateway uses (a stub in tests). */
+export interface AnthropicMessagesClient { messages: { create(body: Anthropic.MessageCreateParamsNonStreaming): Promise<Anthropic.Message> } }
 
 export class AnthropicGateway implements ModelGateway {
   readonly provider = 'anthropic';
   readonly model: string;
-  private client: Anthropic;
-  constructor(model: string, apiKey: string) {
+  private client: AnthropicMessagesClient;
+  constructor(model: string, apiKey: string, client?: AnthropicMessagesClient) {
     this.model = model;
-    this.client = new Anthropic({ apiKey, maxRetries: 2 });
+    this.client = client ?? new Anthropic({ apiKey, maxRetries: 2 });
   }
   estimateMinor(req: Omit<GatewayRequest, 'checkpoint'>) { return estimateLive(this.model, req); }
   async complete(req: GatewayRequest): Promise<GatewayResponse> {
     await req.checkpoint();
+    // The requested model must be priced BEFORE anything is spent.
+    const requested = priceOf(this.model);
+    if (!requested) throw new ProviderError('agent', false, `No price is recorded for ${this.model}; nothing was sent.`);
     let res: Anthropic.Message;
     try {
       res = await this.client.messages.create({
@@ -173,13 +217,21 @@ export class AnthropicGateway implements ModelGateway {
       if (err instanceof Anthropic.APIError) throw new ProviderError('agent', (err.status ?? 500) >= 500, `The model provider returned ${err.status ?? 'an error'}.`);
       throw new ProviderError('agent', true, 'The model provider could not be reached.', true);
     }
-    const inputTokens = res.usage.input_tokens + (res.usage.cache_read_input_tokens ?? 0) + (res.usage.cache_creation_input_tokens ?? 0);
-    const outputTokens = res.usage.output_tokens;
-    const price = priceOf(res.model) ?? priceOf(this.model);
-    if (!price) throw new ProviderError('agent', false, `No price is recorded for ${res.model}; the cost cannot be recorded.`);
-    if (res.stop_reason === 'refusal') throw new ProviderError('agent', false, 'The model declined this request.');
+    // Tokens are spent from here on: every exit records their cost. Missing
+    // counts fall back to the worst case (as for OpenAI-style responses).
+    const u = res.usage as Partial<Anthropic.Usage> | undefined;
+    const usageEstimated = typeof u?.input_tokens !== 'number' || typeof u?.output_tokens !== 'number';
+    const inputTokens = (typeof u?.input_tokens === 'number' ? u.input_tokens : worstInputTokens(req)) + (u?.cache_read_input_tokens ?? 0) + (u?.cache_creation_input_tokens ?? 0);
+    const outputTokens = typeof u?.output_tokens === 'number' ? u.output_tokens : req.maxOutputTokens;
+    const returned = res.model ? priceOf(res.model) : requested;
+    // An unpriced returned model is costed at the requested model's price
+    // (recorded unverified) and the run fails: its output is not accepted.
+    const price = returned ?? requested;
+    const spent = { costMinor: costFor(price, inputTokens, outputTokens), usage: { inputTokens, outputTokens }, model: res.model || this.model, priceVerified: Boolean(returned) && price.verified };
+    if (!returned) throw new ModelSpendError(`The provider answered with ${res.model}, which has no recorded price; the cost was recorded at ${this.model}'s price and the draft discarded.`, spent);
+    if (res.stop_reason === 'refusal') throw new ModelSpendError('The model declined this request; the tokens it used were recorded.', spent);
     const output = res.content.filter((b): b is Anthropic.TextBlock => b.type === 'text').map((b) => b.text).join('\n').trim();
-    return { output, proposedActions: parseActions(output), usage: { inputTokens, outputTokens }, costMinor: costFor(price, inputTokens, outputTokens), model: res.model, provider: this.provider, priceVerified: price.verified };
+    return { output, proposedActions: parseActions(output), usage: spent.usage, costMinor: spent.costMinor, model: spent.model, provider: this.provider, priceVerified: spent.priceVerified, ...(usageEstimated ? { usageEstimated } : {}) };
   }
 }
 
@@ -214,9 +266,17 @@ export class OpenAiStyleGateway implements ModelGateway {
     if (!res.ok) throw new ProviderError('agent', res.status >= 500 || res.status === 429, `The model provider returned ${res.status}.`);
     const body = await res.json() as { model?: string; choices?: Array<{ message?: { content?: string | null } }>; usage?: { prompt_tokens?: number; completion_tokens?: number } };
     const output = (body.choices?.[0]?.message?.content ?? '').trim();
-    const inputTokens = body.usage?.prompt_tokens ?? 0;
-    const outputTokens = body.usage?.completion_tokens ?? 0;
-    return { output, proposedActions: parseActions(output), usage: { inputTokens, outputTokens }, costMinor: costFor(price, inputTokens, outputTokens), model: body.model ?? this.model, provider: this.provider, priceVerified: price.verified };
+    // No usage (some compatible servers omit it) is NOT zero cost: the
+    // missing counts are the worst case, the conservative prompt estimate
+    // and the full output allowance.
+    const num = (x: unknown) => (typeof x === 'number' && Number.isFinite(x) && x >= 0 ? x : null);
+    const pin = num(body.usage?.prompt_tokens);
+    const pout = num(body.usage?.completion_tokens);
+    const usageEstimated = pin === null || pout === null;
+    const inputTokens = pin ?? worstInputTokens(req);
+    const outputTokens = pout ?? req.maxOutputTokens;
+    return { output, proposedActions: parseActions(output), usage: { inputTokens, outputTokens }, costMinor: costFor(price, inputTokens, outputTokens), model: body.model ?? this.model, provider: this.provider, priceVerified: price.verified,
+      ...(usageEstimated ? { usageEstimated } : {}) };
   }
 }
 
