@@ -1,5 +1,6 @@
 import { useState, type FormEvent, type ReactNode } from 'react';
 import { Badge, Dialog, Empty, Field, Table, View, label, post, useAction, useAsk, useResource, when } from './lib';
+import { RegistryFacts } from './registry';
 import './taskdesk.css';
 
 // Task Desk: the owner's Automation Field Guide as workflows on the
@@ -220,6 +221,8 @@ function WorkflowDetail({ code, who }: { code: string; who: Who }) {
                 </ul>
               ) : <Empty title="No providers listed." />}
             </section>
+
+            <div className="card wide"><RegistryFacts kind="workflow" subjectKey={d.item.code} title="Registry facts for this workflow" /></div>
 
             <section className="card wide" aria-labelledby="wf-r">
               <h2 id="wf-r">Runs</h2>

@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from 'react';
 import { Empty, View, navigate, post, useAction, useAsk, useResource } from '../lib';
+import { TaskGuide } from '../taskguide';
 import { DepartmentTools } from './tools';
 import { Bar, DEPTS, DeptIcon, Mark, Row, deptLabel, shortDate, statusLabel } from './parts';
 
@@ -194,6 +195,7 @@ function DepartmentProgress({ x, href }: { x: any; href: string }) {
 function TaskRows({ tasks, canTakeOver, reload, showClient }: { tasks: any[]; canTakeOver: boolean; reload: () => void; showClient?: boolean }) {
   const a = useAction();
   const q = useAsk();
+  const [guide, setGuide] = useState<string | null>(null);
   const takeOver = async (t: any) => {
     const v = await q.ask({ title: `Take over: ${t.title}`, body: 'The job is paused (open agent runs stop), the current version is kept, and you become the assignee until you return it.', fields: [{ name: 'reason', label: 'Why are you taking this over?', type: 'textarea', required: true }], confirmLabel: 'Take over' });
     if (!v) return;
@@ -212,10 +214,12 @@ function TaskRows({ tasks, canTakeOver, reload, showClient }: { tasks: any[]; ca
                 <span className="ws-row-support">{[showClient ? t.clientName : null, statusLabel(t.status), t.assignee?.name ?? 'Unassigned', t.run ? `Task Desk run ${t.run.status.replace(/_/g, ' ')}` : null, t.dueAt ? `Due ${shortDate(t.dueAt)}` : null].filter(Boolean).join(' · ')}</span>
               </span>
               <span className="ws-row-end">
+                <button type="button" className="secondary sm" aria-label={`Explain / Guided for ${t.title}`} aria-expanded={guide === t.id} onClick={() => setGuide(guide === t.id ? null : t.id)}>Explain / Guided</button>
                 {t.takeoverId ? <a className="button secondary sm" href={`/app/studio/takeover/${t.takeoverId}`}>Open takeover</a>
                   : canTakeOver && t.status !== 'done' ? <button type="button" className="secondary sm" disabled={a.busy} onClick={() => void takeOver(t)}>Take over</button> : null}
               </span>
             </div>
+            {guide === t.id ? <TaskGuide taskId={t.id} onChanged={reload} /> : null}
           </li>
         ))}
       </ul>

@@ -1,0 +1,41 @@
+/* Explain and Guided Mode (master brief §7, §9). Shell tokens (ui/home.css)
+   with fallbacks so the panel reads the same on the Task Desk and in Studio.
+   The panel scrolls inside itself: max 240px or 32vh, never the screen. */
+.tg { margin-top: 8px; font-family: var(--m-font, system-ui, sans-serif); color: var(--m-ink, #0b0b0b); min-width: 0; }
+.tg-tabs { display: flex; gap: 2px; padding: 2px; border-radius: 10px; background: #f1f1f3; max-width: 420px; }
+.tg-tabs button { flex: 1 1 0; min-height: 36px; border: 0; border-radius: 8px; background: transparent; font: 600 13.5px var(--m-font, system-ui); color: var(--m-ink-2, #3a3a3e); cursor: pointer; white-space: nowrap; padding: 0 8px; }
+.tg-tabs button[aria-selected='true'] { background: #fff; color: var(--m-ink, #0b0b0b); box-shadow: 0 1px 3px rgba(0, 0, 0, .12); }
+.tg-panel { margin-top: 8px; max-height: min(240px, 32vh); overflow-y: auto; overflow-x: hidden; padding: 12px 14px; border-radius: 12px; background: #fafafa; border: 1px solid var(--m-line, #ececee); font-size: 14px; line-height: 20px; overflow-wrap: anywhere; }
+.tg-panel:focus-visible { outline: 2px solid var(--m-ink, #0b0b0b); outline-offset: 2px; }
+.tg-panel h4 { margin: 12px 0 4px; font: 600 12.5px/16px var(--m-font, system-ui); letter-spacing: .04em; text-transform: uppercase; color: var(--m-muted, #6b6b70); }
+.tg-panel h4:first-child { margin-top: 0; }
+.tg-panel p { margin: 0 0 6px; }
+.tg-panel a { text-decoration: underline; color: inherit; }
+.tg-src, .tg-muted { color: var(--m-muted, #6b6b70); font-size: 13.5px; }
+.tg-chip { display: inline-block; margin-left: 6px; padding: 0 8px; border: 1px dashed var(--m-muted, #6b6b70); border-radius: 999px; font-size: 12px; line-height: 20px; color: var(--m-ink-2, #3a3a3e); }
+.tg-list { margin: 0 0 6px; padding-left: 18px; display: grid; gap: 4px; }
+.tg-steps { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.tg-step { display: grid; grid-template-columns: 32px minmax(0, 1fr) auto; gap: 8px; align-items: start; }
+.tg-done { width: 32px; height: 32px; min-height: 32px; padding: 0; border: 1.5px solid var(--m-muted, #6b6b70); border-radius: 8px; background: #fff; color: #fff; font-weight: 700; cursor: pointer; }
+.tg-done[aria-pressed='true'] { background: var(--m-ok, #1f7a3a); border-color: var(--m-ok, #1f7a3a); }
+.tg-steps li.done .tg-step-text { color: var(--m-muted, #6b6b70); }
+.tg-step-text { padding-top: 6px; }
+.tg-links { display: flex; flex-wrap: wrap; gap: 4px 12px; margin-top: 4px; font-size: 13.5px; }
+.tg-ev { display: block; margin-top: 4px; font-size: 13px; color: var(--m-muted, #6b6b70); }
+.tg-link-btn { min-height: 32px; padding: 0 10px; border: 1px solid var(--m-line, #ececee); border-radius: 8px; background: #fff; font: 600 13px var(--m-font, system-ui); color: var(--m-ink, #0b0b0b); cursor: pointer; }
+.tg-form { display: grid; gap: 6px; margin: 8px 0 0 40px; }
+.tg-form label { display: grid; gap: 2px; font-size: 13px; color: var(--m-muted, #6b6b70); }
+.tg-form input { min-height: 36px; min-width: 0; }
+.tg-form button { justify-self: start; }
+.tg-kv { display: grid; grid-template-columns: 120px minmax(0, 1fr); gap: 6px 10px; margin: 0 0 8px; }
+.tg-kv dt { color: var(--m-muted, #6b6b70); font-size: 13.5px; }
+.tg-kv dd { margin: 0; }
+.tg-auth { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.tg-auth button { margin-top: 6px; }
+@container main (max-width: 520px) {
+  .tg-kv { grid-template-columns: 1fr; gap: 2px; }
+  .tg-kv dd { margin-bottom: 6px; }
+  .tg-step { grid-template-columns: 32px minmax(0, 1fr); }
+  .tg-link-btn { grid-column: 2; justify-self: start; }
+  .tg-form { margin-left: 0; }
+}

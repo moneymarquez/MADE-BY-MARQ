@@ -1,0 +1,23 @@
+/* Tailored questionnaire and plan tools. Lists scroll inside themselves. */
+.gn { margin-top: 12px; min-width: 0; }
+.gn + .gn { border-top: 1px solid var(--m-line, #ececee); padding-top: 12px; }
+.gn-h { margin: 12px 0 4px; font: 600 15px/20px var(--m-font, system-ui); }
+.gn > .gn-h:first-child { margin-top: 0; }
+.gn-scroll { margin: 8px 0 0; max-height: min(240px, 32vh); overflow-y: auto; overflow-x: hidden; padding: 10px 12px 10px 28px; border-radius: 10px; background: #fafafa; border: 1px solid var(--m-line, #ececee); font-size: 14px; line-height: 20px; overflow-wrap: anywhere; }
+div.gn-scroll { padding-left: 12px; }
+.gn-scroll:focus-visible { outline: 2px solid var(--m-ink, #0b0b0b); outline-offset: 2px; }
+.gn-scroll > li { margin-bottom: 8px; }
+.gn-q { display: block; font-weight: 500; }
+.gn-src { display: block; color: var(--m-muted, #6b6b70); font-size: 13px; }
+.gn-src > span { display: block; }
+h4 .gn-src { display: inline; }
+.gn-list { margin: 0; padding-left: 20px; display: grid; gap: 6px; font-size: 14px; overflow-wrap: anywhere; }
+.gn-cmp { margin-top: 12px; }
+.gn-cmp-row { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: flex-end; }
+.gn-cmp-row label { display: grid; gap: 4px; font-size: 13.5px; font-weight: 500; }
+.gn-cmp-row select { min-height: 36px; font: 400 15px var(--m-font, system-ui); }
+.gn-diff h4 { margin: 8px 0 2px; font-size: 14px; }
+.gn-diff ul { list-style: none; margin: 0; padding: 0; font-family: ui-monospace, monospace; font-size: 12.5px; }
+.gn-diff li { white-space: pre-wrap; padding: 1px 4px; border-radius: 4px; }
+.gn-diff li.add { background: #e8f5ec; color: #14532d; }
+.gn-diff li.del { background: #fdecec; color: #7f1d1d; }
