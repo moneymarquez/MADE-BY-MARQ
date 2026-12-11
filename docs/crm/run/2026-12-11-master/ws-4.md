@@ -68,3 +68,20 @@ Impact when wired: staff without a saved policy get the basic preset, so they lo
 - Paperwork uses `team_documents` with an owner-verified DocuSeal reference (number or name, never a link); the existing approvals table was not extended.
 - Compensation is not stored anywhere, so it shows "Not available".
 - Growth Manager AI is off; it is labelled AI and every message reaches a person.
+
+## LIE wiring done
+
+Every route in the table above, plus the outreach routes the review added, now calls `assertDialing` (through `server/ops/lie-dialing.ts`) in `server/ops/lie-routes.ts` before the module runs. `assertDialing` does the role check (`internal()`), lets the owner through and gives managers every capability except the two commercial ones; `dialing.ts` is unchanged.
+
+- Lead routes look the lead up first and 404 for another organization or another staff caller's lead (same rule as the modules), then check with `{ territory, industry, campaignId, clientId }` from the business, opportunity and campaign (`clientId` = the campaign's `for_client_id`).
+- `log_follow_ups` routes and the showcase pass `scope: 'assigned_leads'`. Lead Pool `GET /api/lie/pool` is `business_intelligence` with `shared_pool` (or `neighborhoods` when filtered by neighborhood). Neighborhood queue is `log_follow_ups` with `neighborhoods`.
+- Added: `POST /api/lie/neighborhoods` and `POST /api/lie/neighborhoods/:id/members` (assign, move, remove) → `assign_leads` with `neighborhoods` scope; staff may only change neighborhoods they created (others 404), and every business must be inside their territory and industry. `POST /api/lie/opportunities/:id/meeting-booked` → `book_appointments`.
+- New search: checked for the client, each county (or the whole state when no county) and each industry asked for.
+- Not wired: `offer_discounts` (no LIE route takes a discount), proposal send (no LIE route), `PATCH /api/lie/neighborhoods/:id`, `GET /api/lie/neighborhoods`, `GET /api/lie/sessions/:id`, outreach home/coverage/demand, findings, suppressions, preferences, catalog (none are in the table).
+- Tests: `tests/ops/lie-dialing.test.ts` (refusal + audit per capability, success with it, owner/manager, basic preset, outside territory, other organization and other caller 404, neighborhoods, Lead Pool, calling, untrained rep refused). `lie.test.ts`, `lie-outreach.test.ts`, `browser-lie.test.ts`, `browser-outreach.test.ts` give their staff callers an explicit policy through `PUT /api/team/dialing/:id` (owner step-up). No assertion was removed.
+
+Assumptions:
+- Territory strings follow the Permissions hint (`UT/Salt Lake County`). LIE stores bare county names (`Salt Lake`), so " County" is added unless the name already ends in County, Parish, Borough, Census Area or Municipality.
+- Industry limits match LIE industry keys exactly (`plumbing`, not `Home services`).
+- The call queue and sessions count as assigned leads, not the shared pool. Otherwise the basic preset could not call at all.
+- The ops-app still shows Find Leads, Lead Pool and neighborhoods to staff who do not have the capability. The server refuses them (403 with a plain message). Hiding those screens is ops-app work.

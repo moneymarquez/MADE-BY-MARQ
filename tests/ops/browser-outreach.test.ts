@@ -48,7 +48,16 @@ const ok = (r: { status: number; body: any }, what: string) => { if (r.status !=
     for (let n = 1; n <= 14; n++) h.providers.state.lie.pages.set(`https://biz${n}.example/`, { finalUrl: `https://biz${n}.example/`, outcome: 'ok', status: 200, html: BARE(n), frameAllowed: false });
     await h.app.listen({ port: PORT, host: '127.0.0.1' });
     const owner: Session = await h.user('owner@outreach-ui.test', 'owner');
-    await h.user('caller@outreach-ui.test', 'staff');
+    const caller: Session = await h.user('caller@outreach-ui.test', 'staff');
+    // §13: the LIE routes enforce dialing permissions; without a saved policy
+    // staff get the basic preset (no shared Lead Pool, no neighborhoods), so
+    // the owner sets this caller's policy through the real API (fresh step-up).
+    await owner.stepUp();
+    ok(await owner.put(`/api/team/dialing/${caller.membershipId}`, {
+      expectedVersion: 0, scopes: { assigned_leads: true, neighborhoods: true, shared_pool: true }, dailyCallGoal: 20,
+      capabilities: { business_intelligence: true, client_showcase: true, approved_pitches: true, book_appointments: true, log_follow_ups: true, create_lead_searches: false, assign_leads: true, send_proposals: false, offer_discounts: false },
+      discountLimitPercent: null, territories: [], industries: [], campaignIds: [], clientIds: [],
+    }), 'dialing policy');
     const camp = ok(await owner.post('/api/lie/searches', { name: 'Sandy plumbers', mode: 'free_scrape', territoryMode: 'user_selected', state: 'UT', counties: ['Salt Lake'], cities: ['Sandy'], industries: ['plumbing'], problemFilters: [] }), 'campaign');
     ok(await owner.post(`/api/lie/searches/${camp.id}/runs`, { file: 'sandy-fixture.ndjson', target: 10, idempotencyKey: key() }), 'run');
     for (let i = 0; i < 40; i++) { const r = await h.work(); if (!r.done && !r.retried) break; }
