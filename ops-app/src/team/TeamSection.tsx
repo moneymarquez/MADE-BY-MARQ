@@ -6,6 +6,8 @@ import { Academy, AuditLog, SystemStatus, TeamAdmin, type TeamMe } from './legac
 import { OnboardingTab, MyOnboarding } from './Onboarding';
 import { PeopleTab } from './People';
 import { Pill } from './ui';
+import { AssignmentSwitches, BudgetsPanel, RunsPanel } from './Runtime';
+import { EvaluationLoopPanel, KnowledgePanel, TrainingPerformancePanel } from './AcademyLoop';
 import './team.css';
 
 // /app/team: People, AI workforce, Academy, Onboarding (and Integrations
@@ -42,6 +44,9 @@ export function TeamSection({ rest, me, refresh }: { rest: string[]; me: TeamMe;
       {tab?.key === 'ai' ? <AiWorkforce owner={role === 'owner'} /> : null}
       {tab?.key === 'academy' ? <>
         {role !== 'staff' ? <Academy owner={role === 'owner'} /> : null}
+        {role !== 'staff' ? <KnowledgePanel /> : null}
+        {role !== 'staff' ? <EvaluationLoopPanel /> : null}
+        {role !== 'staff' ? <TrainingPerformancePanel /> : null}
         <section className="tm-card" aria-labelledby="tm-my-training"><h2 id="tm-my-training">Your role training</h2><MyOnboarding embedded /></section>
         {role !== 'staff' ? <QuestionModules /> : null}
       </> : null}
@@ -60,11 +65,16 @@ export function TeamSection({ rest, me, refresh }: { rest: string[]; me: TeamMe;
 function AiWorkforce({ owner }: { owner: boolean }) {
   const [r, reload] = useResource<any>('/api/academy');
   return (
-    <section className="tm-card" aria-labelledby="tm-ai-h">
-      <h2 id="tm-ai-h">AI workforce</h2>
-      <p className="tm-sub">Agents work only from an approved SOP, inside their budget, and every outward action still needs approval. Agent actions are {r.state === 'ready' && r.data.flags?.agentActions ? 'on' : 'off'}.</p>
-      <View r={r} retry={reload}>{(d) => <AgentsPanel d={d} owner={owner} onDone={reload} />}</View>
-    </section>
+    <>
+      <section className="tm-card" aria-labelledby="tm-ai-h">
+        <h2 id="tm-ai-h">AI workforce</h2>
+        <p className="tm-sub">Agents work only from an approved SOP, inside their budget, and every outward action still needs approval. Agent actions are {r.state === 'ready' && r.data.flags?.agentActions ? 'on' : 'off'}.</p>
+        <View r={r} retry={reload}>{(d) => <AgentsPanel d={d} owner={owner} onDone={reload} />}</View>
+      </section>
+      {r.state === 'ready' ? <AssignmentSwitches assignments={r.data.assignments} onDone={reload} /> : null}
+      <RunsPanel onChange={reload} />
+      <BudgetsPanel owner={owner} />
+    </>
   );
 }
 
