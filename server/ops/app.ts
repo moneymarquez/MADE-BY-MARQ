@@ -50,6 +50,7 @@ import { registerLieRoutes } from './lie-routes';
 import { registerAiRoutes } from './ai-routes';
 import { inbox as taskInbox } from './task-inbox';
 import { registerStudioRoutes } from './studio-routes';
+import { registerStudioToolRoutes } from './studio-tools';
 import { registerQuestionnaireFlowRoutes } from './questionnaire-flow-routes';
 import { registerAnalyticsRoutes } from './analytics-routes';
 import { registerBillingRoutes } from './billing-routes';
@@ -572,6 +573,7 @@ export async function buildOpsApp(deps: OpsAppDeps): Promise<FastifyInstance> {
   registerQuestionnaireFlowRoutes(route, db, guestGuard);
   registerAiRoutes(route, db);
   registerStudioRoutes(route, db);
+  registerStudioToolRoutes(route, db);
   registerAnalyticsRoutes(route, db);
   registerBillingRoutes(route, db);
   registerTeamRoutes(route, db);

@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from 'react';
 import { Empty, View, navigate, post, useAction, useAsk, useResource } from '../lib';
+import { DepartmentTools } from './tools';
 import { Bar, DEPTS, DeptIcon, Mark, Row, deptLabel, shortDate, statusLabel } from './parts';
 
 // Studio (master brief §7, W2). Every figure comes from /api/studio*, which
@@ -237,7 +238,7 @@ function ProjectDepartment({ id, dept }: { id: string; dept: string }) {
             <section className="ws-section" aria-label={`${d.department.label} jobs`}>
               {d.tasks.length ? <TaskRows tasks={d.tasks} canTakeOver={d.canTakeOver} reload={reload} /> : <Empty title={`No ${d.department.label} jobs yet.`} why="Jobs come from the approved scaling plan, Task Desk runs or tasks added to the project, with their department set." />}
             </section>
-            <DepartmentTools dept={dept} />
+            <DepartmentTools dept={dept} projectId={id} />
           </>
         )}
       </View>
@@ -252,25 +253,6 @@ const PURPOSE: Record<string, string> = {
   backend: 'Builds, environments, integrations and infrastructure.',
   automation: 'Workflows, receptionists and business automations.',
 };
-
-const TOOLS: Record<string, string[]> = {
-  design: ['Live website preview (mobile, tablet, desktop) and visual editor', 'Element-level feedback and revision queue', 'Editable logo, brand and social layers'],
-  marketing: ['Campaign readiness (strategy, creative, account, tracking, budget authorization)', 'Spend, leads, cost per lead and attributed revenue (7/30/90 days)', 'Creative versions with rationale and approval'],
-  seo: ['Technical audits with evidence (Lighthouse/PageSpeed)', 'Keyword rank and local Business Profile observations', 'Search Console and Analytics impressions, clicks and inquiries'],
-  backend: ['System health, environments and deployments', 'Integration setup checklists (payments, calendars, CRM)', 'Test progress and cost management'],
-  automation: ['Workflow canvas with node-level instructions', 'Receptionist configuration and test conversations', 'Execution history, errors and costs'],
-};
-
-function DepartmentTools({ dept }: { dept: string }) {
-  return (
-    <section className="ws-section" aria-labelledby={`tools-${dept}`}>
-      <h2 id={`tools-${dept}`}>Department tools</h2>
-      <ul className="ws-rows ws-card">
-        {(TOOLS[dept] ?? []).map((t) => <li key={t}><Row title={t} support="Not available yet: the tool and its provider connection are not built or verified." end={<span className="ws-badge">Not built</span>} /></li>)}
-      </ul>
-    </section>
-  );
-}
 
 const SEGMENTS = [
   { key: 'building', label: 'Building' }, { key: 'review', label: 'In review' }, { key: 'monitoring', label: 'Monitoring' }, { key: 'complete', label: 'Complete' },
