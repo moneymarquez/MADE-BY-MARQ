@@ -154,7 +154,8 @@ describeDb('WS-B: War Room, team conversations, Growth Manager', () => {
   });
 
   it('@person notifies in the app and can assign a task to them', async () => {
-    const r = ok(await say(manager, { body: '@staff can you check the domain?\n- DNS points at the host', mentions: [{ kind: 'membership', id: staff.membershipId, assign: true }] }));
+    const r = ok(await say(manager, { body: '@staff can you check the domain?\n- DNS points at the host @staff', mentions: [{ kind: 'membership', id: staff.membershipId, assign: true }] }));
+    expect((await q(`select acceptance_criteria from ops.war_room_assignments where id=$1`, [r.assignments[0].id]))[0].acceptance_criteria).toEqual(['DNS points at the host']);
     const t = (await q(`select assignee_kind, assignee_id from ops.tasks where id=$1`, [r.assignments[0].taskId]))[0];
     expect(t).toEqual({ assignee_kind: 'membership', assignee_id: staff.membershipId });
     ok(await say(owner, { body: '@manager thoughts?', mentions: [{ kind: 'membership', id: manager.membershipId, assign: false }] }));

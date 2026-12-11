@@ -319,7 +319,9 @@ export async function postWarRoomMessage(ctx: Ctx, projectId: string, i: { body:
       await c.query(`insert into ops.war_room_attachments (organization_id, message_id, ref_kind, ref_id, label) values ($1,$2,$3,$4,$5) on conflict do nothing`, [m.organizationId, msg.id, a.kind, a.id, row.label.slice(0, 300)]);
     }
     const title = requestTitle(i.body, targets.map((t) => t.who.name));
-    const criteria = acceptanceCriteria(i.body, title);
+    let plain = i.body;
+    for (const t of targets) plain = plain.split(`@${t.who.name}`).join('');
+    const criteria = acceptanceCriteria(plain.replace(/[ \t]+$/gm, ''), title);
     const href = `/app/scaling-map/project/${projectId}/war-room`;
     const author = (await one<{ name: string }>(c, `select coalesce(display_name, email) as name from ops.memberships where id=$1`, [m.id]))!.name;
     const assignments: Array<{ id: string; taskId: string; agentId: string | null }> = [];
