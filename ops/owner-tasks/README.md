@@ -17,7 +17,7 @@ Environments: `staging` = the authorized staging ops app with `OPS_ENVIRONMENT=s
 
 | Total | Completed or closed | Remaining | Open (can do now) | Decision needed | Blocked by another task |
 |---|---|---|---|---|---|
-| 37 | 3 | 34 | 19 | 3 | 12 |
+| 43 | 4 | 39 | 21 | 5 | 13 |
 
 ### Blocking a working staging app (do in this order)
 1. **OT-STAGING-01**: staging app, database and migrations on Dokploy.
@@ -80,19 +80,24 @@ OT-STAGING-02 (rollout decision), OT-STRIPE-02 (payment order), OT-STRIPE-03 (li
 | OT-AGENT-02 | Review agent-folder packets | blocked (DEV-072) | agent review | [section](#ot-agent-02--review-the-agent-folder-packets) |
 | OT-STAGING-02 | Synthetic end-to-end run and rollout | decision needed (D-20) | production | [section](#ot-staging-02--synthetic-end-to-end-run-and-rollout-decision) |
 | OT-PAY-E2E | Staging payment journey (#16) | blocked (STRIPE-01, DOCUSEAL-01) | production | [section](#ot-pay-e2e--staging-test-mode-payment-journey-issue-16) |
-| OT-FUNNEL-E2E | Staging intake journey (#23) | blocked (DEV-054 draft PR, QUAL-01, WA-01, CAL-01) | production | [section](#ot-funnel-e2e--staging-intake-journey-issue-23) |
+| OT-FUNNEL-E2E | Staging intake journey (#23) | blocked (QUAL-01, WA-01, CAL-01) | production | [section](#ot-funnel-e2e--staging-intake-journey-issue-23) |
 | OT-LEGAL-01 | Counsel: WhatsApp consent, TCPA/Utah, privacy | open | any real message | [section](#ot-legal-01--counsel-messaging-consent-and-privacy) |
 | OT-TAX-01 | CPA: Utah taxability and tax codes | open | live payments | [section](#ot-tax-01--cpa-sales-tax) |
 | OT-NET-01 | Allow vendor-doc hosts, or paste pages | open | DEV-002, DEV-162 research | [section](#ot-net-01--let-research-reach-vendor-documentation) |
 | OT-WORKSPACE-01 | Review `madebymarq-workspace` PR #1 | open | workspace becomes the hub | [section](#ot-workspace-01--review-the-workspace-governance-pr) |
 | OT-ECO-01 | Confirm no real client got an EcoDeMarq pay link | open | production | [section](#ot-eco-01--confirm-no-stray-ecodemarq-pay-links) |
-| OT-QUAL-01 | Approve the WhatsApp script wording and templates; keep approve-each mode (D-15) | blocked (DEV-054 draft PR must merge) | intake journey | [section](#ot-qual-01--approve-the-whatsapp-qualification-script) |
+| OT-QUAL-01 | Approve the WhatsApp script wording and templates; keep approve-each mode (D-15) | open (DEV-054 merged in #62) | intake journey | [section](#ot-qual-01--approve-the-whatsapp-qualification-script) |
 | OT-FUNNEL-DECIDE | Remaining items in #18 | **done** (#18 closed) | n/a | [section](#ot-funnel-decide--close-out-issue-18) |
 | OT-QMOD-01 | Approve the generic question modules (at least the core) | blocked (PR #43 must merge first) | adaptive questionnaires | [section](#ot-qmod-01--approve-the-generic-question-modules) |
 | OT-FG-01 | Import the 137 field-guide workflows and approve the first ones | blocked (PRs #44 and #46 must merge and run where you can sign in) | Task Desk workflows usable for runs and proposals | [section](#ot-fg-01--import-and-approve-the-field-guide-workflows) |
 | OT-ACAD-01 | Approve the first practice exam and certify the first agent | blocked (PR #47 must merge; decisions D-40, D-41, D-13) | any AI agent execution | [section](#ot-acad-01--approve-the-first-practice-exam-and-certify-an-agent) |
 | OT-CONN-01 | Set up one client connector at a time (Google, Meta Ads, Buffer, Cloudflare and others) | blocked (PR #45 must merge; live adapter code not written yet) | real client integrations | [section](#ot-conn-01--set-up-client-connectors-one-at-a-time) |
 | OT-BACKUP-01 | Choose backup destination, retention and RPO/RTO; schedule daily backup and quarterly restore drill | blocked (OT-STAGING-01; PR #55 must merge) | production readiness | full steps arrive with PR #55 (`ops/owner-tasks/README.md` § OT-BACKUP-01) |
+| OT-LIE-01 | LIE: generate a territory extract on staging and set `LIE_EXTRACT_DIR` | blocked (STAGING-01; LIE PR must merge) | Find Leads on staging | [section](#ot-lie-01--lie-territory-extract-on-staging) |
+| OT-LIE-02 | LIE: approve a bounded live web-research pilot (`OPS_FLAG_LIE_WEB_RESEARCH`) | decision needed | live findings | [section](#ot-lie-02--lie-bounded-live-web-research-pilot) |
+| OT-LIE-03 | LIE: Census gazetteer import for the territory picker | open (not built) | full city lists beyond UT/FL seed | [section](#ot-lie-03--lie-census-places-and-optional-providers) |
+| OT-LIE-04 | LIE: choose a domain-availability provider (or keep "unknown") | decision needed | real domain checks in questionnaires | [section](#ot-lie-03--lie-census-places-and-optional-providers) |
+| OT-LIE-05 | LIE: review package v1 (offers, $500 floor, pitches, questions) | open | owner sign-off on scripts and prices | [section](#ot-lie-05--lie-review-the-v1-operating-package) |
 | OT-DESIGN-01 | Approve DEV-020 previews | **done** (Dec 10, PR #30) | n/a | n/a |
 | OT-REVIEW-01 | Review the Dec 9 plan | **done** (per-issue authorizations) | n/a | n/a |
 | OT-GOOGLE-01 | Google choice | **closed** (merged into OT-CAL-01) | n/a | n/a |
@@ -704,7 +709,7 @@ Never set `OPS_FIXTURE_AUTH_SECRET` on staging or production; fixture auth is re
 
 ## OT-FUNNEL-E2E — Staging intake journey (issue #23)
 
-- [ ] **Status:** blocked (by DEV-054, which is in a draft PR, and by OT-QUAL-01, OT-WA-01 and OT-CAL-01)
+- [ ] **Status:** blocked (by OT-QUAL-01, OT-WA-01 and OT-CAL-01)
 - **Owner:** owner · **Environment:** staging · **Checkpoint:** B01–B04
 
 **Action and reason.** This proves quiz → lead → message → meeting on staging with synthetic people only.
@@ -780,7 +785,7 @@ Never set `OPS_FIXTURE_AUTH_SECRET` on staging or production; fixture auth is re
 
 ## OT-QUAL-01 — Approve the WhatsApp qualification script
 
-- [ ] **Status:** blocked (until the DEV-054 PR for #22 is merged)
+- [ ] **Status:** open (DEV-054 merged in PR #62)
 - **Owner:** owner · **Environment:** staging · **Checkpoint:** OT-FUNNEL-E2E
 
 **Action and reason.** The script that qualifies quiz leads on WhatsApp sends fixed wording. You approve that wording, the two templates it starts with, and how its messages are released.
@@ -868,3 +873,60 @@ Never set `OPS_FIXTURE_AUTH_SECRET` on staging or production; fixture auth is re
 **Unlocks:** real reads for that provider. Spend and publishing still need a budgeted execution grant and approval. **Verify:** the check passes on staging and no value appears in any log or response.
 
 **Evidence / date:** _none yet._
+
+## OT-LIE-01 — LIE territory extract on staging
+
+- [ ] **Status:** blocked (OT-STAGING-01; the LIE PR must merge)
+- **Owner:** owner · **Environment:** staging · **Checkpoint:** Find Leads lists the extract
+
+**Action and reason.** Find Leads reads Overture Places extracts from a directory on the server. Nothing is fetched from Overture at request time. The extract is free: anonymous public S3, no key needed.
+1. On a machine with Python and `pip install pyarrow`, run `python scripts/lie/overture_extract.py --release <latest release> --bbox <west,south,east,north> --region "<name>" --out <file>.ndjson`.
+   - Salt Lake County used `-112.26,40.41,-111.55,40.92`: 77,173 places scanned, 12,857 kept, about 2 seconds.
+2. Copy the file into a persistent volume on the staging app and set `LIE_EXTRACT_DIR` to that directory. The default is `ops/lie-data` inside the app.
+3. Open Outreach → Find Leads and confirm the extract shows its release and attribution.
+
+**Unlocks:** discovery runs on staging. **Verify:** a 50-lead pilot run completes or reports a shortfall with its reason. **Evidence / date:** _none yet._
+
+## OT-LIE-02 — LIE bounded live web-research pilot
+
+- [ ] **Status:** decision needed
+- **Owner:** owner · **Environment:** staging · **Checkpoint:** pilot report
+
+**Action and reason.** Website checks are off by default (`OPS_FLAG_LIE_WEB_RESEARCH` unset). While they are off, runs screen candidates but record no findings, so no lead qualifies automatically.
+- The fetcher was tested only with fixtures, because the build environment cannot reach business websites.
+- Its rules: GET requests only, robots.txt honoured, one request at a time per domain, public hosts only, never submits a form.
+
+To run the pilot:
+1. Set `OPS_FLAG_LIE_WEB_RESEARCH=1` on staging only.
+2. Start a 50-lead run with the default ceilings: 900 pages, 3 per business.
+3. Hand-check 10 qualified leads against their live sites. Record false findings, and check that outages show as *retry*, not as problems.
+4. Decide whether to keep the flag on.
+
+**Unlocks:** automatically qualified leads. **Verify:** at least 9 of the 10 hand-checked leads have three real, independent issues. **Evidence / date:** _none yet._
+
+## OT-LIE-03 — LIE Census places and optional providers
+
+- [ ] **Status:** open (OT-LIE-03 not built) · decision needed (OT-LIE-04)
+- **Owner:** owner
+
+**OT-LIE-03 (Census places).** The state → city picker uses a seeded Utah and Florida county list, plus the cities found in the extract. A full Census gazetteer import is not built, because census.gov was unreachable from the build environment. Decide whether you want it. It is free.
+
+**OT-LIE-04 (domain availability).**
+- Questionnaire domain checks answer *unknown*, with the time checked, until a registrar or RDAP provider is chosen.
+- Pick one, or keep *unknown*.
+- Note any cost before creating an account, and put keys only in Dokploy, never in chat.
+
+**Optional paid providers** (Google Places, Apify Yelp) for review counts stay off. The review experiment stays disabled until you choose one.
+
+## OT-LIE-05 — LIE: review the v1 operating package
+
+- [ ] **Status:** open
+- **Owner:** owner · **Checkpoint:** approve or edit `ops/agents/lie/lie-package.v1.json`
+
+**Action and reason.** Prices, scripts and questions were taken from your brief and re-worded. Review these items:
+- the four offers, including the internal $500 floor on the $1,000 opener;
+- the three pitch templates and the 6-step roadmap;
+- the 10 core questions and the modules;
+- the 19 trade profiles.
+
+Request changes on the PR, or edit the file. A change becomes package v2 (see `ops/agents/lie/CLAUDE_MIGRATION.md`). **Evidence / date:** _none yet._

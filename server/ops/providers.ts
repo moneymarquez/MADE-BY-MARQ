@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
-import type { OpsConfig } from './config';
+import { namedFlagOn, type OpsConfig } from './config';
+import { fixtureLie, liveLie, offLie, type LieFixtureState, type LieProviders } from './lie-providers';
 import { hmacHex, safeEqual, sha256hex } from './crypto';
 import { GOOGLE_SCOPES, googleCalendar, type CalendarCredentials } from './google';
 
@@ -186,6 +187,8 @@ export interface Providers {
   storage: StorageProvider;
   analyzer: Analyzer;
   agentModel: AgentModel;
+  /** LIE public-page research and domain lookups (lie-providers.ts). */
+  lie: LieProviders;
 }
 
 // ── Stripe-compatible webhook signatures ────────────────────────────────
@@ -228,6 +231,7 @@ export interface FixtureState {
   disputes: ProviderDispute[];
   /** Next agent model outputs (FIFO); default is a deterministic draft. */
   agentScript: Array<{ output: string; costMinor: number; proposedActions?: Array<{ type: string; target?: string }> }>;
+  lie: LieFixtureState;
 }
 
 export const FIXTURE_STRIPE_SECRET = 'whsec_fixture_only';
@@ -267,6 +271,7 @@ export function fixtureProviders(): Providers & { state: FixtureState } {
     charges: [],
     disputes: [],
     agentScript: [],
+    lie: { pages: new Map(), domains: new Map(), fetched: [] },
   };
   const down = (p: string) => {
     if (state.outages.has(p)) throw new ProviderError(p, true, `${p} unavailable (fixture outage)`);
@@ -285,6 +290,7 @@ export function fixtureProviders(): Providers & { state: FixtureState } {
     mode: 'fixture',
     environment: 'fixture',
     state,
+    lie: fixtureLie(state.lie),
     email: {
       account: 'fixture-email',
       async send(m) {
@@ -803,5 +809,7 @@ export function buildProviders(cfg: OpsConfig, fetchImpl: typeof fetch = globalT
     // flag before any send. Unconfigured, it verifies nothing and sends
     // nothing.
     whatsapp: metaWhatsApp(cfg, fetchImpl),
+    // LIE: no request leaves unless OPS_FLAG_LIE_WEB_RESEARCH is on.
+    lie: namedFlagOn(cfg, 'OPS_FLAG_LIE_WEB_RESEARCH') ? liveLie(fetchImpl) : offLie(),
   };
 }

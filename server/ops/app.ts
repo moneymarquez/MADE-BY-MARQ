@@ -45,6 +45,7 @@ import * as conn from './connectors';
 import * as recon from './reconciliation';
 import * as billing from './billing';
 import * as sm from './scalingmap';
+import { registerLieRoutes } from './lie-routes';
 import * as qual from './qualification';
 import { safeEqual } from './crypto';
 import { transition, blockers, nextStage, STAGES, type EngagementRow } from './lifecycle';
@@ -93,7 +94,7 @@ const SECURITY_HEADERS: Record<string, string> = {
   'X-Content-Type-Options': 'nosniff',
   'Referrer-Policy': 'no-referrer',
   'X-Frame-Options': 'DENY',
-  'Content-Security-Policy': "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
+  'Content-Security-Policy': "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'self'; frame-src https:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
   'Permissions-Policy': 'camera=(), microphone=(), geolocation=()',
   'Cross-Origin-Opener-Policy': 'same-origin',
 };
@@ -196,13 +197,13 @@ export async function buildOpsApp(deps: OpsAppDeps): Promise<FastifyInstance> {
     if (api) return reply.status(api.status).send({ error: api.message, code: api.code, ...(api.details ? { details: api.details } : {}), correlation_id: req.id });
     const fe = err as { statusCode?: number; code?: string };
     if (fe.statusCode && fe.statusCode < 500) return reply.status(fe.statusCode).send({ error: 'Request not accepted.', code: fe.code ?? 'bad_request', correlation_id: req.id });
-    log({ level: 'error', msg: 'unhandled', path: req.url.split('?')[0].replace(/[0-9a-f-]{36}/gi, ':id').replace(/\/(q|claim)\/[^/]+/, '/$1/:token').replace(/(\/webhooks\/docuseal\/[^/]+)\/[^/?]+/, '$1/:secret'), correlation_id: req.id, error: (err as Error).message });
+    log({ level: 'error', msg: 'unhandled', path: req.url.split('?')[0].replace(/[0-9a-f-]{36}/gi, ':id').replace(/\/(q|lq|claim)\/[^/]+/, '/$1/:token').replace(/(\/webhooks\/docuseal\/[^/]+)\/[^/?]+/, '$1/:secret'), correlation_id: req.id, error: (err as Error).message });
     return reply.status(500).send({ error: 'Something went wrong. Try again; if it keeps happening, share this reference with the owner.', code: 'internal', correlation_id: req.id });
   });
 
   app.addHook('onResponse', async (req, reply) => {
     if (req.url.startsWith('/api/')) {
-      log({ level: 'info', msg: 'request', method: req.method, path: req.url.split('?')[0].replace(/[0-9a-f-]{36}/gi, ':id').replace(/\/(q|claim)\/[^/]+/, '/$1/:token').replace(/(\/webhooks\/docuseal\/[^/]+)\/[^/?]+/, '$1/:secret'), status: reply.statusCode, ms: Math.round(reply.elapsedTime), correlation_id: req.id });
+      log({ level: 'info', msg: 'request', method: req.method, path: req.url.split('?')[0].replace(/[0-9a-f-]{36}/gi, ':id').replace(/\/(q|lq|claim)\/[^/]+/, '/$1/:token').replace(/(\/webhooks\/docuseal\/[^/]+)\/[^/?]+/, '$1/:secret'), status: reply.statusCode, ms: Math.round(reply.elapsedTime), correlation_id: req.id });
     }
   });
 
@@ -557,6 +558,7 @@ export async function buildOpsApp(deps: OpsAppDeps): Promise<FastifyInstance> {
   };
   route('GET', '/api/q/:token', { params: token }, async (_ctx, { params, req }) => { guestGuard(req); return qn.guestLoad(db, params.token); });
   route('POST', '/api/q/:token/autosave', { params: token, body: z.object({ answers: z.record(z.string(), z.unknown()) }) }, async (ctx, { params, body, req }) => { guestGuard(req); return qn.guestAutosave(ctx, params.token, body.answers); });
+  registerLieRoutes(route, db, guestGuard);
   route('POST', '/api/q/:token/submit', { params: token, body: z.object({ answers: z.record(z.string(), z.unknown()) }) }, async (ctx, { params, body, req }) => { guestGuard(req); return qn.guestSubmit(ctx, params.token, body.answers); });
 
   // ── Appointments & deliveries ─────────────────────────────────────────

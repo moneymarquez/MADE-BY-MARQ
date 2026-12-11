@@ -228,7 +228,7 @@ export function pickTwo(slots: Slot[], tz: string): Slot[] {
 
 export const label = (s: Date, tz: string) => new Intl.DateTimeFormat('en-US', { timeZone: tz, weekday: 'long', month: 'long', day: 'numeric', hour: 'numeric', minute: '2-digit', timeZoneName: 'short' }).format(s);
 
-async function busyFor(ctx: Ctx, q: Queryable, organizer: string, from: Date, to: Date) {
+export async function busyFor(ctx: Ctx, q: Queryable, organizer: string, from: Date, to: Date) {
   let external: Array<{ start: Date; end: Date }>;
   try {
     external = await ctx.providers.calendar.busy({ organizer, from, to });

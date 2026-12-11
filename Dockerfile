@@ -73,6 +73,7 @@ COPY --from=build /app/dist-ops ./dist-ops
 COPY --from=build /app/ops/db/migrations ./ops/db/migrations
 # The Task Desk's field-guide import file (data only; it imports as drafts).
 COPY --from=build /app/ops/catalog ./ops/catalog
+COPY --from=build /app/ops/agents ./ops/agents
 
 USER node
 EXPOSE 3000

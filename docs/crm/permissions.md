@@ -99,6 +99,18 @@ Human and agent identities are separate tables and separate principal kinds; aud
 | | Request an execution grant (agent or delegate) | ✓ | ✓ | — | execution |
 | | Approve a grant (approval queue, hash-bound) | step-up | — | — | execution |
 | | Revoke a grant (immediate) | ✓ | — | — | execution |
+| Lead Intelligence (LIE) | View the catalog, extracts, territory recommendation; save **their own** standing preferences (versioned per person) | ✓ | ✓ | ✓ | lie |
+| | Create a campaign and run; pause, resume, cancel; view runs and businesses | ✓ | ✓ | ✓ | lie |
+| | Confirm, correct, dismiss or recheck a finding; add a manual finding; single-issue exception (written rationale, audited); add a manual prospect | ✓ | ✓ | ✓ | lie |
+| | Start a call session (1–30 leads); record outcomes; follow-ups and reschedules; interest intake | ✓ | ✓ | own sessions, leads and follow-ups only (others answer 404) | lie |
+| | Read another caller's private impressions | ✓ | ✓ | — (field removed) | lie |
+| | Edit a shared pitch template (new version, stale save refused); create a personal variant | ✓ | ✓ | ✓ (others' variants answer 404) | lie |
+| | Add a do-not-contact suppression | ✓ | ✓ | ✓ | lie |
+| | Lift a do-not-contact suppression | ✓ (owner only) | — | — | lie |
+| | Save the prospect to Made by Marq; book (free/busy re-checked); questionnaire draft, edit, approve, send (link + email draft for the approval queue) | ✓ | ✓ | own leads | lie |
+| | Presales profile, mock-up and plan artifacts, meeting outcome; handoff (needs an accepted proposal version; one engagement only) | ✓ | ✓ | own leads | lie |
+| | Scoreboard (staff see their own attempts only) | ✓ | ✓ | own | lie |
+| Guest (LIE questionnaire) | Read its questions, autosave, palette and domain checks, submit once (hashed, expiring token; `/api/lq/:token`) | — | — | — | lie |
 | Task Desk | View the desk (departments, groups, workflows, search, filters, counts) and any workflow's details and guide | ✓ | ✓ | ✓ | taskdesk |
 | | Import the field guide: dry run (no catalog writes) | ✓ | — | — | taskdesk |
 | | Import the field guide: apply (drafts only) | step-up | — | — | taskdesk |

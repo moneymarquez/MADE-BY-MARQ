@@ -4,6 +4,59 @@ Newest first. Each entry records what changed, what was verified and how, what i
 
 Evidence labels: **confirmed** (a test or command in this repository showed it), **inferred** (follows from code that was read, not executed end to end), **unverified** (needs a live service or the owner).
 
+## 2026-12-11: LIE — Lead Intelligence Engine (Find Leads, Start Dialing, booking, presales, scoreboard)
+
+**Authorized by:** the owner's LIE master brief (chat, Dec 11). Draft PR only; not merged or deployed.
+
+### What changed
+
+- **Migration `0024_lead_intelligence`** (23 tables in `ops`, `lie_*`). Leads gain the source `prospecting`. The down migration removes both.
+- **Operating folder `ops/agents/lie/`:**
+  - `lie-package.v1.json` holds preferences, territory policy, providers, ceilings, 19 trades, 15 recipes, the rubric, roadmap, pitches, offers, post-call fields, questions, palettes and the county seed.
+  - The twelve convention files explain it.
+- **Server** (`server/ops/lie-*.ts`, routes `/api/lie/*`, guest `/api/lq/:token`):
+  - Resumable discovery runs (outbox job `lie.run_step`) with per-run ceilings.
+  - Call sessions, atomic idempotent outcomes, follow-ups with history, versioned pitches.
+  - Interest intake and booking with three explicit actions (free/busy re-check, Meet/invite when the calendar flag is on, ICS draft when it is off).
+  - Questionnaire builder (edit, approve the hash, send a link plus an email draft).
+  - Guest form (palette contrast, domain check, autosave); presales profile and artifacts with lineage; handoff to one engagement after acceptance; scoreboard with named denominators; client origin.
+- **Web research provider:** behind the new flag `OPS_FLAG_LIE_WEB_RESEARCH`, which is off by default. It sends GET requests only, honours robots.txt, fetches only public hosts, never more than one request at a time per domain, and never submits a form.
+- **UI** (Outreach sub-tabs; global nav unchanged):
+  - Find Leads, Call Queue (with Pitches and Booked meetings), Follow-ups, Scoreboard.
+  - The full-screen call dialog has a sticky header and a pinned strip. On desktop it shows two columns of independently scrolling panels; on phones, one panel at a time. The outcome bar sits at the bottom right.
+  - Interested drawer, booking, questionnaire builder, meeting prep.
+  - Prospect questionnaire at `/portal.html#/lq/<token>`.
+  - Origin card on the client record.
+- **Security headers:** `frame-src https:` added so that an allowed business page can be shown inside a sandbox. The sandbox is `allow-scripts` only: no same-origin, no forms. The ops app itself still can't be framed (`frame-ancestors 'none'`).
+
+### Verified (confirmed)
+
+- `tests/ops/lie-model.test.ts` (23) and `tests/ops/lie.test.ts` (17) cover:
+  - The run is interrupted, resumed and ends with a shortfall. It handles a held brand, a closed business, an empty website field, a no-issue site, an outage (retry, no finding), a duplicate branch, an out-of-scope record and a sparse lead.
+  - Page ceiling; single-issue exception.
+  - A 20-lead session with drafts; pitch versions.
+  - Outcomes, including a callback across time zones, and do-not-contact honoured by a new run.
+  - Follow-ups; access isolation.
+  - Booking: one reservation, calendar on, ICS when off.
+  - Questionnaire and guest form; artifact lineage and staleness.
+  - Handoff exactly once; origin; staff-scoped presales board; scoreboard against saved events; finding correction history; only the owner lifts a suppression.
+- `tests/ops/browser-lie.test.ts` (Chromium, axe) covers Find Leads at three viewports, the call dialog on desktop and phone (panels reset between leads), the drawer and booking, Follow-ups, Scoreboard and the prospect questionnaire.
+- **Real bounded discovery** (Overture Places release 2026-11-18.0, Salt Lake County bounding box):
+  - The extract script scanned 77,173 places and kept 12,857.
+  - A run for 8 home-service trades in Salt Lake County passed over all 12,857 in about 4 s (26 steps of 500). Pages fetched: 0; cash: $0. Research was off.
+  - Stage counts: 11,718 out of scope; 631 with a website waiting for verification; 148 held (no website listed, which is not evidence of no website); 201 held (identity uncertain); 19 franchise; 8 no phone; 115 duplicates (108 extra branches); 17 closed.
+  - With research off, 0 qualified, and the run ended with an honest shortfall instead of padding.
+- That real run found two bugs, now fixed and tested:
+  - Chosen counties did not limit the territory.
+  - Messy town spellings ("SALT LAKE CITY", "Slc", "Salt-Lake-City") did not match their town.
+- **Migration round trip:** 0024 up, down (no `lie_*` tables left) and up again, with no drift.
+
+### Outstanding (unverified or owner)
+
+- **Live website checks are unverified:** business sites are not reachable from the build environment. See OT-LIE-02 for the bounded pilot.
+- **Census gazetteer import** is not built (OT-LIE-03). The domain-availability provider is not chosen (OT-LIE-04), so the check answers *unknown*.
+- **Owner review of the package** (prices, the $500 internal floor, pitches, questions): OT-LIE-05. **Staging extract:** OT-LIE-01.
+- Callers' own local time is shown as America/Denver. The scoreboard caller filter takes a member id.
 ## 2026-12-11: DEV-054 WhatsApp qualification script (#22)
 
 **Branch:** `claude/new-session-y02hvu` (draft PR; not merged, not deployed). Owner RUN on #22: Cristopher approved starting on Dec 10, 5:04 PM MT. Every sending flag stays off; no env value changed.

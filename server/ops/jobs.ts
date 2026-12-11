@@ -15,6 +15,7 @@ import { PRACTICE_REASON, auditPracticeRefusal, practiceJob } from './practice';
 import { reconcileJob } from './reconciliation';
 import { afterBooking, autoStart, giveUp, notifyOwner, onInbound, onTimer } from './qualification';
 import { executeReminder, REMINDER_JOB } from './reminders';
+import { runStep as lieRunStep } from './lie-discovery';
 
 // Outbox job handlers. Each handler is idempotent: it re-reads state, does
 // nothing if the effect already happened, and passes a stable idempotency
@@ -41,6 +42,11 @@ export function handlers(cfg: OpsConfig, providers: Providers): Record<string, J
     }
   };
   const all: Record<string, JobHandler> = {
+    // LIE discovery: one bounded page of a run; the next step is enqueued
+    // in the same transaction that advances the cursor.
+    'lie.run_step': async (job, { db }) => {
+      await lieRunStep(systemCtx(db, cfg, providers, job), String(job.payload.runId));
+    },
     'delivery.send': async (job, { db }) => {
       const ctx = systemCtx(db, cfg, providers, job);
       const id = String(job.payload.deliveryId);

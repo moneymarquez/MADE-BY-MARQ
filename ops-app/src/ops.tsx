@@ -27,6 +27,7 @@ import { PersonPage } from './person';
 import { Billing } from './billing';
 
 import { ScalingMap } from './scalingmap';
+import { LIE_TABS, LieOrigin, LieTab, isLieTab } from './lie';
 
 // Internal operations app. Seven sections; the nav and every screen are
 // filtered by role here for clarity, and enforced again by the server on
@@ -398,14 +399,14 @@ function Approvals({ rows, owner, onDone }: { rows: any[]; owner: boolean; onDon
 
 // ── Outreach: pipeline, lead inbox, companies ──────────────────────────────────────────────────────
 function Crm({ tab, me, go }: { tab: string; me: Me; go: (r: string) => void }) {
-  const tabs: Array<[string, string]> = [['pipeline', 'Pipeline'], ['leads', 'Lead inbox'], ['companies', 'Companies']];
+  const tabs: Array<[string, string]> = [['pipeline', 'Pipeline'], ['leads', 'Lead inbox'], ['companies', 'Companies'], ...LIE_TABS];
   const visible = me.membership!.role === 'staff' ? tabs.filter(([k]) => k !== 'leads') : tabs;
   return (
     <>
       <div className="tabs" role="navigation" aria-label="Outreach views">
         {visible.map(([k, l]) => <a key={k} href={`/app/outreach/${k}`} aria-current={tab === k ? 'page' : undefined}>{l}</a>)}
       </div>
-      {tab === 'leads' ? <><Leads go={go} role={me.membership!.role} />{me.membership!.role === 'owner' ? <><WhatsAppTemplates /><QualificationSettings /><LegacyImport /></> : null}</> : tab === 'companies' ? <Companies /> : <Pipeline />}
+      {isLieTab(tab) ? <LieTab tab={tab} role={me.membership!.role} /> : tab === 'leads' ? <><Leads go={go} role={me.membership!.role} />{me.membership!.role === 'owner' ? <><WhatsAppTemplates /><QualificationSettings /><LegacyImport /></> : null}</> : tab === 'companies' ? <Companies /> : <Pipeline />}
     </>
   );
 }
@@ -565,6 +566,7 @@ function ClientDetail({ id, me, go }: { id: string; me: Me; go: (r: string) => v
             <EditCompany client={d.client} role={role} onSaved={both} />
             {d.engagements.map((e: any) => <Engagement key={e.id} e={e} contacts={d.contacts} me={me} onChange={both} go={go} />)}
           </section>
+          <LieOrigin clientId={id} />
           <DiagnosticPanel clientId={id} engagements={d.engagements} />
           <RunWorkflowCard clientId={id} />
           <ContactsCard clientId={id} contacts={d.contacts} engagements={d.engagements} onChange={both} />
