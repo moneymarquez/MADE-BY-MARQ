@@ -1,0 +1,27 @@
+drop table if exists lie_handoffs;
+drop table if exists lie_artifacts;
+drop table if exists lie_presales;
+drop table if exists lie_profiles;
+drop table if exists lie_domain_checks;
+drop table if exists lie_questionnaires;
+drop table if exists lie_bookings;
+drop table if exists lie_interest;
+drop table if exists lie_follow_ups;
+drop table if exists lie_call_attempts;
+drop table if exists lie_call_sessions;
+drop table if exists lie_pitch_versions;
+drop table if exists lie_pitch_templates;
+drop table if exists lie_suppressions;
+drop table if exists lie_opportunities;
+drop table if exists lie_findings;
+drop table if exists lie_evidence;
+drop table if exists lie_candidates;
+drop table if exists lie_branches;
+drop table if exists lie_businesses;
+drop table if exists lie_runs;
+drop table if exists lie_campaigns;
+drop table if exists lie_preferences;
+delete from leads where source = 'prospecting';
+alter table leads drop constraint leads_source_check;
+alter table leads add constraint leads_source_check
+  check (source in ('website_audit', 'website_booking', 'website_quiz', 'manual', 'import', 'referral'));

@@ -1,0 +1,1833 @@
+{
+ "package": "lie",
+ "version": 1,
+ "released": "2026-12-11",
+ "note": "Machine-read by server/ops/lie-*.ts. Bump version and keep the old file when changing recipes, rubric, templates, offers or questions; every result stores the version it used.",
+ "preferences_default": {
+  "agency": "Made by Marq",
+  "default_market": "United States",
+  "territory_modes": [
+   "user-selected",
+   "agent-recommended"
+  ],
+  "default_candidate_count": 300,
+  "typical_range": [
+   200,
+   500
+  ],
+  "preferred_buyers": [
+   "owner-operator",
+   "independent local business",
+   "regional operator with local purchasing authority"
+  ],
+  "priority_services": [
+   "roof replacement",
+   "sewer and repipe",
+   "HVAC replacement",
+   "specialty vehicle repair",
+   "commercial fleet service"
+  ],
+  "allow_other_industries": true,
+  "prioritize": [
+   "evidence of demand",
+   "specific customer obstacle",
+   "credible fit for MBM services",
+   "reachable local decision maker"
+  ],
+  "exclude": [
+   "centralized corporate buyer",
+   "permanently closed",
+   "do not contact"
+  ],
+  "contact_action": "prepare call queue for Christopher",
+  "mixed_industry_batches": true,
+  "opening_prices_usd": {
+   "website_booking_social": 1000,
+   "growth_launch": 2000,
+   "full_build_starting_point": 5000
+  },
+  "minimum_scoped_fee_usd": 500,
+  "custom_price_requires_scope": true,
+  "review_experiment": {
+   "enabled": false,
+   "max_reviews": 150
+  },
+  "session_size": 20
+ },
+ "territory_policy": {
+  "version": 1,
+  "modes": [
+   "user_selected",
+   "agent_recommended"
+  ],
+  "compare_on": [
+   "sample_size",
+   "active_count",
+   "qualified_count",
+   "prior_contacts",
+   "outcomes"
+  ],
+  "cold_start": "With fewer than 10 researched leads per town/specialty cohort, mark the recommendation as cold-start and say so.",
+  "keep_hq_and_service_area_separate": true,
+  "cohort_start_size": 10
+ },
+ "providers": [
+  {
+   "key": "overture_places",
+   "role": "discovery",
+   "default": true,
+   "paid": false,
+   "license": "CDLA-Permissive-2.0 / ODbL per source property",
+   "attribution": "© Overture Maps Foundation and contributors; per-record source datasets kept on each candidate",
+   "how": "scripts/lie/overture_extract.py → npm run lie:import",
+   "docs": "https://docs.overturemaps.org/guides/places/"
+  },
+  {
+   "key": "osm_extract",
+   "role": "discovery_supplement",
+   "default": false,
+   "paid": false,
+   "license": "ODbL",
+   "attribution": "© OpenStreetMap contributors",
+   "how": "Not wired yet: import as source_kind=osm with the same NDJSON shape",
+   "docs": "https://www.openstreetmap.org/copyright"
+  },
+  {
+   "key": "census_places",
+   "role": "picker",
+   "default": true,
+   "paid": false,
+   "license": "Public domain",
+   "attribution": "U.S. Census Bureau Gazetteer",
+   "how": "scripts/lie/census_places.py; until imported, a seeded Utah list is used",
+   "docs": "https://www.census.gov/geographies/reference-files/time-series/geo/gazetteer-files.html"
+  },
+  {
+   "key": "web_research",
+   "role": "evidence",
+   "default": false,
+   "paid": false,
+   "flag": "OPS_FLAG_LIE_WEB_RESEARCH",
+   "how": "Built-in static fetcher: robots.txt honoured, 1 request at a time per domain, public hosts only, never submits forms",
+   "docs": "https://www.scrapy.org/"
+  },
+  {
+   "key": "browser_render",
+   "role": "evidence_js",
+   "default": false,
+   "paid": false,
+   "how": "Optional; counted against browser_seconds. Not wired in v1."
+  },
+  {
+   "key": "nws_alerts",
+   "role": "signal",
+   "default": false,
+   "paid": false,
+   "how": "High Demand mode accepts a dated signal with its source URL; automatic NWS lookup not wired in v1.",
+   "docs": "https://www.weather.gov/documentation/services-web-api"
+  },
+  {
+   "key": "google_places",
+   "role": "profile_reviews",
+   "default": false,
+   "paid": true,
+   "how": "Optional. Display and retention rules apply; never substitute generated reviews.",
+   "docs": "https://developers.google.com/maps/documentation/places/web-service/policies"
+  },
+  {
+   "key": "registrar_lookup",
+   "role": "domain_availability",
+   "default": false,
+   "paid": false,
+   "flag": "LIE_DOMAIN_PROVIDER",
+   "how": "Route 53 CheckDomainAvailability when configured; otherwise every domain shows unknown.",
+   "docs": "https://docs.aws.amazon.com/Route53/latest/APIReference/API_domains_CheckDomainAvailability.html"
+  },
+  {
+   "key": "apify_yelp",
+   "role": "discovery_paid",
+   "default": false,
+   "paid": true,
+   "how": "Optional, not wired."
+  }
+ ],
+ "run_limits_default": {
+  "pages": 900,
+  "browser_seconds": 0,
+  "tokens": 0,
+  "cash_cents": 0,
+  "per_page": 50,
+  "pages_per_business": 3
+ },
+ "industries": {
+  "plumbing": {
+   "label": "Plumbing / sewer / repipe",
+   "synonyms": [
+    "plumber",
+    "sewer",
+    "drain",
+    "repipe",
+    "water heater"
+   ],
+   "demand": "Urgent property problem; expensive planned replacement",
+   "expected_offer": "growth_launch",
+   "common": [
+    "emergency_not_explicit",
+    "install_vs_repair",
+    "after_hours_route",
+    "tap_to_call"
+   ]
+  },
+  "hvac": {
+   "label": "HVAC repair / replacement",
+   "synonyms": [
+    "heating",
+    "air conditioning",
+    "furnace",
+    "hvac"
+   ],
+   "demand": "Urgent problem; expensive planned replacement",
+   "expected_offer": "growth_launch",
+   "common": [
+    "install_vs_repair",
+    "emergency_not_explicit",
+    "after_hours_route"
+   ]
+  },
+  "roofing": {
+   "label": "Roofing / gutters / siding",
+   "synonyms": [
+    "roofer",
+    "roof replacement",
+    "gutters",
+    "siding"
+   ],
+   "demand": "Hail or wind in a verified service area",
+   "expected_offer": "growth_launch",
+   "common": [
+    "photo_estimate",
+    "service_area",
+    "booking_link_broken"
+   ]
+  },
+  "auto_repair": {
+   "label": "Specialty vehicle / diesel / transmission",
+   "synonyms": [
+    "diesel",
+    "transmission",
+    "auto repair",
+    "collision",
+    "fleet"
+   ],
+   "demand": "Vehicle or equipment downtime",
+   "expected_offer": "website_booking_social",
+   "common": [
+    "form_setup_copy",
+    "hours_conflict",
+    "phone_conflict",
+    "photo_estimate"
+   ]
+  },
+  "garage_door": {
+   "label": "Garage doors",
+   "synonyms": [
+    "garage door"
+   ],
+   "demand": "Urgent property problem",
+   "expected_offer": "website_booking_social",
+   "common": [
+    "emergency_not_explicit",
+    "service_area",
+    "tap_to_call"
+   ]
+  },
+  "electrical": {
+   "label": "Electrical / panel upgrades",
+   "synonyms": [
+    "electrician",
+    "panel upgrade"
+   ],
+   "demand": "Expensive planned replacement",
+   "expected_offer": "growth_launch",
+   "common": [
+    "install_vs_repair",
+    "after_hours_route"
+   ]
+  },
+  "landscaping": {
+   "label": "Landscaping / irrigation / snow",
+   "synonyms": [
+    "sprinkler",
+    "irrigation",
+    "lawn",
+    "snow removal",
+    "tree"
+   ],
+   "demand": "Seasonal or recurring work",
+   "expected_offer": "website_booking_social",
+   "common": [
+    "service_area",
+    "capacity_wording",
+    "after_hours_route"
+   ]
+  },
+  "hauling": {
+   "label": "Hauling / dumpsters / movers",
+   "synonyms": [
+    "dumpster",
+    "hauling",
+    "junk removal",
+    "movers",
+    "piano"
+   ],
+   "demand": "Date or route constraints",
+   "expected_offer": "website_booking_social",
+   "common": [
+    "booking_link_broken",
+    "capacity_wording",
+    "service_area"
+   ]
+  },
+  "upholstery": {
+   "label": "Upholstery / refinishing",
+   "synonyms": [
+    "upholstery",
+    "reupholstery"
+   ],
+   "demand": "Photo-dependent quoting",
+   "expected_offer": "website_booking_social",
+   "common": [
+    "photo_estimate",
+    "capacity_wording"
+   ]
+  },
+  "cleaning": {
+   "label": "Commercial cleaning / floor care",
+   "synonyms": [
+    "janitorial",
+    "commercial cleaning",
+    "carpet cleaning"
+   ],
+   "demand": "Business-to-business contracts",
+   "expected_offer": "growth_launch",
+   "common": [
+    "service_area",
+    "after_hours_route"
+   ]
+  },
+  "pest_control": {
+   "label": "Pest control",
+   "synonyms": [
+    "pest control",
+    "exterminator"
+   ],
+   "demand": "Seasonal or recurring work",
+   "expected_offer": "website_booking_social",
+   "common": [
+    "service_area",
+    "after_hours_route"
+   ]
+  },
+  "restoration": {
+   "label": "Water / fire restoration",
+   "synonyms": [
+    "water damage",
+    "restoration"
+   ],
+   "demand": "Urgent property problem",
+   "expected_offer": "growth_launch",
+   "common": [
+    "emergency_not_explicit",
+    "photo_estimate"
+   ]
+  },
+  "contractor": {
+   "label": "Contractors / remodelers",
+   "synonyms": [
+    "contractor",
+    "remodel",
+    "concrete",
+    "fence",
+    "deck"
+   ],
+   "demand": "Trust-heavy projects",
+   "expected_offer": "growth_launch",
+   "common": [
+    "photo_estimate",
+    "service_area",
+    "proof_cadence"
+   ]
+  },
+  "home_services": {
+   "label": "Other home services",
+   "synonyms": [
+    "home services"
+   ],
+   "demand": "Mixed",
+   "expected_offer": "website_booking_social",
+   "common": [
+    "after_hours_route",
+    "tap_to_call",
+    "service_area"
+   ]
+  },
+  "equipment_service": {
+   "label": "Equipment / hydraulic / trailer repair",
+   "synonyms": [
+    "equipment repair",
+    "hydraulic",
+    "trailer repair"
+   ],
+   "demand": "Vehicle or equipment downtime",
+   "expected_offer": "website_booking_social",
+   "common": [
+    "form_setup_copy",
+    "after_hours_route"
+   ]
+  },
+  "rental": {
+   "label": "Equipment / tent / event rental",
+   "synonyms": [
+    "rental"
+   ],
+   "demand": "Date or route constraints",
+   "expected_offer": "website_booking_social",
+   "common": [
+    "booking_link_broken",
+    "capacity_wording"
+   ]
+  },
+  "events": {
+   "label": "Event services",
+   "synonyms": [
+    "event"
+   ],
+   "demand": "Date or route constraints",
+   "expected_offer": "website_booking_social",
+   "common": [
+    "booking_link_broken"
+   ]
+  },
+  "personal_care": {
+   "label": "Barbers / salons / personal care",
+   "synonyms": [
+    "barber",
+    "salon"
+   ],
+   "demand": "Appointment businesses",
+   "expected_offer": "website_booking_social",
+   "common": [
+    "booking_link_broken",
+    "tap_to_call",
+    "mobile_viewport"
+   ]
+  },
+  "locksmith": {
+   "label": "Locksmiths",
+   "synonyms": [
+    "locksmith"
+   ],
+   "demand": "Urgent property problem",
+   "expected_offer": "website_booking_social",
+   "common": [
+    "emergency_not_explicit",
+    "tap_to_call"
+   ]
+  }
+ },
+ "recipes": [
+  {
+   "key": "tap_to_call",
+   "version": 1,
+   "customer_task": "Call from a phone",
+   "evidence": "Phone number visible as text on the home or contact page with no tel: link",
+   "observed_template": "The phone number on {page} is shown as text, not a tap-to-call link.",
+   "hypothesis": "A customer on a phone may have to copy the number by hand before calling.",
+   "discovery_line": "When someone finds you on their phone, how do most of them reach you?",
+   "simple_service": "Make the phone number tap-to-call on every page.",
+   "technical_scope": "Add tel: links site-wide, sticky mobile call button, record taps as a conversion event.",
+   "strength": 2,
+   "applies_to": "all",
+   "alternative": "Most visitors may call from a listing instead of the site."
+  },
+  {
+   "key": "mobile_viewport",
+   "version": 1,
+   "customer_task": "Use the site on a phone",
+   "evidence": "Page has no responsive viewport meta tag",
+   "observed_template": "{page} has no mobile viewport setting, so phones render the desktop layout.",
+   "hypothesis": "Visitors on phones may pinch and zoom to read or tap.",
+   "discovery_line": "Do most of your customers find you from their phone or a computer?",
+   "simple_service": "Make the site readable and tappable on phones.",
+   "technical_scope": "Responsive layout, viewport meta, tap-target sizing, mobile QA on the top three pages.",
+   "strength": 3,
+   "applies_to": "all",
+   "alternative": null
+  },
+  {
+   "key": "form_setup_copy",
+   "version": 1,
+   "customer_task": "Trust a quote form",
+   "evidence": "Visible setup or placeholder copy on a public form page",
+   "observed_template": "The form on {page} shows setup text to customers: \"{excerpt}\".",
+   "hypothesis": "A customer may not trust that the request will arrive.",
+   "discovery_line": "Who receives those requests, and how do you know one arrived?",
+   "simple_service": "Fix the form copy and confirm requests arrive with a test you approve.",
+   "technical_scope": "Replace placeholder copy, configure the form handler, add confirmation message and notification, agreed delivery test.",
+   "strength": 5,
+   "applies_to": "all",
+   "alternative": "The form may still deliver; public inspection cannot test the inbox."
+  },
+  {
+   "key": "after_hours_route",
+   "version": 1,
+   "customer_task": "Book while the office is closed",
+   "evidence": "Only a phone number found across home, service and contact pages; no form, SMS, email or booking link",
+   "observed_template": "The pages checked ({pages}) offer a phone number only; no form, text or booking option was found.",
+   "hypothesis": "Customers who look after hours may have no way to leave a request.",
+   "discovery_line": "What happens when someone looks for you after you close?",
+   "simple_service": "Give after-hours visitors a simple way to leave a request.",
+   "technical_scope": "Request form or SMS link with job type, routing to the right inbox, honest response-time copy.",
+   "strength": 3,
+   "applies_to": "all",
+   "alternative": null
+  },
+  {
+   "key": "booking_link_broken",
+   "version": 1,
+   "customer_task": "Finish a booking",
+   "evidence": "A booking/quote/schedule link whose destination returns an error or redirects off-site unexpectedly",
+   "observed_template": "The \"{label}\" link on {page} leads to {result}.",
+   "hypothesis": "Customers who try to book may hit a dead end.",
+   "discovery_line": "When someone clicks to book online, where should that land?",
+   "simple_service": "Repair the booking path so it ends on a working request.",
+   "technical_scope": "Fix link targets, branch/location routing, confirmation step, monitor the path weekly.",
+   "strength": 5,
+   "applies_to": "all",
+   "alternative": null
+  },
+  {
+   "key": "install_vs_repair",
+   "version": 1,
+   "customer_task": "Hire for a specific job",
+   "evidence": "Site advertises install/replacement work but the only estimate form is repair/service oriented",
+   "observed_template": "{page} advertises {job} but the request form on {form_page} only asks about repairs.",
+   "hypothesis": "Replacement customers may not see where to request that estimate.",
+   "discovery_line": "If a homeowner wants a new system, where should they request that estimate?",
+   "simple_service": "Give replacement customers the right appointment path.",
+   "technical_scope": "Install-specific intake, route by job type and location, track completed requests.",
+   "strength": 4,
+   "applies_to": [
+    "hvac",
+    "plumbing",
+    "roofing",
+    "garage_door",
+    "electrical",
+    "contractor",
+    "home_services"
+   ],
+   "alternative": null
+  },
+  {
+   "key": "photo_estimate",
+   "version": 1,
+   "customer_task": "Send an estimate photo",
+   "evidence": "Photo-dependent trade with no upload, text-a-photo or email-photo instructions found",
+   "observed_template": "No way to send photos for a quote was found on {pages}.",
+   "hypothesis": "Quotes may take extra back-and-forth to gather dimensions or damage photos.",
+   "discovery_line": "How many messages does it usually take before you can quote?",
+   "simple_service": "Guided photo intake for the jobs that need it.",
+   "technical_scope": "Upload or SMS photo intake with the required details per job type, routed to the estimator.",
+   "strength": 3,
+   "applies_to": [
+    "upholstery",
+    "auto_repair",
+    "roofing",
+    "restoration",
+    "contractor",
+    "cleaning"
+   ],
+   "alternative": null
+  },
+  {
+   "key": "emergency_not_explicit",
+   "version": 1,
+   "customer_task": "Get urgent help tonight",
+   "evidence": "Emergency or 24/7 service advertised but no emergency number or after-hours instruction found on service/contact pages",
+   "observed_template": "{page} advertises {claim} but no after-hours number or instructions were found on the pages checked.",
+   "hypothesis": "An urgent caller may not know whether to call now or wait.",
+   "discovery_line": "Who picks up when an emergency call comes in after closing?",
+   "simple_service": "Route urgent calls to a staffed line with clear instructions.",
+   "technical_scope": "Emergency banner with the on-call number, separate routine request path, honest response window.",
+   "strength": 4,
+   "applies_to": [
+    "plumbing",
+    "hvac",
+    "garage_door",
+    "restoration",
+    "locksmith",
+    "auto_repair",
+    "electrical"
+   ],
+   "alternative": null
+  },
+  {
+   "key": "hours_conflict",
+   "version": 1,
+   "customer_task": "Find the right branch",
+   "evidence": "Opening hours on the website differ from the public listing for the same address",
+   "observed_template": "The website lists {site_hours}; the listing retrieved {listing_date} shows {listing_hours}.",
+   "hypothesis": "A customer may arrive or call when the shop is closed.",
+   "discovery_line": "Which hours should a customer use?",
+   "simple_service": "Make hours match everywhere customers look.",
+   "technical_scope": "Single source of hours, listing updates, holiday hours process.",
+   "strength": 3,
+   "applies_to": "all",
+   "alternative": "The listing may be stale or show dispatch hours."
+  },
+  {
+   "key": "phone_conflict",
+   "version": 1,
+   "customer_task": "Find the right branch",
+   "evidence": "Phone on the website differs from the phone in the public listing for the same address",
+   "observed_template": "The website shows {site_phone}; the listing shows {listing_phone}.",
+   "hypothesis": "Calls may go to an old or unmonitored line.",
+   "discovery_line": "Are both numbers ones you want customers to use?",
+   "simple_service": "Make the published numbers consistent.",
+   "technical_scope": "Number audit, listing corrections, call-tracking only with the owner's agreement.",
+   "strength": 3,
+   "applies_to": "all",
+   "alternative": "One may be a forwarding or tracking number on purpose."
+  },
+  {
+   "key": "credible_site",
+   "version": 1,
+   "customer_task": "Find a credible site",
+   "evidence": "Listed website fails to load, has an expired/invalid certificate twice, or redirects to an unrelated domain (an empty website field alone is NOT evidence)",
+   "observed_template": "The website listed for this business ({url}) {result} on two checks {dates}.",
+   "hypothesis": "Customers who look the business up may not find a working site.",
+   "discovery_line": "Is {url} still your site, and do you want one?",
+   "simple_service": "A focused page showing service, area, proof and contact.",
+   "technical_scope": "One-page site or repair of the existing domain, SSL, contact routing.",
+   "strength": 4,
+   "applies_to": "all",
+   "alternative": null
+  },
+  {
+   "key": "service_area",
+   "version": 1,
+   "customer_task": "Determine whether the crew serves a town",
+   "evidence": "No service-area page or town list found for a mobile/service-area trade",
+   "observed_template": "No list of towns or service area was found on {pages}.",
+   "hypothesis": "Customers outside the home city may not know if they are covered.",
+   "discovery_line": "Which towns do you actually want jobs from?",
+   "simple_service": "State the service area clearly.",
+   "technical_scope": "Service-area section/pages for confirmed towns only, after travel economics are confirmed.",
+   "strength": 2,
+   "applies_to": [
+    "plumbing",
+    "hvac",
+    "roofing",
+    "garage_door",
+    "landscaping",
+    "cleaning",
+    "pest_control",
+    "hauling",
+    "home_services",
+    "contractor"
+   ],
+   "alternative": null
+  },
+  {
+   "key": "profile_match",
+   "version": 1,
+   "customer_task": "Find the company on Google",
+   "evidence": "Exact-name + city + phone search for a public profile",
+   "observed_template": "Profile status: {match}.",
+   "hypothesis": "If customers cannot find a matching profile, they may choose a competitor.",
+   "discovery_line": "Do you manage your business profile, and is it showing the right details?",
+   "simple_service": "Complete and correct the business profile.",
+   "technical_scope": "Profile claim/verification with the owner, categories, hours, action links.",
+   "strength": 2,
+   "applies_to": "all",
+   "alternative": null
+  },
+  {
+   "key": "proof_cadence",
+   "version": 1,
+   "customer_task": "Choose based on proof",
+   "evidence": "Dated reviews/project photos for the specific service compared over equal windows (requires review data; missing data is unknown)",
+   "observed_template": "{count} reviews retrieved from {provider} on {date}; {cadence}.",
+   "hypothesis": "Proof for the specific service may look thin to a new customer.",
+   "discovery_line": "Do you ask customers for a review after a job?",
+   "simple_service": "Post-job review request linked to completed work.",
+   "technical_scope": "Review request step in job completion, never gated or incentivized.",
+   "strength": 2,
+   "applies_to": "all",
+   "alternative": null
+  },
+  {
+   "key": "capacity_wording",
+   "version": 1,
+   "customer_task": "Plan around availability",
+   "evidence": "Lead-time wording, callback windows or conflicting availability claims",
+   "observed_template": "{page} says \"{excerpt}\".",
+   "hypothesis": "Customers may not know when work can start.",
+   "discovery_line": "Which work could you take on in the next month?",
+   "simple_service": "Waitlist or prescreening if at capacity.",
+   "technical_scope": "Lead-time banner, waitlist form, job-type prescreen.",
+   "strength": 1,
+   "applies_to": "all",
+   "alternative": null
+  }
+ ],
+ "rubric": {
+  "version": 1,
+  "min_independent_issues": 3,
+  "single_issue_exception": {
+   "requires_rationale": true,
+   "min_strength": 5
+  },
+  "independence": "Issues count as independent when they come from different recipes and different customer tasks.",
+  "hold_when": [
+   "identity_uncertain",
+   "activity_unknown",
+   "corporate_or_franchise_brand",
+   "branch_buyer_unclear"
+  ],
+  "reject_when": [
+   "permanently_closed",
+   "suppressed"
+  ],
+  "outage_rule": "A blocked page, robots denial, timeout, error or one expired certificate yields retry/unknown, never a finding.",
+  "empty_website_rule": "An empty directory website field is not evidence of no website.",
+  "review_rule": "Under 150 reviews is an opt-in experiment; a missing count is unknown."
+ },
+ "roadmap": [
+  "Interrupt respectfully and ask permission.",
+  "Icebreaker grounded in the business.",
+  "Present one observation; ask what happens behind the scenes.",
+  "Explain one service and its value in plain language.",
+  "Pull back and test fit: \"Is that something you actually want more of right now?\"",
+  "Close with a defined next step, time and decision-maker."
+ ],
+ "pitch_templates": [
+  {
+   "key": "permission_first",
+   "name": "Permission-first",
+   "opener": "permission_first",
+   "body": {
+    "opener_line": "Hey, it's {caller} with Made by Marq. This is a cold call. Want to hang up now or give me thirty seconds?",
+    "follow": "Follow with one verified finding: {finding}.",
+    "roadmap": [
+     "Interrupt respectfully and ask permission.",
+     "Icebreaker grounded in the business.",
+     "Present one observation; ask what happens behind the scenes.",
+     "Explain one service and its value in plain language.",
+     "Pull back and test fit: \"Is that something you actually want more of right now?\"",
+     "Close with a defined next step, time and decision-maker."
+    ],
+    "offer_key": null
+   }
+  },
+  {
+   "key": "customer_path",
+   "name": "Customer path",
+   "opener": "customer_path",
+   "body": {
+    "opener_line": "I was trying to see how someone books {job}. I reached {observed}. Where do you usually send those customers?",
+    "follow": "Ask what happens behind the scenes before describing any fix.",
+    "roadmap": [
+     "Interrupt respectfully and ask permission.",
+     "Icebreaker grounded in the business.",
+     "Present one observation; ask what happens behind the scenes.",
+     "Explain one service and its value in plain language.",
+     "Pull back and test fit: \"Is that something you actually want more of right now?\"",
+     "Close with a defined next step, time and decision-maker."
+    ],
+    "offer_key": null
+   }
+  },
+  {
+   "key": "demand_growth",
+   "name": "Demand or growth",
+   "opener": "demand_growth",
+   "body": {
+    "opener_line": "I saw {signal}. Are you taking on {job} in {town} right now?",
+    "follow": "No implied lost revenue. Ask about capacity first.",
+    "roadmap": [
+     "Interrupt respectfully and ask permission.",
+     "Icebreaker grounded in the business.",
+     "Present one observation; ask what happens behind the scenes.",
+     "Explain one service and its value in plain language.",
+     "Pull back and test fit: \"Is that something you actually want more of right now?\"",
+     "Close with a defined next step, time and decision-maker."
+    ],
+    "offer_key": null
+   }
+  }
+ ],
+ "offers": [
+  {
+   "key": "website_booking_social",
+   "label": "Website, booking and social opener",
+   "opening_usd": 1000,
+   "reason": "A straightforward website, working booking path and social profile refresh.",
+   "includes": [
+    "Focused website or repair of the existing one",
+    "Working booking/request path (reuse a working provider)",
+    "One social profile refresh"
+   ],
+   "cash_terms": "Upfront amount set in the proposal (illustrative 50% deposit: $500).",
+   "fallback": {
+    "usd": 500,
+    "internal": true,
+    "scope": "One page, existing booking link, basic update to one social profile using supplied assets."
+   }
+  },
+  {
+   "key": "growth_launch",
+   "label": "Growth launch",
+   "opening_usd": 2000,
+   "reason": "Existing site and social improvements, local SEO, one campaign launch and weekly progress reporting.",
+   "includes": [
+    "Site and social improvements",
+    "Local SEO for agreed service and towns",
+    "One campaign launch",
+    "Weekly progress reporting for the agreed period (example: four weeks)"
+   ],
+   "cash_terms": "Paid media and ongoing management quoted separately unless included in writing. Illustrative 50% deposit: $1,000.",
+   "fallback": null
+  },
+  {
+   "key": "full_build",
+   "label": "Full build (starting point)",
+   "opening_usd": 5000,
+   "reason": "Full build with multiple connected deliverables.",
+   "includes": [
+    "Agreed page count and content",
+    "Custom workflows and integrations",
+    "Acceptance criteria and launch support"
+   ],
+   "cash_terms": "Fixed proposal only after scope is agreed. Illustrative 50% deposit: $2,500.",
+   "fallback": null
+  },
+  {
+   "key": "custom",
+   "label": "Custom",
+   "opening_usd": null,
+   "reason": "Work between or above these scopes; itemize the additions.",
+   "includes": [
+    "Itemized additions (extra locations, integrations)"
+   ],
+   "cash_terms": "Christopher confirms price; record the added work.",
+   "fallback": null
+  }
+ ],
+ "post_call": {
+  "outcomes": [
+   "no_answer",
+   "voicemail",
+   "front_desk",
+   "wrong_number",
+   "declined",
+   "callback",
+   "interested",
+   "do_not_contact"
+  ],
+  "declined_stages": [
+   "before_opener",
+   "after_opener",
+   "after_finding",
+   "after_offer"
+  ],
+  "declined_reasons": [
+   "no_need",
+   "already_covered",
+   "timing",
+   "price",
+   "no_reason",
+   "other"
+  ],
+  "interest_prompts": [
+   "In one or two sentences, what did you cover and what caught their attention?",
+   "Which observed problems did they recognize, correct or dismiss?",
+   "Which services did you pitch and which do they actually want?",
+   "What would make the meeting worthwhile for them, and should anyone else attend?"
+  ],
+  "quick_tags": [
+   "requested_example",
+   "objection",
+   "urgency",
+   "partner_approval"
+  ],
+  "vision": [
+   "If that part worked exactly how you wanted, what could a customer do?",
+   "Which jobs would you like that to bring in?"
+  ],
+  "calendars": [
+   "google",
+   "apple",
+   "outlook",
+   "other"
+  ]
+ },
+ "question_bank": [
+  {
+   "id": "brand.name",
+   "prompt": "What name should customers see? Do you operate under a registered business name?",
+   "purpose": "Public name and private customer record",
+   "type": "name_pair",
+   "options": null,
+   "show_if": null,
+   "required": true,
+   "downstream": [
+    "public name",
+    "footer",
+    "customer record"
+   ],
+   "module": "core",
+   "prefill_from": "business.name",
+   "variants": null
+  },
+  {
+   "id": "goal.primary",
+   "prompt": "What would you most like this project to do for you?",
+   "purpose": "Primary outcome, call to action and meeting agenda",
+   "type": "choice",
+   "options": [
+    "More of a specific job",
+    "Better inquiries",
+    "Easier booking",
+    "Sales online",
+    "New location",
+    "Something else"
+   ],
+   "show_if": null,
+   "required": true,
+   "downstream": [
+    "primary outcome",
+    "CTA",
+    "meeting agenda"
+   ],
+   "module": "core",
+   "prefill_from": null,
+   "variants": null
+  },
+  {
+   "id": "services.featured",
+   "prompt": "Which services or products should we feature first, and who are they for?",
+   "purpose": "Navigation, copy, keyword themes and campaign focus",
+   "type": "ranked",
+   "options": null,
+   "show_if": null,
+   "required": false,
+   "downstream": [
+    "navigation",
+    "page copy",
+    "keywords",
+    "campaign focus"
+   ],
+   "module": "core",
+   "prefill_from": "interest.services_wanted",
+   "variants": null
+  },
+  {
+   "id": "journey.next_step",
+   "prompt": "What should a customer do next, and who handles that request?",
+   "purpose": "Booking prototype, routing and handoff",
+   "type": "choice_text",
+   "options": [
+    "Call",
+    "Text photos",
+    "Schedule",
+    "Request a quote",
+    "Order",
+    "Visit"
+   ],
+   "show_if": null,
+   "required": false,
+   "downstream": [
+    "booking prototype",
+    "routing",
+    "handoff"
+   ],
+   "module": "core",
+   "prefill_from": null,
+   "variants": null
+  },
+  {
+   "id": "domain.keep",
+   "prompt": "Do you have a domain you want to keep?",
+   "purpose": "Domain plan and lookup controls",
+   "type": "domain",
+   "options": null,
+   "show_if": null,
+   "required": false,
+   "downstream": [
+    "domain plan"
+   ],
+   "module": "core",
+   "prefill_from": "business.website_domain",
+   "variants": null
+  },
+  {
+   "id": "brand.colors",
+   "prompt": "Which colors should we keep or explore?",
+   "purpose": "Palette previews and design tokens",
+   "type": "palette",
+   "options": null,
+   "show_if": null,
+   "required": false,
+   "downstream": [
+    "palette",
+    "design tokens"
+   ],
+   "module": "core",
+   "prefill_from": null,
+   "variants": null
+  },
+  {
+   "id": "brand.direction",
+   "prompt": "What direction feels right for the brand?",
+   "purpose": "Typography, composition, imagery, social style",
+   "type": "choice_text",
+   "options": [
+    "Sleek modern",
+    "Professional",
+    "Warm traditional",
+    "Bold",
+    "Not sure"
+   ],
+   "show_if": null,
+   "required": false,
+   "downstream": [
+    "typography",
+    "imagery",
+    "social style"
+   ],
+   "module": "core",
+   "prefill_from": null,
+   "variants": null
+  },
+  {
+   "id": "assets.proof",
+   "prompt": "What can we use to show your work?",
+   "purpose": "Mock-up imagery, trust elements, asset checklist",
+   "type": "upload",
+   "options": null,
+   "show_if": null,
+   "required": false,
+   "downstream": [
+    "mock-up imagery",
+    "trust elements",
+    "asset checklist"
+   ],
+   "module": "core",
+   "prefill_from": null,
+   "variants": null
+  },
+  {
+   "id": "module.details",
+   "prompt": "Which service-specific details would make the preview accurate?",
+   "purpose": "Content and scope for the selected service",
+   "type": "module",
+   "options": null,
+   "show_if": null,
+   "required": false,
+   "downstream": [
+    "scope"
+   ],
+   "module": "core",
+   "prefill_from": null,
+   "variants": null
+  },
+  {
+   "id": "plan.constraints",
+   "prompt": "Is there a date, investment range or priority we should plan around?",
+   "purpose": "Prioritized plan, launch sequence, proposed scope",
+   "type": "range_choice",
+   "options": [
+    "Under $1,000",
+    "$1,000–$2,000",
+    "$2,000–$5,000",
+    "$5,000+",
+    "Custom",
+    "Not decided"
+   ],
+   "show_if": null,
+   "required": false,
+   "downstream": [
+    "plan",
+    "scope"
+   ],
+   "module": "core",
+   "prefill_from": null,
+   "variants": null
+  }
+ ],
+ "question_modules": {
+  "website_social": {
+   "label": "Website / social",
+   "services": [
+    "website",
+    "booking",
+    "social"
+   ],
+   "fields": [
+    {
+     "id": "ws.profiles",
+     "prompt": "Which social profiles should we keep?",
+     "purpose": "Profiles to link and refresh",
+     "type": "text",
+     "options": null,
+     "show_if": null,
+     "required": false,
+     "downstream": [
+      "social setup"
+     ],
+     "module": "website_social",
+     "prefill_from": null,
+     "variants": null
+    },
+    {
+     "id": "ws.voice",
+     "prompt": "How should your business sound?",
+     "purpose": "Copy voice",
+     "type": "choice",
+     "options": [
+      "Friendly",
+      "Straightforward",
+      "Expert",
+      "Not sure"
+     ],
+     "show_if": null,
+     "required": false,
+     "downstream": [
+      "copy"
+     ],
+     "module": "website_social",
+     "prefill_from": null,
+     "variants": null
+    },
+    {
+     "id": "ws.booking_link",
+     "prompt": "What is your main booking or request link today, if any?",
+     "purpose": "Primary booking link",
+     "type": "url",
+     "options": null,
+     "show_if": null,
+     "required": false,
+     "downstream": [
+      "booking"
+     ],
+     "module": "website_social",
+     "prefill_from": null,
+     "variants": null
+    },
+    {
+     "id": "ws.first_seen",
+     "prompt": "What should people see first?",
+     "purpose": "Hero content",
+     "type": "text",
+     "options": null,
+     "show_if": null,
+     "required": false,
+     "downstream": [
+      "hero"
+     ],
+     "module": "website_social",
+     "prefill_from": null,
+     "variants": null
+    }
+   ]
+  },
+  "appointment": {
+   "label": "Appointment businesses",
+   "services": [
+    "booking"
+   ],
+   "fields": [
+    {
+     "id": "ap.provider",
+     "prompt": "Which booking tool do you use now?",
+     "purpose": "Reuse a working provider",
+     "type": "text",
+     "options": null,
+     "show_if": null,
+     "required": false,
+     "downstream": [
+      "booking"
+     ],
+     "module": "appointment",
+     "prefill_from": null,
+     "variants": null
+    },
+    {
+     "id": "ap.policies",
+     "prompt": "Any deposit, cancellation or prep rules customers should see?",
+     "purpose": "Booking copy",
+     "type": "text",
+     "options": null,
+     "show_if": null,
+     "required": false,
+     "downstream": [
+      "booking copy"
+     ],
+     "module": "appointment",
+     "prefill_from": null,
+     "variants": null
+    }
+   ]
+  },
+  "home_services": {
+   "label": "Home services",
+   "services": [
+    "website",
+    "booking"
+   ],
+   "fields": [
+    {
+     "id": "hs.job_types",
+     "prompt": "Which job types should have their own request path (e.g. repair vs install)?",
+     "purpose": "Routing by job type",
+     "type": "multi_text",
+     "options": null,
+     "show_if": null,
+     "required": false,
+     "downstream": [
+      "routing"
+     ],
+     "module": "home_services",
+     "prefill_from": null,
+     "variants": null
+    },
+    {
+     "id": "hs.emergency",
+     "prompt": "Do you take urgent jobs after hours?",
+     "purpose": "Emergency banner and routing",
+     "type": "yes_no_text",
+     "options": null,
+     "show_if": null,
+     "required": false,
+     "downstream": [
+      "emergency routing"
+     ],
+     "module": "home_services",
+     "prefill_from": null,
+     "variants": null
+    },
+    {
+     "id": "hs.towns",
+     "prompt": "Which towns do you want jobs from?",
+     "purpose": "Service area",
+     "type": "multi_text",
+     "options": null,
+     "show_if": null,
+     "required": false,
+     "downstream": [
+      "service area"
+     ],
+     "module": "home_services",
+     "prefill_from": null,
+     "variants": null
+    }
+   ]
+  },
+  "local_seo": {
+   "label": "Local / basic SEO",
+   "services": [
+    "local_seo"
+   ],
+   "fields": [
+    {
+     "id": "ls.priority",
+     "prompt": "Which service and towns matter most?",
+     "purpose": "Target pages",
+     "type": "text",
+     "options": null,
+     "show_if": null,
+     "required": false,
+     "downstream": [
+      "target pages"
+     ],
+     "module": "local_seo",
+     "prefill_from": null,
+     "variants": null
+    },
+    {
+     "id": "ls.hours",
+     "prompt": "What are your real business hours?",
+     "purpose": "Profile and site hours",
+     "type": "text",
+     "options": null,
+     "show_if": null,
+     "required": false,
+     "downstream": [
+      "hours"
+     ],
+     "module": "local_seo",
+     "prefill_from": null,
+     "variants": null
+    },
+    {
+     "id": "ls.profile_access",
+     "prompt": "Do you manage your Google business profile today?",
+     "purpose": "Access task (never a password)",
+     "type": "choice",
+     "options": [
+      "Yes",
+      "Someone else does",
+      "No",
+      "Not sure"
+     ],
+     "show_if": null,
+     "required": false,
+     "downstream": [
+      "access task"
+     ],
+     "module": "local_seo",
+     "prefill_from": null,
+     "variants": null
+    },
+    {
+     "id": "ls.lead_dest",
+     "prompt": "Where should inquiries go?",
+     "purpose": "Lead routing",
+     "type": "text",
+     "options": null,
+     "show_if": null,
+     "required": false,
+     "downstream": [
+      "routing"
+     ],
+     "module": "local_seo",
+     "prefill_from": null,
+     "variants": null
+    }
+   ]
+  },
+  "advanced_seo": {
+   "label": "Advanced SEO",
+   "services": [
+    "advanced_seo"
+   ],
+   "fields": [
+    {
+     "id": "as.conversions",
+     "prompt": "Which online actions matter most?",
+     "purpose": "Priority conversions",
+     "type": "text",
+     "options": null,
+     "show_if": null,
+     "required": false,
+     "downstream": [
+      "measurement"
+     ],
+     "module": "advanced_seo",
+     "prefill_from": null,
+     "variants": null
+    },
+    {
+     "id": "as.migration",
+     "prompt": "Has the site moved domains or platforms before?",
+     "purpose": "Migration risk",
+     "type": "yes_no_text",
+     "options": null,
+     "show_if": null,
+     "required": false,
+     "downstream": [
+      "technical plan"
+     ],
+     "module": "advanced_seo",
+     "prefill_from": null,
+     "variants": null
+    },
+    {
+     "id": "as.analytics",
+     "prompt": "Do you have analytics or Search Console set up?",
+     "purpose": "Measurement access task",
+     "type": "choice",
+     "options": [
+      "Yes",
+      "No",
+      "Not sure"
+     ],
+     "show_if": null,
+     "required": false,
+     "downstream": [
+      "access task"
+     ],
+     "module": "advanced_seo",
+     "prefill_from": null,
+     "variants": null
+    }
+   ]
+  },
+  "campaigns": {
+   "label": "Paid marketing",
+   "services": [
+    "campaign"
+   ],
+   "fields": [
+    {
+     "id": "pm.offer",
+     "prompt": "What offer should the campaign lead with?",
+     "purpose": "Ad offer",
+     "type": "text",
+     "options": null,
+     "show_if": null,
+     "required": false,
+     "downstream": [
+      "campaign"
+     ],
+     "module": "campaigns",
+     "prefill_from": null,
+     "variants": null
+    },
+    {
+     "id": "pm.reach",
+     "prompt": "Which area should it reach, and how many jobs can you take?",
+     "purpose": "Geography and capacity",
+     "type": "text",
+     "options": null,
+     "show_if": null,
+     "required": false,
+     "downstream": [
+      "targeting"
+     ],
+     "module": "campaigns",
+     "prefill_from": null,
+     "variants": null
+    },
+    {
+     "id": "pm.budget",
+     "prompt": "Which media budget band fits? (separate from our fee)",
+     "purpose": "Budget band",
+     "type": "choice",
+     "options": [
+      "Under $500/mo",
+      "$500–$1,500/mo",
+      "$1,500+/mo",
+      "Not sure"
+     ],
+     "show_if": null,
+     "required": false,
+     "downstream": [
+      "budget"
+     ],
+     "module": "campaigns",
+     "prefill_from": null,
+     "variants": null
+    },
+    {
+     "id": "pm.followup",
+     "prompt": "Who follows up on new inquiries?",
+     "purpose": "Handoff",
+     "type": "text",
+     "options": null,
+     "show_if": null,
+     "required": false,
+     "downstream": [
+      "handoff"
+     ],
+     "module": "campaigns",
+     "prefill_from": null,
+     "variants": null
+    }
+   ]
+  },
+  "ecommerce": {
+   "label": "Ecommerce",
+   "services": [
+    "ecommerce"
+   ],
+   "fields": [
+    {
+     "id": "ec.products",
+     "prompt": "Which products should we show first, with options and prices?",
+     "purpose": "Sample catalog",
+     "type": "text",
+     "options": null,
+     "show_if": null,
+     "required": false,
+     "downstream": [
+      "catalog"
+     ],
+     "module": "ecommerce",
+     "prefill_from": null,
+     "variants": null
+    },
+    {
+     "id": "ec.delivery",
+     "prompt": "Delivery, pickup or both?",
+     "purpose": "Fulfillment",
+     "type": "choice",
+     "options": [
+      "Delivery",
+      "Pickup",
+      "Both"
+     ],
+     "show_if": null,
+     "required": false,
+     "downstream": [
+      "checkout"
+     ],
+     "module": "ecommerce",
+     "prefill_from": null,
+     "variants": null
+    },
+    {
+     "id": "ec.checkout",
+     "prompt": "Preferred checkout?",
+     "purpose": "Checkout provider",
+     "type": "text",
+     "options": null,
+     "show_if": null,
+     "required": false,
+     "downstream": [
+      "checkout"
+     ],
+     "module": "ecommerce",
+     "prefill_from": null,
+     "variants": null
+    }
+   ]
+  },
+  "expansion": {
+   "label": "Expansion",
+   "services": [
+    "expansion"
+   ],
+   "fields": [
+    {
+     "id": "ex.opening",
+     "prompt": "What are you opening, and when?",
+     "purpose": "Timeline",
+     "type": "text",
+     "options": null,
+     "show_if": null,
+     "required": false,
+     "downstream": [
+      "plan"
+     ],
+     "module": "expansion",
+     "prefill_from": null,
+     "variants": null
+    },
+    {
+     "id": "ex.services",
+     "prompt": "Which services will the new location offer?",
+     "purpose": "Location pages",
+     "type": "text",
+     "options": null,
+     "show_if": null,
+     "required": false,
+     "downstream": [
+      "pages"
+     ],
+     "module": "expansion",
+     "prefill_from": null,
+     "variants": null
+    }
+   ]
+  },
+  "b2b_fleet": {
+   "label": "B2B fleet / commercial",
+   "services": [
+    "b2b"
+   ],
+   "fields": [
+    {
+     "id": "bf.contracts",
+     "prompt": "Which contract types do you want?",
+     "purpose": "Commercial offer",
+     "type": "text",
+     "options": null,
+     "show_if": null,
+     "required": false,
+     "downstream": [
+      "offer"
+     ],
+     "module": "b2b_fleet",
+     "prefill_from": null,
+     "variants": null
+    },
+    {
+     "id": "bf.min_job",
+     "prompt": "What is the smallest job worth taking?",
+     "purpose": "Qualification",
+     "type": "text",
+     "options": null,
+     "show_if": null,
+     "required": false,
+     "downstream": [
+      "prescreen"
+     ],
+     "module": "b2b_fleet",
+     "prefill_from": null,
+     "variants": null
+    },
+    {
+     "id": "bf.site_walks",
+     "prompt": "Who handles site walks?",
+     "purpose": "Handoff",
+     "type": "text",
+     "options": null,
+     "show_if": null,
+     "required": false,
+     "downstream": [
+      "handoff"
+     ],
+     "module": "b2b_fleet",
+     "prefill_from": null,
+     "variants": null
+    }
+   ]
+  }
+ },
+ "service_modules": {
+  "website": [
+   "website_social"
+  ],
+  "booking": [
+   "appointment",
+   "website_social"
+  ],
+  "social": [
+   "website_social"
+  ],
+  "local_seo": [
+   "local_seo"
+  ],
+  "advanced_seo": [
+   "advanced_seo"
+  ],
+  "campaign": [
+   "campaigns"
+  ],
+  "ecommerce": [
+   "ecommerce"
+  ],
+  "expansion": [
+   "expansion"
+  ],
+  "b2b": [
+   "b2b_fleet"
+  ]
+ },
+ "palette_concepts": {
+  "red": [
+   [
+    "Deep red",
+    "#8B1E1E",
+    "#FBF6EE",
+    "#2B2B2B"
+   ],
+   [
+    "Tomato red",
+    "#D9472B",
+    "#FFFFFF",
+    "#1F2A44"
+   ],
+   [
+    "Muted brick",
+    "#9C4A3C",
+    "#EFE6D8",
+    "#4A3426"
+   ]
+  ],
+  "blue": [
+   [
+    "Navy",
+    "#1F3A5F",
+    "#F7F9FC",
+    "#1B1B1B"
+   ],
+   [
+    "Sky",
+    "#2C7BE5",
+    "#FFFFFF",
+    "#14213D"
+   ],
+   [
+    "Slate blue",
+    "#4A5D7E",
+    "#EEF1F5",
+    "#222831"
+   ]
+  ],
+  "green": [
+   [
+    "Forest",
+    "#2D5A3D",
+    "#F6F4EE",
+    "#1E1E1E"
+   ],
+   [
+    "Sage",
+    "#6B8F71",
+    "#FAFAF7",
+    "#263238"
+   ],
+   [
+    "Teal",
+    "#0F766E",
+    "#FFFFFF",
+    "#102A27"
+   ]
+  ],
+  "black": [
+   [
+    "Charcoal",
+    "#222222",
+    "#FFFFFF",
+    "#C9A227"
+   ],
+   [
+    "Ink",
+    "#111827",
+    "#F9FAFB",
+    "#2563EB"
+   ],
+   [
+    "Graphite",
+    "#3A3A3A",
+    "#F2F0EB",
+    "#B4472E"
+   ]
+  ]
+ },
+ "places_seed": {
+  "UT": {
+   "source": "Seed list (not the Census gazetteer). Import the gazetteer with scripts/lie/census_places.py when census.gov is reachable.",
+   "counties": {
+    "Salt Lake": [
+     "Alta",
+     "Bluffdale",
+     "Brighton",
+     "Copperton",
+     "Cottonwood Heights",
+     "Draper",
+     "Emigration Canyon",
+     "Herriman",
+     "Holladay",
+     "Kearns",
+     "Magna",
+     "Midvale",
+     "Millcreek",
+     "Murray",
+     "Riverton",
+     "Salt Lake City",
+     "Sandy",
+     "South Jordan",
+     "South Salt Lake",
+     "Taylorsville",
+     "West Jordan",
+     "West Valley City",
+     "White City"
+    ],
+    "Utah": [
+     "American Fork",
+     "Lehi",
+     "Orem",
+     "Provo",
+     "Spanish Fork",
+     "Springville",
+     "Saratoga Springs",
+     "Eagle Mountain",
+     "Pleasant Grove",
+     "Lindon",
+     "Highland",
+     "Alpine",
+     "Payson"
+    ],
+    "Davis": [
+     "Bountiful",
+     "Centerville",
+     "Clearfield",
+     "Farmington",
+     "Kaysville",
+     "Layton",
+     "Syracuse",
+     "Woods Cross",
+     "North Salt Lake"
+    ],
+    "Weber": [
+     "Ogden",
+     "Roy",
+     "North Ogden",
+     "South Ogden",
+     "Riverdale",
+     "Washington Terrace"
+    ],
+    "Tooele": [
+     "Tooele",
+     "Grantsville",
+     "Erda",
+     "Lake Point",
+     "Stansbury Park"
+    ]
+   },
+   "timezone": "America/Denver"
+  },
+  "FL": {
+   "source": "Seed list for the storm play (expansion).",
+   "counties": {
+    "Hillsborough": [
+     "Tampa",
+     "Brandon",
+     "Plant City",
+     "Riverview"
+    ],
+    "Pinellas": [
+     "St. Petersburg",
+     "Clearwater",
+     "Largo",
+     "Pinellas Park"
+    ],
+    "Lee": [
+     "Fort Myers",
+     "Cape Coral",
+     "Bonita Springs",
+     "Lehigh Acres"
+    ]
+   },
+   "timezone": "America/New_York"
+  }
+ },
+ "examples": [
+  {
+   "name": "Christy's Diesel Repair (research example)",
+   "decision": "Call first",
+   "recipe": "form_setup_copy",
+   "observed": "Scheduled fleet request form displays instructions about enabling Netlify form handling.",
+   "question": "Who receives a fleet request and how do they know it arrived?",
+   "offer": "Customer-facing copy fix and a delivery check with permission. Delivery remains untested."
+  },
+  {
+   "name": "Freeway Transmissions, SLC branch (research example)",
+   "decision": "Ask",
+   "recipe": "hours_conflict",
+   "observed": "Site lists weekdays 7:30–5:30; a third-party listing for the same address showed 8–5 and a different number.",
+   "question": "Which hours should a driver use for drop-off?",
+   "offer": "Corrections only where needed."
+  },
+  {
+   "name": "Reliable Plumbing (benchmark)",
+   "decision": "Suppress pitch",
+   "recipe": "emergency_not_explicit",
+   "observed": "Explicit 24-hour emergency instructions and separate routine inquiries.",
+   "question": null,
+   "offer": "None: benchmark. Suppress a missing-emergency-contact pitch."
+  },
+  {
+   "name": "RCT Upholstery (benchmark)",
+   "decision": "Benchmark",
+   "recipe": "photo_estimate",
+   "observed": "Directs customers to text a photo for the fastest quote.",
+   "question": null,
+   "offer": "A text route counts even without a calendar widget."
+  }
+ ]
+}
