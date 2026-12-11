@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import './lie.css';
-import { ApiError, Badge, Empty, Field, Table, View, day, get, label, post, useAction, useAsk, useResource, when } from './lib';
-import { CallDialog } from './lie-call';
+import { ApiError, Badge, Empty, Field, Table, View, day, get, label, navigate, post, useAction, useAsk, useResource, when } from './lib';
+import { IntelCard } from './outreach/intel';
 
 // Lead Intelligence Engine (Outreach → Find Leads, Call Queue, Follow-ups,
 // Scoreboard). Calls are manual click-to-call; nothing here dials, texts or
@@ -53,7 +53,7 @@ function FindLeads() {
   );
 }
 
-function SourceNote({ c }: { c: any }) {
+export function SourceNote({ c }: { c: any }) {
   const research = c.providers.find((p: any) => p.key === 'web_research')?.state ?? 'off';
   return (
     <section className="card" aria-labelledby="lie-src">
@@ -70,15 +70,26 @@ function SourceNote({ c }: { c: any }) {
   );
 }
 
-function NewSearch({ c, onRun }: { c: any; onRun: (id: string) => void }) {
+export interface SearchPreset { mode?: string; state?: string; counties?: string[]; signal?: { date: string; description: string; url: string; kind: string } | null; industries?: string[] }
+export function NewSearch({ c, onRun, preset }: { c: any; onRun: (id: string) => void; preset?: SearchPreset }) {
   const states = Object.keys(c.places);
   const [f, setF] = useState(() => ({
-    name: '', mode: 'free_scrape', territoryMode: 'user_selected', state: states[0] ?? 'UT', counties: [] as string[], cities: [] as string[], cityInput: '',
-    industries: [] as string[], problemFilters: [] as string[], file: c.extracts[0]?.file ?? '', target: 300,
+    name: '', mode: preset?.mode ?? 'free_scrape', territoryMode: 'user_selected', state: preset?.state && states.includes(preset.state) ? preset.state : states[0] ?? 'UT', counties: (preset?.counties ?? []) as string[], cities: [] as string[], cityInput: '',
+    industries: (preset?.industries ?? []) as string[], problemFilters: [] as string[], file: c.extracts[0]?.file ?? '', target: 300,
     pages: c.limits_default.pages, pagesPerBusiness: c.limits_default.pages_per_business, perPage: c.limits_default.per_page,
-    sigDate: '', sigDesc: '', sigUrl: '', sigKind: 'weather_warning',
+    sigDate: preset?.signal?.date ?? '', sigDesc: preset?.signal?.description ?? '', sigUrl: preset?.signal?.url ?? '', sigKind: preset?.signal?.kind ?? (preset?.mode === 'growth_signals' ? 'opening' : 'weather_warning'),
   }));
   const set = (p: Partial<typeof f>) => setF({ ...f, ...p });
+  // The Find leads map and method list steer the form without wiping what was typed.
+  const presetKey = JSON.stringify(preset ?? null);
+  useEffect(() => {
+    if (!preset) return;
+    setF((cur) => ({
+      ...cur, mode: preset.mode ?? cur.mode, state: preset.state && states.includes(preset.state) ? preset.state : cur.state, counties: preset.counties ?? cur.counties,
+      industries: preset.industries?.length ? preset.industries : cur.industries,
+      ...(preset.signal ? { sigDate: preset.signal.date, sigDesc: preset.signal.description, sigUrl: preset.signal.url, sigKind: preset.signal.kind } : {}),
+    }));
+  }, [presetKey]); // eslint-disable-line react-hooks/exhaustive-deps
   const toggle = (list: string[], v: string) => (list.includes(v) ? list.filter((x) => x !== v) : [...list, v]);
   const counties: Record<string, string[]> = useMemo(() => c.places[f.state]?.counties ?? {}, [c, f.state]);
   const extract = c.extracts.find((e: any) => e.file === f.file);
@@ -183,6 +194,7 @@ function NewSearch({ c, onRun }: { c: any; onRun: (id: string) => void }) {
 
         <fieldset className="option">
           <legend>Industries ({f.industries.length} chosen)</legend>
+          <div className="row"><button type="button" className="secondary sm" onClick={() => set({ industries: c.industries.map((i: any) => i.key) })}>All industries</button>{f.industries.length ? <button type="button" className="secondary sm" onClick={() => set({ industries: [] })}>Clear</button> : null}</div>
           <div className="lie-industries">
             {c.industries.map((i: any) => (
               <label key={i.key} className={`lie-ind${f.industries.includes(i.key) ? ' on' : ''}`}>
@@ -228,7 +240,7 @@ function NewSearch({ c, onRun }: { c: any; onRun: (id: string) => void }) {
 }
 
 const STAGES = ['raw', 'duplicate', 'held', 'suppressed', 'checked', 'qualified', 'rejected', 'retry'];
-function RunMonitor({ id, onClose }: { id: string; onClose: () => void }) {
+export function RunMonitor({ id, onClose }: { id: string; onClose: () => void }) {
   const [r, reload] = useResource<any>(`/api/lie/runs/${id}`);
   const live = r.state === 'ready' && ['queued', 'running'].includes(r.data.status);
   useEffect(() => {
@@ -264,7 +276,7 @@ function RunMonitor({ id, onClose }: { id: string; onClose: () => void }) {
               {a.node}
               <h3>Qualified leads ({d.qualified.length}{d.qualified.length === 100 ? '+' : ''})</h3>
               <Table empty="None yet." rows={d.qualified} cols={[
-                ['Business', (x) => x.name], ['Town', (x) => x.hq_city ?? '—'], ['Industry', (x) => label(x.industry ?? '—')], ['Why call', (x) => <span className="small">{x.why_call}</span>], ['Status', (x) => <Badge v={x.status} />],
+                ['Business', (x) => <IntelCard opp={x.id} name={x.name} />], ['Town', (x) => x.hq_city ?? '—'], ['Industry', (x) => label(x.industry ?? '—')], ['Why call', (x) => <span className="small">{x.why_call}</span>], ['Status', (x) => <Badge v={x.status} />],
               ]} />
               <p className="small muted">Attribution: {(Array.isArray(d.source_attribution) ? d.source_attribution : []).map((x: any) => typeof x === 'string' ? x : `${x.dataset ?? 'source'}${x.license ? ` (${x.license})` : ''}`).filter((x: string, i: number, all: string[]) => all.indexOf(x) === i).join('; ') || d.source_kind}</p>
             </div>
@@ -275,7 +287,7 @@ function RunMonitor({ id, onClose }: { id: string; onClose: () => void }) {
   );
 }
 
-function RecentRuns({ active, onPick }: { active: string | null; onPick: (id: string) => void }) {
+export function RecentRuns({ active, onPick }: { active: string | null; onPick: (id: string) => void }) {
   const [r, reload] = useResource<any[]>('/api/lie/runs');
   return (
     <section className="card" aria-labelledby="lie-runs">
@@ -291,7 +303,7 @@ function RecentRuns({ active, onPick }: { active: string | null; onPick: (id: st
   );
 }
 
-function ManualProspect() {
+export function ManualProspect() {
   const [f, setF] = useState({ name: '', phone: '', website: '', city: '', state: 'UT', industry: '' });
   const a = useAction();
   return (
@@ -313,19 +325,16 @@ function ManualProspect() {
 }
 
 // ── Call Queue ──────────────────────────────────────────────────────────
-function CallQueue() {
+export function CallQueue() {
   const [r, reload] = useResource<any[]>('/api/lie/queue');
   const [picked, setPicked] = useState<string[]>([]);
   const [size, setSize] = useState(20);
-  const [session, setSession] = useState<string | null>(() => store.get(SESSION_KEY));
-  const [open, setOpen] = useState(false);
+  const [session] = useState<string | null>(() => store.get(SESSION_KEY));
   const a = useAction();
   const start = () => void a.run(async () => {
     const s = await post('/api/lie/sessions', picked.length ? { opportunityIds: picked.slice(0, 30), idempotencyKey: key() } : { size, idempotencyKey: key() });
     store.set(SESSION_KEY, s.id);
-    setSession(s.id);
-    setOpen(true);
-    setPicked([]);
+    navigate(`/app/outreach/call/${s.id}`);
   });
   const toggle = (id: string) => setPicked(picked.includes(id) ? picked.filter((x) => x !== id) : picked.length >= 30 ? picked : [...picked, id]);
   return (
@@ -334,7 +343,7 @@ function CallQueue() {
         <div className="row between">
           <h2 id="lie-q">Call queue</h2>
           <div className="row">
-            {session ? <button type="button" className="secondary" onClick={() => setOpen(true)}>Resume session</button> : null}
+            {session ? <a className="button secondary" href={`/app/outreach/call/${session}`}>Resume session</a> : null}
             <label className="row nowrap small">Session size <input className="lie-num" type="number" min={1} max={30} value={size} onChange={(e) => setSize(Math.max(1, Math.min(30, Number(e.target.value))))} aria-label="Session size" /></label>
             <button type="button" disabled={a.busy || r.state !== 'ready' || !r.data.length} onClick={start}>{picked.length ? `Start dialing ${picked.length} selected` : `Start dialing ${size}`}</button>
           </div>
@@ -344,18 +353,16 @@ function CallQueue() {
         <View r={r} retry={reload}>
           {(rows) => rows.length ? <Table empty="" rows={rows} cols={[
             ['Select', (x) => <input type="checkbox" aria-label={`Select ${x.name}`} checked={picked.includes(x.id)} onChange={() => toggle(x.id)} />],
-            ['Business', (x) => x.name], ['Town', (x) => `${x.hq_city ?? '—'}${x.hq_county ? `, ${x.hq_county}` : ''}`], ['Industry', (x) => label(x.industry ?? '—')],
+            ['Business', (x) => <IntelCard opp={x.id} name={x.name} />], ['Town', (x) => `${x.hq_city ?? '—'}${x.hq_county ? `, ${x.hq_county}` : ''}`], ['Industry', (x) => label(x.industry ?? '—')],
             ['Findings', (x) => x.findings], ['Status', (x) => <Badge v={x.status} />], ['Why call', (x) => <span className="small">{x.why_call}</span>],
           ]} /> : <Empty title="No one to call right now." why="Run Find Leads, or check Follow-ups for callbacks that are due." />}
         </View>
       </section>
-      <Pitches />
-      {open && session ? <CallDialog sessionId={session} onClose={(done) => { setOpen(false); if (done) { store.set(SESSION_KEY, null); setSession(null); } reload(); }} /> : null}
     </div>
   );
 }
 
-function Pitches() {
+export function Pitches() {
   const [r, reload] = useResource<any[]>('/api/lie/pitches');
   const [cat] = useResource<any>('/api/lie/catalog');
   const [edit, setEdit] = useState<string | null>(null);
@@ -418,12 +425,11 @@ export function PitchEditor({ p, offers, onSaved }: { p: any; offers: any[]; onS
 // ── Follow-ups ──────────────────────────────────────────────────────────
 const TZS = ['America/Denver', 'America/Phoenix', 'America/Los_Angeles', 'America/Chicago', 'America/New_York', 'America/Boise', 'Pacific/Honolulu', 'America/Anchorage'];
 export { TZS as LIE_TZS };
-function FollowUps({ role }: { role: string }) {
+export function FollowUps({ role }: { role: string }) {
   const [bucket, setBucket] = useState('all');
   const [caller, setCaller] = useState('');
   const [r, reload] = useResource<any[]>(`/api/lie/follow-ups?bucket=${bucket}${caller ? `&caller=${caller}` : ''}`);
   const [all] = useResource<any[]>(role === 'staff' ? null : '/api/lie/follow-ups?bucket=all');
-  const [show, setShow] = useState<string | null>(null);
   const { ask, node } = useAsk();
   const a = useAction();
   const callers = all.state === 'ready' ? [...new Map(all.data.map((x) => [x.assigned_to, x.assignee_email ?? x.assigned_to])).entries()] : [];
@@ -453,13 +459,13 @@ function FollowUps({ role }: { role: string }) {
       {a.node}
       <View r={r} retry={reload}>
         {(rows) => <Table empty="Nothing in this bucket." rows={rows} cols={[
-          ['Business', (u) => <><strong>{u.name}</strong><br /><span className="small muted">{u.hq_city ?? ''}</span></>],
+          ['Business', (u) => <><IntelCard opp={u.opportunity_id} name={u.name} /><br /><span className="small muted">{u.hq_city ?? ''} · {label(u.opportunity_status)}</span></>],
           ['Due', (u) => <><Badge v={u.bucket} /> {u.due_local}<br /><span className="small muted">You: {u.due_caller_local}</span></>],
           ['Ask for', (u) => u.ask_for ?? '—'], ['Reason', (u) => u.reason],
           ['Last call', (u) => u.last_attempt ? <span className="small">{label(u.last_attempt.outcome)}{u.last_attempt.offer_key ? ` · ${label(u.last_attempt.offer_key)}` : ''}{u.last_attempt.price_quoted_usd ? ` · $${u.last_attempt.price_quoted_usd}` : ''}{u.last_attempt.notes ? ` — ${u.last_attempt.notes}` : ''}</span> : '—'],
           ['Actions', (u) => (
             <div className="stack">
-              <button type="button" onClick={() => setShow(u.opportunity_id)}>Reopen showcase</button>
+              <a className="button" href={`/app/outreach/call/lead/${u.opportunity_id}`}>Reopen showcase</a>
               <button type="button" className="secondary" onClick={() => reschedule(u)}>Reschedule</button>
               {Array.isArray(u.history) && u.history.length > 1 ? (
                 <details><summary className="small">History ({u.history.length})</summary>
@@ -471,13 +477,12 @@ function FollowUps({ role }: { role: string }) {
         ]} />}
       </View>
       {node}
-      {show ? <CallDialog single={show} onClose={() => { setShow(null); reload(); }} /> : null}
     </div>
   );
 }
 
 // ── Scoreboard ──────────────────────────────────────────────────────────
-function Scoreboard({ role }: { role: string }) {
+export function Scoreboard({ role }: { role: string }) {
   const today = new Date();
   const iso = (d: Date) => d.toISOString().slice(0, 10);
   const [f, setF] = useState({ from: iso(new Date(today.getTime() - 30 * 86_400_000)), to: iso(new Date(today.getTime() + 86_400_000)), territory: '', industry: '', mode: '', issue: '', offer: '', pitchVersionId: '', caller: '' });
@@ -535,7 +540,7 @@ export function errText(e: unknown) { return e instanceof ApiError ? e.failure.m
 export { day as lieDay };
 
 /** Booked prospects and where each stands before the meeting and handoff. */
-function PresalesBoard() {
+export function PresalesBoard() {
   const [r, reload] = useResource<any[]>('/api/lie/presales');
   return (
     <section className="card wide" aria-labelledby="lie-pre-h">

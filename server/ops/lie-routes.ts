@@ -8,6 +8,8 @@ import * as calls from './lie-calls';
 import * as booking from './lie-booking';
 import * as pre from './lie-presales';
 import { scoreboard } from './lie-score';
+import * as out from './lie-outreach';
+import * as dem from './lie-demand';
 
 // LIE HTTP routes (/api/lie/*, and the guest questionnaire at /api/lq/*).
 // Validation here, authorization in the modules.
@@ -111,6 +113,32 @@ export function registerLieRoutes(route: Route, db: Db, guestGuard: (req: Fastif
   // Scoreboard
   route('GET', '/api/lie/scoreboard', { query: z.object({ from: z.string().max(40), to: z.string().max(40), territory: z.string().max(100).optional(), industry: z.string().max(40).optional(), mode: z.string().max(30).optional(), issue: z.string().max(40).optional(), offer: z.string().max(40).optional(), pitchVersionId: uuid.optional(), caller: uuid.optional() }) },
     (ctx, { query }) => scoreboard(ctx, query));
+
+  // Outreach workspace (W1, master brief §4–§5)
+  const state = z.string().regex(/^[A-Z]{2}$/);
+  route('GET', '/api/lie/outreach', {}, (ctx) => out.home(ctx));
+  route('GET', '/api/lie/outreach/goal', {}, (ctx) => out.goalProgress(ctx));
+  route('GET', '/api/lie/outreach/channels/:key', { params: z.object({ key: z.enum(out.CHANNELS) }), query: z.object({ days: z.enum(['7', '30', '90']).optional() }) },
+    (ctx, { params, query }) => out.channel(ctx, params.key, Number(query.days ?? 30) as 7 | 30 | 90));
+  route('GET', '/api/lie/coverage', { query: z.object({ state: state.optional(), campaignId: uuid.optional() }) }, (ctx, { query }) => out.coverage(ctx, query));
+  route('GET', '/api/lie/pool', { query: z.object({
+    state: state.optional(), county: text(80).optional(), city: text(80).optional(), industry: z.string().max(40).optional(), status: z.enum(['callable', 'follow_up', 'closed', 'all']).optional(),
+    neighborhoodId: uuid.optional(), campaignId: uuid.optional(), q: text(100).optional(), limit: z.coerce.number().int().min(1).max(200).optional(), offset: z.coerce.number().int().min(0).max(100000).optional(),
+  }).strict() }, (ctx, { query }) => out.pool(ctx, query));
+  route('GET', '/api/lie/neighborhoods', {}, (ctx) => out.listNeighborhoods(ctx));
+  route('POST', '/api/lie/neighborhoods', { body: z.object({ name: text(120).min(1), state: state.nullish(), county: opt(80), city: opt(80), industry: z.string().max(40).nullish(), strategy: opt(500) }).strict() },
+    (ctx, { body }) => out.createNeighborhood(ctx, body));
+  route('PATCH', '/api/lie/neighborhoods/:id', { params: id, body: z.object({ name: text(120).min(1).optional(), strategy: opt(500), archived: z.boolean().optional() }).strict() },
+    (ctx, { params, body }) => out.updateNeighborhood(ctx, params.id, body));
+  route('POST', '/api/lie/neighborhoods/:id/members', { params: id, body: z.object({ businessIds: z.array(uuid).min(1).max(500), fromNeighborhoodId: uuid.nullish(), remove: z.boolean().optional() }).strict() },
+    (ctx, { params, body }) => out.assignNeighborhood(ctx, params.id, body));
+  route('GET', '/api/lie/neighborhoods/:id/queue', { params: id }, (ctx, { params }) => out.neighborhoodQueue(ctx, params.id));
+  route('POST', '/api/lie/opportunities/:id/meeting-booked', { params: id, body: z.object({
+    firstName: text(80).min(1), lastName: text(80).min(1), phone: z.string().max(40), email: z.string().max(254).nullish(), service: z.enum(Object.keys(out.SERVICES) as [keyof typeof out.SERVICES]),
+    startsAt: z.string().max(40), minutes: z.number().int().min(15).max(120), sessionId: uuid.nullish(), idempotencyKey: key, notes: opt(2000),
+  }).strict() }, (ctx, { params, body }) => out.meetingBooked(ctx, params.id, body));
+  route('GET', '/api/lie/demand', { query: z.object({ state }) }, (ctx, { query }) => dem.demand(ctx, query.state));
+  route('POST', '/api/lie/demand/refresh', { body: z.object({ state }).strict() }, (ctx, { body }) => dem.refreshDemand(ctx, body.state));
 
   // Guest questionnaire (scoped token: one form)
   const tok = z.object({ token: z.string().min(20).max(100) });

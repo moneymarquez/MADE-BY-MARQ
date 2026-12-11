@@ -248,7 +248,7 @@ function FindingsPanel({ d, reload }: { d: any; reload: () => void }) {
   );
 }
 
-function PitchPanel({ d, pitches, chosen, setChosen, offer, setOffer }: { d: any; pitches: any[]; chosen: any; setChosen: (v: string) => void; offer: { key: string | null; usd: number | null }; setOffer: (o: { key: string | null; usd: number | null }) => void }) {
+export function PitchPanel({ d, pitches, chosen, setChosen, offer, setOffer }: { d: any; pitches: any[]; chosen: any; setChosen: (v: string) => void; offer: { key: string | null; usd: number | null }; setOffer: (o: { key: string | null; usd: number | null }) => void }) {
   const [editing, setEditing] = useState(false);
   const offers = d.offers as any[];
   return (
@@ -286,7 +286,7 @@ function PitchPanel({ d, pitches, chosen, setChosen, offer, setOffer }: { d: any
 }
 
 /** Fills the script's placeholders from this lead; your own name stays a prompt. */
-const fill = (t: string, d: any) => t.replace(/\{caller\}/g, '[your name]').replace(/\{company\}/g, d.header.company).replace(/\{(finding|observed)\}/g, d.findings[0]?.observed ?? 'one thing you noticed on their site')
+export const fill = (t: string, d: any) => t.replace(/\{caller\}/g, '[your name]').replace(/\{company\}/g, d.header.company).replace(/\{(finding|observed)\}/g, d.findings[0]?.observed ?? 'one thing you noticed on their site')
   .replace(/\{town\}/g, d.header.town ?? 'your area').replace(/\{job\}/g, '[their main job]')
   .replace(/\{signal\}/g, d.opportunity.signal?.description ?? '[the recent event]');
 
@@ -364,7 +364,7 @@ function OutcomeBar({ d, ask, outcome, onSaved, onInterested }: { d: any; ask: R
 
 // ── Interested drawer: intake → booking → questionnaire → presales ──────
 const SERVICES = ['website', 'booking', 'social', 'local_seo', 'advanced_seo', 'campaign', 'ecommerce', 'expansion', 'b2b'];
-function InterestDrawer({ opp, sessionId, onClose }: { opp: string; sessionId: string | null; onClose: () => void }) {
+export function InterestDrawer({ opp, sessionId, onClose }: { opp: string; sessionId: string | null; onClose: () => void }) {
   const [r, reload] = useResource<any>(`/api/lie/opportunities/${opp}`);
   const ref = useRef<HTMLElement>(null);
   useEffect(() => { ref.current?.focus(); }, []);
