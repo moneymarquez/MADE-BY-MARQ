@@ -49,5 +49,5 @@ None. All code is in my own files and folders, migration `0040_*`, and `tests/op
 - **Voice vendor (owner):** D-37 decision, verification (OT-NET-01) and counsel review of recording (OT-LEGAL-02). Until a vendor is approved, test conversations stay scripted and on the fixture.
 - **Live health checks (owner):** set `OPS_FLAG_BACKEND_HTTP_HEALTH=1` in a non-fixture deployment. DNS-rebinding protection beyond the hostname checks is not implemented.
 - **Client Development view (code, not in this task's list):** the files, code and repo activity view from §7 Backend is not built.
-- **Transcript retention (code):** clearing happens when the receptionist is opened, not on a scheduled job.
+- **Transcript retention:** now also cleared on the worker's periodic tick (workstream K, `ws-k.md`).
 - **Canvas (code):** in a narrow column the canvas fits the whole graph, so labels are small. Use Zoom, or the list view.
