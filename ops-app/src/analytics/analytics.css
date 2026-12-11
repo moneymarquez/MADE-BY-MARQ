@@ -88,4 +88,4 @@
 .an-body .table-wrap { overflow-x: visible; }
 .an-body table { width: 100%; }
 .an-body :is(td, th) { overflow-wrap: anywhere; }
-.an-body th { white-space: normal; }
+.an-body th { white-space: normal; overflow-wrap: normal; }

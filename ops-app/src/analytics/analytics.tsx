@@ -133,7 +133,7 @@ function SpeedToLead({ s }: { s: any }) {
       <Bars caption="Median time to first contact by channel" columns={['Channel', 'Median']} empty="No leads created in this period."
         rows={s.byChannel.map((g: any) => ({ label: label(g.channel), value: g.medianSeconds ?? 0, display: duration(g.medianSeconds), note: `${g.contacted} of ${g.leads} contacted` }))} />
       <Table empty="No leads created in this period." rows={s.byChannel} cols={[
-        ['Channel', (g) => label(g.channel)], ['Leads', (g) => g.leads], ['Contacted', (g) => g.contacted], ['Not contacted yet', (g) => g.notContacted],
+        ['Channel', (g) => label(g.channel)], ['Contacted', (g) => `${g.contacted} of ${g.leads}`], ['Not contacted yet', (g) => g.notContacted],
         ['Median', (g) => duration(g.medianSeconds)], ['90th percentile', (g) => duration(g.p90Seconds)], ['Within 5 minutes', (g) => pct(g.within5Minutes)],
       ]} />
     </Panel>
