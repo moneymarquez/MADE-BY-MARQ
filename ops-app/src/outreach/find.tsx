@@ -3,7 +3,8 @@ import { View, label, post, useAction, useResource, when } from '../lib';
 import { ManualProspect, NewSearch, RecentRuns, RunMonitor, SourceNote, lieStore, type SearchPreset } from '../lie';
 import { OIcon } from './icons';
 import { Crumbs, Toggle } from './ui';
-import { STATE_FIPS, USMap, useAtlas, type County, type Status } from './map';
+import { STATE_FIPS, USMap, useAtlas, type County, type MapCircle, type Status } from './map';
+import { CityRadius, type RadiusValue } from './radius';
 import { Locked, useDialing } from './perm';
 
 // Find leads (master brief §4): the three grouped search methods, the
@@ -33,9 +34,13 @@ export default function FindLeadsPage() {
   const [showDemand, setShowDemand] = useState(false);
   const [signal, setSignal] = useState<SearchPreset['signal']>(null);
   const [industries, setIndustries] = useState<string[]>([]);
+  const [cities, setCities] = useState<string[]>([]);
+  const [radius, setRadius] = useState<RadiusValue | null>(null);
+  const [zoom, setZoom] = useState<MapCircle | null>(null);
   const [active, setActive] = useState<string | null>(() => lieStore.get(RUN_KEY));
   const choose = (id: string | null) => { lieStore.set(RUN_KEY, id); setActive(id); };
-  const preset: SearchPreset = { mode, state: focus ?? undefined, counties: selected, signal, industries };
+  const radiusOk = radius && radius.miles >= 0.5 && radius.miles <= 100 && !(radius.lat === 0 && radius.lng === 0) ? radius : null;
+  const preset: SearchPreset = { mode, state: focus ?? undefined, counties: selected, signal, industries, cities, radius: radiusOk };
   const pickMethod = (m: string) => { setMode(m); if (m === 'free_scrape') setSignal(null); document.getElementById('lie-new')?.scrollIntoView({ block: 'start' }); };
   return (
     <div className="or">
@@ -62,7 +67,8 @@ export default function FindLeadsPage() {
           </ul>
           <p className="or-muted small"><a href="/app/outreach/pool">Open the Lead Pool</a> to review, group and call what searches found.</p>
         </section>}
-        <Territory focus={focus} setFocus={(s) => { setFocus(s); setSelected([]); }} selected={selected} setSelected={setSelected} campaignId={campaignId} setCampaignId={setCampaignId}
+        <Territory focus={focus} setFocus={(s) => { setFocus(s); setSelected([]); setCities([]); setRadius(null); setZoom(null); }} selected={selected} setSelected={setSelected} campaignId={campaignId} setCampaignId={setCampaignId}
+          cities={cities} setCities={setCities} radius={radius} setRadius={setRadius} zoom={zoom} setZoom={setZoom}
           showDemand={showDemand} setShowDemand={setShowDemand} canSearch={searches} canRefresh={!dial.limited}
           applyEvent={(e, names) => { setMode('high_demand'); setSignal({ date: (e.starts_at ?? e.fetched_at).slice(0, 10), description: e.headline, url: e.source_url, kind: 'weather_warning' }); setIndustries(e.industries); setSelected(names); document.getElementById('lie-new')?.scrollIntoView({ block: 'start' }); }} />
       </div>
@@ -82,8 +88,9 @@ export default function FindLeadsPage() {
   );
 }
 
-function Territory({ focus, setFocus, selected, setSelected, campaignId, setCampaignId, showDemand, setShowDemand, applyEvent, canSearch, canRefresh }: {
+function Territory({ focus, setFocus, selected, setSelected, campaignId, setCampaignId, showDemand, setShowDemand, applyEvent, canSearch, canRefresh, cities, setCities, radius, setRadius, zoom, setZoom }: {
   focus: string | null; setFocus: (s: string | null) => void; selected: string[]; setSelected: (s: string[]) => void; campaignId: string; setCampaignId: (s: string) => void;
+  cities: string[]; setCities: (c: string[]) => void; radius: RadiusValue | null; setRadius: (r: RadiusValue | null) => void; zoom: MapCircle | null; setZoom: (z: MapCircle | null) => void;
   showDemand: boolean; setShowDemand: (v: boolean) => void; applyEvent: (e: any, countyNames: string[]) => void; canSearch: boolean; canRefresh: boolean;
 }) {
   const atlas = useAtlas();
@@ -91,6 +98,10 @@ function Territory({ focus, setFocus, selected, setSelected, campaignId, setCamp
   const [cov] = useResource<any>(focus ? `/api/lie/coverage?state=${focus}${campaignId ? `&campaignId=${campaignId}` : ''}` : null);
   const [dem, reloadDem] = useResource<any>(focus && showDemand ? `/api/lie/demand?state=${focus}` : null);
   const [q, setQ] = useState('');
+  const [picking, setPicking] = useState(false);
+  const [places] = useResource<any>(focus ? `/api/lie/places?state=${focus}&limit=2000` : null);
+  const placeData = places.state === 'ready' ? places.data : null;
+  const points = useMemo(() => (placeData?.places ?? []).filter((p: any) => p.lat !== null).map((p: any) => ({ name: p.name, lat: p.lat, lng: p.lng })), [placeData]);
   const a = useAction();
   const stateStatus = useMemo(() => Object.fromEntries((us.state === 'ready' ? us.data.states : []).map((s: any) => [s.state, s.status as Status])), [us]);
   const countyStatus = useMemo(() => Object.fromEntries((cov.state === 'ready' ? cov.data.counties : []).map((c: any) => [c.county, c.status as Status])), [cov]);
@@ -123,8 +134,11 @@ function Territory({ focus, setFocus, selected, setSelected, campaignId, setCamp
       </form>
       {a.node}
       {atlas === 'error' ? <p className="note warn">The map could not load. Use the state and county fields instead.</p> : !ready ? <p className="or-muted">Loading the map…</p> : (
-        <USMap atlas={ready} focus={focus} onFocus={(s) => setFocus(s)} stateStatus={stateStatus} countyStatus={countyStatus} selected={selected} onToggle={toggle} demand={demand} />
+        <USMap atlas={ready} focus={focus} onFocus={(s) => setFocus(s)} stateStatus={stateStatus} countyStatus={countyStatus} selected={selected} onToggle={toggle} demand={demand}
+          points={points} circle={radius && !(radius.lat === 0 && radius.lng === 0) ? radius : null} zoom={focus ? zoom : null}
+          onPick={picking ? (lat, lng) => { setRadius({ lat, lng, miles: radius?.miles ?? 10, label: null }); setPicking(false); } : undefined} />
       )}
+      {zoom && focus ? <button type="button" className="secondary sm" onClick={() => setZoom(null)}>Show all of {focus}</button> : null}
       <ul className="or-legend" aria-label="Coverage colors">
         <li><span className="sw untouched" /> Untouched</li><li><span className="sw working" /> Researching or working</li><li><span className="sw worked" /> Worked for this campaign</li>
         {showDemand ? <li><span className="sw demand" /> Demand event</li> : null}
@@ -133,6 +147,7 @@ function Territory({ focus, setFocus, selected, setSelected, campaignId, setCamp
       {focus ? (
         <>
           <p className="small"><strong>Selected in {focus}:</strong> {selected.length ? selected.map((s) => `${s} County`).join(', ') : 'whole state (no county selected)'}{selected.length ? <> · <button type="button" className="link" onClick={() => setSelected([])}>Clear</button></> : null}</p>
+          {canSearch ? <CityRadius focus={focus} places={placeData} cities={cities} setCities={setCities} radius={radius} setRadius={setRadius} picking={picking} setPicking={setPicking} setZoom={setZoom} /> : null}
           <details className="or-countylist">
             <summary>Counties in {focus} ({counties.length})</summary>
             <div className="or-checks">{counties.map((c) => <label key={c.fips}><input type="checkbox" checked={selected.includes(c.name)} onChange={() => toggle(c)} /> {c.name} <span className="or-muted small">{label(countyStatus[c.name] ?? 'untouched')}</span></label>)}</div>

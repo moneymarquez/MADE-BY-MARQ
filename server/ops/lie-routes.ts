@@ -11,6 +11,7 @@ import { scoreboard } from './lie-score';
 import * as out from './lie-outreach';
 import * as dem from './lie-demand';
 import { lie } from './lie-model';
+import { withRadiusCounties } from './places';
 import { dial, dialBusiness, dialCampaign, dialFollowUp, dialLead, dialNeighborhoodMembers, dialNewNeighborhood, dialNewSearch, dialQuestionnaire } from './lie-dialing';
 
 // LIE HTTP routes (/api/lie/*, and the guest questionnaire at /api/lq/*).
@@ -40,7 +41,9 @@ export function registerLieRoutes(route: Route, db: Db, guestGuard: (req: Fastif
     name: text(200).min(1), mode: z.enum(disc.MODES), territoryMode: z.enum(['user_selected', 'agent_recommended']), state: z.string().regex(/^[A-Z]{2}$/),
     counties: strs(20), cities: strs(200), industries: strs(30, 40).min(1), problemFilters: strs(15, 40), forClientId: uuid.nullish(),
     signal: z.object({ date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), description: text(500).min(1), source_url: z.string().url().max(500), kind: z.enum(['weather_warning', 'documented_impact', 'opening', 'expansion', 'new_service']) }).nullish(),
-  }).strict() }, async (ctx, { body }) => { await dialNewSearch(ctx, body); return disc.createCampaign(ctx, body); });
+    // MB-4.10 radius search (miles around a point); counties it touches are checked like chosen counties.
+    radius: z.object({ lat: z.number().min(-90).max(90), lng: z.number().min(-180).max(180), miles: z.number().min(0.5).max(100), label: opt(120) }).strict().nullish(),
+  }).strict() }, async (ctx, { body }) => { const b = withRadiusCounties(body); await dialNewSearch(ctx, b); return disc.createCampaign(ctx, b); });
   route('GET', '/api/lie/territory', { query: z.object({ state: z.string().regex(/^[A-Z]{2}$/), industries: z.string().max(400).optional() }) },
     async (ctx, { query }) => { await dial(ctx, 'business_intelligence'); return disc.recommendTerritory(ctx, { state: query.state, industries: query.industries ? query.industries.split(',') : [] }); });
   route('GET', '/api/lie/runs', { query: z.object({ campaignId: uuid.optional() }) }, async (ctx, { query }) => { await dial(ctx, 'create_lead_searches'); return disc.listRuns(ctx, query.campaignId); });

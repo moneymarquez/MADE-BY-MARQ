@@ -90,7 +90,8 @@ describeDb('Outreach workspace', () => {
     expect(w.rows[0].business_name).toBe('Acme Roofing');
     const r = ok(await owner.get('/api/lie/outreach/channels/referrals'));
     expect(r.metrics.find((m: any) => m.key === 'referrals').value).toBe(1);
-    expect(r.metrics.find((m: any) => m.key === 'commissions').value).toBeNull();
+    // Run 2 WS-I: partners are tracked now (commissions are owner-only on the Referrals panel).
+    expect(r.metrics.find((m: any) => m.key === 'partners').value).toBe(0);
     const rec2 = ok(await owner.get('/api/lie/outreach/channels/recruitment?days=90'));
     expect(rec2.metrics.find((m: any) => m.key === 'review').value).toBe(0);
     const bp = ok(await owner.get('/api/lie/outreach/channels/business_prospecting'));

@@ -6,10 +6,11 @@ import { conflict, invalid, notFound } from './errors';
 import * as an from './analytics';
 import { periodView, requireRoleAudited, resolvePeriod, type Period, type PeriodQuery } from './analytics-period';
 import {
-  allocateOverhead, figure, funnelBy, funnelCounts, funnelRates, growthScore, metricProgress, rate, recommendations, speedToLead, splitByWeights,
+  allocateOverhead, figure, funnelBy, funnelCounts, funnelRates, growthScore, metricProgress, outsideHours, rate, recommendations, speedToLead, splitByWeights,
   GROWTH_DIMENSIONS, GROWTH_WEIGHTS, type GrowthDimension,
 } from './analytics-calc';
 import { cashCollected, expensesIn, recognizedByClient, reportLivemode, soldByService } from './billing-finance';
+import { commissionsInPeriod } from './people-money';
 
 // Analytics v2 (master brief §11): four sections, each from real rows with
 // stated denominators, periods and time zone. Definitions and their
@@ -76,10 +77,15 @@ export async function agency(ctx: Ctx, pq: PeriodQuery) {
       `select sum(amount_minor)::bigint s from ops.expenses where organization_id=$1 and allocation='acquisition' and voided_at is null and not client_ad_funds and incurred_on >= $2::date and incurred_on < $3::date`,
       [m.organizationId, p.fromDate, p.toExclusiveDate]))?.s) || null;
   }
+  // Run 2 (WS-I): CAC = (acquisition spend + commission earned in the
+  // period by partners and credited team members) ÷ new paying clients,
+  // shown only when at least one input is recorded.
+  const commissions = owner ? await commissionsInPeriod(ctx, m.organizationId, p) : null;
+  const acquisitionCost = acquisitionSpend === null && !commissions?.totalMinor ? null : (acquisitionSpend ?? 0) + (commissions?.totalMinor ?? 0);
   const cac = !owner ? figure(null, 'Owner only: customer acquisition cost is built from expenses.')
-    : acquisitionSpend === null ? figure(null, 'No acquisition spend is recorded for this period (Billing → Expenses).')
+    : acquisitionCost === null ? figure(null, 'No acquisition spend (Billing → Expenses) or earned commission (Outreach → Referrals) is recorded for this period.')
       : newClients === 0 ? figure(null, 'No new paying client in this period, so there is nothing to divide the spend by.')
-        : figure(Math.round(acquisitionSpend / newClients));
+        : figure(Math.round(acquisitionCost / newClients));
   const speed = speedToLead(await leadTimings(ctx, m.organizationId, p));
   return {
     ...head(p),
@@ -91,7 +97,7 @@ export async function agency(ctx: Ctx, pq: PeriodQuery) {
       industry: byIndustry, territory: funnelBy(rows, (r) => r.territory), pitch: byPitch, person: funnelBy(rows, (r) => r.person), service: funnelBy(rows, (r) => r.service),
     },
     channels: sources.map((s) => ({ ...s, conversion: rate(s.converted, s.leads, 'leads received') })),
-    revenue: { reportedMode: live ? 'live' : 'test', collected: cash, newPayingClients: newClients, acquisitionSpendMinor: owner ? acquisitionSpend : null, cac },
+    revenue: { reportedMode: live ? 'live' : 'test', collected: cash, newPayingClients: newClients, acquisitionSpendMinor: owner ? acquisitionSpend : null, commissionsMinor: owner ? commissions?.totalMinor ?? null : null, cac },
     recommendations: recommendations({ counts, byIndustry, byPitch, acquisitionSpendRecorded: owner ? acquisitionSpend !== null : true }),
     caution: 'Small or mixed cohorts do not show which script, offer or person caused a result.',
     speedToLead: { ...speed, timezone: p.timezone },
@@ -108,12 +114,23 @@ export async function agency(ctx: Ctx, pq: PeriodQuery) {
  *  (document, calendar link, questionnaire link, outreach), or a LIE call
  *  attempt on the lead's company or on the prospect itself. */
 async function leadTimings(ctx: Ctx, orgId: string, p: Period) {
-  return many<{ channel: string | null; createdAt: Date; firstAttemptAt: Date | null }>(ctx.db,
+  // Run 2 (WS-I) adds the other speed-to-lead stages: in CRM (row created),
+  // in-app notification sent (ops.lead_notifications), booking (first
+  // appointment on the lead's engagement, or a saved LIE booking) and the
+  // qualification outcome (WhatsApp qualification or the lead's own status).
+  const rows = await many<{ channel: string | null; createdAt: Date; firstAttemptAt: Date | null; inCrmAt: Date | null; notifiedAt: Date | null; bookedAt: Date | null; quality: 'qualified' | 'disqualified' | 'unknown' | null }>(ctx.db,
     `with k as (
-       select l.id, l.client_id, coalesce(a.channel, l.source) channel, l.received_at created_at
+       select l.id, l.client_id, l.engagement_id, l.status, coalesce(a.channel, l.source) channel, l.received_at created_at, l.created_at in_crm_at
          from ops.leads l left join ops.attributions a on a.lead_id=l.id and a.first_touch
         where l.organization_id=$1 and l.status <> 'duplicate' and not l.is_demo and l.received_at >= $2 and l.received_at < $3)
-     select k.channel, k.created_at "createdAt", least(
+     select k.channel, k.created_at "createdAt", k.in_crm_at "inCrmAt",
+         (select min(n.created_at) from ops.lead_notifications n where n.organization_id=$1 and n.lead_id=k.id) "notifiedAt",
+         (select min(ap.created_at) from ops.appointments ap where k.engagement_id is not null and ap.organization_id=$1 and ap.engagement_id=k.engagement_id
+            and ap.status in ('reserved','confirmed','completed') and ap.created_at >= k.created_at) "bookedAt",
+         case when k.status='converted' or exists (select 1 from ops.lead_qualifications q where q.organization_id=$1 and q.lead_id=k.id and q.state in ('booked','handed_off')) then 'qualified'
+              when k.status='disqualified' or exists (select 1 from ops.lead_qualifications q where q.organization_id=$1 and q.lead_id=k.id and q.state='opted_out') then 'disqualified'
+              else 'unknown' end quality,
+         least(
          (select min(x.attempted_at) from ops.lead_contact_attempts x where x.organization_id=$1 and x.lead_id=k.id and x.attempted_at >= k.created_at),
          (select min(coalesce(d.sent_at, d.queued_at)) from ops.deliveries d
            where k.client_id is not null and d.organization_id=$1 and d.client_id=k.client_id and d.kind in ('document','calendar_link','questionnaire_link','outreach')
@@ -123,9 +140,14 @@ async function leadTimings(ctx: Ctx, orgId: string, p: Period) {
            where k.client_id is not null and c.organization_id=$1 and o.client_id=k.client_id and c.created_at >= k.created_at)) "firstAttemptAt"
        from k
      union all
-     select 'lie_prospecting', o.created_at, (select min(c.created_at) from ops.lie_call_attempts c where c.organization_id=$1 and c.opportunity_id=o.id and c.created_at >= o.created_at)
+     select 'lie_prospecting', o.created_at, o.created_at, null,
+            (select min(bk.created_at) from ops.lie_bookings bk where bk.organization_id=$1 and bk.opportunity_id=o.id and bk.save_status <> 'failed'),
+            null,
+            (select min(c.created_at) from ops.lie_call_attempts c where c.organization_id=$1 and c.opportunity_id=o.id and c.created_at >= o.created_at)
        from ops.lie_opportunities o where o.organization_id=$1 and o.created_at >= $2 and o.created_at < $3
      limit 50000`, [orgId, p.from, p.to]);
+  const hours = ctx.cfg.scheduling;
+  return rows.map((r) => ({ ...r, afterHours: r.channel === 'lie_prospecting' ? false : outsideHours(r.createdAt, hours) }));
 }
 
 // ── Client growth ───────────────────────────────────────────────────────

@@ -5,6 +5,7 @@ import { View, useResource } from '../lib';
 import { Academy, AuditLog, SystemStatus, TeamAdmin, type TeamMe } from './legacy';
 import { OnboardingTab, MyOnboarding } from './Onboarding';
 import { PeopleTab } from './People';
+import { CompensationPanel } from './Compensation';
 import { Pill } from './ui';
 import { AssignmentSwitches, BudgetsPanel, RunsPanel } from './Runtime';
 import { EvaluationLoopPanel, KnowledgePanel, TrainingPerformancePanel } from './AcademyLoop';
@@ -36,7 +37,7 @@ export function TeamSection({ rest, me, refresh }: { rest: string[]; me: TeamMe;
       <nav className="tm-tabs" aria-label="Team sections">
         {tabs.map((t) => <a key={t.key} href={`/app/team${t.key ? `/${t.key}` : ''}`} aria-current={tab?.key === t.key ? 'page' : undefined}>{t.title}</a>)}
       </nav>
-      {tab === null ? <Compensation /> : null}
+      {tab === null ? <Compensation id={me.membership!.id} /> : null}
       {tab?.key === '' ? <>
         <PeopleTab me={me} refresh={refresh} />
         {role !== 'staff' ? <TeamAdmin owner={role === 'owner'} /> : null}
@@ -78,11 +79,12 @@ function AiWorkforce({ owner }: { owner: boolean }) {
   );
 }
 
-function Compensation() {
+function Compensation({ id }: { id: string }) {
   return (
     <section className="tm-card" aria-labelledby="tm-comp-h">
       <h2 id="tm-comp-h">My compensation</h2>
-      <p className="tm-sub">Not available yet. Your agreed pay is in the agreement you signed in DocuSeal; this app does not store compensation yet. Ask the owner if anything is unclear.</p>
+      <p className="tm-sub">Your plan as the owner recorded it, and commission earned from payments by clients credited to you. Your signed agreement still governs; ask the owner if anything differs.</p>
+      <CompensationPanel membershipId={id} idPrefix="my-comp" />
     </section>
   );
 }

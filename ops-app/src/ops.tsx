@@ -36,6 +36,7 @@ import { StudioSection } from './studio/studio';
 import { ProjectMap } from './studio/map';
 import { LIE_TABS, LieOrigin, LieTab, isLieTab } from './lie';
 import { OutreachSection, isOutreachRoute } from './outreach';
+import { LeadSpeed } from './lead-speed';
 import { PortalAuthoring } from './portal-authoring';
 import { CalendarPage } from './ui/calendar';
 
@@ -462,6 +463,7 @@ function Leads({ go, role }: { go: (r: string) => void; role: string }) {
             ['Source', (l) => SOURCE_LABEL[l.first_source ?? l.source] ?? l.first_source ?? l.source],
             ['Status', (l) => <><Badge v={l.status} />{l.suppressed ? <> <Badge v="suppressed" /></> : null}{l.whatsapp_consent ? <> <span className="badge" title="Ticked the WhatsApp consent box">WhatsApp OK</span></> : null}</>],
             ['Received', (l) => day(l.received_at)],
+            ['Speed to lead', (l) => <LeadSpeed lead={l} role={role} />],
             ['Action', (l) => l.status === 'new' || l.status === 'reviewing' ? (
               <div className="row">
                 <button type="button" disabled={a.busy} onClick={() => void a.run(async () => { const c = await post(`/api/leads/${l.id}/convert`, {}); go(`/outreach/client/${c.clientId}`); })}>Convert</button>

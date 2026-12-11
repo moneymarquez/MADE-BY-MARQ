@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type MouseEvent } from 'react';
 import { feature } from 'topojson-client';
 import { geoAlbersUsa, geoPath } from 'd3-geo';
 import type { Feature, Geometry } from 'geojson';
@@ -12,6 +12,8 @@ import type { Feature, Geometry } from 'geojson';
 
 type Topo = { objects: { states: unknown; counties: unknown } } & Record<string, unknown>;
 let atlas: Promise<Topo> | null = null;
+/** The one projection every layer uses (states, counties, cities, radius). */
+export const projection = () => geoAlbersUsa().scale(1300).translate([487.5, 305]);
 export const loadAtlas = () => (atlas ??= import('us-atlas/counties-10m.json').then((m) => (m.default ?? m) as unknown as Topo));
 
 export const STATE_FIPS: Record<string, string> = {
@@ -29,8 +31,7 @@ export function useAtlas(): Atlas | null | 'error' {
   useEffect(() => {
     let live = true;
     loadAtlas().then((topo) => {
-      const projection = geoAlbersUsa().scale(1300).translate([487.5, 305]);
-      const path = geoPath(projection);
+      const path = geoPath(projection());
       const fc = (o: unknown) => (feature(topo as never, o as never) as unknown as { features: Array<Feature<Geometry, { name: string }> & { id: string }> }).features;
       const states = fc(topo.objects.states).filter((f) => ABBR[f.id]).map((f) => ({ fips: f.id, abbr: ABBR[f.id], name: f.properties.name, d: path(f) ?? '', bounds: path.bounds(f) as [[number, number], [number, number]] }));
       const counties = fc(topo.objects.counties).filter((f) => ABBR[f.id.slice(0, 2)]).map((f) => ({ fips: f.id, name: f.properties.name, state: ABBR[f.id.slice(0, 2)], d: path(f) ?? '' }));
@@ -42,16 +43,48 @@ export function useAtlas(): Atlas | null | 'error' {
 }
 
 export type Status = 'untouched' | 'working' | 'worked';
-export function USMap({ atlas, focus, onFocus, stateStatus, countyStatus, selected, onToggle, demand }: {
+export interface MapPoint { name: string; lat: number; lng: number }
+export interface MapCircle { lat: number; lng: number; miles: number }
+
+/** Screen pixels per mile at a point (the projection is not uniform). */
+function pxPerMile(lat: number, lng: number): number {
+  const p = projection();
+  const a = p([lng, lat]), b = p([lng, lat + 1 / 69]);
+  return a && b ? Math.hypot(b[0] - a[0], b[1] - a[1]) : 0;
+}
+
+export function USMap({ atlas, focus, onFocus, stateStatus, countyStatus, selected, onToggle, demand, points = [], circle = null, zoom = null, onPick }: {
   atlas: Atlas; focus: string | null; onFocus: (abbr: string | null) => void;
   stateStatus: Record<string, Status>; countyStatus: Record<string, Status>; selected: string[]; onToggle: (c: County) => void; demand: Set<string>;
+  /** City markers (places with coordinates) when a state is open. */
+  points?: MapPoint[];
+  /** Radius search circle. */
+  circle?: MapCircle | null;
+  /** City-level zoom: a point and how many miles around it to show. */
+  zoom?: MapCircle | null;
+  /** Pick-a-point mode for the radius centre: clicks set the point instead of selecting counties. */
+  onPick?: (lat: number, lng: number) => void;
 }) {
+  const ref = useRef<SVGSVGElement>(null);
   const st = focus ? atlas.states.find((s) => s.abbr === focus) : null;
   const counties = useMemo(() => (focus ? atlas.counties.filter((c) => c.state === focus) : []), [atlas, focus]);
-  const view = st ? (() => { const [[x0, y0], [x1, y1]] = st.bounds; const pad = Math.max(x1 - x0, y1 - y0) * 0.06; return `${x0 - pad} ${y0 - pad} ${x1 - x0 + 2 * pad} ${y1 - y0 + 2 * pad}`; })() : '0 0 975 610';
-  const stroke = st ? Math.max((st.bounds[1][0] - st.bounds[0][0]) / 500, 0.15) : 0.6;
+  const proj = useMemo(() => projection(), []);
+  const zc = zoom ? proj([zoom.lng, zoom.lat]) : null;
+  const view = zc && zoom ? (() => { const half = Math.max(zoom.miles, 8) * 1.3 * pxPerMile(zoom.lat, zoom.lng); return `${zc[0] - half} ${zc[1] - half} ${2 * half} ${2 * half}`; })()
+    : st ? (() => { const [[x0, y0], [x1, y1]] = st.bounds; const pad = Math.max(x1 - x0, y1 - y0) * 0.06; return `${x0 - pad} ${y0 - pad} ${x1 - x0 + 2 * pad} ${y1 - y0 + 2 * pad}`; })() : '0 0 975 610';
+  const stroke = zc && zoom ? Math.max(zoom.miles, 8) * pxPerMile(zoom.lat, zoom.lng) / 300 : st ? Math.max((st.bounds[1][0] - st.bounds[0][0]) / 500, 0.15) : 0.6;
+  const cc = circle ? proj([circle.lng, circle.lat]) : null;
+  const pick = (e: MouseEvent<SVGSVGElement>) => {
+    if (!onPick || !ref.current) return;
+    const m = ref.current.getScreenCTM();
+    if (!m) return;
+    const pt = new DOMPoint(e.clientX, e.clientY).matrixTransform(m.inverse());
+    const ll = proj.invert?.([pt.x, pt.y]);
+    if (ll) onPick(Math.round(ll[1] * 1e4) / 1e4, Math.round(ll[0] * 1e4) / 1e4);
+  };
   return (
-    <svg className="or-map" viewBox={view} role="img" aria-label={st ? `Map of ${st.name} counties with campaign coverage` : 'Map of the United States with campaign coverage by state'}>
+    <svg ref={ref} className={`or-map${onPick ? ' picking' : ''}`} viewBox={view} role="img" onClick={onPick ? pick : undefined}
+      aria-label={zoom ? `Map zoomed to ${Math.round(zoom.miles)} miles around ${zoom.lat}, ${zoom.lng}` : st ? `Map of ${st.name} counties with campaign coverage` : 'Map of the United States with campaign coverage by state'}>
       <defs>
         <pattern id="or-hatch" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
           <line x1="0" y1="0" x2="0" y2="6" stroke="#1f4e99" strokeWidth={st ? stroke * 3 : 1.5} />
@@ -62,14 +95,17 @@ export function USMap({ atlas, focus, onFocus, stateStatus, countyStatus, select
       )) : (
         <>
           {counties.map((c) => (
-            <path key={c.fips} d={c.d} className={`ct ${countyStatus[c.name] ?? 'untouched'}${selected.includes(c.name) ? ' sel' : ''}`} strokeWidth={selected.includes(c.name) ? stroke * 4 : stroke} onClick={() => onToggle(c)}>
+            <path key={c.fips} d={c.d} className={`ct ${countyStatus[c.name] ?? 'untouched'}${selected.includes(c.name) ? ' sel' : ''}`} strokeWidth={selected.includes(c.name) ? stroke * 4 : stroke} onClick={onPick ? undefined : () => onToggle(c)}>
               <title>{`${c.name} County: ${countyStatus[c.name] ?? 'untouched'}${selected.includes(c.name) ? ', selected' : ''}`}</title>
             </path>
           ))}
           {counties.filter((c) => demand.has(c.fips)).map((c) => <path key={`d${c.fips}`} d={c.d} fill="url(#or-hatch)" className="demand" pointerEvents="none" />)}
           <path d={st.d} className="st-outline" strokeWidth={stroke * 2.5} pointerEvents="none" />
+          {points.map((p) => { const xy = proj([p.lng, p.lat]); return xy ? <circle key={`${p.name}${p.lat}`} className="city" cx={xy[0]} cy={xy[1]} r={stroke * 2.2} pointerEvents="none"><title>{p.name}</title></circle> : null; })}
         </>
       )}
+      {cc && circle ? <circle className="radius" cx={cc[0]} cy={cc[1]} r={circle.miles * pxPerMile(circle.lat, circle.lng)} strokeWidth={stroke * 2} pointerEvents="none" /> : null}
+      {cc ? <circle className="radius-c" cx={cc[0]} cy={cc[1]} r={stroke * 3} pointerEvents="none" /> : null}
     </svg>
   );
 }
