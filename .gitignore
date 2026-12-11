@@ -8,4 +8,5 @@ dist
 .dev.vars
 dist-server
 dist-ops
+dist-preview
 test-results

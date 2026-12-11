@@ -79,7 +79,7 @@ Open PRs at this snapshot: none, apart from the DEV-054 draft PR for #22.
 |---|---|---|---|---|---|
 | 1 | Mobile shell fixes | DEV-100 | merged (unverified) #38 | none | UI |
 | 2 | Empty states + New Project from client | DEV-101 | merged (unverified) #39 | none (merge after #38; only PROGRESS conflicts) | UI |
-| 3 | Design previews → redesign | DEV-110, then DEV-111 → DEV-112 → DEV-113/114 | DEV-110 merged #40. DEV-111 onward waits for your visual approval (OT-DESIGN-02). | DEV-112 needs D-24 (decided) and D-25 | UI |
+| 3 | Design previews → redesign | DEV-110, DEV-115, then DEV-111 → DEV-112 → DEV-113/114 | DEV-110 merged #40. The owner's Dec 11 final design supersedes the DEV-110 visuals; DEV-115 builds it at `/app/home`. Rolling it out to the rest of the CRM waits for OT-DESIGN-03. | DEV-112 needs D-24 (decided) and D-25 | UI |
 | 4 | Universal diagnostic + adaptive discovery | DEV-125, then DEV-126 | merged (unverified): DEV-125 #41, DEV-126 #43 | DEV-126 needs DEV-125's tables; D-36 (built as the recommendation) | Data |
 | 5 | Service Catalog | DEV-130 schema, DEV-131 UI | Schema and API merged (#44). Task Desk merged (#46): 137 field-guide workflows importable as drafts, plus one run model for all three modes. Seed waits for OT-BRIEF-01. | The **schema** can start now; the **seed** needs OT-BRIEF-01; prices need D-28. DEV-131 also needs DEV-111. | Data |
 | 6 | AI Automation Module Registry | DEV-160, DEV-161 | Schema, API, connectors and installations merged (#44); reusable client connectors (#45) and connector approvals (#49) merged | Schema can start now; seed needs OT-BRIEF-01 | Data |
@@ -132,8 +132,9 @@ New owner tasks: OT-FG-01, OT-ACAD-01 and OT-CONN-01. Decisions: D-38, D-39 and 
 | DEV-100 | Mobile shell hotfix | P0 | none | none | merged (unverified) #38 |
 | DEV-101 | Projects empty state + New Project from client | P0 | none | none | merged (unverified) #39 |
 | DEV-110 | Design previews (drawer, sheets, Scaling Map, Explain, catalog) | P1 | none | D-25, D-31, D-34 (D-24 decided) | merged #40 (previews only) |
-| DEV-111 | Tokens and UI kit | P1 | DEV-100, DEV-110 + visual approval | none | proposed |
-| DEV-112 | Hamburger drawer shell | P1 | DEV-111 | D-24 **decided**, D-25 | proposed |
+| DEV-115 | Approved home dashboard at `/app/home` (Dec 11 final design) + global AI workspace | P0 | none | OT-DESIGN-03 (approve the working preview) | draft PR (this branch) |
+| DEV-111 | Tokens and UI kit | P1 | DEV-100, DEV-110 + visual approval | none | partly done in DEV-115 (`home.css` tokens); rest waits for OT-DESIGN-03 |
+| DEV-112 | Hamburger drawer shell | P1 | DEV-111 | D-24 **decided**, D-25 (see DEV-115: the Dec 11 design puts all navigation in the menu on every width) | proposed; the `/app/home` shell is the model |
 | DEV-113 | Overview, Onboarding, Projects restyle | P2 | DEV-111 | none | proposed |
 | DEV-114 | Outreach, Team, Analytics, auth, portal restyle | P2 | DEV-111 | none | proposed |
 | DEV-120 | Scaling Map v1 | P1 | DEV-111 (soft) | none | merged (unverified) #42 |

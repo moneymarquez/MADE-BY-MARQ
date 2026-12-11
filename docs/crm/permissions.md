@@ -173,6 +173,13 @@ Human and agent identities are separate tables and separate principal kinds; aud
 | | Client map (`GET /api/clients/:id/scaling-map`): journey, gates, blockers, milestones, approvals (read-only) | ✓ | ✓ | scoped (404 otherwise) | scalingmap, browser |
 | Analytics | Funnel, sources, latency, billing, agents, operations | ✓ | ✓ | — | lifecycle (E02), browser |
 | | Replay a dead-lettered job | ✓ | — | — | outbox-crm |
+| Home (`/app/home`, Dec 11 design) | Dashboard (`GET /api/dashboard`): active clients, calls due, attention, workforce, activity, schedule, projects | ✓ | ✓ | scoped (their companies; only their own finished tasks in activity) | dashboard, browser-home |
+| | New leads and revenue month to date on the dashboard | ✓ | ✓ | — (shown as "—" with a reason) | dashboard, browser-home |
+| | Set their own daily cold-call goal (`PUT /api/dashboard/settings`, 1–200, default 20) | ✓ | ✓ | ✓ (their own only) | dashboard, browser-home |
+| AI workspace | List agents, the orchestrator's state and their conversations (`GET /api/ai/workspace`) | ✓ | ✓ | scoped (conversations they take part in, and project conversations for companies they can access) | ai-workspace |
+| | Start a direct, orchestrator, group or project conversation; post a message (`POST /api/ai/threads`, `…/messages`). Bodies never take an author, provider or model; agents do not reply to chat | ✓ | ✓ | scoped | ai-workspace |
+| | Delegate a Task Desk task to an agent in the conversation (`POST /api/ai/threads/:id/delegate`; runs `runAgentTask` with every existing gate: flag, status, budget, assignment, certification, approval) | ✓ | ✓ | — (403) | ai-workspace |
+| | Accept or reject an agent's output, once (`POST /api/ai/messages/:id/review`) | ✓ | ✓ | — (403) | ai-workspace |
 
 Client portal actions (accept the proposal version shown, by its hash, and for a proposal with options the one option picked, DEV-132; submit onboarding items and files; download published files) are scoped to the client's own company. Another client's ids return 404 (`lifecycle` test "portal is isolated to its own company").
 
