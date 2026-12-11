@@ -692,7 +692,7 @@ function AttemptView({ id, onDone }: { id: string; onDone: () => void }) {
               {at.auto_checks.length ? <ul className="stack">{at.auto_checks.map((c: any) => <li key={c.key}>{c.passed ? 'Passed' : 'Failed'}: {c.detail}</li>)}</ul> : null}
               <h4>Verification</h4>
               {d.canVerify ? (
-                <form className="stack" onSubmit={(e) => { e.preventDefault(); const verdicts = d.practical.pass_criteria.map((c: any) => ({ key: c.key, passed: vd[c.key]?.passed ?? false, note: vd[c.key]?.note || null })); void a.run(async () => { const x = await post<{ result: string }>(`/api/academy/attempts/${id}/verify`, { verdicts }); done(); return x; }, (x) => (x.result === 'pass' ? 'Verified: passed.' : { ok: false, text: 'Verified: not passed.' })); }}>
+                <form className="stack" onSubmit={(e) => { e.preventDefault(); const verdicts = d.practical.pass_criteria.map((c: any) => ({ key: c.key, passed: vd[c.key]?.passed ?? false, note: vd[c.key]?.note || null })); void a.run(async () => { const x = await post<{ result: string; runs?: string[] }>(`/api/academy/attempts/${id}/verify`, { verdicts }); done(); return x; }, (x) => (x.result === 'pass' ? `Verified: passed.${x.runs?.length ? ' The practice run is accepted.' : ''}` : { ok: false, text: `Verified: not passed.${x.runs?.length ? ' The practice run is rejected.' : ''}` })); }}>
                   {d.practical.pass_criteria.map((c: any) => (
                     <fieldset key={c.key}>
                       <legend>{c.description}</legend>

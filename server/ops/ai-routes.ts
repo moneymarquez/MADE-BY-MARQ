@@ -25,6 +25,6 @@ export function registerAiRoutes(route: Route, _db: Db) {
     (ctx, { params, body }) => ai.postMessage(ctx, params.id, body));
   route('POST', '/api/ai/threads/:id/delegate', { params: id, body: z.object({ agentId: uuid, taskId: uuid, idempotencyKey: key }).strict() },
     (ctx, { params, body }) => ai.delegate(ctx, params.id, body));
-  route('POST', '/api/ai/messages/:id/review', { params: id, body: z.object({ decision: z.enum(['accepted', 'rejected']), note: z.string().trim().max(2000).nullish() }).strict() },
+  route('POST', '/api/ai/messages/:id/review', { params: id, body: z.object({ decision: z.enum(['accepted', 'rejected']), note: z.string().trim().max(2000).nullish(), lessonScope: z.enum(['client', 'department', 'agency']).nullish() }).strict() },
     (ctx, { params, body }) => ai.review(ctx, params.id, body));
 }

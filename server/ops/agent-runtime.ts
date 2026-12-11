@@ -9,7 +9,8 @@ import { addArtifactVersion } from './delivery';
 import { isPractice } from './practice';
 import { PROMPT_VERSION, SIDE_EFFECT_ACTIONS, agentGate } from './academy';
 import { fixtureGateway, ModelSpendError, redactSecrets, SECRET_PROBE, renderContext, type GatewayDocument, type GatewayResponse, type ModelGateway } from './model-gateway';
-import { afterReview } from './academy-loop';
+import { afterReviewTx } from './academy-loop';
+import { onReview as warRoomReviewed } from './war-room';
 
 // Agent runtime (master brief §7, §8, §9, §14; MB-8.5, MB-14.5). Every
 // supervised agent run goes through here, including academy.runAgentTask.
@@ -290,43 +291,83 @@ export async function cancelRun(ctx: Ctx, runId: string, reason: string) {
   });
 }
 
+export type RunDecision = 'accepted' | 'rejected';
+export interface RunReviewInput { decision: RunDecision; reason?: string | null; lessonScope?: 'client' | 'department' | 'agency' | null; expectedVersion?: number }
+
 /** Accept applies the draft as the task's evidence; reject records why and
  *  turns the reason into an Academy lesson candidate (with provenance). */
-export async function reviewRun(ctx: Ctx, runId: string, i: { decision: 'accepted' | 'rejected'; reason?: string | null; lessonScope?: 'client' | 'department' | 'agency' | null; expectedVersion?: number }) {
+export async function reviewRun(ctx: Ctx, runId: string, i: RunReviewInput) {
   const m = requireRole(ctx, 'owner', 'manager');
+  checkReviewReason(i);
+  const res = await tx(ctx.db, (c) => reviewRunTx(c, ctx, m, runId, i));
+  return { ok: true, decision: i.decision, lessonCandidateId: res.knowledgeId, revoked: res.revoked };
+}
+
+/** A rejection needs a reason: it becomes a lesson for the Academy. */
+export function checkReviewReason(i: { decision: RunDecision; reason?: string | null }) {
+  if (i.decision === 'rejected' && (i.reason?.trim() ?? '').length < 5) throw invalid('Say why the draft is rejected (at least 5 characters); it becomes a lesson for the Academy.');
+}
+
+/** The review of one run inside the caller's transaction (WS-J). Used by
+ *  reviewRun and by the AI workspace review of the agent_output message the
+ *  run produced (`fromMessageId`), so both paths decide the run with the same
+ *  side effects: task evidence or rejected artifact version, the lesson
+ *  candidate, the revocation measurements and the audit. The workspace's own
+ *  review state (a `review` message on every agent_output of the run) is
+ *  written here too, so either path marks the other. A run that is not
+ *  awaiting review is a 409; practical runs are decided on their attempt. */
+export async function reviewRunTx(c: Tx, ctx: Ctx, m: MembershipRef, runId: string, i: RunReviewInput, opts: { fromMessageId?: string } = {}) {
   const reason = i.reason?.trim() ?? '';
-  if (i.decision === 'rejected' && reason.length < 5) throw invalid('Say why the draft is rejected (at least 5 characters); it becomes a lesson for the Academy.');
-  const res = await tx(ctx.db, async (c) => {
-    const r = await lockRun(c, m.organizationId, runId);
-    if (r.idempotency_key.startsWith('practice:')) throw conflict('practice_run', 'A practical run is verified on its practical attempt (Academy → Practicals), not reviewed here.');
-    if (r.stage !== 'awaiting_review') throw conflict('not_awaiting_review', `This run is ${r.stage.replace('_', ' ')}; only drafts awaiting review can be reviewed.`);
-    if (i.expectedVersion !== undefined && i.expectedVersion !== r.version) throw conflict('stale', 'This run changed; reload and try again.', { current: r.version });
-    const av = r.output_ref?.artifact_version_id ?? null;
-    const t = (await one<{ id: string; title: string; client_id: string; status: string; department: string | null }>(c, `select t.id, t.title, t.client_id, t.status, ops.task_department(t) as department from ops.tasks t where t.id=$1 for update`, [r.task_id]))!;
-    let knowledgeId: string | null = null;
-    if (i.decision === 'accepted') {
-      await c.query(`update ops.tasks set evidence = evidence || $2::jsonb, version=version+1, updated_at=now() where id=$1`,
-        [t.id, JSON.stringify([{ label: 'Accepted agent draft', ref: av, run_id: runId, reviewed_by: m.id }])]);
-      await c.query(`update ops.agent_runs set stage='accepted', status='completed', reviewed_by=$2, reviewed_at=now(), review_reason=$3, step_log = step_log || $4::jsonb, version=version+1 where id=$1`,
-        [runId, m.id, reason || null, step('accepted', { by: m.id }, ctx.now())]);
-    } else {
-      if (av) await c.query(`update ops.artifact_versions set status='rejected' where id=$1 and status in ('draft','in_review')`, [av]);
-      await c.query(`update ops.tasks set status='in_progress', version=version+1, updated_at=now() where id=$1 and status='in_review'`, [t.id]);
-      await c.query(`update ops.agent_runs set stage='rejected', reviewed_by=$2, reviewed_at=now(), review_reason=$3, step_log = step_log || $4::jsonb, version=version+1 where id=$1`,
-        [runId, m.id, reason, step('rejected', { by: m.id, reason }, ctx.now())]);
-      const scope = i.lessonScope ?? 'client';
-      if (scope === 'department' && !t.department) throw conflict('no_department', 'Set the task’s department before saving a department lesson.');
-      const body = `Rejected agent draft for “${t.title}” (${r.capability}): ${reason}`.slice(0, 4000);
-      knowledgeId = (await one<{ id: string }>(c,
-        `insert into ops.academy_knowledge (organization_id, scope, client_id, department, body, status, source_kind, source_run_id, source_task_id, author_membership_id, content_hash)
-         values ($1,$2,$3,$4,$5,'candidate','run_rejection',$6,$7,$8,$9) returning id`,
-        [m.organizationId, scope, scope === 'client' ? t.client_id : null, scope === 'department' ? t.department : null, body, runId, t.id, m.id, contentHash({ body, scope })]))!.id;
-    }
-    await audit(c, ctx, { action: 'agent.run_review', subjectType: 'agent_run', subjectId: runId, outcome: 'succeeded', metadata: { decision: i.decision, knowledge_id: knowledgeId } });
-    return { agentId: r.agent_id, capability: r.capability, knowledgeId };
-  });
-  const perf = await afterReview(ctx, res.agentId, res.capability);
-  return { ok: true, decision: i.decision, lessonCandidateId: res.knowledgeId, revoked: perf.revoked };
+  const r = await lockRun(c, m.organizationId, runId);
+  if (r.idempotency_key.startsWith('practice:')) throw conflict('practice_run', 'A practical run is verified on its practical attempt (Academy → Practicals), not reviewed here.');
+  if (r.stage !== 'awaiting_review') throw conflict('not_awaiting_review', `This run is ${r.stage.replace('_', ' ')}; only drafts awaiting review can be reviewed.`);
+  if (i.expectedVersion !== undefined && i.expectedVersion !== r.version) throw conflict('stale', 'This run changed; reload and try again.', { current: r.version });
+  const av = r.output_ref?.artifact_version_id ?? null;
+  const t = (await one<{ id: string; title: string; client_id: string; status: string; department: string | null }>(c, `select t.id, t.title, t.client_id, t.status, ops.task_department(t) as department from ops.tasks t where t.id=$1 for update`, [r.task_id]))!;
+  const via = opts.fromMessageId ? 'ai_workspace' : 'run_review';
+  let knowledgeId: string | null = null;
+  if (i.decision === 'accepted') {
+    await c.query(`update ops.tasks set evidence = evidence || $2::jsonb, version=version+1, updated_at=now() where id=$1`,
+      [t.id, JSON.stringify([{ label: 'Accepted agent draft', ref: av, run_id: runId, reviewed_by: m.id }])]);
+    await c.query(`update ops.agent_runs set stage='accepted', status='completed', reviewed_by=$2, reviewed_at=now(), review_reason=$3, step_log = step_log || $4::jsonb, version=version+1 where id=$1`,
+      [runId, m.id, reason || null, step('accepted', { by: m.id, via }, ctx.now())]);
+  } else {
+    if (av) await c.query(`update ops.artifact_versions set status='rejected' where id=$1 and status in ('draft','in_review')`, [av]);
+    await c.query(`update ops.tasks set status='in_progress', version=version+1, updated_at=now() where id=$1 and status='in_review'`, [t.id]);
+    await c.query(`update ops.agent_runs set stage='rejected', reviewed_by=$2, reviewed_at=now(), review_reason=$3, step_log = step_log || $4::jsonb, version=version+1 where id=$1`,
+      [runId, m.id, reason, step('rejected', { by: m.id, reason, via }, ctx.now())]);
+    const scope = i.lessonScope ?? 'client';
+    if (scope === 'department' && !t.department) throw conflict('no_department', 'Set the task’s department before saving a department lesson.');
+    const body = `Rejected agent draft for “${t.title}” (${r.capability}): ${reason}`.slice(0, 4000);
+    knowledgeId = (await one<{ id: string }>(c,
+      `insert into ops.academy_knowledge (organization_id, scope, client_id, department, body, status, source_kind, source_run_id, source_task_id, author_membership_id, content_hash)
+       values ($1,$2,$3,$4,$5,'candidate','run_rejection',$6,$7,$8,$9) returning id`,
+      [m.organizationId, scope, scope === 'client' ? t.client_id : null, scope === 'department' ? t.department : null, body, runId, t.id, m.id, contentHash({ body, scope })]))!.id;
+  }
+  const marked = await markWorkspaceReviews(c, m, runId, i.decision, reason, opts.fromMessageId ?? null, t.id);
+  await audit(c, ctx, { action: 'agent.run_review', subjectType: 'agent_run', subjectId: runId, outcome: 'succeeded', metadata: { decision: i.decision, knowledge_id: knowledgeId, via, workspace_messages: marked } });
+  const perf = await afterReviewTx(c, ctx, r.agent_id, r.capability);
+  return { agentId: r.agent_id, capability: r.capability, knowledgeId, revoked: perf.revoked };
+}
+
+/** Writes the workspace review (one `review` message per unreviewed
+ *  agent_output of the run, the same idempotency key the workspace uses) and
+ *  the War Room event. The message the workspace is reviewing itself is
+ *  skipped: the workspace writes that one with the person's note. */
+async function markWorkspaceReviews(c: Tx, m: MembershipRef, runId: string, decision: RunDecision, reason: string, skipMessageId: string | null, taskId: string) {
+  const outs = await many<{ id: string; thread_id: string; thread_key: string }>(c,
+    `select x.id, x.thread_id, th.idempotency_key as thread_key from ops.ai_messages x join ops.ai_threads th on th.id=x.thread_id
+      where x.organization_id=$1 and x.agent_run_id=$2 and x.kind='agent_output' and x.id is distinct from $3::uuid
+        and not exists (select 1 from ops.ai_messages r where r.reviews_message_id=x.id and r.kind='review')`, [m.organizationId, runId, skipMessageId]);
+  const body = decision === 'accepted' ? `Accepted in run review${reason ? `: ${reason}` : '.'}` : `Rejected in run review: ${reason}`;
+  for (const o of outs) {
+    const row = await one<{ id: string }>(c, `insert into ops.ai_messages (organization_id, thread_id, author_kind, author_id, kind, body, agent_run_id, task_id, reviews_message_id, idempotency_key)
+        values ($1,$2,'membership',$3,'review',$4,$5,$6,$7,$8) on conflict (organization_id, idempotency_key) do nothing returning id`,
+      [m.organizationId, o.thread_id, m.id, body.slice(0, 8000), runId, taskId, o.id, `review:${o.id}`]);
+    await c.query(`update ops.ai_threads set updated_at=now() where id=$1`, [o.thread_id]);
+    if (row) await warRoomReviewed(c, m.organizationId, o.thread_key, row.id, decision, taskId);
+  }
+  return outs.length;
 }
 
 /** Pause (or resume) an agent on one project. Pausing cancels its queued

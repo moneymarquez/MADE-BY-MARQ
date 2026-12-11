@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import './ai.css';
-import { Empty, View, get, post, useAction, useResource, when } from '../lib';
+import { Empty, View, get, post, useAction, useAsk, useResource, when } from '../lib';
 import { WarRoomPanel } from '../studio/war-room';
+import { reviewDraft } from '../studio/review-draft';
 import { NotificationsSection, TeamSection, TeamThread, NewTeamGroup } from './team-chat';
 import { VoiceDelegation } from './voice-delegation';
 
@@ -257,7 +258,8 @@ function Thread({ id }: { id: string }) {
     if (!text.trim()) return;
     void a.run(async () => { await post(`/api/ai/threads/${id}/messages`, { body: text.trim(), idempotencyKey: newKey() }); setText(''); reload(); });
   };
-  const reviewIt = (mid: string, decision: 'accepted' | 'rejected') => a.run(async () => { await post(`/api/ai/messages/${mid}/review`, { decision }); reload(); }, decision === 'accepted' ? 'Accepted.' : 'Rejected.');
+  const q = useAsk();
+  const reviewIt = (mid: string, decision: 'accepted' | 'rejected') => reviewDraft(q.ask, a.run, mid, decision, reload);
   return (
     <View r={r} retry={reload}>
       {(d) => (
@@ -281,9 +283,10 @@ function Thread({ id }: { id: string }) {
                 ) : null}
               </li>
             ))}
-            <div ref={end} />
           </ol>
+          <div ref={end} />
           {a.node}
+          {q.node}
           {d.canDelegate ? <Delegate threadId={id} thread={d.thread} agents={d.participants.filter((p: any) => p.kind === 'agent')} onDone={reload} /> : null}
           <form className="ai-composer" onSubmit={send}>
             <label className="sr-only" htmlFor={`ai-msg-${id}`}>Message</label>

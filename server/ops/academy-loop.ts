@@ -184,26 +184,31 @@ export async function rollbackSop(ctx: Ctx, restoreVersionId: string, reason: st
 /** Called after every review: revokes the capability when the rejection
  *  rate of its recent reviewed runs crosses the threshold. */
 export async function afterReview(ctx: Ctx, agentId: string, capability: string): Promise<{ revoked: boolean }> {
-  return tx(ctx.db, async (c) => {
-    const cap = await one<{ id: string; organization_id: string; status: string; certified_at: Date | null }>(c,
-      `select id, organization_id, status, certified_at from ops.agent_capabilities where agent_id=$1 and capability=$2 for update`, [agentId, capability]);
-    if (!cap || cap.status === 'revoked') return { revoked: false };
-    const since = await one<{ at: Date | null }>(c, `select max(reinstated_at) at from ops.capability_revocations where capability_id=$1`, [cap.id]);
-    const from = [cap.certified_at, since?.at].filter(Boolean).map((d) => new Date(d!).getTime()).sort((a, b) => b - a)[0] ?? 0;
-    const runs = await many<{ id: string; stage: string }>(c,
-      `select id, stage from ops.agent_runs where agent_id=$1 and capability=$2 and stage in ('accepted','rejected') and reviewed_at >= $3 order by reviewed_at desc limit ${REVOCATION_WINDOW}`,
-      [agentId, capability, new Date(from).toISOString()]);
-    const rejected = runs.filter((r) => r.stage === 'rejected').length;
-    const rate = runs.length ? rejected / runs.length : 0;
-    if (runs.length < REVOCATION_MIN_REVIEWED || rate <= REVOCATION_MAX_REJECTION_RATE) return { revoked: false };
-    const reason = `Automatic: ${rejected} of the last ${runs.length} reviewed drafts were rejected (${Math.round(rate * 100)}%, threshold ${Math.round(REVOCATION_MAX_REJECTION_RATE * 100)}%).`;
-    await c.query(`update ops.agent_capabilities set status='revoked', status_reason=$2 where id=$1`, [cap.id, reason]);
-    const r = (await one<{ id: string }>(c, `insert into ops.capability_revocations (organization_id, capability_id, agent_id, capability, kind, reason, measurements)
-        values ($1,$2,$3,$4,'automatic',$5,$6) on conflict do nothing returning id`,
-      [cap.organization_id, cap.id, agentId, capability, reason, JSON.stringify({ window: REVOCATION_WINDOW, min_reviewed: REVOCATION_MIN_REVIEWED, threshold: REVOCATION_MAX_REJECTION_RATE, reviewed: runs.length, rejected, rate, run_ids: runs.map((x) => x.id) })]))?.id;
-    await audit(c, ctx, { action: 'academy.revoke_auto', subjectType: 'agent_capability', subjectId: cap.id, outcome: 'succeeded', metadata: { agent_id: agentId, capability, reviewed: runs.length, rejected, revocation_id: r ?? null } });
-    return { revoked: true };
-  });
+  return tx(ctx.db, async (c) => afterReviewTx(c, ctx, agentId, capability));
+}
+
+/** afterReview inside the reviewing transaction (agent-runtime reviewRunTx).
+ *  Practical runs (verified on their attempt) are not production reviews
+ *  and are left out of the measurements. */
+export async function afterReviewTx(c: Tx, ctx: Ctx, agentId: string, capability: string): Promise<{ revoked: boolean }> {
+  const cap = await one<{ id: string; organization_id: string; status: string; certified_at: Date | null }>(c,
+    `select id, organization_id, status, certified_at from ops.agent_capabilities where agent_id=$1 and capability=$2 for update`, [agentId, capability]);
+  if (!cap || cap.status === 'revoked') return { revoked: false };
+  const since = await one<{ at: Date | null }>(c, `select max(reinstated_at) at from ops.capability_revocations where capability_id=$1`, [cap.id]);
+  const from = [cap.certified_at, since?.at].filter(Boolean).map((d) => new Date(d!).getTime()).sort((a, b) => b - a)[0] ?? 0;
+  const runs = await many<{ id: string; stage: string }>(c,
+    `select id, stage from ops.agent_runs where agent_id=$1 and capability=$2 and stage in ('accepted','rejected') and idempotency_key not like 'practice:%' and reviewed_at >= $3 order by reviewed_at desc limit ${REVOCATION_WINDOW}`,
+    [agentId, capability, new Date(from).toISOString()]);
+  const rejected = runs.filter((r) => r.stage === 'rejected').length;
+  const rate = runs.length ? rejected / runs.length : 0;
+  if (runs.length < REVOCATION_MIN_REVIEWED || rate <= REVOCATION_MAX_REJECTION_RATE) return { revoked: false };
+  const reason = `Automatic: ${rejected} of the last ${runs.length} reviewed drafts were rejected (${Math.round(rate * 100)}%, threshold ${Math.round(REVOCATION_MAX_REJECTION_RATE * 100)}%).`;
+  await c.query(`update ops.agent_capabilities set status='revoked', status_reason=$2 where id=$1`, [cap.id, reason]);
+  const r = (await one<{ id: string }>(c, `insert into ops.capability_revocations (organization_id, capability_id, agent_id, capability, kind, reason, measurements)
+      values ($1,$2,$3,$4,'automatic',$5,$6) on conflict do nothing returning id`,
+    [cap.organization_id, cap.id, agentId, capability, reason, JSON.stringify({ window: REVOCATION_WINDOW, min_reviewed: REVOCATION_MIN_REVIEWED, threshold: REVOCATION_MAX_REJECTION_RATE, reviewed: runs.length, rejected, rate, run_ids: runs.map((x) => x.id) })]))?.id;
+  await audit(c, ctx, { action: 'academy.revoke_auto', subjectType: 'agent_capability', subjectId: cap.id, outcome: 'succeeded', metadata: { agent_id: agentId, capability, reviewed: runs.length, rejected, revocation_id: r ?? null } });
+  return { revoked: true };
 }
 
 /** Inside the owner's capability decision: with an open revocation, the
