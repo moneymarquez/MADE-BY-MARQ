@@ -248,5 +248,5 @@ Workstream files: W0 lead (this folder), W1 `ws-1.md`, W2 `ws-2.md`, W3
 | MB-15.8 | Backup and restore | MB §15 | lead | Partial | Existing scripts and drill tests unchanged (`docs/crm/runbooks/backup-and-restore.md`); no new drill run in this session | OT-BACKUP-01 |
 | MB-15.9 | Visual comparison with the references | MB §15 | lead | Partial | Real screenshots in `screens/` compared by eye with the package visuals; owner approval pending | OT-DESIGN-04 |
 | MB-15.10 | Independent code review | MB §15 | lead | Done | REVIEW.md: 1 blocking + 6 should-fix; all fixed or answered, with regression tests | — |
-| MB-15.11 | CI green on the PR head | MB §15 | lead | Partial | Updated in HANDOFF.md once CI on the final head completes | — |
+| MB-15.11 | CI green on the PR head | MB §15 | lead | Done | All CI checks green on `dc99243` (ops, test, image, Cloudflare preview); full local suite 818/818 on the same code. Later commits change only docs | — |
 

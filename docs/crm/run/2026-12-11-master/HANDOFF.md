@@ -25,8 +25,8 @@ Of 159 traceable requirements (MASTER-BRIEF §0–§15):
 
 | Status | Count |
 |---|---|
-| Done | 126 (79%) |
-| Partial | 25 |
+| Done | 127 (80%) |
+| Partial | 24 |
 | Blocked on you | 7 |
 | Not started | 1 (voice delegation: needs OT-VOICE-01 and the agent runtime) |
 
@@ -59,8 +59,9 @@ charged or switched on.
   `npm run build:ops` succeeds.
 - Browser tests cover 7 widths (375 to 1920) with axe accessibility checks,
   no sideways scroll, and real sign-in for each role.
-- CI on GitHub: see the PR checks for the final commit (recorded at the end of
-  this file).
+- **CI on GitHub: all checks pass on `dc99243`** (ops, test, image and the
+  Cloudflare preview). The PR can be merged cleanly, and `main` has no commits
+  this branch lacks. Any later commit changes only docs.
 
 ## Conflicts and migrations
 
