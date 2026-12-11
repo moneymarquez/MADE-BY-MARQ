@@ -53,11 +53,8 @@ charged or switched on.
 
 ## Tests and CI
 
-- Full local suite on the final code: **73 files, 817 of 818 tests passed.**
-  - The one failure was the "Outbound" browser test, which hit its 30-second
-    limit under full-suite load. It passes when run alone.
-  - Earlier full runs had the same kind of load-only timeouts in other tests,
-    and each passed alone.
+- **Full local suite on the final code (119fbd3): 73 files, 818 of 818 tests passed.**
+  - Earlier full runs each had one browser test hit its time limit under load. Each of those tests passed when run alone, and none failed in the final run.
 - Type checks (server, app, `tsc -b`) are clean. Lint has 0 errors.
   `npm run build:ops` succeeds.
 - Browser tests cover 7 widths (375 to 1920) with axe accessibility checks,
