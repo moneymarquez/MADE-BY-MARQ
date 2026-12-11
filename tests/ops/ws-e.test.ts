@@ -207,8 +207,9 @@ describeDb('workstream E: Automation and Backend Studio', () => {
     expect(v.canMarkRunning).toBeNull();
     expect(Number((await h.db.query(`select count(*) n from ops.ledger_entries where subject_type='automation_run'`)).rows[0].n)).toBe(0);
     // An AI step with an uncertified agent falls back to the fixture output and says why.
-    const agent = (await h.db.query(`select id from ops.agent_identities where organization_id=$1 limit 1`, [h.orgId])).rows[0]?.id;
-    if (agent) {
+    const roleKey = (await h.db.query(`select role_key from ops.role_folders where organization_id=$1 order by role_key limit 1`, [h.orgId])).rows[0].role_key;
+    const agent = ok(await owner.post('/api/agents', { roleKey, name: 'Automation drafter', budgetMinor: 0 }), 'agent').id as string;
+    {
       const g2 = structuredClone(G);
       (g2.nodes[3] as any).config.agentId = agent;
       (g2.nodes[3] as any).config.code = 'WSE-SHOP';
