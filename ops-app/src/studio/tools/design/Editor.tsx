@@ -4,6 +4,7 @@ import { shortDate } from '../../parts';
 import { KIND_LABEL, STATUS_LABEL, edit, find, describe as describeFound, idMaker, sameDoc, stable, type DesignDoc } from './doc';
 import { DEVICES, PreviewFrame, type DeviceKey } from './Preview';
 import { Inspector, Structure, type Asset } from './Inspector';
+import { AssetUpload } from './Assets';
 
 // The Design Studio editor for one design document (master brief §7):
 // preview at mobile / tablet / desktop widths, an edit-mode switch, click
@@ -24,6 +25,7 @@ interface Data {
   feedback: Array<{ id: string; version: number; element_id: string; element_label: string; body: string; status: string; assignee_membership_id: string | null; assignee_name: string | null;
     resolution: string | null; task_id: string | null; task_status: string | null; row_version: number; created_at: string; created_by_name: string | null }>;
   assets: Asset[];
+  upload: { mimes: string[]; maxBytes: number };
   members: Array<{ id: string; name: string; role: string }>;
   canApprove: boolean; canRequestAiRevision: boolean; aiRevisionNote: string | null;
 }
@@ -229,6 +231,9 @@ function Editor({ data, reload, onClose }: { data: Data; reload: () => void; onC
                 <div style={{ marginTop: 16 }}>
                   <Inspector doc={doc} selected={selected} apply={apply} assets={data.assets} onSelect={select} />
                 </div>
+                <div style={{ marginTop: 20 }}>
+                  <AssetUpload documentId={data.document.id} assets={data.assets} limits={data.upload} onUploaded={reload} />
+                </div>
               </>
             ) : null}
             {tab === 'feedback' ? <Feedback data={data} version={base.version} selected={sel ? { id: selected!, label: describeFound(sel) } : null} onSelect={select} reload={reload} dirty={dirty} /> : null}
@@ -360,7 +365,7 @@ function Compare({ data, cmp: c, setCmp, device, workingHtml }: { data: Data; cm
         <label className="dz-f">Left<select value={left} onChange={(e) => setCmp({ left: e.target.value, right })}>{opts.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></label>
         <label className="dz-f">Right<select value={right} onChange={(e) => setCmp({ left, right: e.target.value })}>{opts.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></label>
       </div>
-      <p className="ws-note">References are the client’s own uploaded images. The comparison below uses the {device} width.</p>
+      <p className="ws-note">References are the client’s uploaded images and images uploaded here by the team. The comparison below uses the {device} width.</p>
       <div className="dz-cmp">
         <CmpPane id={data.document.id} what={left} device={device} workingHtml={workingHtml} label={opts.find(([k]) => k === left)?.[1] ?? left} />
         <CmpPane id={data.document.id} what={right} device={device} workingHtml={workingHtml} label={opts.find(([k]) => k === right)?.[1] ?? right} />

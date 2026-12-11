@@ -216,13 +216,27 @@ export type UploadMime = (typeof UPLOAD_MIMES)[number];
 export const MAX_UPLOAD_BYTES = 5_000_000;
 export interface UploadInput { questionKey: string; filename: string; mime: string; base64: string }
 
-/** The declared type must match the file's own first bytes. */
-function sniff(body: Buffer): UploadMime | null {
+/** The declared type must match the file's own first bytes. Shared with
+ *  Design Studio asset uploads (studio-tools/design/assets.ts). */
+export function sniffUpload(body: Buffer): UploadMime | null {
   if (body.length >= 8 && body.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))) return 'image/png';
   if (body.length >= 3 && body[0] === 0xff && body[1] === 0xd8 && body[2] === 0xff) return 'image/jpeg';
   if (body.length >= 12 && body.subarray(0, 4).toString('latin1') === 'RIFF' && body.subarray(8, 12).toString('latin1') === 'WEBP') return 'image/webp';
   if (body.length >= 5 && body.subarray(0, 5).toString('latin1') === '%PDF-') return 'application/pdf';
   return null;
+}
+
+/** Decodes one base64 upload and checks it: the declared type is allowed,
+ *  the size is 1 byte to 5 MB, and the content's own first bytes match the
+ *  declared type (the browser's type is never trusted). Used by the
+ *  questionnaire uploads and the Design Studio asset uploads. */
+export function decodeUpload(f: { mime: string; base64: string }, allowed: readonly UploadMime[], typeMessage: string): Buffer {
+  if (!(allowed as readonly string[]).includes(f.mime)) throw invalid(typeMessage, { reason: 'mime' });
+  if (!/^[A-Za-z0-9+/=\s]*$/.test(f.base64)) throw invalid('The file could not be read.', { reason: 'encoding' });
+  const body = Buffer.from(f.base64, 'base64');
+  if (body.length === 0 || body.length > MAX_UPLOAD_BYTES) throw invalid('Files must be between 1 byte and 5 MB.', { reason: 'size' });
+  if (sniffUpload(body) !== f.mime) throw invalid(typeMessage, { reason: 'content_mismatch' });
+  return body;
 }
 
 export const safeFilename = (name: string) => {
@@ -237,11 +251,7 @@ export const safeFilename = (name: string) => {
 export async function storeQuestionFile(c: Tx, ctx: Ctx, s: { organizationId: string; clientId: string; engagementId: string; submissionId: string; uploadedBy: string | null }, questions: Question[], f: UploadInput) {
   const q = questions.find((x) => x.key === f.questionKey);
   if (!q || q.type !== 'upload') throw invalid('That question does not take files.', { reason: 'not_upload' });
-  if (!(UPLOAD_MIMES as readonly string[]).includes(f.mime)) throw invalid('Upload a PNG, JPEG or WebP image, or a PDF.', { reason: 'mime' });
-  if (!/^[A-Za-z0-9+/=\s]*$/.test(f.base64)) throw invalid('The file could not be read.', { reason: 'encoding' });
-  const body = Buffer.from(f.base64, 'base64');
-  if (body.length === 0 || body.length > MAX_UPLOAD_BYTES) throw invalid('Files must be between 1 byte and 5 MB.', { reason: 'size' });
-  if (sniff(body) !== f.mime) throw invalid('Upload a PNG, JPEG or WebP image, or a PDF.', { reason: 'content_mismatch' });
+  const body = decodeUpload(f, UPLOAD_MIMES, 'Upload a PNG, JPEG or WebP image, or a PDF.');
   const count = (await one<{ n: number }>(c, `select count(*)::int n from ops.questionnaire_files where organization_id=$1 and submission_id=$2`, [s.organizationId, s.submissionId]))!.n;
   if (count >= 30) throw invalid('This questionnaire already has the most files it can hold (30).', { reason: 'too_many' });
   const id = (await one<{ id: string }>(c, `select gen_random_uuid() as id`))!.id;

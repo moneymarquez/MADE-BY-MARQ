@@ -4,6 +4,7 @@ import { Bar, Row } from '../parts';
 import type { ToolProps } from './shared';
 import { Switch } from './automation/ui';
 import { dt, usd } from './automation/fmt';
+import { ClientDevelopment } from './backend/development';
 
 // Backend Studio production tools (master brief §7, MB-7.5 Backend). On a
 // client's department page: environments (staging, production), the
@@ -35,6 +36,7 @@ function ProjectBackend({ projectId }: { projectId: string }) {
           <Checks title="Infrastructure" area="infrastructure" list={d.infrastructure} projectId={projectId} reload={reload} cats={['hosting', 'domains', 'database', 'storage', 'security']} />
           <Integrations d={d.integrations} projectId={projectId} reload={reload} />
           <Checks title="Testing" area="testing" list={d.testing} projectId={projectId} reload={reload} cats={['functional', 'security', 'errors', 'readiness']} />
+          <ClientDevelopment projectId={projectId} />
           <Costs projectId={projectId} canSee={d.can.seeCosts} />
         </div>
       )}

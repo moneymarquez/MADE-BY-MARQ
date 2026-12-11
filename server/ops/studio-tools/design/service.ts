@@ -6,7 +6,8 @@ import { audit } from '../../audit';
 import { conflict, denied, invalid, notFound } from '../../errors';
 import { contentHash } from '../../crypto';
 import { projectScope } from '../../delivery';
-import { PALETTE_NOT_SURE } from '../../questionnaires';
+import { MAX_UPLOAD_BYTES, PALETTE_NOT_SURE } from '../../questionnaires';
+import { DESIGN_ASSET_MIMES } from './assets';
 import { assetIds, labelOf, parseDoc, type DesignDoc, type Kind } from './model';
 import { renderDoc, renderReference, type AssetMap } from './render';
 import { TEMPLATES, buildDoc, type Inputs } from './templates';
@@ -100,10 +101,20 @@ export async function loadInputs(q: Queryable, orgId: string, clientId: string, 
   return { businessName, bizType, location, hours, different, whyPick, services, palette, logo, photos, submissionId: sub?.id ?? null, used, missing };
 }
 
+/** Every image of this client that a design may use: the client's
+ *  questionnaire uploads (images only) and the images designers uploaded in
+ *  the Design Studio (design_assets, WS-L). Parameters: $1 org, $2 client,
+ *  $3 image mime types. */
+const CLIENT_IMAGES = `(select id, question_key, filename, mime_type, size_bytes, storage_key, created_at, 'questionnaire'::text as source, null::text as note, null::uuid as uploaded_by
+       from ops.questionnaire_files where organization_id=$1 and client_id=$2 and mime_type = any($3::text[])
+     union all
+     select id, 'design'::text, filename, mime_type, size_bytes, storage_key, created_at, 'design'::text, note, uploaded_by
+       from ops.design_assets where organization_id=$1 and client_id=$2 and mime_type = any($3::text[]))`;
+
 async function clientImages(q: Queryable, orgId: string, clientId: string) {
-  return many<{ id: string; question_key: string; filename: string; mime_type: string; size_bytes: number; storage_key: string; created_at: Date }>(q,
-    `select id, question_key, filename, mime_type, size_bytes, storage_key, created_at from ops.questionnaire_files
-      where organization_id=$1 and client_id=$2 and mime_type = any($3::text[]) order by created_at desc limit 60`, [orgId, clientId, IMAGE_MIMES]);
+  return many<{ id: string; question_key: string; filename: string; mime_type: string; size_bytes: number; storage_key: string; created_at: Date; source: 'questionnaire' | 'design'; note: string | null; uploaded_by_name: string | null }>(q,
+    `select i.*, coalesce(mm.display_name, mm.email) as uploaded_by_name from ${CLIENT_IMAGES} i left join ops.memberships mm on mm.id=i.uploaded_by
+      order by i.created_at desc limit 120`, [orgId, clientId, IMAGE_MIMES]);
 }
 
 /** Loads the referenced client uploads as data: URIs for a preview. */
@@ -111,7 +122,7 @@ async function assetsFor(ctx: Ctx, q: Queryable, orgId: string, clientId: string
   const map = new Map<string, { dataUri: string | null; reason?: string }>();
   if (!ids.length) return map;
   const rows = await many<{ id: string; mime_type: string; size_bytes: number; storage_key: string }>(q,
-    `select id, mime_type, size_bytes, storage_key from ops.questionnaire_files where organization_id=$1 and client_id=$2 and id = any($3::uuid[]) and mime_type = any($4::text[])`, [orgId, clientId, ids, IMAGE_MIMES]);
+    `select id, mime_type, size_bytes, storage_key from ${CLIENT_IMAGES} i where id = any($4::uuid[])`, [orgId, clientId, IMAGE_MIMES, ids]);
   for (const r of rows) {
     if (Number(r.size_bytes) > MAX_PREVIEW_IMAGE_BYTES) { map.set(r.id, { dataUri: null, reason: 'Image is larger than 3 MB, so it is not shown in the preview' }); continue; }
     const f = await ctx.providers.storage.get(r.storage_key);
@@ -123,7 +134,7 @@ async function assetsFor(ctx: Ctx, q: Queryable, orgId: string, clientId: string
 async function checkAssets(q: Queryable, orgId: string, clientId: string, d: DesignDoc) {
   const ids = assetIds(d);
   if (!ids.length) return;
-  const n = (await one<{ n: number }>(q, `select count(*)::int n from ops.questionnaire_files where organization_id=$1 and client_id=$2 and id = any($3::uuid[]) and mime_type = any($4::text[])`, [orgId, clientId, ids, IMAGE_MIMES]))!.n;
+  const n = (await one<{ n: number }>(q, `select count(*)::int n from ${CLIENT_IMAGES} i where id = any($4::uuid[])`, [orgId, clientId, IMAGE_MIMES, ids]))!.n;
   if (n !== ids.length) throw invalid('An image in this design is not one of this client’s uploaded images.', { reason: 'asset_unknown' });
 }
 
@@ -237,7 +248,9 @@ export async function getDocument(ctx: Ctx, id: string) {
     doc: head?.doc ?? null,
     versions,
     feedback,
-    assets: images.map((f) => ({ id: f.id, filename: f.filename, questionKey: f.question_key, mime: f.mime_type, size: Number(f.size_bytes), previewable: Number(f.size_bytes) <= MAX_PREVIEW_IMAGE_BYTES })),
+    assets: images.map((f) => ({ id: f.id, filename: f.filename, questionKey: f.question_key, source: f.source, note: f.note, uploadedBy: f.uploaded_by_name, createdAt: f.created_at,
+      mime: f.mime_type, size: Number(f.size_bytes), previewable: Number(f.size_bytes) <= MAX_PREVIEW_IMAGE_BYTES })),
+    upload: { mimes: DESIGN_ASSET_MIMES, maxBytes: MAX_UPLOAD_BYTES },
     members,
     canApprove: canApprove(m),
     canRequestAiRevision: canApprove(m) && Boolean(projectId),
@@ -279,7 +292,7 @@ export async function renderVersion(ctx: Ctx, id: string, version: number, part:
 
 export async function renderReferenceImage(ctx: Ctx, id: string, fileId: string) {
   const { d, m } = await docFor(ctx.db, ctx, id);
-  const f = await one<{ filename: string }>(ctx.db, `select filename from ops.questionnaire_files where organization_id=$1 and client_id=$2 and id=$3 and mime_type = any($4::text[])`, [m.organizationId, d.client_id, fileId, IMAGE_MIMES]);
+  const f = await one<{ filename: string }>(ctx.db, `select filename from ${CLIENT_IMAGES} i where id=$4`, [m.organizationId, d.client_id, IMAGE_MIMES, fileId]);
   if (!f) throw notFound('reference image');
   const a = (await assetsFor(ctx, ctx.db, m.organizationId, d.client_id, [fileId])).get(fileId);
   return { html: renderReference(f.filename, a?.dataUri ?? null, a?.reason ?? 'Image not available') };

@@ -9,7 +9,7 @@ import {
 // `apply(next, key)` records the change for undo/redo (typing in one field
 // is coalesced under one key).
 
-export interface Asset { id: string; filename: string; questionKey: string; previewable: boolean }
+export interface Asset { id: string; filename: string; questionKey: string; previewable: boolean; source?: 'questionnaire' | 'design'; note?: string | null; uploadedBy?: string | null; createdAt?: string; size?: number }
 type Apply = (next: DesignDoc, key: string) => void;
 
 const HEX = /^#[0-9A-Fa-f]{6}$/;
@@ -82,7 +82,8 @@ const weightOpts = WEIGHTS.map((w) => [w, String(w)] as [number, string]);
 const alignOpts: Array<['left' | 'center' | 'right', string]> = [['left', 'Left'], ['center', 'Center'], ['right', 'Right']];
 
 function assetOpts(assets: Asset[]): Array<[string, string]> {
-  return [['', 'No image'], ...assets.map((a) => [`asset:${a.id}`, `${a.filename} (${a.questionKey === 'logo' ? 'logo' : 'photo'})${a.previewable ? '' : ', too large to preview'}`] as [string, string])];
+  const kind = (a: Asset) => (a.source === 'design' ? 'designer upload' : a.questionKey === 'logo' ? 'client logo' : 'client photo');
+  return [['', 'No image'], ...assets.map((a) => [`asset:${a.id}`, `${a.filename} (${kind(a)})${a.previewable ? '' : ', too large to preview'}`] as [string, string])];
 }
 
 function StyleFields({ style, set, text = true }: { style: Style; set: (patch: Partial<Style>, key: string) => void; text?: boolean }) {
@@ -222,9 +223,9 @@ export function Inspector({ doc, selected, apply, assets, onSelect }: { doc: Des
             <Text label="Link (#section, /page, https://, mailto: or tel:)" max={300} value={e.href} onChange={(v) => upd((x) => { if (x.type === 'button') x.href = v; }, 'href')} />
           </> : null}
           {e.type === 'image' ? <>
-            <Pick label="Image (client uploads)" value={e.src} options={assetOpts(assets)} onChange={(v) => upd((x) => { if (x.type === 'image') x.src = v; }, 'src')} />
+            <Pick label="Image (client and designer uploads)" value={e.src} options={assetOpts(assets)} onChange={(v) => upd((x) => { if (x.type === 'image') x.src = v; }, 'src')} />
             <Text label="Image description (alt text)" max={200} value={e.alt} onChange={(v) => upd((x) => { if (x.type === 'image') x.alt = v; }, 'alt')} />
-            {!assets.length ? <p className="ws-note">This client has not uploaded any images in the onboarding questionnaire.</p> : null}
+            {!assets.length ? <p className="ws-note">No images yet: the client uploaded none in the onboarding questionnaire and none were uploaded here. Upload one under Images below.</p> : null}
           </> : null}
           {e.type === 'nav' ? <>
             <Text label="Brand name" max={80} value={e.brand} onChange={(v) => upd((x) => { if (x.type === 'nav') x.brand = v; }, 'brand')} />
@@ -314,7 +315,7 @@ export function Inspector({ doc, selected, apply, assets, onSelect }: { doc: Des
         ) : null}
         {l.type === 'image' ? (
           <Group title="Image">
-            <Pick label="Image (client uploads)" value={l.src} options={assetOpts(assets)} onChange={(v) => upd({ src: v }, 'src')} />
+            <Pick label="Image (client and designer uploads)" value={l.src} options={assetOpts(assets)} onChange={(v) => upd({ src: v }, 'src')} />
             <Text label="Image description (alt text)" max={200} value={l.alt} onChange={(v) => upd({ alt: v }, 'alt')} />
             <Pick label="Fit" value={l.fit} options={[['cover', 'Fill the box (crop)'], ['contain', 'Fit inside the box']]} onChange={(v) => upd({ fit: v }, 'fit')} />
           </Group>

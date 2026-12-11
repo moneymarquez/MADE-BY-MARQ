@@ -2,6 +2,7 @@ import { z } from 'zod';
 import type { Db, Route } from './route';
 import { KINDS } from './design/model';
 import * as ds from './design/service';
+import { downloadAsset, uploadAsset } from './design/assets';
 
 // Design Studio routes (master brief §6 mockups, §7 Design Studio; run 2
 // WS-D). Validation here (strict bodies); authorization, version checks
@@ -43,5 +44,15 @@ export function registerDesignToolRoutes(route: Route, db: Db) {
     (ctx, { params, body }) => ds.addFeedback(ctx, params.id, body));
   route('PATCH', '/api/studio-tools/design/feedback/:id', { params: id, body: z.object({ expectedRowVersion: z.number().int().min(1), status: z.enum(['open', 'resolved']).optional(), assigneeId: uuid.nullish(), resolution: z.string().trim().max(2000).nullish() }).strict() },
     (ctx, { params, body }) => ds.updateFeedback(ctx, params.id, body));
+  // Direct image upload (WS-L): same checks as questionnaire uploads; the
+  // file is only ever read back through the authorized download route.
+  route('POST', '/api/studio-tools/design/documents/:id/assets', { params: id, body: z.object({ filename: z.string().min(1).max(200), mime: z.string().max(100), base64: z.string().min(1).max(7_000_000), note: z.string().trim().max(300).nullish() }).strict() },
+    (ctx, { params, body }) => uploadAsset(ctx, params.id, body));
+  route('GET', '/api/studio-tools/design/assets/:id', { params: id }, async (ctx, { params, reply }) => {
+    const f = await downloadAsset(ctx, params.id);
+    // Private, never cached, never sniffed; downloaded rather than rendered.
+    reply.header('Content-Type', f.mime).header('Content-Disposition', `attachment; filename="${f.filename}"`).header('Cache-Control', 'private, no-store').header('X-Content-Type-Options', 'nosniff');
+    return reply.send(f.body);
+  });
   route('POST', '/api/studio-tools/design/feedback/:id/ai-task', { params: id, body: z.object({}).strict().optional() }, (ctx, { params }) => ds.createAiRevisionTask(ctx, params.id));
 }
