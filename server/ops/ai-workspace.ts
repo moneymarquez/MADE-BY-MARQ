@@ -5,6 +5,7 @@ import { assertClientAccess, clientScope, internal, requireRole } from './authz'
 import { audit } from './audit';
 import { ApiError, conflict, invalid, notFound } from './errors';
 import { runAgentTask } from './academy';
+import { onReview as warRoomReviewed } from './war-room';
 
 // AI workspace (brief §6): persistent conversations with agents. This module
 // stores history and routes work through the existing supervised runner
@@ -280,7 +281,7 @@ export async function delegate(ctx: Ctx, threadId: string, i: { agentId: string;
 
 export async function review(ctx: Ctx, messageId: string, i: { decision: 'accepted' | 'rejected'; note?: string | null }) {
   const m = requireRole(ctx, 'owner', 'manager');
-  const msg = await one<{ id: string; thread_id: string; kind: string }>(ctx.db, `select id, thread_id, kind from ops.ai_messages where id=$1 and organization_id=$2`, [messageId, m.organizationId]);
+  const msg = await one<{ id: string; thread_id: string; kind: string; task_id: string | null }>(ctx.db, `select id, thread_id, kind, task_id from ops.ai_messages where id=$1 and organization_id=$2`, [messageId, m.organizationId]);
   if (!msg) throw notFound('message');
   await loadThread(ctx.db, m, msg.thread_id);
   if (msg.kind !== 'agent_output') throw invalid('Only agent work can be reviewed.');
@@ -289,6 +290,9 @@ export async function review(ctx: Ctx, messageId: string, i: { decision: 'accept
     if (done) throw conflict('already_reviewed', 'This work was already reviewed.');
     const body = `${i.decision === 'accepted' ? 'Accepted' : 'Rejected'}${i.note?.trim() ? `: ${i.note.trim()}` : '.'}`;
     const id = await insertMessage(c, m.organizationId, msg.thread_id, { authorKind: 'membership', authorId: m.id, kind: 'review', body, reviewsMessageId: msg.id, key: `review:${msg.id}` });
+    // A review in a War Room is also an event there (run accepted / rejected).
+    const key = (await one<{ idempotency_key: string }>(c, `select idempotency_key from ops.ai_threads where id=$1`, [msg.thread_id]))!.idempotency_key;
+    if (id) await warRoomReviewed(c, m.organizationId, key, id, i.decision, msg.task_id);
     await audit(c, ctx, { action: 'ai.review', subjectType: 'ai_message', subjectId: msg.id, outcome: 'succeeded', metadata: { decision: i.decision } });
     return { id, decision: i.decision };
   });

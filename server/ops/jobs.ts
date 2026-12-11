@@ -16,6 +16,7 @@ import { reconcileJob } from './reconciliation';
 import { afterBooking, autoStart, giveUp, notifyOwner, onInbound, onTimer } from './qualification';
 import { executeReminder, REMINDER_JOB } from './reminders';
 import { runStep as lieRunStep } from './lie-discovery';
+import { runGrowthChecks, CADENCES, type Cadence } from './growth';
 
 // Outbox job handlers. Each handler is idempotent: it re-reads state, does
 // nothing if the effect already happened, and passes a stable idempotency
@@ -42,6 +43,8 @@ export function handlers(cfg: OpsConfig, providers: Providers): Record<string, J
     }
   };
   const all: Record<string, JobHandler> = {
+    // Growth Manager scheduled checks (deterministic, no model call).
+    'growth.check': async (job, { db }) => { const c = String(job.payload.cadence) as Cadence; if (CADENCES.includes(c)) await runGrowthChecks(db, job.organization_id, c, String(job.payload.period)); },
     // LIE discovery: one bounded page of a run; the next step is enqueued
     // in the same transaction that advances the cursor.
     'lie.run_step': async (job, { db }) => {
