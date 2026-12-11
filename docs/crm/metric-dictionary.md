@@ -1,6 +1,6 @@
 # Operations CRM — metric dictionary
 
-**Version `2026-12-01.1`** (`METRICS_VERSION` in `server/ops/analytics.ts`; every Analytics response carries it). Change a definition only by bumping the version and noting the change below, so that reports from different versions are never compared silently.
+**Version `2026-12-11.1`** (`ANALYTICS_VERSION` in `server/ops/analytics-sections.ts`, carried by every `/api/analytics/agency|growth|workforce|profitability` and Billing v2 response). The older lifecycle endpoints (`/api/analytics`, `METRICS_VERSION` in `server/ops/analytics.ts`) still carry `2026-12-01.1`; their definitions below are unchanged. Change a definition only by bumping the version and noting the change below, so that reports from different versions are never compared silently.
 
 ## Sources of truth
 
@@ -99,8 +99,94 @@ A notification (`delivery.sent`) is never used as evidence of a business transit
 
 **Reconciliation drift** is the count of `needs_reconciliation` receipts that remain open. Each one links to its provider event so the owner can compare it with the provider dashboard.
 
+## Version 2026-12-11.1: Analytics and Billing v2
+
+### Periods and rules shared by every v2 metric
+
+- **Period.** 7, 30 or 90 whole local days ending today, or a custom `from`–`to` (inclusive, at most 1,096 days). Days are in the business time zone (`OPS_SCHEDULE_TIMEZONE`, default `America/Denver`); each response states the zone and dates.
+- **Rates.** `rate = numerator ÷ denominator`. A denominator of 0 gives "—" (null), never 0%. Every rate is shown with its "x of y".
+- **Not available.** A figure that cannot be calculated honestly is returned as `{ value: null, reason }` and shown as "Not available" with the reason. Nothing is estimated or filled in.
+- **Money.** Integers of minor units, USD only (D-12). Mode: `live` only when providers are live and payments are live; otherwise `test` (livemode = false entries). Practice (`is_demo`) clients are excluded.
+- **Recommendations** appear only when derived from the period's data, each with its evidence; group comparisons need at least 20 businesses dialed per group (`MIN_SAMPLE`).
+
+### Made by Marq (agency)
+
+| Metric | Definition |
+|---|---|
+| Businesses dialed | Opportunities with at least one call attempt in the period (the cohort) |
+| Conversations | Cohort members ever reached (owner or other person) |
+| Interested | Cohort members ever marked interested |
+| Meetings | Cohort members with a meeting booked |
+| Closed | Cohort members that became a client. Stages are monotone: a later stage counts the earlier ones |
+| Contact rate | Conversations ÷ businesses dialed |
+| Interest rate | Interested ÷ conversations |
+| Meeting rate | Meetings ÷ interested |
+| Meeting to close | Closed ÷ meetings |
+| Overall | Closed ÷ businesses dialed |
+| Conversion by group | The same funnel split by industry, territory ("state · county"), pitch, offer/service, person (latest attempt in the period). Missing values are "Not recorded" |
+| Acquisition channels | Leads received in the period by first-touch channel (else intake source), with how many became clients |
+| Cash collected | Net ledger money in the period: payments − refunds − disputes (+ dispute releases) |
+| New paying clients | Clients whose first payment falls in the period |
+| Acquisition spend (owner only) | Non-voided expenses in the period with allocation `acquisition` |
+| Customer acquisition cost (owner only) | Acquisition spend ÷ new paying clients. "Not available" until spend is recorded or when there are no new paying clients |
+
+### Client growth
+
+| Metric | Definition |
+|---|---|
+| Growth metric | A measured quantity for one client in one dimension, with baseline (value, date), target (value, date), unit and source |
+| Reading | A dated value with evidence. Append-only (database trigger); one per metric per day |
+| Metric progress | (latest − baseline) ÷ (target − baseline), clamped to 0–100; works for targets above or below baseline |
+| Dimension score | Mean progress of the dimension's active metrics with at least one reading |
+| Weights | Acquisition 30, revenue conversion 25, website UX 15, marketing/search 15, operations 15 |
+| Scope | A dimension switched off (with a reason) is excluded; remaining weights are renormalized to 100 |
+| Growth score (0–100) | Weighted mean of measured dimension scores over their weights only. Missing data does not lower the score |
+| Confidence | Measured weight ÷ applicable weight; low < 0.5, medium, high ≥ 0.8; "none" when nothing is measured |
+| Bottleneck | The measured dimension with the lowest score |
+| Portfolio | Active clients, clients with a non-cancelled billing schedule, or clients with growth metrics |
+
+### AI workforce
+
+| Metric | Definition |
+|---|---|
+| Tasks run | Agent runs started in the period (practice excluded unless `includeDemo=true`) |
+| Verified tasks | Runs whose output was accepted: artifact approved/released, or a review accepting it |
+| First-pass acceptance | Runs accepted with no earlier rejection or later correction ÷ reviewed runs |
+| Corrections | Runs rejected, review rejected, or replaced by a later human version |
+| Reliability | (Runs − failed runs) ÷ runs |
+| Cost per verified task | Agent cost (ledger `agent_cost`) in the period ÷ verified tasks |
+| Time to verify | Median hours from run finish to acceptance |
+
+### Profitability (owner only)
+
+| Metric | Definition |
+|---|---|
+| Recognized revenue | Billing basis: non-void installments due in the period on non-cancelled schedules, less refunds and disputes in the period. Management figure, not tax accounting (OT-FIN-01) |
+| Collected cash | As cash collected above |
+| Expenses | Non-voided expenses incurred in the period (minor units) plus provider fees from the ledger. Agent cost from the ledger is shown for reference and not added; the model provider's invoice is recorded as an AI expense instead, so it is not counted twice |
+| Client ad funds | Expenses marked as client ad funds; shown separately and excluded from operating expenses and margins |
+| Operating profit before tax | Recognized revenue − expenses; also shown on a cash basis (collected cash − expenses) |
+| Overhead allocation | Expenses allocated `overhead` are spread to clients by share of recognized revenue (largest-remainder rounding so parts sum to the total) |
+| Contribution margin | Per client, service, channel or department: revenue − directly allocated expenses − allocated overhead. Service revenue split by accepted proposal lines; "Not attributed" when no catalog lines exist |
+
+### Billing v2
+
+| Metric | Definition |
+|---|---|
+| MRR | Sum over active service plans linked to a billing schedule of price × (weekly 52/12, monthly 1, quarterly 1/3). "Not available" with a reason when none is linked |
+| Outstanding | Owed installments (not collected, not void) due now or earlier |
+| Upcoming | Owed installments due in the next 30 days |
+| Cash by month | Net collected cash for each of the last 6 local months |
+| Expense totals | Sum of non-voided expenses by category (software, AI, infrastructure, team, contractor, advertising) and allocation |
+| Estimated margin (pricing) | Approved minimum price − direct cost estimate, and that ÷ price. Price changes are new catalog versions (D-28) and apply to future proposals only; existing proposals and installments keep their own amounts |
+| Forecast projected in | Open installments by due month (past 3, current, next 5 months) |
+| Forecast actual in / out | Ledger collections and recorded expenses by month |
+| Projected out | Recurring expenses (monthly, yearly) carried forward |
+| Scenarios | All paid on time; historical (180-day collection rate applied, "Not available" without history); no overdue collected. Starting balance is "Not available" (no bank feed) |
+
 ## Change log
 
 | Version | Change |
 |---|---|
 | 2026-12-01.1 | Initial definitions. |
+| 2026-12-11.1 | Added Analytics v2 (Made by Marq calls funnel, growth score, AI workforce, profitability) and Billing v2 (MRR, outstanding, expenses, pricing margins, forecast) definitions. Older lifecycle metrics unchanged. |
