@@ -114,7 +114,7 @@ Workstream files: W0 lead (this folder), W1 `ws-1.md`, W2 `ws-2.md`, W3
 | MB-6.8 | Proposal readiness 0–100 from verified criteria | MB §6 | W2 | Done | `proposalReadiness` (weights in ws-2.md); `tests/ops/studio.test.ts` | Review the weights |
 | MB-6.9 | Versioned business plan with the brief's sections | MB §6 | W2 | Done | `savePlan`, `business_plan_versions` (14 sections, stale save 409, staff cannot mark ready); `tests/ops/studio.test.ts` | — |
 | MB-6.10 | Mockups (website / social / marketing concepts) | MB §6 | W2 | Partial | Text section only; no generated mockups | — |
-| MB-6.11 | Editable proposal tiers with cost/margin and owner approval | MB §6 | W2 | Partial | Reuses the existing 3-option proposal builder; cost and margin fields not added | — |
+| MB-6.11 | Editable proposal tiers with cost/margin and owner approval | MB §6 | W2 + G3 | Done | Existing 3-option builder and owner approval, plus owner-only cost and margin per option (`server/ops/proposal-costs.ts`, `ops-app/src/proposal-costs.tsx`, migration 0035). Costs are kept out of the proposal content hash, so portal, pay links and agreements never carry them. `g3.test.ts`, `browser-g3.test.ts`. Free-form proposals: API only, no panel | — |
 | MB-6.12 | DocuSeal / Stripe / sending behind flags and approvals | MB §6 | W2 | Done | Unchanged existing flows and tests; flags stay off | OT-PAY / OT-DOCUSEAL configuration |
 | MB-6.13 | Server-side activation gate; explicit owner start; audited override; never on lead conversion | MB §6 | W2 | Done | `activate` reusing `readiness.ts`; `tests/ops/studio.test.ts`: four missing-requirement negatives, manager 403, staff/other-org 404, no confirm 400, override refused for proposal, step-up 401, short reason 400, audit rows | — |
 
@@ -143,7 +143,7 @@ Workstream files: W0 lead (this folder), W1 `ws-1.md`, W2 `ws-2.md`, W3
 | MB-8.6 | War Room per client: event-driven notes, no simulated conversation | MB §8 | W2 | Partial | Thread + system notes on activation/takeover/return are done and tested; agent collaboration and @mentions need the agent runtime | OT-AGENTS |
 | MB-8.7 | Growth Manager created at activation; persistent scoped identity; no running model | MB §8 | W2 | Done | `createGrowthManager`, `growth_managers`; `tests/ops/studio.test.ts` | — |
 | MB-8.8 | Monitor & Improve shows only real data or "Not available" | MB §8 | W2 | Done | `growthView`; `tests/ops/studio.test.ts`, `tests/ops/browser-studio.test.ts` | Connect analytics / ad / Search Console sources later |
-| MB-8.9 | Accelerated delivery targets and speed-to-lead | MB §8 | W2 | Not started | Not built in this run | — |
+| MB-8.9 | Accelerated delivery targets and speed-to-lead | MB §8 | G3 | Partial | Delivery targets per project and milestone with computed status on the Scaling Map (`server/ops/delivery-targets.ts`, `studio/targets.tsx`). Speed to lead (median, p90, within 5 min) per channel in Analytics. `g3.test.ts`, `browser-g3.test.ts`. Left: a "Record contact attempt" button on the lead screen (API exists); the brief's other speed stages have no recorded data yet | — |
 
 ## §9 Task Desk and catalogs
 

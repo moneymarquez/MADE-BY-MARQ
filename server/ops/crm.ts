@@ -554,6 +554,8 @@ export async function importRollback(ctx: Ctx, batchId: string) {
     const m = await requireOwnerStepUp(ctx, c, 'import.rollback');
     const touched = await one<{ n: number }>(c, `select count(*)::int as n from ops.leads where import_batch_id=$1 and (client_id is not null or status='converted')`, [batchId]);
     if (touched!.n > 0) throw conflict('in_use', `${touched!.n} imported leads were already converted; roll those back by hand.`);
+    const contacted = await one<{ n: number }>(c, `select count(distinct a.lead_id)::int as n from ops.lead_contact_attempts a join ops.leads l on l.id=a.lead_id and l.organization_id=a.organization_id where l.import_batch_id=$1`, [batchId]);
+    if (contacted!.n > 0) throw conflict('in_use', `${contacted!.n} imported leads already have recorded contact attempts, which are kept permanently; this import can no longer be rolled back.`);
     await c.query(`delete from ops.attributions where lead_id in (select id from ops.leads where import_batch_id=$1)`, [batchId]);
     await c.query(`update ops.leads set duplicate_of = null where duplicate_of in (select id from ops.leads where import_batch_id=$1)`, [batchId]);
     await c.query(`delete from ops.domain_events where organization_id=$2 and dedupe_key in (select 'lead:' || id from ops.leads where import_batch_id=$1)`, [batchId, m.organizationId]);

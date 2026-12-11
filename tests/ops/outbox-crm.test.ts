@@ -158,6 +158,16 @@ describeDb('outbox, deliveries, consent, imports', () => {
     expect(leads).toEqual([{ status: 'new', dup: false }, { status: 'duplicate', dup: true }]);
     ok(await owner.post(`/api/imports/${dry.batchId}/rollback`, {}));
     expect((await h.db.query(`select count(*)::int n from ops.leads where import_batch_id=$1`, [dry.batchId])).rows[0].n).toBe(0);
+
+    // A recorded contact attempt is permanent, so its batch can no longer be rolled back: a clear 409, not a database error.
+    const dry2 = ok(await manager.post('/api/imports/dry-run', { source: 'csv', rows: [{ sourceRef: 'legacy-9', businessName: 'Contacted Cafe', contactEmail: 'c@cafe.example', legacyStatus: 'new' }] }));
+    ok(await owner.post(`/api/imports/${dry2.batchId}/apply`, {}));
+    const lead = (await h.db.query(`select id from ops.leads where import_batch_id=$1`, [dry2.batchId])).rows[0];
+    ok(await manager.post(`/api/leads/${lead.id}/contact-attempts`, { channel: 'phone', attemptedAt: new Date().toISOString() }));
+    const refused = await owner.post(`/api/imports/${dry2.batchId}/rollback`, {});
+    expect(refused.status).toBe(409);
+    expect(refused.body.error).toMatch(/contact attempts/);
+    expect((await h.db.query(`select count(*)::int n from ops.leads where import_batch_id=$1`, [dry2.batchId])).rows[0].n).toBe(1);
   });
 
   it('website legacy import reads public.leads read-only, keeps audit refs, and maps statuses', async () => {
