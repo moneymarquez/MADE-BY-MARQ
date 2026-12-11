@@ -49,7 +49,7 @@ Underperformance rules (pure functions in `calc.ts`):
 ### Tests
 - `tests/ops/ws-f-marketing.test.ts`: 16 tests (5 pure-rule tests and 11 integration tests). All pass.
 - `tests/ops/browser-ws-f.test.ts`: 6 tests on port 3216, at 390×844 and 1280×800. They cover every tab and the global dashboard, with axe (wcag2a/aa/21aa) and the no-sideways-scroll check on each view. They also use the new controls by keyboard: tabs, week/month, period, planning and approving a post, request launch, and the owner's cap approval. All pass.
-- `tests/ops/migrations.test.ts` (8) and `connector-approvals.test.ts` pass; full-suite results are in the final message.
+- Full local run `npx vitest run tests/ops`: 643 passed. The one failed file was `backup-restore.test.ts`: its afterAll hook timed out (10 s) under load. Run alone it passes 8/8; it is unrelated to this work.
 - `tsc` passes for both the server and the app; `npm run lint` reports 0 errors.
 
 ## Assumptions
