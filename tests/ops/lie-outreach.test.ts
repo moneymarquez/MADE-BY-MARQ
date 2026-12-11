@@ -15,6 +15,21 @@ import { fixtureDemand, industriesFor, setDemandProvider } from '../../server/op
 
 type R = { status: number; body: any };
 const ok = (r: R, what = '') => { if (r.status !== 200) throw new Error(`${what} → ${r.status} ${JSON.stringify(r.body)}`); return r.body; };
+
+// §13 dialing permissions are enforced on the LIE routes. A staff member
+// without a saved policy gets the basic preset (no lead searches, no
+// proposals, no neighborhoods or shared Lead Pool), so the owner gives the
+// test callers an explicit policy through
+// the real API (fresh step-up, versioned), exactly as in production.
+const BASIC_CAPS = { business_intelligence: true, client_showcase: true, approved_pitches: true, book_appointments: true, log_follow_ups: true, create_lead_searches: false, assign_leads: false, send_proposals: false, offer_discounts: false };
+async function grantDialing(owner: Session, staff: Session, extra: Partial<typeof BASIC_CAPS>, scopes: { neighborhoods?: boolean; shared_pool?: boolean } = {}) {
+  await owner.stepUp();
+  const r = await owner.put(`/api/team/dialing/${staff.membershipId}`, {
+    expectedVersion: 0, scopes: { assigned_leads: true, neighborhoods: false, shared_pool: false, ...scopes }, dailyCallGoal: 20,
+    capabilities: { ...BASIC_CAPS, ...extra }, discountLimitPercent: null, territories: [], industries: [], campaignIds: [], clientIds: [],
+  });
+  if (r.status !== 200) throw new Error(`dialing policy → ${r.status} ${JSON.stringify(r.body)}`);
+}
 const BARE = (n: number) => `<html><head><title>Biz ${n}</title></head><body><h1>Plumbing</h1><p>Call 801-555-${String(2000 + n).slice(-4)} today.</p></body></html>`;
 const rec = (n: number) => ({
   source: 'overture', release: '2026-11-18.0', source_id: `src-${n}`, region: 'Salt Lake County, UT', name: `Biz ${n} Plumbing`, industry: 'plumbing', categories: ['plumber'],
@@ -41,6 +56,8 @@ describeDb('Outreach workspace', () => {
     caller = await h.user('caller@outreach.test', 'staff');
     staff2 = await h.user('caller2@outreach.test', 'staff');
     outsider = await h.user('owner@other.test', 'owner', { orgId: h.org2Id });
+    await grantDialing(owner, caller, { create_lead_searches: true, assign_leads: true }, { neighborhoods: true, shared_pool: true });
+    await grantDialing(owner, staff2, {}, { shared_pool: true });
     campaignId = ok(await caller.post('/api/lie/searches', { name: 'Sandy plumbers', mode: 'free_scrape', territoryMode: 'user_selected', state: 'UT', counties: ['Salt Lake'], cities: ['Sandy'], industries: ['plumbing'], problemFilters: [] }), 'campaign').id;
     ok(await caller.post(`/api/lie/searches/${campaignId}/runs`, { file: 'sandy.ndjson', target: 12, idempotencyKey: key() }), 'run');
     await drain();

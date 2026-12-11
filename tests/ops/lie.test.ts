@@ -15,6 +15,20 @@ import { describeDb, harness, key, type Harness, type Session } from './harness'
 type R = { status: number; body: any };
 const ok = (r: R, what = '') => { if (r.status !== 200) throw new Error(`${what} → ${r.status} ${JSON.stringify(r.body)}`); return r.body; };
 
+// §13 dialing permissions are enforced on the LIE routes. A staff member
+// without a saved policy gets the basic preset (no lead searches, no
+// proposals), so the owner gives the test caller an explicit policy through
+// the real API (fresh step-up, versioned), exactly as in production.
+const BASIC_CAPS = { business_intelligence: true, client_showcase: true, approved_pitches: true, book_appointments: true, log_follow_ups: true, create_lead_searches: false, assign_leads: false, send_proposals: false, offer_discounts: false };
+async function grantDialing(owner: Session, staff: Session, extra: Partial<typeof BASIC_CAPS>) {
+  await owner.stepUp();
+  const r = await owner.put(`/api/team/dialing/${staff.membershipId}`, {
+    expectedVersion: 0, scopes: { assigned_leads: true, neighborhoods: false, shared_pool: false }, dailyCallGoal: 20,
+    capabilities: { ...BASIC_CAPS, ...extra }, discountLimitPercent: null, territories: [], industries: [], campaignIds: [], clientIds: [],
+  });
+  if (r.status !== 200) throw new Error(`dialing policy → ${r.status} ${JSON.stringify(r.body)}`);
+}
+
 const BARE = (n: number) => `<html><head><title>Biz ${n}</title></head><body><h1>Plumbing</h1><p>Call 801-555-${String(1000 + n).slice(-4)} today.</p></body></html>`;
 const GOOD = '<html><head><meta name="viewport" content="width=device-width"></head><body><a href="tel:+18015550000">Call</a><form></form><p>Service areas: Sandy</p><p>Upload photos</p></body></html>';
 const rec = (n: number, extra: Record<string, unknown> = {}) => ({
@@ -57,6 +71,7 @@ describeDb('Lead Intelligence Engine', () => {
     caller = await h.user('christopher@example.test', 'staff');
     staff2 = await h.user('other.caller@example.test', 'staff');
     outsider = await h.user('outsider@example.test', 'owner', { orgId: h.org2Id });
+    await grantDialing(owner, caller, { create_lead_searches: true, send_proposals: true });
   });
   afterAll(async () => { await h?.close(); rmSync(dir, { recursive: true, force: true }); delete process.env.LIE_EXTRACT_DIR; });
 
@@ -381,7 +396,10 @@ describeDb('Lead Intelligence Engine', () => {
 describeDb('LIE booking with the calendar flag off', () => {
   let h: Harness;
   let caller: Session;
-  beforeAll(async () => { h = await harness({ OPS_FLAG_CALENDAR: '0' }); caller = await h.user('christopher@example.test', 'staff'); });
+  beforeAll(async () => {
+    h = await harness({ OPS_FLAG_CALENDAR: '0' }); caller = await h.user('christopher@example.test', 'staff');
+    await grantDialing(await h.user('owner@example.test', 'owner'), caller, { create_lead_searches: true });
+  });
   afterAll(async () => h?.close());
   it('drafts an ICS invitation for approval and promises no Meet link', async () => {
     const p = ok(await caller.post('/api/lie/prospects', { name: 'Manual Garage Doors', phone: '801-555-0177', state: 'UT', city: 'Draper', industry: 'garage_door' }));
