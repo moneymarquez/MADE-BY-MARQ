@@ -43,7 +43,7 @@ Evidence labels: **confirmed** (a test or command in this repository showed it),
   - axe finds nothing on each.
   - No sideways scroll at 390 or 1440; four metrics across at 1440; staff see "—" for leads and revenue.
 - **Visual comparison:** screens at 375, 390 and 430 (initial and scrolled), 820 and 1440, checked against the reference with side-by-side and overlay images. The remaining differences are listed in the design-system doc.
-- **Checks:** three typechecks, lint (exit 0), `build` and `build:ops` pass. The full suite passed 667/667 twice in a row; one earlier run had a single failure that did not recur.
+- **Checks:** three typechecks, lint (exit 0), `build` and `build:ops` pass. The full suite passes 667/667. A CI failure traced to a real bug (a slow load of the saved goal could overwrite a typed one) is fixed and covered by a test that delays that load.
 - **Migration 0025:** up, down, up on a throwaway database.
 
 ### Still open

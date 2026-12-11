@@ -115,7 +115,12 @@ function SettingsDialog({ open, onClose }: { open: boolean; onClose: () => void 
   const [goal, setGoal] = useState<string>('');
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [d] = useResource<DashboardData>(open ? '/api/dashboard' : null);
-  useEffect(() => { if (open && d.state === 'ready') setGoal(String(d.data.metrics.callsDue.goal)); if (!open) setMsg(null); }, [open, d]);
+  // Fill in the saved goal once it loads, but never over what the person has already typed.
+  const touched = useRef(false);
+  useEffect(() => {
+    if (!open) { touched.current = false; setMsg(null); setGoal(''); return; }
+    if (d.state === 'ready' && !touched.current) setGoal(String(d.data.metrics.callsDue.goal));
+  }, [open, d]);
   const save = async (e: React.FormEvent) => {
     e.preventDefault();
     try {
@@ -132,7 +137,7 @@ function SettingsDialog({ open, onClose }: { open: boolean; onClose: () => void 
         <h2 id="mbm-set-h">Settings</h2>
         <label className="mbm-field">
           <span>Daily cold-call goal</span>
-          <input type="number" inputMode="numeric" min={1} max={200} required value={goal} onChange={(e) => setGoal(e.target.value)} />
+          <input type="number" inputMode="numeric" min={1} max={200} required value={goal} onChange={(e) => { touched.current = true; setGoal(e.target.value); }} />
           <small className="mbm-muted">Calls due counts down as you record call outcomes in Outreach → Call Queue.</small>
         </label>
         {msg ? <p className={msg.ok ? 'mbm-note ok' : 'mbm-note err'} role="status">{msg.text}</p> : null}

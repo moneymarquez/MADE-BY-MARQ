@@ -83,13 +83,19 @@ const SHOTS = process.env.HOME_SHOTS ?? join(process.cwd(), 'test-results');
     await page.keyboard.press('Escape');
 
     await page.getByRole('button', { name: 'Your profile' }).click();
+    // The dialog loads the saved goal; a slow load must not overwrite what was already typed.
+    const slow = async (route: any) => { await new Promise((r) => setTimeout(r, 800)); await route.continue(); };
+    await page.route('**/api/dashboard', slow);
     await page.getByRole('button', { name: 'Settings' }).click();
     await page.getByLabel('Daily cold-call goal').fill('25');
+    await page.waitForTimeout(1000);
+    expect(await page.getByLabel('Daily cold-call goal').inputValue()).toBe('25');
+    await page.unroute('**/api/dashboard', slow);
     await page.getByRole('button', { name: 'Save' }).click();
     await page.getByText(/^Saved\./).waitFor();
     await axe(page, 'settings');
     await page.keyboard.press('Escape');
-    await expect.poll(async () => page.$$eval('.mbm-metric-value', (e: any[]) => e[2].textContent)).toBe('25');
+    await expect.poll(async () => page.$$eval('.mbm-metric-value', (e: any[]) => e[2].textContent), { timeout: 5000 }).toBe('25');
 
     await page.getByRole('button', { name: 'AI workspace' }).click();
     await page.getByText('Agent actions are switched off', { exact: false }).first().waitFor();
