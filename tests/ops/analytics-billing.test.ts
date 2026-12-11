@@ -301,7 +301,7 @@ describeDb('Analytics and Billing v2 (W3)', () => {
     expect(w.totals.median_hours_to_verify.value).not.toBeNull();
     const a = w.agents.find((x: { id: string }) => x.id === agent.id);
     expect(a).toMatchObject({ name: 'Synthetic Agent', runs: 4, verified: 1 });
-    expect(w.academy).toBe('/app/team');
+    expect(w.academy).toBe('/app/team/academy');
     expect(w.allocation.value).toBeNull();
     expect((await staff.get('/api/analytics/workforce')).status).toBe(403);
     expect(ok(await otherOwner.get('/api/analytics/workforce?days=7')).totals.runs).toBe(0);

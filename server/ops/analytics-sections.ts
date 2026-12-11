@@ -287,7 +287,7 @@ export async function workforce(ctx: Ctx, pq: PeriodQuery & { includeDemo?: bool
     ...head(p), totals: summarize(runs), agents: perAgent,
     allocation: figure(null, 'Runs are not tagged as build, test or monitor work yet.'),
     costNote: 'Costs are what each run recorded. Fixture runs record a fixed fixture cost; real model cost starts when a model account exists (OT-AGENT-01).',
-    academy: '/app/team',
+    academy: '/app/team/academy',
     loop: ['Detect a weakness', 'Investigate the runs', 'Train in the Academy', 'Controlled evaluation', 'Owner approves the SOP', 'Measure again'],
   };
 }
