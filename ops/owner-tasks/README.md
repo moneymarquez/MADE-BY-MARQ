@@ -17,7 +17,7 @@ Environments: `staging` = the authorized staging ops app with `OPS_ENVIRONMENT=s
 
 | Total | Completed or closed | Remaining | Open (can do now) | Decision needed | Blocked by another task |
 |---|---|---|---|---|---|
-| 44 | 5 | 39 | 21 | 5 | 13 |
+| 47 | 5 | 42 | 22 | 5 | 15 |
 
 ### Blocking a working staging app (do in this order)
 1. **OT-STAGING-01**: staging app, database and migrations on Dokploy.
@@ -50,6 +50,7 @@ OT-STAGING-02 (rollout decision), OT-STRIPE-02 (payment order), OT-STRIPE-03 (li
 
 ### Needs you now (no setup required)
 - **OT-REVIEW-02:** review the draft PRs #37–#41 (and the new ones as they open). Decisions D-19 and D-24…D-37 were all answered on Dec 10.
+- **OT-DESIGN-04**: approve the full shell and new screens (phone, iPad, desktop) from the PR #66 screenshots.
 - **OT-DESIGN-03**: open the home preview on your phone and approve it, or list the changes. Nothing else in the CRM is restyled before this.
 - **OT-BRIEF-01**: send the three source documents.
 
@@ -58,6 +59,9 @@ OT-STAGING-02 (rollout decision), OT-STRIPE-02 (payment order), OT-STRIPE-03 (li
 
 | ID | Task | Status | Blocks | Steps |
 |---|---|---|---|---|
+| OT-DEPLOY-01 | Apply the pending ops migrations on production (fixes "dashboard couldn't load" on `/app/home`), then deploy PR #66 staging → production | open (after you merge PR #66) | the new screens on production | [section](#ot-deploy-01--apply-migrations-and-deploy-the-master-run) |
+| OT-PWA-01 | Install the app on your iPhone and iPad and confirm the icon, name and standalone window | open (after OT-DEPLOY-01) | sign-off of the PWA | [section](#ot-pwa-01--install-check-on-iphone-and-ipad) |
+| OT-DESIGN-04 | Approve the full shell and new screens (phone, iPad, desktop); supersedes OT-DESIGN-03's "menu only on desktop" point | open | design sign-off | [section](#ot-design-04--approve-the-full-shell-and-new-screens) |
 | OT-REVIEW-02 | Review the Dec 10 draft PRs | open (all Dec 10 decisions answered; PR review remains) | merging | [section](#ot-review-02--review-the-december-10-reconciliation-and-authorize-the-first-work) |
 | OT-BRIEF-01 | Provide the redesign brief and the two catalogs | open | DEV-130 seed, DEV-160 seed | [section](#ot-brief-01--provide-the-three-source-documents-the-brief-refers-to) |
 | OT-DESIGN-03 | Approve the working home dashboard preview (Dec 11 final design) | open (preview link in the section) | DEV-111…DEV-114 rollout | [section](#ot-design-03--approve-the-working-home-dashboard-preview) |
@@ -642,6 +646,42 @@ Never set `OPS_FIXTURE_AUTH_SECRET` on staging or production; fixture auth is re
 
 1. Add the three files to `madebymarq-workspace` (for example under `briefs/` and `catalogs/`) in a PR, or paste them into a session.
 2. If a file contains client names or prices you do not want in a repository, say so; the importer can read a local file instead.
+
+**Evidence / date:** _none yet._
+
+---
+
+## OT-DEPLOY-01 — Apply migrations and deploy the master run
+
+- [ ] **Status:** open (after you merge PR #66)
+- **Owner:** owner · **Environment:** staging, then production · **Checkpoint:** new screens live
+
+**Action and reason.** Production `/app/home` shows "dashboard couldn't load" because the ops migrations were never applied there. The master run (PR #66) adds more migrations. Follow `docs/crm/run/2026-12-11-master/DEPLOY.md` exactly: backup, deploy the image to staging, `node dist-server/ops.js migrate:status`, `migrate`, check `/readyz` returns 200, run the smoke tests, then repeat on production with the same image tag. No provider flag is switched on.
+
+**Evidence / date:** _none yet._
+
+---
+
+## OT-PWA-01 — Install check on iPhone and iPad
+
+- [ ] **Status:** open (after OT-DEPLOY-01)
+- **Owner:** owner · **Environment:** production (or staging) · **Checkpoint:** PWA sign-off
+
+**Action and reason.** Automated tests check the manifest, icons, service-worker headers and the offline page, but only a real device proves installation.
+1. iPhone and iPad: open the ops site in Safari → Share → **Add to Home Screen**. Confirm the name "Made by Marq" and the gold mark on black.
+2. Open it from the home screen: it opens without the Safari address bar and lands on Overview.
+3. Turn on airplane mode and reopen: you see the "You're offline" page, never stale client data.
+
+**Evidence / date:** _none yet._
+
+---
+
+## OT-DESIGN-04 — Approve the full shell and new screens
+
+- [ ] **Status:** open
+- **Owner:** owner · **Environment:** staging (or the screenshots on PR #66) · **Checkpoint:** design sign-off for the master run
+
+**Action and reason.** The master brief asks for two layouts: a phone workspace and a desktop command center (also used on iPad). Desktop and iPad now have a left sidebar that can be hidden; this replaces OT-DESIGN-03's "navigation only in the menu on desktop" point. Screenshots at phone, iPad and desktop widths are linked from `docs/crm/run/2026-12-11-master/HANDOFF.md`. Reply "approved" or list the changes per screen.
 
 **Evidence / date:** _none yet._
 

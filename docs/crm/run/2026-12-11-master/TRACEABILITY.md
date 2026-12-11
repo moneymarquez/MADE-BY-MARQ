@@ -66,6 +66,51 @@ Workstream files: W0 lead (this folder), W1 `ws-1.md`, W2 `ws-2.md`, W3
 | MB-3.7 | Mockup figures are not seed data; metrics link to records | MB §3 | W0 | Done | No seed; every metric is a link | — |
 | MB-3.8 | Loads even before pending migrations; reference shown on error | MB §3 (honest errors) | W0 | Done | PR #66 commit 6669478 + test | OT-DEPLOY: run migrations |
 
+## §6 Onboarding and activation
+
+| ID | Requirement | Source | WS | Status | Implementation / evidence | Owner action |
+|---|---|---|---|---|---|---|
+| MB-6.1 | Manual create profile (cold call / scratch) via existing intake + conversion; never creates a project | MB §6 | W2 | Done | `server/ops/onboarding-flow.ts` createProfile; `ops-app/src/onboarding/onboarding.tsx`; `tests/ops/studio.test.ts`, `tests/ops/browser-studio.test.ts` | — |
+| MB-6.2 | Exactly seven visible stages derived from records (check / gold Next / gray) | MB §6 | W2 | Done | `STAGES`, `stagesOf`; `tests/ops/studio.test.ts`; `tests/ops/browser-studio.test.ts` stage labels | — |
+| MB-6.3 | Profile shows lead intelligence, meeting, notes; discovery notes typed by owner | MB §6 | W2 | Done | `profile`, `addDiscovery`, migration 0029 `onboarding_discovery`; `tests/ops/studio.test.ts` | — |
+| MB-6.4 | Agents generate a tailored questionnaire from evidence | MB §6 | W2 | Blocked | No certified agent runtime; no model is called | OT-AGENTS: certify agents, then OPS_FLAG_AGENT_ACTIONS |
+| MB-6.5 | Owner reviews questionnaire before private link; nothing sent automatically | MB §6 | W2 | Done | `reviewQuestionnaire`, `questionnaireLink` (link message is a delivery draft); `tests/ops/studio.test.ts` | — |
+| MB-6.6 | Manual phone answer entry into the same questionnaire | MB §6 | W2 | Partial | Links to the existing adaptive questionnaire on the company record; no inline entry on the profile | — |
+| MB-6.7 | Client questionnaire: one question at a time, palettes, uploads | MB §6 | W2 | Not started | Client questionnaire page unchanged in this run | — |
+| MB-6.8 | Proposal readiness 0–100 from verified criteria | MB §6 | W2 | Done | `proposalReadiness` (weights in ws-2.md); `tests/ops/studio.test.ts` | Review the weights |
+| MB-6.9 | Versioned business plan with the brief's sections | MB §6 | W2 | Done | `savePlan`, `business_plan_versions` (14 sections, stale save 409, staff cannot mark ready); `tests/ops/studio.test.ts` | — |
+| MB-6.10 | Mockups (website / social / marketing concepts) | MB §6 | W2 | Partial | Text section only; no generated mockups | — |
+| MB-6.11 | Editable proposal tiers with cost/margin and owner approval | MB §6 | W2 | Partial | Reuses the existing 3-option proposal builder; cost and margin fields not added | — |
+| MB-6.12 | DocuSeal / Stripe / sending behind flags and approvals | MB §6 | W2 | Done | Unchanged existing flows and tests; flags stay off | OT-PAY / OT-DOCUSEAL configuration |
+| MB-6.13 | Server-side activation gate; explicit owner start; audited override; never on lead conversion | MB §6 | W2 | Done | `activate` reusing `readiness.ts`; `tests/ops/studio.test.ts`: four missing-requirement negatives, manager 403, staff/other-org 404, no confirm 400, override refused for proposal, step-up 401, short reason 400, audit rows | — |
+
+## §7 Studio
+
+| ID | Requirement | Source | WS | Status | Implementation / evidence | Owner action |
+|---|---|---|---|---|---|---|
+| MB-7.1 | Studio overview: progress, milestone, departments working, attention, per-department state without clicking | MB §7 | W2 | Done | `server/ops/studio.ts` studioOverview; `ops-app/src/studio/studio.tsx`; `tests/ops/studio.test.ts`, `tests/ops/browser-studio.test.ts` | — |
+| MB-7.2 | Client project page with title/support spacing fix (V spacing-correction) | MB §7 | W2 | Done | `projectPage`; `.ws-row-title/.ws-row-support`; `tests/ops/browser-studio.test.ts` spacing assertions | — |
+| MB-7.3 | Project workspace: 11 rows, each opens a real screen | MB §7 | W2 | Done | studio.tsx `WORKSPACE`; `tests/ops/browser-studio.test.ts` opens list and three rows | — |
+| MB-7.4 | Global department dashboards `/app/studio/<dept>`, purpose-built, no metric boxes | MB §7 | W2 | Done | `departmentDashboard`; `tests/ops/studio.test.ts`; `tests/ops/browser-studio.test.ts` (no metric boxes, filter) | — |
+| MB-7.5 | Department tools (visual editor, campaigns, audits, environments, workflow canvas, receptionist) | MB §7 | W2 | Blocked | Shown honestly as "Not built" per department | Provider verification, then build |
+| MB-7.6 | Task department (column or derivation, never guessed) | MB §7 | W2 | Done | 0029 `tasks.department`, `ops.task_department`; `tests/ops/studio.test.ts` | — |
+| MB-7.7 | Owner takeover: inspect, pause, edit, explain, lesson to Academy review, return without overwrite | MB §7 | W2 | Done | `takeOver/editTakenOver/returnJob/saveLesson`; `tests/ops/studio.test.ts`, `tests/ops/browser-studio.test.ts`; lessons stay `in_review` | Academy review screen for lessons (see MB-14) |
+| MB-7.8 | Explain / Guided mode per task | MB §7 | W2 | Partial | Task guidance in Live execution and the Task Desk how-to panel; no separate guided mode | — |
+
+## §8 Scaling Map, War Room, Growth Manager
+
+| ID | Requirement | Source | WS | Status | Implementation / evidence | Owner action |
+|---|---|---|---|---|---|---|
+| MB-8.1 | Scaling Map four views: Roadmap, Live execution, Dependencies, War Room | MB §8 | W2 | Done | `projectMap`; `ops-app/src/studio/map.tsx`; `tests/ops/studio.test.ts`; `tests/ops/browser-studio.test.ts` all four views | — |
+| MB-8.2 | Header shows verified (evidence-aware) progress | MB §8 | W2 | Done | `progressOf`; `tests/ops/studio.test.ts` | — |
+| MB-8.3 | Dependency graph, blocker responsible/affected, independent work | MB §8 | W2 | Done | `projectMap` layered columns; `tests/ops/studio.test.ts`, `tests/ops/browser-studio.test.ts` | — |
+| MB-8.4 | Live execution: status, activity, priority by unlocks, takeover, guidance, saved notes | MB §8 | W2 | Done | `studio_task_notes`; `tests/ops/studio.test.ts` | — |
+| MB-8.5 | Budget and cost per task, caps | MB §8 | W2 | Blocked | No per-task cost data is recorded anywhere | Decide cost source |
+| MB-8.6 | War Room per client: event-driven notes, no simulated conversation | MB §8 | W2 | Partial | Thread + system notes on activation/takeover/return are done and tested; agent collaboration and @mentions need the agent runtime | OT-AGENTS |
+| MB-8.7 | Growth Manager created at activation; persistent scoped identity; no running model | MB §8 | W2 | Done | `createGrowthManager`, `growth_managers`; `tests/ops/studio.test.ts` | — |
+| MB-8.8 | Monitor & Improve shows only real data or "Not available" | MB §8 | W2 | Done | `growthView`; `tests/ops/studio.test.ts`, `tests/ops/browser-studio.test.ts` | Connect analytics / ad / Search Console sources later |
+| MB-8.9 | Accelerated delivery targets and speed-to-lead | MB §8 | W2 | Not started | Not built in this run | — |
+
 ## §9 Task Desk and catalogs
 
 | ID | Requirement | Source | WS | Status | Implementation / evidence | Owner action |
