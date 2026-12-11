@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import './ai.css';
 import { Empty, View, get, post, useAction, useResource, when } from '../lib';
+import { VoiceDelegation } from './voice-delegation';
 
 // Global AI workspace (brief §6), opened from the header bot icon. History is
 // persistent on the server (/api/ai/*). Agents never "reply" from here: work
@@ -60,6 +61,7 @@ export function AiWorkspace({ open, onClose, initialAgentId = null }: { open: bo
             <h2 id="ai-title">{wide ? 'AI workspace' : thread ? 'Conversation' : group ? 'New group conversation' : 'AI workspace'}</h2>
             <button type="button" className="ai-iconbtn" onClick={close} aria-label="Close the AI workspace"><Close /></button>
           </header>
+          <VoiceDelegation wide={wide} />
           {wide ? (
             // Desktop command center: conversations on the left, the open one beside them.
             <div className="ai-split">
