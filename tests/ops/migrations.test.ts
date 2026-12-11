@@ -11,9 +11,11 @@ import { createTestDatabase, describeDb } from './harness';
 describeDb('migrations', () => {
   let db: Db;
   let drop: () => Promise<void>;
+  let url: string;
   beforeAll(async () => {
     const t = await createTestDatabase();
     drop = t.drop;
+    url = t.url;
     db = createDb(t.url, 5);
   });
   afterAll(async () => { await db?.end(); await drop?.(); });
@@ -56,6 +58,19 @@ describeDb('migrations', () => {
     expect((await db.query(`select name from ops.clients where id=$1`, [client])).rows[0].name).toBe('Existing Client');
     await db.query(`delete from ops.clients where id=$1`, [client]);
     await db.query(`delete from ops.organizations where id=$1`, [org]);
+  });
+
+  it('a migrator on a fresh connection applies files that rely on the search path (resume after 0023)', async () => {
+    await rollbackTo(db, '0023_lead_qualification');
+    // A new pool: no connection has run an earlier file's `set search_path`.
+    const fresh = createDb(url, 2);
+    try {
+      const applied = await migrate(fresh);
+      expect(applied[0]).toBe('0024_lead_intelligence');
+      expect((await migrationStatus(fresh)).pending).toEqual([]);
+    } finally {
+      await fresh.end();
+    }
   });
 
   it('refuses to run when an applied migration changed on disk', async () => {

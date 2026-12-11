@@ -113,6 +113,11 @@ export async function migrate(db: Db, dir = MIGRATIONS_DIR): Promise<string[]> {
       await client.query('begin');
       // Serialize concurrent migrators (two containers starting at once).
       await client.query('select pg_advisory_xact_lock(7262021)');
+      // Some migration files rely on the schema search path instead of
+      // qualifying names; a pooled connection that never ran an earlier
+      // file's `set search_path` would otherwise miss schema ops. Set it for
+      // every migration (files that set it themselves still win).
+      await client.query('set local search_path to ops, public');
       const done = await one(client, 'select 1 from public.ops_schema_migrations where id = $1', [f.id]);
       if (!done) {
         await client.query(f.up);

@@ -23,6 +23,12 @@ conclusions. Each finding below says what happened to it.
 | 5a | Takeover edit/return read the takeover without a lock | Fixed: `loadTakeover(…, lock = true)` inside the transactions |
 | 5b | `GET /api/billing/pricing` sent cost estimates and margins to managers although `permissions.md` says "no costs" | Fixed: costs are removed server-side for non-owners; margin reads "Owner only."; assertion added to `analytics-billing.test.ts` |
 
+## Found by CI after the review
+
+| # | Finding | Outcome |
+|---|---|---|
+| C1 | Migrations 0024 and 0025 (already on `main`) and 0027, 0028, 0032, 0033 use unqualified table names and rely on an earlier file's `set search_path` running on the same pooled connection. A migrator on a fresh connection fails, for example a production `migrate` that resumes after 0023. CI hit it in the concurrent-migrators test. | Fixed in the runner (`server/ops/db.ts`: `set local search_path to ops, public` before each file), so no applied file changes checksum. New test `migrations.test.ts` "fresh connection … resume after 0023" fails without the fix. |
+
 ## Confirmed sound (reviewer's checks)
 
 - Every new query filters by `organization_id` or goes through an org-checked parent.
