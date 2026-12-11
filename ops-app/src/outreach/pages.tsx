@@ -1,0 +1,110 @@
+import { View, label, useResource } from '../lib';
+import { CallQueue, FollowUps, Pitches, PresalesBoard, Scoreboard } from '../lie';
+import { OIcon } from './icons';
+import { Crumbs } from './ui';
+
+// The Lead workspace pages that reuse the LIE screens: Call queue,
+// Follow-ups, Analytics (funnel + scoreboard) and the Pitch library.
+
+/* eslint-disable @typescript-eslint/no-explicit-any */
+export function CallQueuePage() {
+  return (
+    <div className="or">
+      <Crumbs items={[['Outreach', '/app/outreach'], ['Call queue', null]]} />
+      <p className="or-muted">Sessions take a lease on their leads, so no one else calls them while you work. Build a list in the <a href="/app/outreach/pool">Lead Pool</a> or a neighborhood.</p>
+      <CallQueue />
+      <PresalesBoard />
+    </div>
+  );
+}
+
+export function FollowUpsPage({ role }: { role: string }) {
+  return (
+    <div className="or">
+      <Crumbs items={[['Outreach', '/app/outreach'], ['Follow-ups', null]]} />
+      <p className="or-muted">Callbacks and interested prospects land here automatically from the call outcome. Expand a business for its intelligence.</p>
+      <FollowUps role={role} />
+    </div>
+  );
+}
+
+const iso = (d: Date) => d.toISOString().slice(0, 10);
+function Funnel() {
+  const now = new Date();
+  const [r, reload] = useResource<any>(`/api/lie/scoreboard?from=${iso(new Date(now.getTime() - 30 * 86_400_000))}T00:00:00Z&to=${iso(new Date(now.getTime() + 86_400_000))}T00:00:00Z`);
+  return (
+    <section className="or-card" aria-labelledby="fn-h">
+      <h2 id="fn-h" className="or-h2">Funnel, last 30 days</h2>
+      <View r={r} retry={reload}>
+        {(d) => {
+          const c = d.counts;
+          const steps: Array<[string, number]> = [['Calls', c.attempts], ['Conversations', c.owner_conversations], ['Interested', c.interested_owners], ['Meetings', c.meetings_booked], ['Closed won', c.won]];
+          const max = Math.max(c.attempts, 1);
+          const pct = (a: number, b: number) => (b ? `${Math.round((a / b) * 100)}%` : 'no basis');
+          return (
+            <>
+              <ul className="or-bars funnel">{steps.map(([t, n]) => <li key={t}><span>{t}</span><span className="or-bar" aria-hidden="true"><span style={{ width: `${(n / max) * 100}%` }} /></span><strong>{n}</strong></li>)}</ul>
+              <dl className="or-metrics">
+                <div><dt>Contact rate</dt><dd>{pct(c.owner_conversations, c.attempts)} <span className="or-muted small">conversations per call</span></dd></div>
+                <div><dt>Interest rate</dt><dd>{pct(c.interested_owners, c.owner_conversations)} <span className="or-muted small">per conversation</span></dd></div>
+                <div><dt>Meeting to close</dt><dd>{pct(c.won, c.meetings_booked)} <span className="or-muted small">wins per meeting</span></dd></div>
+                <div><dt>Overall</dt><dd>{pct(c.won, c.attempts)} <span className="or-muted small">wins per call</span></dd></div>
+                <div><dt>Revenue</dt><dd>${(c.fees_agreed_minor / 100).toLocaleString()} <span className="or-muted small">agreed · ${(c.cash_received_minor / 100).toLocaleString()} received</span></dd></div>
+                <div><dt>Customer acquisition cost</dt><dd><span className="or-na">Not available: no acquisition cost is recorded yet.</span></dd></div>
+              </dl>
+              <p className="or-muted small">{d.caution} Recruitment is measured separately under Lead generation channels.</p>
+            </>
+          );
+        }}
+      </View>
+    </section>
+  );
+}
+export function OutreachAnalytics({ role }: { role: string }) {
+  return (
+    <div className="or">
+      <Crumbs items={[['Outreach', '/app/outreach'], ['Analytics', null]]} />
+      <Funnel />
+      <h2 className="or-h2">Scoreboard</h2>
+      <Scoreboard role={role} />
+    </div>
+  );
+}
+
+const FOLDERS: Array<[string, string, (p: any) => boolean]> = [
+  ['website', 'Website sales', (p) => ['permission_first', 'customer_path'].includes(p.opener)],
+  ['seo', 'SEO & marketing', () => false],
+  ['ai', 'AI & automation', () => false],
+  ['recruitment', 'Recruitment', () => false],
+  ['scaling', 'Full business scaling', (p) => p.opener === 'demand_growth'],
+];
+export function PitchLibrary() {
+  const [r, reload] = useResource<any[]>('/api/lie/pitches');
+  return (
+    <div className="or">
+      <Crumbs items={[['Outreach', '/app/outreach'], ['Pitches', null]]} />
+      <View r={r} retry={reload}>
+        {(rows) => (
+          <section className="or-group" aria-labelledby="pf-h">
+            <h2 id="pf-h">Folders</h2>
+            <ul className="or-list">
+              {FOLDERS.map(([k, t, test]) => {
+                const n = rows.filter(test).length;
+                return (
+                  <li key={k}>
+                    <details className="or-folder">
+                      <summary className="or-row"><span className="or-ico"><OIcon name="folder" /></span><span className="or-row-t"><strong>{t}</strong><span>{n ? `${n} ${n === 1 ? 'script' : 'scripts'}` : 'No scripts yet'}</span></span></summary>
+                      <ul className="or-plain">{rows.filter(test).map((p) => <li key={p.id}><span>{p.name} <span className="or-muted small">v{p.current_version} · {label(p.kind)}</span></span><span className="or-muted small">{p.body.opener_line.slice(0, 80)}</span></li>)}</ul>
+                    </details>
+                  </li>
+                );
+              })}
+            </ul>
+          </section>
+        )}
+      </View>
+      <p className="or-muted">Edit scripts below. Each save is a new version, and calls record the version used.</p>
+      <Pitches />
+    </div>
+  );
+}

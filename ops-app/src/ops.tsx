@@ -30,6 +30,7 @@ import { Billing } from './billing';
 
 import { ScalingMap } from './scalingmap';
 import { LIE_TABS, LieOrigin, LieTab, isLieTab } from './lie';
+import { OutreachSection, isOutreachRoute } from './outreach';
 
 // Internal operations app. Seven sections; the nav and every screen are
 // filtered by role here for clarity, and enforced again by the server on
@@ -230,7 +231,7 @@ function Section({ name, rest, me, go, refresh }: { name: string; rest: string[]
     case 'overview': return <Overview me={me} />;
     case 'studio': return <Projects go={go} role={me.membership!.role} />;
     case 'scaling-map': return <ScalingMap rest={rest} />;
-    case 'outreach': return rest[0] === 'client' && rest[1] ? <ClientDetail id={rest[1]} me={me} go={go} /> : <Crm tab={rest[0] ?? 'pipeline'} me={me} go={go} />;
+    case 'outreach': return isOutreachRoute(rest) ? <OutreachSection rest={rest} role={me.membership!.role} /> : rest[0] === 'client' && rest[1] ? <ClientDetail id={rest[1]} me={me} go={go} /> : <Crm tab={rest[0] ?? 'pipeline'} me={me} go={go} />;
     case 'onboarding': return <Onboarding />;
     case 'projects': return rest[0] ? <ProjectDetail id={rest[0]} me={me} /> : <Projects go={go} role={me.membership!.role} />;
     case 'taskdesk': return <TaskDesk rest={rest} who={{ role: me.membership!.role as 'owner' | 'manager' | 'staff', membershipId: me.membership!.id }} />;
