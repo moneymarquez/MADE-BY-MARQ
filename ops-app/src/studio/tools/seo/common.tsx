@@ -1,5 +1,6 @@
 import { useId, type ReactNode } from 'react';
 import './seo.css';
+import { todayIn } from '../../../lib';
 
 // Shared pieces for the SEO Studio tools.
 
@@ -32,7 +33,7 @@ export function obsText(o: Any, fmt: (v: Any) => string) {
 }
 
 export const rankText = (v: Any) => (v.rank == null ? `Not in the first ${v.depth}` : `Position ${v.rank}`);
-export const today = () => new Date().toISOString().slice(0, 10);
+export const today = () => todayIn();
 export const shortUrl = (u: string) => u.replace(/^https?:\/\//, '');
 export const when = (iso: string | null | undefined) => (iso ? new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(iso)) : '');
 

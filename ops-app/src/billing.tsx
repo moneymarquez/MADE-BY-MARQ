@@ -1,5 +1,5 @@
 import { useState, type FormEvent, type ReactNode } from 'react';
-import { Badge, Dialog, Field, Table, View, day, label, money, post, put, useAction, useAsk, useResource, when } from './lib';
+import { Badge, Dialog, Field, Table, View, day, label, money, post, put, useAction, useAsk, useResource, when, todayIn } from './lib';
 import { Bars, Facts, Fig, PairBars, Panel, PeriodFilter, PeriodNote, Switch, Tabs, periodQuery, usePeriod, type PeriodValue } from './analytics/charts';
 
 // Billing (master brief §12): Overview, Client billing, Expenses, Services
@@ -292,7 +292,7 @@ function Expenses() {
                 )],
               ]} />
             </Panel>
-            <ExpenseForm row={edit} clients={d.clients} onClose={() => setEdit(null)} onSaved={(msg) => { setEdit(null); a.setMsg({ ok: true, text: msg }); reload(); }} />
+            <ExpenseForm row={edit} clients={d.clients} timezone={d.period?.timezone} onClose={() => setEdit(null)} onSaved={(msg) => { setEdit(null); a.setMsg({ ok: true, text: msg }); reload(); }} />
             {ask.node}
           </div>
         )}
@@ -301,13 +301,13 @@ function Expenses() {
   );
 }
 
-function ExpenseForm({ row, clients, onClose, onSaved }: { row: any | null; clients: Array<{ id: string; name: string }>; onClose: () => void; onSaved: (msg: string) => void }) {
-  return row ? <ExpenseFormOpen key={row.id ?? 'new'} row={row} clients={clients} onClose={onClose} onSaved={onSaved} /> : null;
+function ExpenseForm({ row, clients, timezone, onClose, onSaved }: { row: any | null; clients: Array<{ id: string; name: string }>; timezone?: string; onClose: () => void; onSaved: (msg: string) => void }) {
+  return row ? <ExpenseFormOpen key={row.id ?? 'new'} row={row} clients={clients} timezone={timezone} onClose={onClose} onSaved={onSaved} /> : null;
 }
-function ExpenseFormOpen({ row, clients, onClose, onSaved }: { row: any; clients: Array<{ id: string; name: string }>; onClose: () => void; onSaved: (msg: string) => void }) {
+function ExpenseFormOpen({ row, clients, timezone, onClose, onSaved }: { row: any; clients: Array<{ id: string; name: string }>; timezone?: string; onClose: () => void; onSaved: (msg: string) => void }) {
   const [f, setF] = useState({
     category: row.category ?? 'software', description: row.description ?? '', vendor: row.vendor ?? '', amount: row.amount_minor ? (Number(row.amount_minor) / 100).toFixed(2) : '',
-    incurredOn: row.incurred_on ?? new Date().toISOString().slice(0, 10), recurrence: row.recurrence ?? 'none', allocation: row.allocation ?? 'overhead', clientId: row.client_id ?? '',
+    incurredOn: row.incurred_on ?? todayIn(timezone), recurrence: row.recurrence ?? 'none', allocation: row.allocation ?? 'overhead', clientId: row.client_id ?? '',
     serviceCode: row.service_code ?? '', channel: row.channel ?? '', clientAdFunds: Boolean(row.client_ad_funds), note: row.note ?? '',
   });
   const a = useAction();

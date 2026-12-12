@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { fixtureTotp } from '../../server/ops/auth/idp';
 import { seoFixtureWorld } from '../../server/ops/studio-tools/seo/providers';
-import { harness, TEST_DB, type Harness, type Session } from './harness';
+import { businessDay, harness, TEST_DB, type Harness, type Session } from './harness';
 
 // Run 2 WS G: SEO Studio tools in a real browser on real API data. The
 // global SEO dashboard and every client tab (Overview, Audits, Keywords,
@@ -50,7 +50,7 @@ const HOST = 'www.summit-roofing.example';
     ok(await owner.post(`${B}/projects/${projectId}/keywords`, { keyword: 'roof repair', intent: 'local', location: 'Testville', targetUrl: `https://${HOST}/services` }));
     ok(await owner.post(`${B}/projects/${projectId}/keywords/check`, { geoLocations: ['Downtown'] }));
     ok(await owner.put(`${B}/projects/${projectId}/profile`, { businessName: 'Summit Roofing', address: '9 Ridge Road, Testville', phone: '555-010-3000', primaryCategory: 'Roofing contractor', categories: [], source: 'Client intake form', expectedVersion: 0 }));
-    ok(await owner.post(`${B}/projects/${projectId}/listings`, { platform: 'Google Business Profile', name: 'Summit Roofing', address: '9 Ridge Rd, Testville', phone: '(555) 010-3000', categories: ['Roofing contractor'], photosCount: 8, reviewsCount: 12, rating: 4.8, source: 'Owner checked the profile', observedOn: new Date().toISOString().slice(0, 10) }));
+    ok(await owner.post(`${B}/projects/${projectId}/listings`, { platform: 'Google Business Profile', name: 'Summit Roofing', address: '9 Ridge Rd, Testville', phone: '(555) 010-3000', categories: ['Roofing contractor'], photosCount: 8, reviewsCount: 12, rating: 4.8, source: 'Owner checked the profile', observedOn: businessDay() }));
     ok(await owner.post(`${B}/projects/${projectId}/sites`, { role: 'competitor', url: 'https://www.peak-roofs.example', name: 'Peak Roofs' }));
     ok(await owner.post(`${B}/projects/${projectId}/monitors`, { siteId: site, kind: 'performance', cadenceHours: 24 }));
     browser = await pw!.chromium.launch();
@@ -83,10 +83,11 @@ const HOST = 'www.summit-roofing.example';
     let ctx = contexts.get(email);
     if (!ctx) {
       ctx = await browser.newContext({ bypassCSP: true, viewport });
-      contexts.set(email, ctx);
       const page = await ctx.newPage();
       await page.setViewportSize(viewport);
       await signIn(page, email, next);
+      // Kept only once signed in, so one failed sign-in can't break the next test.
+      contexts.set(email, ctx);
       return page;
     }
     const page = await ctx.newPage();

@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, expect, it } from 'vitest';
-import { broker, describeDb, harness, tokenOf, type Harness, type Session } from './harness';
+import { broker, describeDb, businessDay, harness, tokenOf, type Harness, type Session } from './harness';
 import { FIXTURE_STRIPE_SECRET, signStripeLike } from '../../server/ops/providers';
 
 // Analytics v2 and Billing v2 (master brief §11, §12) on fixture providers
@@ -17,7 +17,7 @@ const ok = (r: R, what = '') => {
   return r.body;
 };
 const now = () => Math.floor(Date.now() / 1000);
-const today = () => new Date().toISOString().slice(0, 10);
+const today = () => businessDay();
 
 describeDb('Analytics and Billing v2 (W3)', () => {
   let h: Harness;

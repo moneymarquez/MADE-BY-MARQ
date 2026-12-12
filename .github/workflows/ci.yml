@@ -118,7 +118,13 @@ jobs:
         with:
           context: .
           push: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
-          build-args: APP_VERSION=${{ steps.sha.outputs.short }}
+          # VITE_PARTNER_LOGIN_URL: the website footer's Partner Login target,
+          # baked in at build time. A public address, not a secret: set it as a
+          # repository variable (Settings → Secrets and variables → Actions →
+          # Variables). Unset → the link opens the "not connected yet" page.
+          build-args: |
+            APP_VERSION=${{ steps.sha.outputs.short }}
+            VITE_PARTNER_LOGIN_URL=${{ vars.VITE_PARTNER_LOGIN_URL }}
           tags: |
             ${{ env.IMAGE }}:sha-${{ steps.sha.outputs.short }}
             ${{ env.IMAGE }}:main

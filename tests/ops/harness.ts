@@ -8,6 +8,7 @@ import { fixtureProviders, type FixtureState, type Providers } from '../../serve
 import { fixtureIdp, fixtureTotp, type FixtureIdp } from '../../server/ops/auth/idp';
 import { buildOpsApp } from '../../server/ops/app';
 import { runOnce } from '../../server/ops/outbox';
+import { addDays, localDay } from '../../server/ops/analytics-period';
 import { handlers } from '../../server/ops/jobs';
 import { seedAcademy } from '../../server/ops/seed';
 
@@ -174,3 +175,9 @@ export async function broker(h: Harness, action: 'summary' | 'session', body: un
 
 /** The token from a pay link URL (<site>/#/pay/<token>). */
 export const tokenOf = (url: string) => url.split('#/pay/')[1];
+
+/** A date (YYYY-MM-DD) in the business time zone the app reports in
+ *  (OPS_SCHEDULE_TIMEZONE, America/Denver by default), offset by whole days.
+ *  Use it, not the UTC date: from midnight UTC until midnight in that zone the
+ *  UTC date is already tomorrow there, so "today" falls outside every period. */
+export const businessDay = (offsetDays = 0, tz = testConfig().scheduling.timezone) => addDays(localDay(new Date(), tz), offsetDays);

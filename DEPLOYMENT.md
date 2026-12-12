@@ -115,6 +115,8 @@ ghcr.io/moneymarquez/made-by-marq:main
 
 Always deploy the **`sha-…` tag**, never `main`. That tag is the build you tested, and it never changes.
 
+The website footer's Partner Login link is built into the image. For CI-built images, set it once as a repository **variable** (not a secret): GitHub → this repository → **Settings → Secrets and variables → Actions → Variables → New repository variable**, name `VITE_PARTNER_LOGIN_URL`, value the ops app's login address (for example `https://ops.madebymarquez.com/login`). Images built before the variable was set don't have it. Staging and production share one image, so they share this link.
+
 To let Dokploy pull from GHCR:
 
 - Either make the package public (GitHub → your profile → Packages → `made-by-marq` → Package settings → Change visibility). The image holds no secrets.
@@ -123,6 +125,12 @@ To let Dokploy pull from GHCR:
 ### Alternative: Dokploy builds from Git
 
 Provider **GitHub** (or Git) → this repository, Build Type **Dockerfile**, Dockerfile path `Dockerfile`, context `.`. This is simpler, but staging and production then each build their own image. Builds are reproducible (lockfile plus a digest-pinned base image), but the two images are not byte-identical. If you use this route, deploy both apps from the same commit, and turn off auto-deploy on production.
+
+The build stage needs about **1.7 GB of free memory** (measured: peak 1.65 GB, about 80 seconds on 4 cores), on top of whatever already runs on the server (Dokploy, Traefik, Postgres, the running apps). If the server runs out of memory, the build is killed partway through and Dokploy shows the deploy as cancelled or failed, often with the log stopping at `npm run build:image` or `tsc` and no error line. Fixes, in order of preference:
+
+1. Deploy the CI-built image instead (above). The server then only pulls the image and builds nothing.
+2. Add swap on the server (for example 2–4 GB), or move to a server with at least 4 GB of RAM.
+3. Stop deploying several apps at the same time; each build needs its own 1.7 GB.
 
 ### Building by hand (optional)
 

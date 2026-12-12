@@ -330,6 +330,11 @@ export const when = (iso: string | null | undefined, tz?: string) =>
   iso ? new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short', ...(tz ? { timeZone: tz } : {}) }).format(new Date(iso)) : '—';
 export const day = (iso: string | null | undefined) => (iso ? new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' }).format(new Date(iso)) : '—');
 export const label = (s: string) => s.replace(/_/g, ' ');
+/** Today's date (YYYY-MM-DD) in a time zone: the business zone when the
+ *  server gave one, otherwise this device's. Never the UTC date, which is
+ *  already tomorrow on a US evening. */
+export const todayIn = (tz?: string) =>
+  new Intl.DateTimeFormat('en-CA', { timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
 
 /** Responsive table (cards on phones via data-label) with an explicit empty state. */
 export function Table({ cols, rows, empty, emptyState }: { cols: Array<[string, (r: any) => ReactNode]>; rows: any[]; empty: string; emptyState?: ReactNode }) {

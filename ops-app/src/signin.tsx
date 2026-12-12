@@ -24,9 +24,17 @@ function AuthPage({ title, eyebrow = 'Made by Marq', children }: { title: string
   );
 }
 
-function FixtureNote() {
-  const [mode, setMode] = useState<string | null>(null);
+/** The sign-in mode ('fixture' or the IdP's), or 'loading' until the server
+ *  answers (null if it can't). The forms wait for it, so the fixture note
+ *  never appears above a form someone is already filling in: the card is
+ *  centered, and a late note would move the button under the pointer. */
+function useAuthMode(): string | null | 'loading' {
+  const [mode, setMode] = useState<string | null | 'loading'>('loading');
   useEffect(() => { get<{ mode: string }>('/api/auth/config').then((c) => setMode(c.mode), () => setMode(null)); }, []);
+  return mode;
+}
+
+function FixtureNote({ mode }: { mode: string | null | 'loading' }) {
   return mode === 'fixture' ? <p className="note warn">Fixture sign-in: local test accounts only.</p> : null;
 }
 
@@ -69,6 +77,7 @@ export function SignIn({ onDone, title = 'Partner Login', identifierLabel = 'Use
   const [password, setPassword] = useState('');
   const [sent, setSent] = useState<string | null>(null);
   const a = useAction();
+  const authMode = useAuthMode();
 
   const submitPassword = (e: FormEvent) => {
     e.preventDefault();
@@ -90,9 +99,10 @@ export function SignIn({ onDone, title = 'Partner Login', identifierLabel = 'Use
   };
   const restart = () => { setStep({ k: 'password' }); setSent(null); a.setMsg(null); };
 
+  if (authMode === 'loading') return <AuthPage title={title}><p role="status">Loading…</p></AuthPage>;
   return (
     <AuthPage title={step.k === 'recover' ? 'Reset your password' : title}>
-      <FixtureNote />
+      <FixtureNote mode={authMode} />
       {step.k === 'password' ? (
         <form onSubmit={submitPassword} className="stack">
           <Field label={identifierLabel}><input name="username" autoComplete="username" autoCapitalize="none" spellCheck={false} required value={identifier} onChange={(e) => setIdentifier(e.target.value)} /></Field>
@@ -134,12 +144,13 @@ export function AccountSetup({ token, onDone }: { token: string; onDone: () => v
   const [confirm, setConfirm] = useState('');
   const [step, setStep] = useState<{ k: 'password' } | { k: 'confirm_email' } | { k: 'enroll'; e: Enroll }>({ k: 'password' });
   const a = useAction();
+  const authMode = useAuthMode();
   useEffect(() => {
     post<{ email: string; username: string | null; role: string }>('/api/auth/invitation', { token }).then(setInv, (e: Error) => setInv({ error: e.message }));
   }, [token]);
 
   if (mode === 'signin') return <SignIn onDone={onDone} title="Sign in to accept your invitation" />;
-  if (inv === 'loading') return <AuthPage title="Set up your account"><p role="status">Checking your link…</p></AuthPage>;
+  if (inv === 'loading' || authMode === 'loading') return <AuthPage title="Set up your account"><p role="status">Checking your link…</p></AuthPage>;
   if ('error' in inv) {
     return (
       <AuthPage title="Set up your account">
@@ -167,7 +178,7 @@ export function AccountSetup({ token, onDone }: { token: string; onDone: () => v
 
   return (
     <AuthPage title="Set up your account">
-      <FixtureNote />
+      <FixtureNote mode={authMode} />
       <ul className="kv small">
         {inv.username ? <li><span className="muted">Username</span><strong className="mono">{inv.username}</strong></li> : null}
         <li><span className="muted">Email on file</span><span>{inv.email}</span></li>
