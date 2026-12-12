@@ -176,6 +176,10 @@ const B = '/api/studio-tools/marketing';
       await mk.getByLabel('Caption').fill(caption);
       await press(mk.getByRole('button', { name: 'Save as draft' }));
       await mk.getByText(caption).waitFor();
+      // The calendar opens on this week (Monday to Sunday). Two days ahead
+      // falls in next week from Saturday or Sunday, so move there first.
+      const weekday = (new Date(`${today}T12:00:00Z`).getUTCDay() + 6) % 7; // Monday = 0
+      if (weekday + 2 > 6) await press(mk.getByRole('button', { name: 'Next week' }));
       await press(mk.getByRole('button', { name: /^Approve — Instagram feed/ }).first());
       await mk.getByText('Approved. It is not published.').waitFor();
       await noSideways(page);
