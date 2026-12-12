@@ -320,6 +320,16 @@ const VIEWPORTS = [
     expect(m.start_url).toBe('/app/overview');
     expect(m.icons.some((i: any) => i.sizes === '512x512' && i.purpose === 'maskable')).toBe(true);
     for (const i of m.icons) expect((await page.request.get(`${ORIGIN}${i.src}`)).status()).toBe(200);
+    // Issue #73: the ops M icon, served without signing in, at the paths
+    // iOS and browsers ask for even when no tag names them.
+    expect(m.short_name).toBe('Marq Ops');
+    for (const [path, type] of [['/apple-touch-icon.png', 'image/png'], ['/icons/apple-touch-icon.png', 'image/png'], ['/favicon-32x32.png', 'image/png'], ['/favicon.ico', 'image/x-icon']]) {
+      const r = await page.request.get(`${ORIGIN}${path}`);
+      expect(r.status(), path).toBe(200);
+      expect(r.headers()['content-type'], path).toContain(type);
+    }
+    expect(await page.locator('link[rel=apple-touch-icon]').getAttribute('href')).toBe('/apple-touch-icon.png');
+    expect(await page.locator('meta[name=apple-mobile-web-app-title]').getAttribute('content')).toBe('Marq Ops');
     const sw = await page.request.get(`${ORIGIN}/sw.js`);
     expect(sw.status()).toBe(200);
     expect(sw.headers()['cache-control']).toBe('no-cache');
