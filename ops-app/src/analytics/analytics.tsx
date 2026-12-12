@@ -59,7 +59,7 @@ function Agency({ period, owner }: { period: PeriodValue; owner: boolean }) {
             )}
           </Panel>
 
-          <Panel title="Conversion rates" support="Each rate names what it is divided by. A rate with nothing to divide by is shown as —, never 0%.">
+          <Panel title="Conversion rates" support={<>Each rate names what it is divided by. A rate with nothing to divide by is shown as —, never <span className="an-nowrap">0%.</span></>}>
             <Facts rows={[
               ['Contact rate', pct(d.rates.contact), ofText(d.rates.contact)],
               ['Interest rate', pct(d.rates.interest), ofText(d.rates.interest)],

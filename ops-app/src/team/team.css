@@ -135,6 +135,10 @@ fieldset.tm-fieldset legend { font-weight: 600; font-size: 14.5px; margin-bottom
 .sh-links a { display: flex; align-items: center; justify-content: center; text-align: center; min-height: 52px; padding: 8px; border: 1px solid var(--m-line); border-radius: 12px; color: var(--m-ink); text-decoration: none; font: 600 14.5px var(--m-font); }
 .tm .sr-only, .sh .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 .tm-int > summary { list-style: none; cursor: pointer; }
+/* Integrations rows reuse the People row but have no avatar: without this the
+   name and description land in the 40px avatar column and break every word. */
+.tm-int > summary.tm-person-row { grid-template-columns: minmax(0, 1fr) auto; }
+.tm-int > summary.tm-person-row > span:first-child { min-width: 0; }
 .tm-int > summary::-webkit-details-marker { display: none; }
 .tm-int > summary:focus-visible { outline: none; box-shadow: var(--m-focus); border-radius: 10px; }
 .tm-int .tm-person-body { display: grid; gap: 8px; }
