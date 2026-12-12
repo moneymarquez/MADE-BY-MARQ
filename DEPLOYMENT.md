@@ -115,6 +115,8 @@ ghcr.io/moneymarquez/made-by-marq:main
 
 Always deploy the **`sha-…` tag**, never `main`. That tag is the build you tested, and it never changes.
 
+The website footer's Partner Login link is built into the image. For CI-built images, set it once as a repository **variable** (not a secret): GitHub → this repository → **Settings → Secrets and variables → Actions → Variables → New repository variable**, name `VITE_PARTNER_LOGIN_URL`, value the ops app's login address (for example `https://ops.madebymarquez.com/login`). Images built before the variable was set don't have it. Staging and production share one image, so they share this link.
+
 To let Dokploy pull from GHCR:
 
 - Either make the package public (GitHub → your profile → Packages → `made-by-marq` → Package settings → Change visibility). The image holds no secrets.
