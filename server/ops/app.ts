@@ -63,6 +63,7 @@ import { registerAgentRuntimeRoutes } from './agent-runtime-routes';
 import { registerOutreachPeopleRoutes } from './outreach-people-routes';
 import { registerGuidedRoutes } from './guided-routes';
 import * as qual from './qualification';
+import * as pu from './project-updates';
 import { safeEqual } from './crypto';
 import { transition, blockers, nextStage, STAGES, type EngagementRow } from './lifecycle';
 import { replay } from './outbox';
@@ -677,6 +678,15 @@ export async function buildOpsApp(deps: OpsAppDeps): Promise<FastifyInstance> {
   // DEV-140/141: generate a draft plan from the accepted option; progress, health and gates.
   route('POST', '/api/projects/:id/plan/generate', { params: idParams, body: empty.optional() }, (ctx, { params }) => plangen.generatePlan(ctx, params.id));
   route('GET', '/api/projects/:id/progress', { params: idParams }, (ctx, { params }) => plangen.projectProgress(ctx, params.id));
+  // Project status updates to the client (issue #63). Owner only; nothing
+  // sends without the owner's preview and separate Send click.
+  route('GET', '/api/projects/:id/updates/composer', { params: idParams }, (ctx, { params }) => pu.composer(ctx, params.id));
+  route('GET', '/api/projects/:id/updates', { params: idParams }, (ctx, { params }) => pu.history(ctx, params.id));
+  route('POST', '/api/projects/:id/updates', { params: idParams, body: z.object({ contactId: uuid, subject: shortText(200), body: shortText(10000), includeProgress: z.boolean(), deliverableVersionIds: z.array(uuid).max(20), idempotencyKey: z.string().min(8).max(120), replaces: uuid.nullish() }).strict() },
+    (ctx, { params, body }) => pu.draftUpdate(ctx, params.id, body));
+  route('POST', '/api/projects/:id/updates/:did/send', { params: z.object({ id: uuid, did: uuid }), body: z.object({ payloadHash: z.string().length(64) }).strict() },
+    (ctx, { params, body }) => pu.sendUpdate(ctx, params.id, params.did, body.payloadHash));
+  route('POST', '/api/projects/:id/updates/:did/discard', { params: z.object({ id: uuid, did: uuid }), body: empty.optional() }, (ctx, { params }) => pu.discardUpdate(ctx, params.id, params.did));
   route('POST', '/api/plans/:id/submit', { params: idParams, body: empty.optional() }, (ctx, { params }) => del.submitPlan(ctx, params.id));
   route('GET', '/api/tasks', { query: z.object({ projectId: uuid.optional(), mine: z.enum(['true', 'false']).optional(), status: z.string().max(20).optional() }) }, (ctx, { query }) => del.tasksFor(ctx, { ...query, mine: query.mine === 'true' }));
   const assignee = z.object({ kind: z.enum(['membership', 'agent']), id: uuid }).nullable();

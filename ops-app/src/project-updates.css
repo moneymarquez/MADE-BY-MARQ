@@ -1,0 +1,13 @@
+/* Client updates card (issue #63). One column; works from 320px up. */
+.pu .pu-dl { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 4px 12px; margin: 8px 0; }
+.pu .pu-dl dt { font-weight: 600; }
+.pu .pu-dl dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
+.pu .pu-body { border: 1px solid var(--m-line, #e5e5ea); border-radius: 10px; padding: 12px; margin: 8px 0 12px; overflow-wrap: anywhere; }
+.pu .pu-progress { white-space: pre-wrap; overflow-wrap: anywhere; margin: 0; padding: 8px 12px; background: #f6f6f8; border-radius: 8px; font-family: inherit; }
+.pu .pu-check { display: flex; gap: 8px; align-items: flex-start; min-height: 32px; }
+.pu .pu-links { border: 0; padding: 0; margin: 0; display: grid; gap: 4px; min-width: 0; }
+.pu .pu-links legend { font-weight: 600; margin-bottom: 4px; }
+.pu .pu-hist { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.pu .pu-hist li { border-top: 1px solid var(--m-line, #e5e5ea); padding-top: 8px; min-width: 0; overflow-wrap: anywhere; }
+.pu .pu-hist-top { display: flex; gap: 8px; justify-content: space-between; align-items: baseline; }
+.pu select, .pu input[type='text'], .pu textarea { max-width: 100%; }

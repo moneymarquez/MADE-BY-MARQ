@@ -80,7 +80,9 @@ export interface OpsConfig {
    *  parsing). Module and connector rows name their switch here
    *  (automation_modules.feature_flag, integration_connectors.flag_name). */
   namedFlags: Record<string, boolean>;
-  email: { from?: string; replyTo?: string; allowedRecipients: string[]; resendApiKey?: string };
+  email: { from?: string; replyTo?: string; allowedRecipients: string[]; resendApiKey?: string;
+    /** Sender for project status updates (issue #63); falls back to `from`. */
+    studioFrom?: string; studioReplyTo?: string };
   stripe: { secretKey?: string; webhookSecret?: string; accountId?: string; publishableKey?: string; mode: 'test' | 'live' };
   /** Pay links (issue #14): the website's server brokers /api/pay/* here
    *  with this bearer secret and its own origin (siteOrigin) as
@@ -366,6 +368,8 @@ export function loadOpsConfig(raw: RawEnv = process.env): OpsConfig {
     email: {
       from: opt(raw, 'OPS_EMAIL_FROM'),
       replyTo: opt(raw, 'OPS_EMAIL_REPLY_TO'),
+      studioFrom: opt(raw, 'OPS_EMAIL_STUDIO_FROM'),
+      studioReplyTo: opt(raw, 'OPS_EMAIL_STUDIO_REPLY_TO'),
       resendApiKey: opt(raw, 'OPS_RESEND_API_KEY'),
       allowedRecipients: (opt(raw, 'OPS_EMAIL_ALLOWED_RECIPIENTS') ?? '')
         .split(',')
@@ -409,6 +413,11 @@ export function loadOpsConfig(raw: RawEnv = process.env): OpsConfig {
     version: opt(raw, 'APP_VERSION') ?? 'dev',
   };
 
+  // The studio sender is optional everywhere (project updates fall back to
+  // OPS_EMAIL_FROM); when set, each must be one mailbox, `addr` or `Name <addr>`.
+  for (const [name, v] of [['OPS_EMAIL_STUDIO_FROM', cfg.email.studioFrom], ['OPS_EMAIL_STUDIO_REPLY_TO', cfg.email.studioReplyTo]] as const) {
+    if (v !== undefined && !isMailbox(v)) problems.push(`${name} must be one email address, as name@example.com or Name <name@example.com>`);
+  }
   // Sandbox/live providers need their credentials; fixture mode needs none.
   if (providerMode !== 'fixture') {
     if (flags.payments && (!cfg.stripe.secretKey || !cfg.stripe.webhookSecret || !cfg.stripe.accountId || !cfg.stripe.publishableKey)) {
@@ -476,4 +485,19 @@ export function runManifest(cfg: OpsConfig): Record<string, unknown> {
       agent_side_effects: cfg.flags.agentActions ? 'approval-bound' : 'disabled',
     },
   };
+}
+
+/** One mailbox: `name@domain.tld` or `Display Name <name@domain.tld>`. No
+ *  lists, no line breaks. */
+export function isMailbox(v: string): boolean {
+  if (v.length > 320 || /[\r\n,;]/.test(v)) return false;
+  const addr = /^[^\s@<>"]+@[^\s@<>"]+\.[^\s@<>"]+$/;
+  const m = /^([^<>"]{1,100}) <([^<>]+)>$/.exec(v);
+  return m ? addr.test(m[2]) : addr.test(v);
+}
+
+/** The address part of a mailbox, lower-cased. */
+export function mailboxAddress(v: string): string {
+  const m = /<([^<>]+)>$/.exec(v);
+  return (m ? m[1] : v).trim().toLowerCase();
 }

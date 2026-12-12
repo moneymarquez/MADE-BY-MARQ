@@ -191,7 +191,16 @@ function MySteps({ d, reload }: { d: any; reload: () => void }) {
   return (
     <div style={{ display: 'grid', gap: 16 }}>
       <ol className="tm-steps" aria-label="Your onboarding steps">
-        {steps.map((s, i) => <li key={s} aria-current={i === at ? 'step' : undefined}><span className={`tm-tick ${i < at ? 'done' : ''}`} aria-hidden="true">{i < at ? '✓' : ''}</span><span>{STAGE_TITLE[s === 'submitted' ? 'submitted' : s] === 'Ready for your review' ? 'Owner review' : STAGE_TITLE[s]}{i < at ? <span className="sr-only"> (done)</span> : i === at ? <strong> · now</strong> : null}</span></li>)}
+        {steps.map((s, i) => {
+          // A step before the current one is done, except Role training: it
+          // is done only when every training item is. Someone who was already
+          // active when onboarding started (the owner, early members) is at
+          // "active" with training unfinished; ticking it by position would
+          // contradict the checklist below.
+          const unfinished = s === 'training' && i < at && !d.trainingComplete;
+          const done = i < at && !unfinished;
+          return <li key={s} aria-current={i === at ? 'step' : undefined}><span className={`tm-tick ${done ? 'done' : ''}`} aria-hidden="true">{done ? '✓' : ''}</span><span>{STAGE_TITLE[s === 'submitted' ? 'submitted' : s] === 'Ready for your review' ? 'Owner review' : STAGE_TITLE[s]}{done ? <span className="sr-only"> (done)</span> : unfinished ? <strong> · to finish</strong> : i === at ? <strong> · now</strong> : null}</span></li>;
+        })}
       </ol>
       {d.stage === 'paperwork' ? (
         <div>
