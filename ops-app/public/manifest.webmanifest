@@ -1,7 +1,7 @@
 {
   "id": "/app/",
-  "name": "Made by Marq",
-  "short_name": "Made by Marq",
+  "name": "Made by Marq Ops",
+  "short_name": "Marq Ops",
   "description": "Made by Marq operations: outreach, clients, studio, analytics and team.",
   "start_url": "/app/overview",
   "scope": "/",

@@ -10,11 +10,11 @@
  * Updates: a new worker waits until the page asks it to take over (the
  * "Update available" bar), so a deploy never swaps code under an open form.
  */
-const VERSION = 'mbm-ops-v1';
+const VERSION = 'mbm-ops-v2'; // v2: the M icons (issue #73) replace the cached v1 icons
 const OFFLINE = '/offline.html';
 
 self.addEventListener('install', (event) => {
-  event.waitUntil(caches.open(VERSION).then((c) => c.addAll([OFFLINE, '/icons/icon-192.png'])));
+  event.waitUntil(caches.open(VERSION).then((c) => c.addAll([OFFLINE, '/icons/icon-192.png', '/apple-touch-icon.png'])));
 });
 
 self.addEventListener('activate', (event) => {
