@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, expect, it } from 'vitest';
-import { describeDb, harness, type Harness, type Session } from './harness';
+import { describeDb, businessDay, harness, type Harness, type Session } from './harness';
 import type { Ctx, Role } from '../../server/ops/context';
 import { seedConnectorCatalog } from '../../server/ops/connectors';
 import { seoFixtureWorld, chooseAuditor, pageFromLighthouse } from '../../server/ops/studio-tools/seo/providers';
@@ -202,7 +202,7 @@ describeDb('SEO Studio tools', () => {
     const rk = ok(await manager.get(`${B}/projects/${realProject}/keywords`));
     expect(rk.provider.available).toBe(false);
     const kid = rk.keywords[0].id;
-    const today = new Date().toISOString().slice(0, 10);
+    const today = businessDay();
     expect((await manager.post(`${B}/projects/${realProject}/observations`, { kind: 'keyword_rank', keywordId: kid, siteId: realSite, observedOn: '2999-01-01', value: { rank: 4, depth: 100 }, source: 'Search Console export' })).status).toBe(400);
     expect((await manager.post(`${B}/projects/${realProject}/observations`, { kind: 'keyword_rank', keywordId: kid, siteId: realSite, observedOn: today, value: { rank: 0, depth: 100 }, source: 'Search Console export' })).status).toBe(400);
     expect((await manager.post(`${B}/projects/${realProject}/observations`, { kind: 'keyword_rank', keywordId: k.id, siteId: realSite, observedOn: today, value: { rank: 4, depth: 100 }, source: 'Search Console export' })).status).toBe(400);
@@ -223,7 +223,7 @@ describeDb('SEO Studio tools', () => {
     ok(await staff.put(`${B}/projects/${project}/profile`, { businessName: 'Harbor Dental', address: '12 Main Street, Testville', phone: '555-010-2000', primaryCategory: 'Dentist', categories: ['Dentist'], source: 'Client intake form', expectedVersion: 0 }));
     let v = ok(await staff.get(`${B}/projects/${project}/local`));
     expect(v.checklist.find((c: any) => c.key === 'gbp').state).toBe('not_recorded');
-    const today = new Date().toISOString().slice(0, 10);
+    const today = businessDay();
     ok(await staff.post(`${B}/projects/${project}/listings`, { platform: 'Google Business Profile', name: 'Harbor Dental', address: '12 Main St, Testville', phone: '(555) 010-2000', categories: ['Dentist'], photosCount: 14, reviewsCount: 31, rating: 4.6, source: 'Owner checked the profile', observedOn: today }));
     const yelp = ok(await staff.post(`${B}/projects/${project}/listings`, { platform: 'Yelp', name: 'Harbour Dental Clinic', address: '12 Main St, Testville', phone: null, categories: [], source: 'Owner checked Yelp', observedOn: today }));
     v = ok(await staff.get(`${B}/projects/${project}/local`));
@@ -273,8 +273,8 @@ describeDb('SEO Studio tools', () => {
     expect(sp).toMatchObject({ available: false });
     expect(sp.missing).toContain('connect Search Console (owner step');
     expect(p.crm.available).toBe(false);
-    const end = new Date().toISOString().slice(0, 10);
-    const start = new Date(Date.now() - 27 * 86_400_000).toISOString().slice(0, 10);
+    const end = businessDay();
+    const start = businessDay(-27);
     expect((await staff.post(`${B}/projects/${project}/observations`, { kind: 'search_performance', observedOn: end, value: { impressions: 1000, clicks: 42 }, source: 'Search Console export' })).status).toBe(400); // no period
     expect((await staff.post(`${B}/projects/${project}/observations`, { kind: 'search_performance', periodStart: start, periodEnd: end, observedOn: end, value: { impressions: 10, clicks: 42 }, source: 'Search Console export' })).status).toBe(400);
     ok(await staff.post(`${B}/projects/${project}/observations`, { kind: 'search_performance', periodStart: start, periodEnd: end, observedOn: end, value: { impressions: 1000, clicks: 42 }, source: 'Search Console export' }));

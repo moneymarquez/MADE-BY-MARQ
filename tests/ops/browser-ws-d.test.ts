@@ -99,9 +99,10 @@ function png(rgb: [number, number, number], size = 8): Buffer {
     let ctx = contexts.get(k);
     if (!ctx) {
       ctx = await browser.newContext({ bypassCSP, viewport });
-      contexts.set(k, ctx);
       const page = await ctx.newPage();
       await signIn(page, email, '/app/studio');
+      // Kept only once signed in, so one failed sign-in can't break the next test.
+      contexts.set(k, ctx);
       await page.goto(`${ORIGIN}${next}`);
       return page;
     }

@@ -101,10 +101,11 @@ const SHOTS = join(process.cwd(), 'test-results', 'ws-e');
     let ctx = contexts.get(email);
     if (!ctx) {
       ctx = await browser.newContext({ bypassCSP: true, viewport });
-      contexts.set(email, ctx);
       const page = await ctx.newPage();
       await page.setViewportSize(viewport);
       await signIn(page, email, next);
+      // Kept only once signed in, so one failed sign-in can't break the next test.
+      contexts.set(email, ctx);
       return page;
     }
     const page = await ctx.newPage();

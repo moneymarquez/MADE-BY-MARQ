@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, expect, it } from 'vitest';
-import { describeDb, harness, type Harness, type Session } from './harness';
+import { describeDb, businessDay, harness, type Harness, type Session } from './harness';
 
 // W4 §10: client portal v2 (Home, Progress, Numbers, Help). Strict client
 // isolation, version-specific audited approvals, tickets with attachments,
@@ -156,7 +156,7 @@ describeDb('client portal v2', () => {
     let n = (await clientA.get('/api/portal/v2?period=30')).body.numbers;
     expect(n.inquiries.total).toBeNull();
     expect(n.inquiries.reason).toMatch(/^Not available/);
-    const today = new Date().toISOString().slice(0, 10);
+    const today = businessDay();
     expect((await manager.put(`/api/clients/${a}/portal/metrics`, { metric: 'inquiries', periodStart: today, value: 14, source: 'Website form submissions (CRM)' })).status).toBe(200);
     expect((await manager.put(`/api/clients/${a}/portal/metrics`, { metric: 'revenue_minor', periodStart: today, value: 120000, source: 'Client POS export' })).status).toBe(403);
     expect((await staff.put(`/api/clients/${a}/portal/metrics`, { metric: 'inquiries', periodStart: today, value: 99, source: 'x' })).status).toBe(403);

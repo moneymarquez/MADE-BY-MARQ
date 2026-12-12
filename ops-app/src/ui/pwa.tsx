@@ -6,6 +6,11 @@ import { useEffect, useState } from 'react';
 // sees a bar and chooses when to reload, so nothing swaps under an open form.
 
 let waiting: ServiceWorker | null = null;
+// Set only when the person presses Reload on the update bar. The worker also
+// takes control on a first visit (clients.claim), which fires
+// controllerchange too; reloading then would wipe a form being filled in,
+// such as the sign-in page a few moments after it opens.
+let reloadRequested = false;
 const listeners = new Set<() => void>();
 const announce = () => listeners.forEach((f) => f());
 
@@ -24,7 +29,7 @@ export function registerServiceWorker() {
       document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') void reg.update().catch(() => undefined); });
     }, () => undefined);
     let reloading = false;
-    navigator.serviceWorker.addEventListener('controllerchange', () => { if (!reloading) { reloading = true; window.location.reload(); } });
+    navigator.serviceWorker.addEventListener('controllerchange', () => { if (reloadRequested && !reloading) { reloading = true; window.location.reload(); } });
   });
 }
 
@@ -40,7 +45,7 @@ export function UpdateBar() {
   return (
     <div className="mbm-update" role="status">
       <span>A new version of Made by Marq is ready.</span>
-      <button type="button" className="mbm-btn primary" onClick={() => waiting?.postMessage('SKIP_WAITING')}>Reload</button>
+      <button type="button" className="mbm-btn primary" onClick={() => { reloadRequested = true; waiting?.postMessage('SKIP_WAITING'); }}>Reload</button>
     </div>
   );
 }

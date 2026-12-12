@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react';
-import { Badge, Field, Table, View, day, label, money, post, useAction, useAsk, useHashTarget, useResource, when } from './lib';
+import { Badge, Field, Table, View, day, label, money, post, useAction, useAsk, useHashTarget, useResource, when, todayIn } from './lib';
 import { agentRunMessage, minutesBetween } from './messages';
 import { OptionCosts } from './proposal-costs';
 import { Toggle } from './ui/switch';
@@ -487,7 +487,7 @@ export function ServicePanel({ projectId, role }: { projectId: string; role: Rol
   const [r, reload] = useResource<any[]>(`/api/projects/${projectId}/service`);
   const a = useAction();
   const q = useAsk();
-  const [f, setF] = useState({ cadence: 'monthly', checklist: 'Review KPIs\nCheck listings and reviews\nSend health summary', anchorDate: new Date().toISOString().slice(0, 10) });
+  const [f, setF] = useState({ cadence: 'monthly', checklist: 'Review KPIs\nCheck listings and reviews\nSend health summary', anchorDate: todayIn() });
   const manager = role !== 'staff';
   const tz = Intl.DateTimeFormat().resolvedOptions().timeZone || 'America/Denver';
   return (

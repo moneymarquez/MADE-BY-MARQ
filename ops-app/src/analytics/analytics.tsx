@@ -1,5 +1,5 @@
 import { useMemo, useState, type FormEvent } from 'react';
-import { Badge, Dialog, Field, Table, View, label, money, post, put, useAction, useAsk, useResource, when } from '../lib';
+import { Badge, Dialog, Field, Table, View, label, money, post, put, useAction, useAsk, useResource, when, todayIn } from '../lib';
 import { Bars, Facts, Fig, PairBars, Panel, PeriodFilter, PeriodNote, Switch, Tabs, ofText, pct, periodQuery, usePeriod, type PeriodValue } from './charts';
 
 // Analytics (master brief §11): Made by Marq, Client growth, AI workforce
@@ -273,7 +273,7 @@ function GrowthClient({ id, onChange }: { id: string; onChange: () => void }) {
                 <div className="an-actions">
                   <button type="button" className="secondary sm" aria-label={`Add a reading: ${m.label}`} disabled={a.busy} onClick={() => void (async () => {
                     const v = await ask.ask({ title: `Reading: ${m.label}`, fields: [
-                      { name: 'value', label: `Value (${m.unit})`, type: 'number', required: true }, { name: 'measuredOn', label: 'Measured on (YYYY-MM-DD)', required: true, initial: new Date().toISOString().slice(0, 10) },
+                      { name: 'value', label: `Value (${m.unit})`, type: 'number', required: true }, { name: 'measuredOn', label: 'Measured on (YYYY-MM-DD)', required: true, initial: todayIn() },
                       { name: 'evidence', label: 'Evidence (where the number comes from)', type: 'textarea', required: true }], confirmLabel: 'Save reading' });
                     if (v) await a.run(async () => { await post(`/api/analytics/growth/metrics/${m.id}/readings`, v); done(); }, 'Reading saved.');
                   })()}>Add reading</button>
@@ -292,7 +292,7 @@ function GrowthClient({ id, onChange }: { id: string; onChange: () => void }) {
 }
 
 function NewMetric({ open, clientId, onClose, onSaved }: { open: boolean; clientId: string; onClose: () => void; onSaved: () => void }) {
-  const today = new Date().toISOString().slice(0, 10);
+  const today = todayIn();
   const [f, setF] = useState({ dimension: 'acquisition', label: '', unit: '', baselineValue: '', baselineOn: today, targetValue: '', targetOn: '', source: '' });
   const a = useAction();
   const submit = (e: FormEvent) => {

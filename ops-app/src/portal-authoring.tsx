@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Badge, Empty, Field, View, label, post, put, useAction, useResource, when } from './lib';
+import { Badge, Empty, Field, View, label, post, put, useAction, useResource, when, todayIn } from './lib';
 import { Toggle } from './outreach/ui';
 import './portal-authoring.css';
 
@@ -12,7 +12,7 @@ import './portal-authoring.css';
 // its own when the server asks for it). Only what was entered is shown.
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
-const today = () => new Date().toISOString().slice(0, 10);
+const today = () => todayIn();
 /** Monday of the current week (local), as YYYY-MM-DD. */
 function mondayOf(d = new Date()) {
   const x = new Date(d.getFullYear(), d.getMonth(), d.getDate());
