@@ -4,7 +4,8 @@ import type { Ctx } from './context';
 import { assertClientAccess, member, requireRole } from './authz';
 import type { MembershipRef } from './context';
 import { audit, emitEvent } from './audit';
-import { conflict, invalid, notFound } from './errors';
+import { ApiError, conflict, invalid, notFound } from './errors';
+import { randomUUID } from 'node:crypto';
 import { contentHash } from './crypto';
 import { enqueue } from './outbox';
 import { isSuppressed } from './crm';
@@ -17,11 +18,13 @@ import { REMINDER_SUBJECT_TYPE, reminderStillValid } from './reminders';
 // idempotent by delivery id at the provider, and suppressions are checked
 // at execution, not only at draft time.
 
-export type DeliveryKind = 'document' | 'calendar_link' | 'questionnaire_link' | 'outreach' | 'release_notice' | 'client_invite';
+export type DeliveryKind = 'document' | 'calendar_link' | 'questionnaire_link' | 'outreach' | 'release_notice' | 'client_invite' | 'project_update';
 
 export async function createDeliveryDraft(c: Tx, ctx: Ctx, i: {
   organizationId: string; clientId: string; engagementId?: string | null; contactId: string; kind: DeliveryKind;
-  subjectType?: string; subjectId?: string; payload: { subject: string; text: string }; idempotencyKey: string; createdByKind?: 'user' | 'agent' | 'system';
+  subjectType?: string; subjectId?: string; payload: { subject: string; text: string } & Record<string, unknown>; idempotencyKey: string; createdByKind?: 'user' | 'agent' | 'system';
+  /** Project updates only: the project and the sender shown in the preview. */
+  projectId?: string | null; senderFrom?: string | null; senderReplyTo?: string | null;
 }) {
   const hash = contentHash(i.payload);
   const existing = await one<{ id: string; payload_hash: string; status: string }>(c, `select id, payload_hash, status from ops.deliveries where organization_id=$1 and idempotency_key=$2`, [i.organizationId, i.idempotencyKey]);
@@ -31,10 +34,11 @@ export async function createDeliveryDraft(c: Tx, ctx: Ctx, i: {
   }
   const creator = ctx.principal.kind === 'user' ? ctx.principal.membership?.id : ctx.principal.kind === 'agent' ? ctx.principal.agentId : null;
   const row = (await one<{ id: string }>(c,
-    `insert into ops.deliveries (organization_id, client_id, engagement_id, kind, contact_id, subject_type, subject_id, payload, payload_hash, idempotency_key, created_by, created_by_kind)
-     values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) returning id`,
+    `insert into ops.deliveries (organization_id, client_id, engagement_id, kind, contact_id, subject_type, subject_id, payload, payload_hash, idempotency_key, created_by, created_by_kind, project_id, sender_from, sender_reply_to)
+     values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15) returning id`,
     [i.organizationId, i.clientId, i.engagementId ?? null, i.kind, i.contactId, i.subjectType ?? null, i.subjectId ?? null, JSON.stringify(i.payload), hash, i.idempotencyKey,
-      creator ?? '00000000-0000-0000-0000-000000000000', i.createdByKind ?? (ctx.principal.kind === 'agent' ? 'agent' : ctx.principal.kind === 'user' ? 'user' : 'system')]))!;
+      creator ?? '00000000-0000-0000-0000-000000000000', i.createdByKind ?? (ctx.principal.kind === 'agent' ? 'agent' : ctx.principal.kind === 'user' ? 'user' : 'system'),
+      i.projectId ?? null, i.senderFrom ?? null, i.senderReplyTo ?? null]))!;
   await audit(c, ctx, { action: 'delivery.draft', subjectType: 'delivery', subjectId: row.id, outcome: 'succeeded', organizationId: i.organizationId, scope: { client_id: i.clientId, kind: i.kind } });
   return { id: row.id, status: 'draft', replayed: false };
 }
@@ -65,14 +69,35 @@ async function deliveryAccess(ctx: Ctx, c: Tx, d: { client_id: string | null; or
   return m;
 }
 
+/** Project updates (issue #63) are approved, cancelled and retried by the
+ *  owner only, whichever route is used. The refusal is audited by
+ *  `auditOwnerOnly` after the transaction rolls back. */
+function ownerOnlyUpdate(d: { kind: DeliveryKind; client_id: string | null; project_id?: string | null }, m: MembershipRef, action: string) {
+  if (d.kind === 'project_update' && m.role !== 'owner') {
+    throw new ApiError(403, 'owner_only', 'Only the owner sends project updates.', { action, project_id: d.project_id ?? null, client_id: d.client_id });
+  }
+}
+async function auditOwnerOnly<T>(ctx: Ctx, id: string, run: () => Promise<T>): Promise<T> {
+  try {
+    return await run();
+  } catch (e) {
+    if (e instanceof ApiError && e.code === 'owner_only' && e.details) {
+      await audit(ctx.db, ctx, { action: 'project_update.refused', subjectType: 'delivery', subjectId: id, outcome: 'denied',
+        scope: { project_id: e.details.project_id, client_id: e.details.client_id }, metadata: { attempted: e.details.action, reason: 'owner_only' } });
+    }
+    throw e;
+  }
+}
+
 /** Approve and queue. Outreach (every WhatsApp message included, D-15)
  *  needs the owner; other kinds are reviewed by the sender (any team
  *  member with access to the company). */
 export async function approveDelivery(ctx: Ctx, id: string, payloadHash: string) {
-  return tx(ctx.db, async (c) => {
-    const d = await one<{ id: string; organization_id: string; client_id: string | null; kind: DeliveryKind; channel: 'email' | 'whatsapp'; thread_id: string | null; status: string; payload_hash: string; engagement_id: string | null }>(c, `select * from ops.deliveries where id=$1 for update`, [id]);
+  return auditOwnerOnly(ctx, id, () => tx(ctx.db, async (c) => {
+    const d = await one<{ id: string; organization_id: string; client_id: string | null; kind: DeliveryKind; channel: 'email' | 'whatsapp'; thread_id: string | null; status: string; payload_hash: string; engagement_id: string | null; project_id: string | null }>(c, `select * from ops.deliveries where id=$1 for update`, [id]);
     if (!d) throw notFound('message');
     const m = await deliveryAccess(ctx, c, d);
+    ownerOnlyUpdate(d, m, 'approve');
     if ((d.kind === 'outreach' || d.channel === 'whatsapp') && m.role !== 'owner') throw invalid('Outreach drafts are approved by the owner.');
     if (d.status === 'queued' || d.status === 'sent' || d.status === 'provider_confirmed') return { id, status: d.status, replayed: true };
     if (d.status !== 'draft' && d.status !== 'approved') throw conflict('bad_state', `This message is ${d.status}.`);
@@ -93,42 +118,44 @@ export async function approveDelivery(ctx: Ctx, id: string, payloadHash: string)
     await c.query(`update ops.deliveries set status=$2, approval_id=$3, queued_at=case when $2='queued' then now() end, last_error=$4, version=version+1 where id=$1`,
       [id, blockedBy ? 'approved' : 'queued', appr.id, blockedBy]);
     if (!blockedBy) await enqueue(c, { organizationId: d.organization_id, kind: 'delivery.send', dedupeKey: `delivery:${id}`, payload: { deliveryId: id }, correlationId: ctx.correlationId });
-    await audit(c, ctx, { action: 'delivery.approve', subjectType: 'delivery', subjectId: id, outcome: 'succeeded', metadata: { kind: d.kind, channel: d.channel, queued: !blockedBy } });
+    await audit(c, ctx, { action: 'delivery.approve', subjectType: 'delivery', subjectId: id, outcome: 'succeeded', metadata: { kind: d.kind, channel: d.channel, queued: !blockedBy },
+      ...(d.project_id ? { scope: { project_id: d.project_id, client_id: d.client_id } } : {}) });
     return { id, status: blockedBy ? 'approved' : 'queued', note: blockedBy, replayed: false };
-  });
+  }));
 }
 
 export async function cancelDelivery(ctx: Ctx, id: string) {
-  return tx(ctx.db, async (c) => {
-    const d = await one<{ client_id: string | null; organization_id: string; status: string }>(c, `select client_id, organization_id, status from ops.deliveries where id=$1 for update`, [id]);
+  return auditOwnerOnly(ctx, id, () => tx(ctx.db, async (c) => {
+    const d = await one<{ client_id: string | null; organization_id: string; status: string; kind: DeliveryKind; project_id: string | null }>(c, `select client_id, organization_id, status, kind, project_id from ops.deliveries where id=$1 for update`, [id]);
     if (!d) throw notFound('message');
-    await deliveryAccess(ctx, c, d);
+    ownerOnlyUpdate(d, await deliveryAccess(ctx, c, d), 'cancel');
     if (!['draft', 'approved', 'queued', 'failed'].includes(d.status)) throw conflict('bad_state', `This message is ${d.status}.`);
     await c.query(`update ops.deliveries set status='cancelled' where id=$1`, [id]);
     await c.query(`update ops.outbox_jobs set status='cancelled' where organization_id=$1 and kind='delivery.send' and status='pending' and payload->>'deliveryId'=$2`, [d.organization_id, id]);
     await audit(c, ctx, { action: 'delivery.cancel', subjectType: 'delivery', subjectId: id, outcome: 'succeeded' });
     return { ok: true };
-  });
+  }));
 }
 
 /** Retry a failed delivery with the SAME idempotency key at the provider. */
 export async function retryDelivery(ctx: Ctx, id: string) {
-  return tx(ctx.db, async (c) => {
-    const d = await one<{ client_id: string | null; status: string; organization_id: string; channel: string }>(c, `select client_id, status, organization_id, channel from ops.deliveries where id=$1 for update`, [id]);
+  return auditOwnerOnly(ctx, id, () => tx(ctx.db, async (c) => {
+    const d = await one<{ client_id: string | null; status: string; organization_id: string; channel: string; kind: DeliveryKind; project_id: string | null }>(c, `select client_id, status, organization_id, channel, kind, project_id from ops.deliveries where id=$1 for update`, [id]);
     if (!d) throw notFound('message');
     const m = await deliveryAccess(ctx, c, d);
+    ownerOnlyUpdate(d, m, 'retry');
     if (d.channel === 'whatsapp' && m.role !== 'owner') throw invalid('WhatsApp messages are retried by the owner.');
     if (d.status !== 'failed') throw conflict('bad_state', 'Only a failed message can be retried.');
     await c.query(`update ops.deliveries set status='queued', last_error=null where id=$1`, [id]);
     await enqueue(c, { organizationId: d.organization_id, kind: 'delivery.send', dedupeKey: `delivery:${id}:retry:${Date.now()}`, payload: { deliveryId: id }, correlationId: ctx.correlationId });
     await audit(c, ctx, { action: 'delivery.retry', subjectType: 'delivery', subjectId: id, outcome: 'succeeded' });
     return { ok: true };
-  });
+  }));
 }
 
 /** Outbox handler body. */
 export async function executeDelivery(ctx: Ctx, deliveryId: string): Promise<'sent' | 'blocked' | 'noop'> {
-  const d = await one<{ id: string; organization_id: string; client_id: string; engagement_id: string | null; status: string; kind: DeliveryKind; channel: 'email' | 'whatsapp'; thread_id: string | null; payload: { subject: string; text: string }; contact_id: string; subject_type: string | null; subject_id: string | null; idempotency_key: string }>(
+  const d = await one<{ id: string; organization_id: string; client_id: string; engagement_id: string | null; status: string; kind: DeliveryKind; channel: 'email' | 'whatsapp'; thread_id: string | null; payload: { subject: string; text: string; to?: string }; contact_id: string; subject_type: string | null; subject_id: string | null; idempotency_key: string; project_id: string | null; sender_from: string | null; sender_reply_to: string | null }>(
     ctx.db, `select * from ops.deliveries where id=$1`, [deliveryId]);
   if (!d || d.status !== 'queued') return 'noop';
   // An appointment reminder approved late, or whose meeting moved or was
@@ -143,10 +170,13 @@ export async function executeDelivery(ctx: Ctx, deliveryId: string): Promise<'se
   }
   const contact = await one<{ email: string | null; archived_at: Date | null }>(ctx.db, `select email, archived_at from ops.contacts where id=$1`, [d.contact_id]);
   const sys = { ...ctx, principal: { kind: 'system' as const, organizationId: d.organization_id, reason: 'delivery.send' } };
-  if (!contact?.email || contact.archived_at || (await isSuppressed(ctx.db, d.organization_id, contact.email, 'email'))) {
+  const scope = d.project_id ? { scope: { project_id: d.project_id, client_id: d.client_id } } : {};
+  // A project update goes only to the address shown in its preview.
+  const moved = d.kind === 'project_update' && Boolean(contact?.email) && contact!.email!.toLowerCase() !== d.payload.to;
+  if (!contact?.email || contact.archived_at || moved || (await isSuppressed(ctx.db, d.organization_id, contact.email, 'email'))) {
     await tx(ctx.db, async (c) => {
-      await c.query(`update ops.deliveries set status='blocked', last_error=$2 where id=$1 and status='queued'`, [d.id, contact?.email ? 'recipient suppressed or archived' : 'no email address']);
-      await audit(c, sys, { action: 'delivery.blocked', subjectType: 'delivery', subjectId: d.id, outcome: 'denied', metadata: { reason: 'suppressed_or_missing' } });
+      await c.query(`update ops.deliveries set status='blocked', last_error=$2 where id=$1 and status='queued'`, [d.id, !contact?.email ? 'no email address' : moved ? 'the contact’s email changed after the preview' : 'recipient suppressed or archived']);
+      await audit(c, sys, { action: 'delivery.blocked', subjectType: 'delivery', subjectId: d.id, outcome: 'denied', metadata: { reason: moved ? 'recipient_changed' : 'suppressed_or_missing' }, ...scope });
     });
     return 'blocked';
   }
@@ -156,10 +186,13 @@ export async function executeDelivery(ctx: Ctx, deliveryId: string): Promise<'se
     return 'blocked';
   }
   await ctx.db.query(`update ops.deliveries set attempts = attempts + 1 where id=$1`, [d.id]);
-  const res = await ctx.providers.email.send({ to: contact.email, subject: d.payload.subject, text: d.payload.text, idempotencyKey: `delivery:${d.id}` });
+  // Project updates use the sender recorded at preview (studio sender or
+  // the OPS_EMAIL_FROM fallback); every other kind keeps the default sender.
+  const sender = d.kind === 'project_update' ? { ...(d.sender_from ? { from: d.sender_from } : {}), ...(d.sender_reply_to ? { replyTo: d.sender_reply_to } : {}) } : {};
+  const res = await ctx.providers.email.send({ to: contact.email, subject: d.payload.subject, text: d.payload.text, idempotencyKey: `delivery:${d.id}`, ...sender });
   await tx(ctx.db, async (c) => {
     await c.query(`update ops.deliveries set status='sent', sent_at=now(), provider_message_id=$2, last_error=null where id=$1 and status='queued'`, [d.id, res.messageId]);
-    await audit(c, sys, { action: 'delivery.sent', subjectType: 'delivery', subjectId: d.id, outcome: 'succeeded', metadata: { kind: d.kind } });
+    await audit(c, sys, { action: 'delivery.sent', subjectType: 'delivery', subjectId: d.id, outcome: 'succeeded', metadata: { kind: d.kind }, ...scope });
     await emitEvent(c, { organizationId: d.organization_id, name: 'delivery.sent', dedupeKey: `delivery.sent:${d.id}`, engagementId: d.engagement_id, clientId: d.client_id, props: { kind: d.kind } });
     if (d.kind === 'document') {
       const s = await one<{ subject_type: string; subject_id: string }>(c, `select subject_type, subject_id from ops.deliveries where id=$1`, [d.id]);
@@ -170,7 +203,12 @@ export async function executeDelivery(ctx: Ctx, deliveryId: string): Promise<'se
 }
 
 export async function markDeliveryFailed(db: Ctx['db'], deliveryId: string, reason: string) {
-  await db.query(`update ops.deliveries set status='failed', last_error=$2 where id=$1 and status='queued'`, [deliveryId, reason.slice(0, 300)]);
+  const r = await one<{ organization_id: string; kind: string; project_id: string | null; client_id: string | null }>(db,
+    `update ops.deliveries set status='failed', last_error=$2 where id=$1 and status='queued' returning organization_id, kind, project_id, client_id`, [deliveryId, reason.slice(0, 300)]);
+  if (r?.kind === 'project_update') {
+    await audit(db, { principal: { kind: 'system', organizationId: r.organization_id, reason: 'delivery.send' }, correlationId: randomUUID() }, { action: 'delivery.failed', subjectType: 'delivery', subjectId: deliveryId, outcome: 'error',
+      scope: { project_id: r.project_id, client_id: r.client_id }, metadata: { kind: r.kind, reason: reason.slice(0, 200) } });
+  }
 }
 
 /** Provider delivery confirmation (email provider webhook). Recorded as a

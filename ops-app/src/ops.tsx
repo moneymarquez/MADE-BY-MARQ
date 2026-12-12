@@ -38,6 +38,7 @@ import { LIE_TABS, LieOrigin, LieTab, isLieTab } from './lie';
 import { OutreachSection, isOutreachRoute } from './outreach';
 import { LeadSpeed } from './lead-speed';
 import { PortalAuthoring } from './portal-authoring';
+import { ClientUpdates } from './project-updates';
 import { CalendarPage } from './ui/calendar';
 
 // Internal operations app. Seven sections; the nav and every screen are
@@ -795,6 +796,7 @@ function ProjectDetail({ id, me }: { id: string; me: Me }) {
   const who = { role: me.membership!.role as 'owner' | 'manager' | 'staff', membershipId: me.membership!.id };
   return (
     <div className="grid">
+      {me.membership!.role === 'owner' ? <ClientUpdates projectId={id} /> : null}
       <section className="card wide" aria-labelledby="pj-t">
         <h2 id="pj-t">Tasks</h2>
         <View r={tasks} retry={reloadT}>

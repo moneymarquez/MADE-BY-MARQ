@@ -23,7 +23,9 @@ export class ProviderError extends Error {
   }
 }
 
-export interface EmailMessage { to: string; subject: string; text: string; idempotencyKey: string; replyTo?: string }
+/** `from` overrides OPS_EMAIL_FROM for one message (project updates use the
+ *  studio sender, issue #63); every other message leaves it unset. */
+export interface EmailMessage { to: string; subject: string; text: string; idempotencyKey: string; replyTo?: string; from?: string }
 export interface EmailProvider { readonly account: string; send(m: EmailMessage): Promise<{ messageId: string }> }
 
 export interface ESignParty { role: string; name: string; email: string; /** Where DocuSeal sends this signer after they sign. */ completedRedirectUrl?: string }
@@ -545,7 +547,7 @@ function resendEmail(cfg: OpsConfig, fetchImpl: typeof fetch): EmailProvider {
         res = await fetchImpl('https://api.resend.com/emails', {
           method: 'POST',
           headers: { Authorization: `Bearer ${cfg.email.resendApiKey}`, 'Content-Type': 'application/json', 'Idempotency-Key': m.idempotencyKey },
-          body: JSON.stringify({ from: cfg.email.from, to: [m.to], subject: m.subject, text: m.text, reply_to: m.replyTo ?? cfg.email.replyTo }),
+          body: JSON.stringify({ from: m.from ?? cfg.email.from, to: [m.to], subject: m.subject, text: m.text, reply_to: m.replyTo ?? cfg.email.replyTo }),
           signal: AbortSignal.timeout(10_000),
         });
       } catch {

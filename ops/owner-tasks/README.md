@@ -437,6 +437,10 @@ Once a day while live payments are on, and before any refund or payout question:
 | `OPS_EMAIL_ALLOWED_RECIPIENTS` | comma-separated synthetic addresses (required in sandbox mode). Any other recipient is refused. | no (but it is personal data; keep it in env, not in git) |
 | `OPS_FLAG_EMAIL` | `true` to send | no |
 | `OPS_FLAG_OUTREACH` | `true` to allow approved outreach drafts to send | no |
+| `OPS_EMAIL_STUDIO_FROM` | optional; sender for project status updates only (issue #63), for example `Made by Marq Studio <studio@madebymarquez.com>`. Unset: updates use `OPS_EMAIL_FROM` and the preview says so. | no |
+| `OPS_EMAIL_STUDIO_REPLY_TO` | optional; where replies to project updates go (one address) | no |
+
+**Studio sender (project updates).** `studio@` sends with the same Resend account, the same `OPS_RESEND_API_KEY` and the same verified domain: no new key. Use an address on the domain verified in step 1 (if the domain is `mail.madebymarquez.com`, the studio address must be on it too, or verify `madebymarquez.com` as well). Resend receiving stays off: replies go to `OPS_EMAIL_STUDIO_REPLY_TO`, a normal mailbox you read. Project updates need `OPS_FLAG_EMAIL`; `OPS_FLAG_OUTREACH` does not apply to them. Only the owner can write, preview and send one, from the project page's **Client updates** card; nothing sends on a schedule, on a status change or from an agent. In sandbox mode the allow-list applies to updates too. To verify on staging: set both names, send an update to the synthetic inbox contact, and check the From and Reply-To headers in the inbox match the preview.
 
 **Prerequisites:** OT-STAGING-01. **Blocks:** any real email.
 

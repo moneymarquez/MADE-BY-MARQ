@@ -1,4 +1,5 @@
 import { useState, type ReactNode } from 'react';
+import { deliveryState } from './delivery-state';
 import { Badge, Dialog, Field, Table, View, day, label, navigate, patch, post, useAction, useResource, when } from './lib';
 
 // Client-record editing (DEV-005) and the Outbound panel (DEV-004). Every
@@ -289,19 +290,6 @@ export function ConsentCard({ contacts, consents, role, onChange }: { contacts: 
 
 // ── Outbound messages (DEV-004) ─────────────────────────────────────────
 
-const deliveryState = (d: any): string => {
-  switch (d.status) {
-    case 'draft': return 'Draft, waiting for approval';
-    case 'approved': return d.last_error ? `Approved, not sent. ${d.last_error}` : 'Approved, not sent yet';
-    case 'queued': return 'Approved, queued to send';
-    case 'sent': return 'Handed to the email provider';
-    case 'provider_confirmed': return 'Delivered (confirmed by the email provider)';
-    case 'failed': return `Failed${d.last_error ? `: ${d.last_error}` : ''}`;
-    case 'blocked': return `Blocked${d.last_error ? `: ${d.last_error}` : ''}`;
-    case 'cancelled': return 'Cancelled';
-    default: return label(d.status);
-  }
-};
 
 export function OutboundPanel({ clientId, contacts, role, flags }: { clientId: string; contacts: any[]; role: Role; flags: Record<string, boolean> }) {
   const [r, reload] = useResource<any[]>(`/api/clients/${clientId}/deliveries`);
@@ -334,13 +322,15 @@ export function OutboundPanel({ clientId, contacts, role, flags }: { clientId: s
             ['Status', (d) => <><Badge v={d.status} /><br /><span className="small">{deliveryState(d)}</span></>],
             ['Actions', (d) => (
               <div className="row wrap">
-                {d.status === 'draft' || d.status === 'approved' ? (
+                {(d.status === 'draft' || d.status === 'approved') && d.kind === 'project_update' ? (
+                  <span className="muted small">{owner ? 'Preview and send it from the project page.' : 'Project updates are sent by the owner.'}</span>
+                ) : d.status === 'draft' || d.status === 'approved' ? (
                   d.kind === 'outreach' && !owner
                     ? <span className="muted small">Outreach is approved by the owner.</span>
                     : <button type="button" disabled={a.busy} onClick={() => approve(d)} aria-label={`Approve ${d.payload?.subject}`}>{sendsEmail(d.kind) ? 'Approve and send' : 'Approve (sending is off)'}</button>
                 ) : null}
-                {d.status === 'failed' ? <button type="button" className="secondary" disabled={a.busy} aria-label={`Retry ${d.payload?.subject}`} onClick={() => void a.run(async () => { await post(`/api/deliveries/${d.id}/retry`, {}); reload(); }, 'Queued to retry.')}>Retry</button> : null}
-                {['draft', 'approved', 'queued', 'failed'].includes(d.status) ? <button type="button" className="secondary" disabled={a.busy} aria-label={`Cancel ${d.payload?.subject}`} onClick={() => void a.run(async () => { await post(`/api/deliveries/${d.id}/cancel`, {}); reload(); }, 'Message cancelled.')}>Cancel</button> : null}
+                {d.status === 'failed' && (d.kind !== 'project_update' || owner) ? <button type="button" className="secondary" disabled={a.busy} aria-label={`Retry ${d.payload?.subject}`} onClick={() => void a.run(async () => { await post(`/api/deliveries/${d.id}/retry`, {}); reload(); }, 'Queued to retry.')}>Retry</button> : null}
+                {['draft', 'approved', 'queued', 'failed'].includes(d.status) && (d.kind !== 'project_update' || owner) ? <button type="button" className="secondary" disabled={a.busy} aria-label={`Cancel ${d.payload?.subject}`} onClick={() => void a.run(async () => { await post(`/api/deliveries/${d.id}/cancel`, {}); reload(); }, 'Message cancelled.')}>Cancel</button> : null}
               </div>
             )],
           ]} />
