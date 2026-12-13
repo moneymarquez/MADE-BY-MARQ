@@ -43,3 +43,7 @@ Branch `claude/new-session-y02hvu`. Draft PR only. Nothing here was deployed, me
 - County provenance is "as listed" or "worked out from the town"; it is not independently verified.
 - The browser-audit worker itself is not part of this PR.
 - Analytics: rejection feedback is new; no new charts were added to the Analytics screens.
+
+## Screenshots
+
+Desktop (1440), iPad (820) and phone (390), taken by `tests/ops/browser-lead-approvals.test.ts` with fixture data: `screens/lead-acq-*.jpg`.
