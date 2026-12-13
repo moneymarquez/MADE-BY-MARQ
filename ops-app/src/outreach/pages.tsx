@@ -3,6 +3,7 @@ import { CallQueue, FollowUps, Pitches, PresalesBoard, Scoreboard } from '../lie
 import { OIcon } from './icons';
 import { Crumbs } from './ui';
 import { Locked, useDialing } from './perm';
+import { ApprovedLeads, Approvals, SessionControls } from './approvals';
 
 // The Lead workspace pages that reuse the LIE screens: Call queue,
 // Follow-ups, Analytics (funnel + scoreboard) and the Pitch library.
@@ -10,13 +11,25 @@ import { Locked, useDialing } from './perm';
 /* eslint-disable @typescript-eslint/no-explicit-any */
 export function CallQueuePage() {
   const dial = useDialing();
+  // #76 §5 order: session controls, Approved Leads (folders + queue
+  // builder), Approvals, Booked meetings.
   return (
     <div className="or">
       <Crumbs items={[['Outreach', '/app/outreach'], ['Call queue', null]]} />
-      {dial.can('log_follow_ups') ? <>
-        <p className="or-muted">Sessions take a lease on their leads, so no one else calls them while you work. Build a list in the <a href="/app/outreach/pool">Lead Pool</a> or a neighborhood.</p>
-        <CallQueue />
-      </> : <Locked need="log_follow_ups" what="Calling and logging outcomes" />}
+      {/* Desktop/iPad command centre: session controls beside Approved Leads, then Approvals full width (about four cards per row). */}
+      <div className="or-cmd">
+        <div className="or-cmd-side">{dial.can('log_follow_ups') ? <SessionControls /> : <Locked need="log_follow_ups" what="Calling and logging outcomes" />}</div>
+        <div className="or-cmd-main">
+          {dial.can('log_follow_ups') ? <ApprovedLeads /> : null}
+          {dial.can('log_follow_ups') ? (
+            <details className="or-card or-more">
+              <summary><strong>All callable leads</strong> <span className="or-muted small">pick individual leads instead of folders</span></summary>
+              <CallQueue />
+            </details>
+          ) : null}
+        </div>
+      </div>
+      {dial.can('create_lead_searches') ? <Approvals /> : null}
       {dial.can('client_showcase') ? <PresalesBoard /> : null}
     </div>
   );

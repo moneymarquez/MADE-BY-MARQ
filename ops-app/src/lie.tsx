@@ -26,11 +26,12 @@ const store = {
   set: (k: string, v: string | null) => { try { if (v) localStorage.setItem(k, v); else localStorage.removeItem(k); } catch { /* private mode */ } },
 };
 export { store as lieStore };
-const MODE_LABEL: Record<string, string> = { free_scrape: 'Free Scrape', high_demand: 'High Demand', growth_signals: 'Growth Signals' };
-const MODE_HELP: Record<string, string> = {
+export const MODE_LABEL: Record<string, string> = { free_scrape: 'Free Scrape', high_demand: 'High Demand', quick_wins: 'Quick Wins', growth_signals: 'Growth Signals' };
+export const MODE_HELP: Record<string, string> = {
   free_scrape: 'Independent local businesses in the territory, checked for at least three customer-path problems.',
   high_demand: 'Trades facing a dated surge (weather warning or documented impact). Needs the signal and its source.',
   growth_signals: 'Businesses with a dated opening, expansion or new service. Needs the signal and its source.',
+  quick_wins: 'Sole-proprietor visual and trade businesses with a confirmed missing or broken website, or no way to book online.',
 };
 
 // ── Find Leads ──────────────────────────────────────────────────────────
@@ -333,11 +334,10 @@ export function ManualProspect() {
 export function CallQueue() {
   const [r, reload] = useResource<any[]>('/api/lie/queue');
   const [picked, setPicked] = useState<string[]>([]);
-  const [size, setSize] = useState(20);
   const [session] = useState<string | null>(() => store.get(SESSION_KEY));
   const a = useAction();
   const start = () => void a.run(async () => {
-    const s = await post('/api/lie/sessions', picked.length ? { opportunityIds: picked.slice(0, 30), idempotencyKey: key() } : { size, idempotencyKey: key() });
+    const s = await post('/api/lie/sessions', { opportunityIds: picked.slice(0, 30), idempotencyKey: key() });
     store.set(SESSION_KEY, s.id);
     navigate(`/app/outreach/call/${s.id}`);
   });
@@ -346,11 +346,10 @@ export function CallQueue() {
     <div className="lie stack">
       <section className="card" aria-labelledby="lie-q">
         <div className="row between">
-          <h2 id="lie-q">Call queue</h2>
+          <h2 id="lie-q">All callable leads</h2>
           <div className="row">
             {session ? <a className="button secondary" href={`/app/outreach/call/${session}`}>Resume session</a> : null}
-            <label className="row nowrap small">Session size <input className="lie-num" type="number" min={1} max={30} value={size} onChange={(e) => setSize(Math.max(1, Math.min(30, Number(e.target.value))))} aria-label="Session size" /></label>
-            <button type="button" disabled={a.busy || r.state !== 'ready' || !r.data.length} onClick={start}>{picked.length ? `Start dialing ${picked.length} selected` : `Start dialing ${size}`}</button>
+            <button type="button" disabled={a.busy || !picked.length} onClick={start}>{picked.length ? `Start dialing ${picked.length} selected` : 'Select leads to dial'}</button>
           </div>
         </div>
         <p className="muted small">Order is fixed when the session starts. Calls are placed by you from your phone; this screen records what happened.</p>
