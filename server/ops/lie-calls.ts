@@ -89,19 +89,23 @@ export async function createVariant(ctx: Ctx, i: { name: string; fromTemplateId:
 // ── Queue and sessions ──────────────────────────────────────────────────
 const SUPPRESSED_SQL = `exists (select 1 from ops.lie_suppressions s where s.organization_id=o.organization_id and s.lifted_at is null
    and (s.business_id=o.business_id or (s.phone_e164 is not null and s.phone_e164=b.phone_e164) or (s.website_domain is not null and s.website_domain=b.website_domain)))`;
-export async function eligible(ctx: Ctx, f: { campaignId?: string; limit?: number }) {
+/** Callable now: qualified (or retryable), approved (#76: approval is
+ *  separate from calling status), with a phone, not suppressed, not in an
+ *  open follow-up and not leased by another caller. */
+export async function eligible(ctx: Ctx, f: { campaignId?: string; limit?: number; ids?: string[] }) {
   const m = internal(ctx);
   return many(ctx.db,
     `select o.id, o.status, o.why_call, o.recommended_offer, o.campaign_id, b.name, b.hq_city, b.hq_county, b.industry, b.phone_e164, b.timezone,
             (select count(*)::int from ops.lie_findings f where f.business_id=b.id and f.status not in ('dismissed')) as findings
        from ops.lie_opportunities o join ops.lie_businesses b on b.id=o.business_id
-      where o.organization_id=$1 and o.status = any($2) and ($3::uuid is null or o.campaign_id=$3) and b.phone_e164 is not null
+      where o.organization_id=$1 and o.status = any($2) and ($3::uuid is null or o.campaign_id=$3) and b.phone_e164 is not null and o.approval_status='approved'
+        and ($8::uuid[] is null or o.id = any($8::uuid[]))
         and not ${SUPPRESSED_SQL}
         and not exists (select 1 from ops.lie_follow_ups u where u.opportunity_id=o.id and u.status='open')
         and not ${LEASED_BY_OTHER('o.id', '$5', '$7')}
         and (o.caller_membership_id is null or o.caller_membership_id=$5 or $6)
       order by (o.status='qualified') desc, o.last_attempt_at nulls first, o.created_at limit $4`,
-    [m.organizationId, ELIGIBLE, f.campaignId ?? null, Math.min(f.limit ?? 100, 300), m.id, m.role !== 'staff', ctx.now()]);
+    [m.organizationId, ELIGIBLE, f.campaignId ?? null, Math.min(f.limit ?? 100, f.ids ? 1000 : 300), m.id, m.role !== 'staff', ctx.now(), f.ids ?? null]);
 }
 
 export async function startSession(ctx: Ctx, i: { opportunityIds?: string[]; size?: number; campaignId?: string; idempotencyKey: string }) {
@@ -110,7 +114,7 @@ export async function startSession(ctx: Ctx, i: { opportunityIds?: string[]; siz
   if (size < 1 || size > 30) throw invalid('A session is 1 to 30 businesses.');
   const dup = await one<{ id: string }>(ctx.db, `select id from ops.lie_call_sessions where organization_id=$1 and idempotency_key=$2`, [m.organizationId, i.idempotencyKey]);
   if (dup) return { id: dup.id, replayed: true };
-  const pool = (await eligible(ctx, { campaignId: i.campaignId, limit: 300 })) as Array<{ id: string }>;
+  const pool = (await eligible(ctx, { campaignId: i.campaignId, limit: 300, ids: i.opportunityIds?.length ? i.opportunityIds : undefined })) as Array<{ id: string }>;
   let ids: string[];
   if (i.opportunityIds?.length) {
     const ok = new Set(pool.map((p) => p.id));
@@ -327,7 +331,7 @@ export async function recordOutcome(ctx: Ctx, opportunityId: string, i: OutcomeI
 }
 
 // ── Suppression ─────────────────────────────────────────────────────────
-async function suppressTx(c: Tx, ctx: Ctx, m: MembershipRef, i: { businessId: string; phone: string | null; domain: string | null; reason: string; source: string; email?: string | null }) {
+export async function suppressTx(c: Tx, ctx: Ctx, m: MembershipRef, i: { businessId: string; phone: string | null; domain: string | null; reason: string; source: string; email?: string | null }) {
   const exists = await one(c, `select 1 from ops.lie_suppressions where organization_id=$1 and business_id=$2 and lifted_at is null`, [m.organizationId, i.businessId]);
   if (!exists) await c.query(`insert into ops.lie_suppressions (organization_id, business_id, phone_e164, website_domain, reason, source, recorded_by) values ($1,$2,$3,$4,$5,$6,$7)`,
     [m.organizationId, i.businessId, i.phone, i.domain, i.reason, i.source, m.id]);

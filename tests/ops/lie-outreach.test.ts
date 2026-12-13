@@ -61,6 +61,8 @@ describeDb('Outreach workspace', () => {
     campaignId = ok(await caller.post('/api/lie/searches', { name: 'Sandy plumbers', mode: 'free_scrape', territoryMode: 'user_selected', state: 'UT', counties: ['Salt Lake'], cities: ['Sandy'], industries: ['plumbing'], problemFilters: [] }), 'campaign').id;
     ok(await caller.post(`/api/lie/searches/${campaignId}/runs`, { file: 'sandy.ndjson', target: 12, idempotencyKey: key() }), 'run');
     await drain();
+    // #76: leads from Find Leads wait for approval before they can be called.
+    for (const c of ok(await owner.get('/api/lie/approvals?limit=200')).cards) ok(await owner.post(`/api/lie/approvals/${c.id}`, { decision: 'approve' }));
   }, 120_000);
   afterAll(async () => { setDemandProvider(undefined); await h?.close(); rmSync(dir, { recursive: true, force: true }); delete process.env.LIE_EXTRACT_DIR; });
 

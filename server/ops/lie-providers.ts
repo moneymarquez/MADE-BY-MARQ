@@ -15,12 +15,21 @@ export interface LieProviders {
   fetchPage(url: string, now: Date): Promise<FetchedPage>;
   readonly domainProvider: string;
   checkDomain(domain: string): Promise<DomainResult>;
+  /** Gated browser audit (#76): a separate worker returns Lighthouse scores
+   *  and an optional screenshot URL. Absent unless configured. */
+  browserAudit?: (url: string) => Promise<BrowserAudit | null>;
+  readonly browserAuditProvider?: string;
 }
+export interface BrowserAudit { scores: { performance?: number | null; accessibility?: number | null; best_practices?: number | null; seo?: number | null }; screenshotUrl?: string | null; viewport?: string | null; seconds?: number | null }
 export interface LieFixtureState {
   /** url → page the fixture returns. Missing → not_found. */
   pages: Map<string, Omit<FetchedPage, 'checkedAt' | 'url'> & { delayMs?: number }>;
   domains: Map<string, DomainResult>;
   fetched: string[];
+  /** url → audit the fixture worker returns; set `auditOn` to offer the audit. */
+  audits?: Map<string, BrowserAudit>;
+  auditOn?: boolean;
+  audited?: string[];
 }
 
 export function fixtureLie(state: LieFixtureState): LieProviders {
@@ -35,6 +44,32 @@ export function fixtureLie(state: LieFixtureState): LieProviders {
     },
     domainProvider: state.domains.size ? 'fixture' : 'none',
     async checkDomain(d) { return state.domains.get(d) ?? 'unknown'; },
+    get browserAudit() {
+      if (!state.auditOn) return undefined;
+      return async (url: string) => { (state.audited ??= []).push(url); return state.audits?.get(url) ?? null; };
+    },
+    get browserAuditProvider() { return state.auditOn ? 'fixture' : undefined; },
+  };
+}
+
+/** Client for the separate browser-audit worker (OPS_BROWSER_AUDIT_URL):
+ *  POST {url} → {scores, screenshot_url, viewport, seconds}. The worker owns
+ *  Chromium, its memory cap and its concurrency; this container never
+ *  launches a browser. Public destinations only; 90 s timeout. */
+export function browserAuditClient(base: string, token: string | undefined, fetchImpl: typeof fetch = globalThis.fetch): (url: string) => Promise<BrowserAudit | null> {
+  return async (url) => {
+    if (!(await publicDestination(url))) return null;
+    const ac = new AbortController();
+    const t = setTimeout(() => ac.abort(), 90_000);
+    try {
+      const r = await fetchImpl(new URL('/audit', base), { method: 'POST', signal: ac.signal, headers: { 'content-type': 'application/json', ...(token ? { authorization: `Bearer ${token}` } : {}) }, body: JSON.stringify({ url }) });
+      if (!r.ok) return null;
+      const j = (await r.json()) as { scores?: BrowserAudit['scores']; screenshot_url?: string | null; viewport?: string | null; seconds?: number | null };
+      const num = (v: unknown) => (typeof v === 'number' && v >= 0 && v <= 1 ? Math.round(v * 100) / 100 : null);
+      const sc = j.scores ?? {};
+      const shot = typeof j.screenshot_url === 'string' && /^https:\/\//.test(j.screenshot_url) ? j.screenshot_url.slice(0, 500) : null;
+      return { scores: { performance: num(sc.performance), accessibility: num(sc.accessibility), best_practices: num(sc.best_practices), seo: num(sc.seo) }, screenshotUrl: shot, viewport: typeof j.viewport === 'string' ? j.viewport.slice(0, 20) : null, seconds: typeof j.seconds === 'number' ? Math.min(600, j.seconds) : null };
+    } catch { return null; } finally { clearTimeout(t); }
   };
 }
 
