@@ -66,6 +66,10 @@ OT-STAGING-02 (rollout decision), OT-STRIPE-02 (payment order), OT-STRIPE-03 (li
 | OT-ADS-01 | Approve and connect Meta Ads, Google Ads and an organic analytics source | decision needed | Paid ads / Organic channel dashboards (show "Not available") | [section](#ot-ads-01--connect-ad-and-organic-sources) |
 | OT-SEO-01 | Optional: create a Google Cloud key restricted to the PageSpeed Insights API for real SEO audits | decision needed | live page-speed scores in Studio → SEO (fixture until then) | [section](#ot-seo-01--pagespeed-insights-key-for-seo-audits) |
 | OT-LIE-06 | Approve NOAA demand data: allow api.weather.gov and set `OPS_LIE_DEMAND=noaa` | decision needed | High-demand lead search overlay | [section](#ot-lie-06--approve-noaa-demand-data) |
+| OT-LIE-10 | #76: apply migration 0048 and deploy the lead approvals build; review the pending-approval backlog once | open (PR for #76 must merge) | approvals, queue builder, Quick Wins | [section](#ot-lie-10--apply-migration-0048-and-deploy-lead-approvals) |
+| OT-LIE-07 | #75: allow Overpass hosts and turn on `OPS_FLAG_LIE_OSM_PULL` | decision needed | fresh OpenStreetMap pulls in Find Leads | [section](#ot-lie-07--openstreetmap-pulls) |
+| OT-LIE-08 | #75: run the Google Maps scraper worker beside ops, set `OPS_MAPS_SCRAPER_URL`, turn on `OPS_FLAG_LIE_MAPS_PULL` | decision needed (your call on Google's terms) | owner-only Google Maps pulls | [section](#ot-lie-08--google-maps-scraper-worker) |
+| OT-LIE-09 | #76: optional browser-audit worker (Lighthouse + screenshot) outside the ops container | decision needed | Lighthouse scores and screenshots on lead cards | [section](#ot-lie-09--browser-audit-worker) |
 | OT-DEPLOY-01 | Apply the pending ops migrations on production (fixes "dashboard couldn't load" on `/app/home`), then deploy PR #66 and the run-2 PR staging → production | open (PR #66 merged; run-2 PR pending your review) | the new screens on production | [section](#ot-deploy-01--apply-migrations-and-deploy-the-master-run) |
 | OT-PWA-01 | Install the app on your iPhone and iPad and confirm the icon, name and standalone window | open (after OT-DEPLOY-01) | sign-off of the PWA | [section](#ot-pwa-01--install-check-on-iphone-and-ipad) |
 | OT-DESIGN-04 | Approve the full shell and new screens (phone, iPad, desktop); supersedes OT-DESIGN-03's "menu only on desktop" point | open | design sign-off | [section](#ot-design-04--approve-the-full-shell-and-new-screens) |
@@ -761,6 +765,50 @@ Run 2 added Studio → Marketing (strategy, campaigns, creatives, calendar). A c
 - **Owner:** owner · **Environment:** staging first · **Checkpoint:** "High demand" lead search overlay
 
 **Action and reason.** The High-demand search method can use public NOAA weather alerts (free, no key) to highlight counties with storm demand. It is off (`OPS_LIE_DEMAND` unset), and tests use a fixture. To turn it on: allow outbound `api.weather.gov` from the ops app, set `OPS_LIE_DEMAND=noaa` in Dokploy → Environment, redeploy, and check Outreach → Find leads → High demand.
+
+**Evidence / date:** _none yet._
+
+---
+
+## OT-LIE-10 — Apply migration 0048 and deploy lead approvals
+
+- [ ] **Status:** open (the #76 PR must merge first)
+- **Owner:** owner · **Environment:** staging, then production · **Checkpoint:** Outreach → Call queue shows Approvals and Approved leads
+
+**Action and reason.** Migration `0048_lead_approvals_quick_wins.sql` adds approval states, evidence states, Quick Wins mode, the `gmaps` source kind and the pull log. Existing leads are backfilled as **approved**, so nothing you could dial before disappears. New leads start as **pending approval** and cannot be dialed until someone approves them. Apply it the same way as OT-DEPLOY-01: backup, deploy the image to staging, `node dist-server/ops.js migrate:status`, `migrate`, check `/readyz`, then production with the same image tag (steps in `docs/crm/run/2026-12-13-issue76/README.md`). Rollback: `0048_lead_approvals_quick_wins.down.sql` refuses to run while Quick Wins searches, Google Maps runs or check/Lighthouse/screenshot evidence exist; delete those rows first if you really need to roll back. After deploying, open Call queue → Approvals and work through the first pending leads (Review mode: → approve, ← reject).
+
+**Evidence / date:** _none yet._
+
+---
+
+## OT-LIE-07 — OpenStreetMap pulls
+
+- [ ] **Status:** decision needed
+- **Owner:** owner · **Environment:** staging first · **Checkpoint:** Find leads → Sources → Pull fresh leads → OpenStreetMap
+
+**Action and reason.** Owners and managers can pull a bounded OpenStreetMap extract (state, city or N-mile radius; up to 10 industries) straight into the extract folder. It is free and needs no key, but it sends requests to public Overpass servers, so it is off. To turn it on: allow outbound `overpass-api.de` and `overpass.kumi.systems` (or set `OPS_OVERPASS_URLS` to a comma-separated list of HTTPS mirrors you prefer), set `OPS_FLAG_LIE_OSM_PULL=on`, redeploy. Optional: `OPS_LIE_PULL_COOLDOWN_MINUTES` (default 10) between pulls per org. Data is © OpenStreetMap contributors (ODbL); the attribution is saved with each record.
+
+**Evidence / date:** _none yet._
+
+---
+
+## OT-LIE-08 — Google Maps scraper worker
+
+- [ ] **Status:** decision needed
+- **Owner:** owner · **Environment:** the VPS, beside ops · **Checkpoint:** Find leads → Sources → Pull fresh leads → Google Maps (owner only)
+
+**Action and reason.** Google Maps pulls go through a separate, self-hosted scraper container (the open-source `gosom/google-maps-scraper` in web/REST mode), never through the ops container. Automated collection from Google Maps may conflict with Google's terms; that is your decision, which is why it is owner-only and off. To turn it on: run the worker as its own Dokploy service with a memory limit (it uses a headless browser; on the 4 GB VPS keep one job at a time), keep it on the internal network, set `OPS_MAPS_SCRAPER_URL` to its internal URL and, if you put a token in front of it, `OPS_MAPS_SCRAPER_TOKEN` (enter it in Dokploy → Environment, never in chat or the repo). Then set `OPS_FLAG_LIE_MAPS_PULL=on` and redeploy. Ops creates one job, checks it every minute for up to 45 minutes, downloads the CSV and writes an extract file. Ratings and review counts are stored as listed, never as reviews.
+
+**Evidence / date:** _none yet._
+
+---
+
+## OT-LIE-09 — Browser-audit worker
+
+- [ ] **Status:** decision needed
+- **Owner:** owner · **Environment:** the VPS, as its own service · **Checkpoint:** lead cards show Lighthouse scores and a screenshot
+
+**Action and reason.** Lighthouse and screenshots need Chromium, which is not installed in the ops container on purpose. If you want them, run a separate worker that accepts `POST /audit {"url": …}` and returns `{scores: {performance, accessibility, best_practices, seo} (0–1), screenshot_url (https), viewport, seconds}`. Set `OPS_BROWSER_AUDIT_URL` (and `OPS_BROWSER_AUDIT_TOKEN` if it needs one, entered in Dokploy), set `OPS_FLAG_LIE_BROWSER_AUDIT=on`, and give each search run a `browser_seconds` budget (the default is 0, so nothing runs until you raise it). Without the worker, lead cards say the check is unavailable rather than guessing.
 
 **Evidence / date:** _none yet._
 

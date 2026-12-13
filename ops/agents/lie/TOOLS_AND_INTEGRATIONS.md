@@ -4,8 +4,10 @@
 |---|---|---|---|---|---|
 | Overture Places (S3, anonymous) | Discovery | on | free | `LIE_EXTRACT_DIR` + `scripts/lie/overture_extract.py` | Verified: real Salt Lake County extract, release 2026-11-18.0 |
 | Built-in web research (static GET) | Evidence | **off** | free | `OPS_FLAG_LIE_WEB_RESEARCH` | Built and fixture-tested. **Not verified live** (business sites are unreachable from the build environment) |
-| Seeded county list (UT, FL) | Territory picker | on | free | in package | Seed only; Census gazetteer import not wired (OT-LIE-03) |
-| Browser rendering | JS-only sites | off | browser seconds | `browser_seconds` ceiling (0) | Not built in v1 |
+| OpenStreetMap (Overpass) pull | Discovery (fresh extract) | **off** | free | `OPS_FLAG_LIE_OSM_PULL`, `OPS_OVERPASS_URLS` | Built and fixture-tested (#75). **Not verified live** (Overpass unreachable from the build environment). OT-LIE-07 |
+| Google Maps scraper worker (self-hosted) | Discovery (owner only) | **off** | VPS resources | `OPS_FLAG_LIE_MAPS_PULL`, `OPS_MAPS_SCRAPER_URL`, `OPS_MAPS_SCRAPER_TOKEN` | Built and fixture-tested against the worker's REST shape. **Not verified live**. OT-LIE-08 |
+| Seeded county list (all 50 states + DC) | Territory picker | on | free | in package | Every state has a timezone (AZ = `America/Phoenix`); counties seeded for UT, FL and AZ (Maricopa, Pinal); others come from the Census places file when present (OT-LIE-03) |
+| Browser-audit worker (Lighthouse + screenshot) | Evidence | **off** | browser seconds | `OPS_FLAG_LIE_BROWSER_AUDIT`, `OPS_BROWSER_AUDIT_URL`, `OPS_BROWSER_AUDIT_TOKEN`, `browser_seconds` ceiling (0) | Client built and fixture-tested (#76); no Chromium in the ops container; worker not provided. OT-LIE-09 |
 | NWS alerts | High Demand signal | manual | free | signal entered by caller with source | Manual in v1 |
 | Registrar / domain availability | Questionnaire domain check | off | varies | owner task OT-LIE-04 | Answers *unknown* until a provider is chosen |
 | Google Places, Yelp (Apify) | Optional reviews/profile | off | paid | not wired | Optional by design; reviews show *unknown* without them |
@@ -24,3 +26,11 @@
 - One request at a time per domain.
 - Each request has a 10-second timeout and a 1.5 MB cap.
 - A page is embedded in the call screen only when its `X-Frame-Options` and CSP allow it.
+
+## Evidence states (#76)
+
+Every check is saved with one of five states: `confirmed` (two independent sources agree, or the page was fetched), `observed` (one source says so), `unknown` (not checked), `unavailable` (the check could not run, e.g. no provider), `not_applicable`. "No website" is only `confirmed` when two source families (e.g. Google Maps and OpenStreetMap) both list none; one empty field stays `observed` and the lead is held as `website_observed_needs_verification`. Third-party booking pages (Square, Booksy, Vagaro and others in the package) count as booking.
+
+## Approvals (#76)
+
+New leads are `pending_approval` and cannot be dialed. Approving never starts a call; Call queue → Approved leads builds the queue from the county and industry groups you tick. Rejecting needs a reason; "Do not contact" also suppresses the business. Pitch prep is template-based and deterministic; pitch versions that claim local clients ("I help a lot of businesses in …") are refused.

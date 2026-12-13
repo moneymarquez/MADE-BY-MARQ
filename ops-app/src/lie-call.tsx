@@ -262,6 +262,13 @@ export function PitchPanel({ d, pitches, chosen, setChosen, offer, setOffer }: {
       </Field>
       {chosen ? (
         <>
+          {d.prep ? (
+            <div className="lie-prep" aria-label="Prepared lines">
+              <p className="small"><strong>{d.prep.intro}</strong>{d.prep.noticed ? <> {d.prep.noticed}</> : null}</p>
+              {d.prep.county ? <p className="small muted">{d.prep.county.note}</p> : null}
+              <p className="small muted">{d.prep.rule}</p>
+            </div>
+          ) : null}
           <p className="lie-opener">{fill(chosen.body.opener_line, d)}</p>
           {chosen.body.follow ? <p className="small">{fill(chosen.body.follow, d)}</p> : null}
           <ol className="small">{chosen.body.roadmap.map((s: string, i: number) => <li key={i}>{s}</li>)}</ol>
@@ -289,7 +296,7 @@ export function PitchPanel({ d, pitches, chosen, setChosen, offer, setOffer }: {
 
 /** Fills the script's placeholders from this lead; your own name stays a prompt. */
 export const fill = (t: string, d: any) => t.replace(/\{caller\}/g, '[your name]').replace(/\{company\}/g, d.header.company).replace(/\{(finding|observed)\}/g, d.findings[0]?.observed ?? 'one thing you noticed on their site')
-  .replace(/\{town\}/g, d.header.town ?? 'your area').replace(/\{job\}/g, '[their main job]')
+  .replace(/\{town\}/g, d.header.town ?? 'your area').replace(/\{county\}/g, d.prep?.county?.name ?? d.header.town ?? 'your area').replace(/\{job\}/g, '[their main job]')
   .replace(/\{signal\}/g, d.opportunity.signal?.description ?? '[the recent event]');
 
 function HistoryPanel({ d }: { d: any }) {

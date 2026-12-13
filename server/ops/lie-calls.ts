@@ -8,6 +8,7 @@ import { normalizeEmail } from './crypto';
 import { validTimeZone } from './appointments';
 import { zonedTime } from './scheduling';
 import { contactType, formatPhone, lie, localTime, orderFindings, type PitchBody } from './lie-model';
+import { assertTruthfulPitch, pitchPrep } from './lie-pitch-prep';
 
 // LIE calls: pitch templates (versioned), call sessions with a snapshotted
 // order, atomic outcomes, suppression, callbacks and the Interested intake.
@@ -57,6 +58,7 @@ function checkBody(b: PitchBody) {
   if (!b.opener_line?.trim()) throw invalid('The opener cannot be empty.');
   if (!Array.isArray(b.roadmap) || b.roadmap.length !== 6 || b.roadmap.some((s) => !s?.trim())) throw invalid('The roadmap has six steps.');
   if (b.offer_key && !lie().offers.some((o) => o.key === b.offer_key)) throw invalid('Unknown offer.');
+  assertTruthfulPitch([b.opener_line, b.follow, ...b.roadmap]);
 }
 export async function savePitchVersion(ctx: Ctx, templateId: string, body: PitchBody, expectedVersion: number) {
   const m = internal(ctx);
@@ -220,6 +222,11 @@ export async function showcase(ctx: Ctx, opportunityId: string) {
   const site = (evidence as Array<{ kind: string; outcome: string }>).find((e) => e.kind === 'website' && e.outcome === 'ok') ?? (evidence as Array<{ kind: string }>).find((e) => e.kind === 'website') ?? null;
   const profile = (evidence as Array<{ kind: string }>).find((e) => e.kind === 'profile') ?? null;
   const offers = lie().offers.map((x) => ({ ...x, fallback: x.fallback ? { ...x.fallback } : null }));
+  // County as a listing gave it, or worked out from the town (#76 §6).
+  const listedCounty = b.hq_county ? await one(ctx.db, `select 1 from ops.lie_candidates where business_id=$1 and lower(raw->>'county') like lower($2) || '%' limit 1`, [b.id, b.hq_county.replace(/\s+county$/i, '')]) : null;
+  const ordered = orderFindings(findings);
+  const prep = pitchPrep({ name: b.name, industry: b.industry, town: b.hq_city, county: b.hq_county, countyBasis: b.hq_county ? (listedCounty ? 'listed' : 'derived') : null, state: b.state,
+    findings: ordered as Array<{ recipe?: string; observed?: string; status?: string }>, mode: (o as { mode?: string }).mode ?? null });
   return {
     opportunity: o,
     header: { company: b.name, town: b.hq_city, county: b.hq_county, state: b.state, local_time: localTime(tz, ctx.now()), timezone: tz, phone: b.phone_e164, phone_display: formatPhone(b.phone_e164),
@@ -229,7 +236,7 @@ export async function showcase(ctx: Ctx, opportunityId: string) {
     website: site ? { ...site, embed: (site as { frame_allowed?: boolean }).frame_allowed === true ? 'allowed' : 'blocked_or_unknown' } : null,
     profile: profile ?? { profile_match: 'unknown', note: 'No profile provider configured. Open the search link; reviews are not shown without an authorized provider.' },
     maps_search_url: `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${b.name} ${b.hq_city ?? ''} ${b.state ?? ''}`.trim())}`,
-    findings: orderFindings(findings), evidence, attempts, follow_ups: followUps, interest, booking,
+    findings: ordered, prep, evidence, attempts, follow_ups: followUps, interest, booking,
     offers, recommended_offer: o.recommended_offer, post_call: lie().post_call,
     listing_socials: listingSocials.filter((u) => /^https:\/\//.test(u)),
     score: evidenceScore(findings as Array<{ strength: number; status: string }>),

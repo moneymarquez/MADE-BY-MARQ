@@ -6,6 +6,9 @@ import { describeDb, harness, key, type Harness, type Session } from './harness'
 import { setPullFetch } from '../../server/ops/lie-pulls';
 import { overpassQuery, osmToCandidates } from '../../server/ops/lie-osm';
 import { mapsCsvToCandidates, parseCsv } from '../../server/ops/lie-maps-worker';
+import { localClaimFound, pitchPrep } from '../../server/ops/lie-pitch-prep';
+import { browserAuditClient, offLie } from '../../server/ops/lie-providers';
+import { withBrowserAudit } from '../../server/ops/providers';
 import { bookingPlatforms, canonCity, qualifyQuickWin, timezoneFor, websitePresence } from '../../server/ops/lie-model';
 
 // Issue #76 (folds in #75) on fixtures: fresh extracts from OpenStreetMap
@@ -76,6 +79,49 @@ describe('#76 model: states, Quick Wins, evidence states', () => {
     expect(rows.map((r) => r.name)).toEqual(['Desert Fade Barbers', 'Glow Studio', 'Shine "Mobile" Detail']);
     expect(rows[0]).toMatchObject({ source: 'gmaps', source_id: 'gmaps:111', rating: 4.8, review_count: 87, industry: 'personal_care', address: { locality: 'Mesa', region: 'AZ' } });
     expect(rows[2].industry).toBe('auto_detailing');
+  });
+});
+
+describe('#76 browser audit is a separate worker, gated by flag and URL', () => {
+  it('is offered only with the flag on and a worker URL, and keeps only sane values from the worker', async () => {
+    const on = { namedFlags: { OPS_FLAG_LIE_BROWSER_AUDIT: true } } as any;
+    const off = { namedFlags: {} } as any;
+    const url = { OPS_BROWSER_AUDIT_URL: 'http://audit-worker.internal:9000' };
+    expect(withBrowserAudit(off, offLie(), fetch, url).browserAudit).toBeUndefined();
+    expect(withBrowserAudit(on, offLie(), fetch, {}).browserAudit).toBeUndefined();
+    expect(withBrowserAudit(on, offLie(), fetch, url).browserAuditProvider).toBe('worker');
+    const seen: Array<{ url: string; auth: string | null; body: string }> = [];
+    const fake = (async (u: URL, init: RequestInit) => {
+      seen.push({ url: String(u), auth: (init.headers as Record<string, string>).authorization ?? null, body: String(init.body) });
+      return new Response(JSON.stringify({ scores: { performance: 0.512, accessibility: 7, seo: 0.9 }, screenshot_url: 'http://not-https.example/x.png', viewport: 'mobile', seconds: 9999 }), { status: 200 });
+    }) as unknown as typeof fetch;
+    const audit = browserAuditClient('http://audit-worker.internal:9000', 'tok', fake);
+    const r = await audit('https://8.8.8.8/');
+    expect(seen).toEqual([{ url: 'http://audit-worker.internal:9000/audit', auth: 'Bearer tok', body: JSON.stringify({ url: 'https://8.8.8.8/' }) }]);
+    expect(r).toEqual({ scores: { performance: 0.51, accessibility: null, best_practices: null, seo: 0.9 }, screenshotUrl: null, viewport: 'mobile', seconds: 600 });
+    // Private destinations are never sent to the worker.
+    expect(await audit('http://10.0.0.5/')).toBeNull();
+    expect(seen).toHaveLength(1);
+  });
+});
+
+describe('#76 §6 truthful pitch prep', () => {
+  it('builds county-aware lines from the evidence on record and never claims local clients', () => {
+    const p = pitchPrep({ name: 'Desert Fade Barbers', industry: 'personal_care', town: 'Mesa', county: 'Maricopa', countyBasis: 'derived', state: 'AZ', mode: 'quick_wins',
+      findings: [{ recipe: 'no_website', observed: 'No website on Google Maps and OpenStreetMap.', status: 'open' }] });
+    expect(p.intro).toMatch(/^I'm reaching out to independent .+ businesses in Maricopa County\.$/);
+    expect(p.noticed).toMatch(/I was researching local .+ and noticed no website on Google Maps and OpenStreetMap\.$/);
+    expect(p.county).toMatchObject({ name: 'Maricopa County', basis: 'derived' });
+    expect(p.source).toBe('template');
+    // Deterministic: same evidence, same key; new evidence, new key.
+    expect(pitchPrep({ ...p as any, name: 'Desert Fade Barbers', industry: 'personal_care', town: 'Mesa', county: 'Maricopa', countyBasis: 'derived', state: 'AZ', mode: 'quick_wins', findings: [{ recipe: 'no_website', observed: 'No website on Google Maps and OpenStreetMap.', status: 'open' }] }).evidenceKey).toBe(p.evidenceKey);
+    expect(pitchPrep({ name: 'Desert Fade Barbers', industry: 'personal_care', town: 'Mesa', county: 'Maricopa', countyBasis: 'derived', state: 'AZ', mode: null, findings: [] }).evidenceKey).not.toBe(p.evidenceKey);
+    // No county and no findings still gives a usable line.
+    expect(pitchPrep({ name: 'X', industry: null, town: null, county: null, countyBasis: null, state: null, mode: null, findings: [] })).toMatchObject({ intro: "I'm reaching out to independent local businesses nearby.", noticed: null, county: null });
+    for (const bad of ['I help a lot of businesses in Maricopa County', 'We work with many barbers around Mesa', 'Our clients in Gilbert love it'])
+      expect(localClaimFound(bad), bad).not.toBeNull();
+    for (const good of ["I'm reaching out to independent businesses in Maricopa County", 'I was researching local barbershops and noticed your booking link'])
+      expect(localClaimFound(good), good).toBeNull();
   });
 });
 
@@ -220,6 +266,19 @@ describeDb('#76 pulls, Quick Wins, approvals and the queue builder', () => {
     // A second caller cannot take the leased lead.
     expect((await manager.post('/api/lie/approved/queue', { groups: [{ county: 'Maricopa', industry: 'personal_care', count: 5 }], idempotencyKey: key() })).body.code).toBe('empty');
     expect((await owner.post('/api/lie/approved/queue', { opportunityIds: [glow.id], idempotencyKey: key() })).body.code).toBe('not_eligible'); // rejected
+  });
+
+  it('call detail carries the prepared lines; a pitch that claims local clients is refused', async () => {
+    const id = (await h.db.query(`select o.id from ops.lie_opportunities o join ops.lie_businesses b on b.id=o.business_id where b.name='Desert Fade Barbers'`)).rows[0].id;
+    const d = ok(await owner.get(`/api/lie/opportunities/${id}`), 'detail');
+    expect(d.prep.intro).toMatch(/in Maricopa County\.$/);
+    expect(d.prep.rule).toMatch(/Never claim existing local clients/);
+    const p = ok(await owner.get('/api/lie/pitches'))[0];
+    const body = { ...p.body, opener_line: 'Hi, I help a lot of businesses in {county} with their websites.' };
+    const r = await owner.post(`/api/lie/pitches/${p.id}/versions`, { body, expectedVersion: p.current_version });
+    expect(r.status).toBe(400);
+    expect(JSON.stringify(r.body)).toMatch(/claims local clients/);
+    ok(await owner.post(`/api/lie/pitches/${p.id}/versions`, { body: { ...p.body, opener_line: "Hi, I'm reaching out to independent businesses in {county}." }, expectedVersion: p.current_version }), 'truthful pitch saves');
   });
 
   it('recommends counties with reasons and ranked Quick Wins industries from saved records only', async () => {
