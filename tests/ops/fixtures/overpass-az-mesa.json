@@ -1,0 +1,14 @@
+{
+  "version": 0.6,
+  "generator": "Overpass API (fixture in the documented response shape; no network in tests)",
+  "osm3s": { "timestamp_osm_base": "2026-12-12T18:00:00Z", "timestamp_areas_base": "2026-12-12T12:00:00Z", "copyright": "The data included in this document is from www.openstreetmap.org. The data is made available under ODbL." },
+  "elements": [
+    { "type": "node", "id": 9001, "lat": 33.4152, "lon": -111.8315, "tags": { "shop": "hairdresser", "name": "Desert Fade Barbers", "phone": "+1 480-555-0101", "addr:city": "Mesa", "addr:street": "Main Street", "addr:housenumber": "120", "addr:postcode": "85201" } },
+    { "type": "node", "id": 9002, "lat": 33.4201, "lon": -111.8402, "tags": { "shop": "hairdresser", "name": "Booksy Booked Salon", "phone": "480-555-0102", "website": "https://booked-salon.example/", "addr:city": "Mesa" } },
+    { "type": "way", "id": 9003, "center": { "lat": 33.4099, "lon": -111.8201 }, "tags": { "shop": "beauty", "name": "Glow Studio", "phone": "(480) 555-0103", "website": "https://glow-studio.example/", "addr:city": "Mesa" } },
+    { "type": "node", "id": 9004, "lat": 33.41, "lon": -111.83, "tags": { "shop": "hairdresser", "name": "Great Chain Cuts", "brand": "Great Chain", "brand:wikidata": "Q0", "phone": "+14805550104", "addr:city": "Mesa" } },
+    { "type": "node", "id": 9005, "lat": 33.4153, "lon": -111.8316, "tags": { "shop": "hairdresser", "name": "Desert Fade Barbers (duplicate node)", "phone": "480.555.0101", "addr:city": "Mesa" } },
+    { "type": "node", "id": 9006, "lat": 33.43, "lon": -111.85, "tags": { "amenity": "bench" } },
+    { "type": "node", "id": 9007, "lat": 33.43, "lon": -111.85, "tags": { "craft": "plumber", "name": "Not Chosen Plumbing", "phone": "+14805550107", "addr:city": "Mesa" } }
+  ]
+}

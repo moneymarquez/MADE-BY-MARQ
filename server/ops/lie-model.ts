@@ -309,7 +309,7 @@ export type EvidenceState = 'confirmed' | 'observed' | 'unknown' | 'unavailable'
  *  listed website means not_applicable. A failed fetch never feeds this. */
 export function websitePresence(listings: Array<{ source: string; website: string | null }>, ownerSaysNone = false): { state: EvidenceState; sources: string[] } {
   if (listings.some((l) => ownDomain(l.website))) return { state: 'not_applicable', sources: [] };
-  const sources = [...new Set(listings.map((l) => sourceFamily(l.source)))];
+  const sources = [...new Set(listings.map((l) => sourceFamily(l.source)))].sort();
   if (ownerSaysNone) return { state: 'confirmed', sources: [...sources, 'owner'] };
   if (sources.length >= 2) return { state: 'confirmed', sources };
   if (sources.length === 1) return { state: 'observed', sources };

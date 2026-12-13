@@ -70,6 +70,9 @@ export const FLAG_INFO: Record<string, { does: string; ownerTask: string }> = {
   OPS_FLAG_REMINDERS: { does: 'Appointment reminders are drafted at send time (email flag also needed).', ownerTask: 'OT-EMAIL-01' },
   OPS_FLAG_REMINDERS_AUTO: { does: 'The fixed reminder script is queued without per-message approval (refused on staging).', ownerTask: 'OT-EMAIL-01' },
   OPS_FLAG_LIE_WEB_RESEARCH: { does: 'Lead research may fetch public web pages (bounded pilot).', ownerTask: 'OT-LIE-02' },
+  OPS_FLAG_LIE_OSM_PULL: { does: 'Owners and managers may pull a bounded OpenStreetMap (Overpass) extract into Find Leads.', ownerTask: 'OT-LIE-06' },
+  OPS_FLAG_LIE_MAPS_PULL: { does: 'The owner may pull listings from the self-hosted Google Maps scraper (OPS_MAPS_SCRAPER_URL).', ownerTask: 'OT-LIE-07' },
+  OPS_FLAG_LIE_BROWSER_AUDIT: { does: 'Lead research may ask the separate browser-audit worker (OPS_BROWSER_AUDIT_URL) for Lighthouse and a screenshot, within each run\'s browser-seconds ceiling.', ownerTask: 'OT-LIE-08' },
 };
 
 /** Owner and manager only. */

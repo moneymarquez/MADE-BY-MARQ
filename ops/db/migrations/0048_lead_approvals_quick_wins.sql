@@ -16,6 +16,10 @@ set search_path = ops;
 --   dialing session. Rows that existed before this migration were already
 --   callable, so they are backfilled as approved.
 --
+-- - lie_extract_pulls (#75): owner/manager pulls of a fresh extract from
+--   OpenStreetMap (Overpass) or the self-hosted Google Maps scraper worker,
+--   written as NDJSON into LIE_EXTRACT_DIR. Each pull is one outbox job.
+--
 -- Rollback: 0048_lead_approvals_quick_wins.down.sql. It refuses while a
 -- quick_wins campaign, a gmaps run or a check/lighthouse/screenshot
 -- evidence row exists (export or remove them first); approval columns are
@@ -52,3 +56,21 @@ alter table lie_opportunities
 -- Existing rows keep 'approved' (they were already callable); new rows wait.
 alter table lie_opportunities alter column approval_status set default 'pending_approval';
 create index lie_opportunities_approval on lie_opportunities (organization_id, approval_status, created_at);
+
+create table lie_extract_pulls (
+  id uuid primary key default gen_random_uuid(),
+  organization_id uuid not null references organizations(id),
+  source text not null check (source in ('osm', 'gmaps')),
+  params jsonb not null,           -- {state, city|null, radius|null, industries[]}
+  status text not null default 'queued' check (status in ('queued', 'running', 'completed', 'failed')),
+  external_job_id text,            -- the scraper worker's job id (gmaps)
+  file text check (file ~ '^[a-z0-9][a-z0-9._-]{0,80}\.ndjson$'),
+  records integer, with_phone integer, with_website integer,
+  mirror text,                     -- the Overpass mirror that answered
+  error text check (length(error) <= 500),
+  requested_by uuid not null,
+  created_at timestamptz not null default now(),
+  finished_at timestamptz,
+  unique (organization_id, id)
+);
+create index lie_extract_pulls_org on lie_extract_pulls (organization_id, created_at desc);

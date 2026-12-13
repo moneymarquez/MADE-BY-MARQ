@@ -11,6 +11,7 @@ import { scoreboard } from './lie-score';
 import * as out from './lie-outreach';
 import * as dem from './lie-demand';
 import * as appr from './lie-approvals';
+import * as pulls from './lie-pulls';
 import { lie } from './lie-model';
 import { withRadiusCounties } from './places';
 import { dial, dialBusiness, dialCampaign, dialFollowUp, dialLead, dialNeighborhoodMembers, dialNewNeighborhood, dialNewSearch, dialQuestionnaire } from './lie-dialing';
@@ -77,6 +78,15 @@ export function registerLieRoutes(route: Route, db: Db, guestGuard: (req: Fastif
   }).strict() }, async (ctx, { body }) => { await dial(ctx, 'log_follow_ups', { scope: 'assigned_leads' as const }); return appr.buildQueue(ctx, body); });
   route('GET', '/api/lie/recommend', { query: z.object({ mode: z.enum(disc.MODES), state: z.string().regex(/^[A-Z]{2}$/) }).strict() },
     async (ctx, { query }) => { await dial(ctx, 'create_lead_searches'); return appr.recommend(ctx, { ...query, extractCounts: disc.extractSupply() }); });
+
+  // #75: pull a fresh extract (OpenStreetMap; Google Maps scraper owner-only)
+  route('POST', '/api/lie/extracts/pull', { body: z.object({
+    source: z.enum(['osm', 'gmaps']), state: z.string().regex(/^[A-Z]{2}$/), city: opt(80),
+    radius: z.object({ lat: z.number().min(-90).max(90), lng: z.number().min(-180).max(180), miles: z.number().min(0.5).max(50) }).strict().nullish(),
+    industries: strs(10, 40).min(1),
+  }).strict() }, async (ctx, { body }) => { await dial(ctx, 'create_lead_searches'); return pulls.createPull(ctx, body); });
+  route('GET', '/api/lie/extracts/pulls', {}, async (ctx) => { await dial(ctx, 'create_lead_searches'); return { pulls: await pulls.listPulls(ctx), available: pulls.pullAvailability(ctx) }; });
+  route('GET', '/api/lie/extracts/pulls/:id', { params: id }, async (ctx, { params }) => { await dial(ctx, 'create_lead_searches'); return pulls.getPull(ctx, params.id); });
 
   // Pitches
   route('GET', '/api/lie/pitches', {}, async (ctx) => { await dial(ctx, 'approved_pitches'); return calls.listPitches(ctx); });

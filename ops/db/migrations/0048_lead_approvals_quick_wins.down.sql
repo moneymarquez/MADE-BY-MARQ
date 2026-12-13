@@ -12,6 +12,7 @@ begin
     raise exception 'ops.lie_evidence has check/lighthouse/screenshot rows; export or remove them before rolling back 0048';
   end if;
 end $$;
+drop table if exists lie_extract_pulls;
 drop index if exists lie_opportunities_approval;
 alter table lie_opportunities drop constraint if exists lie_opportunities_rejection_reason;
 alter table lie_opportunities drop column approval_at, drop column approval_by, drop column approval_note, drop column approval_reason, drop column approval_status;

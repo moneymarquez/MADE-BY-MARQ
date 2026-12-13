@@ -7,6 +7,7 @@ import { internal, requireRole } from './authz';
 import { audit } from './audit';
 import { conflict, invalid, notFound } from './errors';
 import { enqueue } from './outbox';
+import { namedFlagOn } from './config';
 import { normalizeName } from './crypto';
 import {
   addressKey, bookingPlatforms, businessKey, callCard, canonCity, contactType, detect, lie, normalizePhone, ownDomain, qualify, qualifyQuickWin, rankTerritories, recommendOffer, screen,
@@ -106,7 +107,11 @@ export function providerState(ctx: Ctx, key: string): string {
     case 'overture_places': return listExtracts().length ? 'extract_loaded' : 'no_extract';
     case 'web_research': return ctx.providers.lie.fetchMode === 'off' ? 'off' : ctx.providers.lie.fetchMode;
     case 'registrar_lookup': return ctx.providers.lie.domainProvider === 'none' ? 'not_configured' : ctx.providers.lie.domainProvider;
-    case 'census_places': return 'seed_list';
+    case 'census_places': return allPlaces().source === 'census_file' ? 'census_file' : 'seed_list';
+    case 'osm_extract': return namedFlagOn(ctx.cfg, 'OPS_FLAG_LIE_OSM_PULL') ? 'pull_on' : listExtracts().some((e) => e.source === 'osm') ? 'extract_loaded' : 'off';
+    case 'maps_scraper': return !process.env.OPS_MAPS_SCRAPER_URL?.trim() ? 'not_configured' : namedFlagOn(ctx.cfg, 'OPS_FLAG_LIE_MAPS_PULL') ? 'pull_on' : 'configured_flag_off';
+    case 'browser_render': return ctx.providers.lie.browserAudit ? 'worker' : 'off';
+    case 'google_places': return 'not_configured';
     default: return 'not_configured';
   }
 }
