@@ -1,25 +1,30 @@
-import { useMemo, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import { View, label, post, useAction, useResource, when } from '../lib';
-import { ManualProspect, NewSearch, RecentRuns, RunMonitor, SourceNote, lieStore, type SearchPreset } from '../lie';
+import { ManualProspect, NewSearch, RecentRuns, RunMonitor, lieStore, type SearchPreset } from '../lie';
 import { OIcon } from './icons';
 import { Crumbs, Toggle } from './ui';
 import { STATE_FIPS, USMap, useAtlas, type County, type MapCircle, type Status } from './map';
 import { CityRadius, type RadiusValue } from './radius';
+import { FindConfig, Sources } from './find-config';
 import { Locked, useDialing } from './perm';
 
-// Find leads (master brief §4): the three grouped search methods, the
-// interactive US map (state → county, multi-county selection, county
-// search, coverage colors from real campaign progress, a separate demand
-// overlay), then the existing LIE search form, progress and history.
-// Searches run on the loaded place extract; no live provider is called.
+// Find leads (master brief §4, issue #76 §3). Top row: the four methods
+// (Free Scrape, High Demand, Quick Wins, Growth Signals) on the left and a
+// configuration panel on the right that updates in place. Then Live search
+// results, Sources (extracts and "Pull fresh leads"), the full-width
+// Territory map, and the older tools (recent searches, the detailed search
+// form, manual entry) in expandable sections. Searches run on a loaded
+// extract; pulls are owner/manager actions behind flags.
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
-const METHODS: Array<{ mode: string; icon: 'search' | 'flame' | 'trend'; tone: string; title: string; lead: string; sub: string }> = [
+const METHODS: Array<{ mode: string; icon: 'search' | 'flame' | 'trend' | 'star'; tone: string; title: string; lead: string; sub: string }> = [
   { mode: 'free_scrape', icon: 'search', tone: 'ink', title: 'Free scrape', lead: 'Find businesses with existing problems across an entire territory.', sub: 'Websites, SEO, marketing, automation and customer experience.' },
   { mode: 'high_demand', icon: 'flame', tone: 'gold', title: 'High demand', lead: 'Find businesses in industries experiencing a sudden increase in demand.', sub: 'Weather events, seasonal demand and local market changes.' },
+  { mode: 'quick_wins', icon: 'star', tone: 'gold', title: 'Quick wins', lead: 'Sole-proprietor visual and trade businesses with a plain, confirmed gap.', sub: 'No website (confirmed by two sources), a broken site, or no way to book online.' },
   { mode: 'growth_signals', icon: 'trend', tone: 'green', title: 'Growth signals', lead: 'Find businesses that are opening, expanding, hiring or launching new services.', sub: 'Businesses that may be ready to invest in growth.' },
 ];
 const RUN_KEY = 'lie.activeRun';
+const RUNS_KEY = 'lie.activeRuns';
 
 export default function FindLeadsPage() {
   const dial = useDialing();
@@ -27,7 +32,9 @@ export default function FindLeadsPage() {
   // plain explanation instead of the search methods and the search form.
   const searches = dial.can('create_lead_searches');
   const [cat, reloadCat] = useResource<any>(searches ? '/api/lie/catalog' : null);
-  const [mode, setMode] = useState('free_scrape');
+  const [mode, setMode] = useState('quick_wins');
+  // The map opens on the US coverage view; the panel searches Arizona (the
+  // live East Valley extracts, #76 §0) until a state is picked on either.
   const [focus, setFocus] = useState<string | null>(null);
   const [selected, setSelected] = useState<string[]>([]);
   const [campaignId, setCampaignId] = useState('');
@@ -37,49 +44,70 @@ export default function FindLeadsPage() {
   const [cities, setCities] = useState<string[]>([]);
   const [radius, setRadius] = useState<RadiusValue | null>(null);
   const [zoom, setZoom] = useState<MapCircle | null>(null);
-  const [active, setActive] = useState<string | null>(() => lieStore.get(RUN_KEY));
-  const choose = (id: string | null) => { lieStore.set(RUN_KEY, id); setActive(id); };
+  const [pulled, setPulled] = useState<string | null>(null);
+  const [runs, setRuns] = useState<string[]>(() => { try { const v = JSON.parse(lieStore.get(RUNS_KEY) ?? 'null'); if (Array.isArray(v)) return v.slice(0, 4); } catch { /* ignore */ } const one = lieStore.get(RUN_KEY); return one ? [one] : []; });
+  const keepRuns = (ids: string[]) => { const v = ids.slice(0, 4); setRuns(v); lieStore.set(RUNS_KEY, v.length ? JSON.stringify(v) : null); lieStore.set(RUN_KEY, v[0] ?? null); };
   const radiusOk = radius && radius.miles >= 0.5 && radius.miles <= 100 && !(radius.lat === 0 && radius.lng === 0) ? radius : null;
-  const preset: SearchPreset = { mode, state: focus ?? undefined, counties: selected, signal, industries, cities, radius: radiusOk };
-  const pickMethod = (m: string) => { setMode(m); if (m === 'free_scrape') setSignal(null); document.getElementById('lie-new')?.scrollIntoView({ block: 'start' }); };
+  const state = focus ?? 'AZ';
+  const preset: SearchPreset = { mode, state, counties: selected, signal, industries, cities, radius: radiusOk };
+  const onPulled = useCallback((file: string) => { setPulled(file); reloadCat(); }, [reloadCat]);
   return (
     <div className="or">
       <Crumbs items={[['Outreach', '/app/outreach'], ['Find leads', null]]} />
-      <div className="or-find">
-        {!searches ? (
+      {!searches ? (
+        <section className="or-group" aria-labelledby="fm-h">
+          <h2 id="fm-h">Search method</h2>
+          <Locked need="create_lead_searches" what="Starting lead searches">
+            {dial.can('business_intelligence') && (dial.scope('shared_pool') || dial.scope('neighborhoods')) ? <p><a href="/app/outreach/pool">Open the Lead Pool</a> to review and call what searches already found.</p> : null}
+          </Locked>
+        </section>
+      ) : (
+        <div className="or-find-top">
           <section className="or-group" aria-labelledby="fm-h">
             <h2 id="fm-h">Search method</h2>
-            <Locked need="create_lead_searches" what="Starting lead searches">
-              {dial.can('business_intelligence') && (dial.scope('shared_pool') || dial.scope('neighborhoods')) ? <p><a href="/app/outreach/pool">Open the Lead Pool</a> to review and call what searches already found.</p> : null}
-            </Locked>
+            <ul className="or-list or-methods">
+              {METHODS.map((m) => (
+                <li key={m.mode}>
+                  <button type="button" className={`or-method${mode === m.mode ? ' on' : ''}`} aria-pressed={mode === m.mode} onClick={() => { setMode(m.mode); if (m.mode === 'free_scrape' || m.mode === 'quick_wins') setSignal(null); }}>
+                    <span className={`or-ico ${m.tone}`}><OIcon name={m.icon} /></span>
+                    <span className="or-row-t"><strong>{m.title}</strong><span className="or-lead">{m.lead}</span><span>{m.sub}</span></span>
+                    {mode === m.mode ? <span className="or-tick" aria-hidden="true"><OIcon name="check" size={18} /></span> : null}
+                  </button>
+                </li>
+              ))}
+            </ul>
+            <p className="or-muted small">New leads wait in <a href="/app/outreach/calls">Approvals on the Calls page</a> before anyone dials them.</p>
           </section>
-        ) : <section className="or-group" aria-labelledby="fm-h">
-          <h2 id="fm-h">Search method</h2>
-          <ul className="or-list or-methods">
-            {METHODS.map((m) => (
-              <li key={m.mode}>
-                <button type="button" className={`or-method${mode === m.mode ? ' on' : ''}`} aria-pressed={mode === m.mode} onClick={() => pickMethod(m.mode)}>
-                  <span className={`or-ico ${m.tone}`}><OIcon name={m.icon} /></span>
-                  <span className="or-row-t"><strong>{m.title}</strong><span className="or-lead">{m.lead}</span><span>{m.sub}</span></span>
-                </button>
-              </li>
-            ))}
-          </ul>
-          <p className="or-muted small"><a href="/app/outreach/pool">Open the Lead Pool</a> to review, group and call what searches found.</p>
-        </section>}
-        <Territory focus={focus} setFocus={(s) => { setFocus(s); setSelected([]); setCities([]); setRadius(null); setZoom(null); }} selected={selected} setSelected={setSelected} campaignId={campaignId} setCampaignId={setCampaignId}
-          cities={cities} setCities={setCities} radius={radius} setRadius={setRadius} zoom={zoom} setZoom={setZoom}
-          showDemand={showDemand} setShowDemand={setShowDemand} canSearch={searches} canRefresh={!dial.limited}
-          applyEvent={(e, names) => { setMode('high_demand'); setSignal({ date: (e.starts_at ?? e.fetched_at).slice(0, 10), description: e.headline, url: e.source_url, kind: 'weather_warning' }); setIndustries(e.industries); setSelected(names); document.getElementById('lie-new')?.scrollIntoView({ block: 'start' }); }} />
-      </div>
-      {searches ? <View r={cat} retry={reloadCat} loading="Loading the lead catalog">
+          <View r={cat} retry={reloadCat} loading="Loading the lead catalog">
+            {(c) => <FindConfig c={c} preferFile={pulled}
+              f={{ mode, state, counties: selected, industries, cities, radius: radiusOk }}
+              set={(p) => {
+                if (p.state !== undefined) { setFocus(p.state); setZoom(null); }
+                if (p.counties !== undefined) setSelected(p.counties);
+                if (p.industries !== undefined) setIndustries(p.industries);
+                if (p.cities !== undefined) setCities(p.cities);
+                if (p.radius !== undefined) setRadius(p.radius);
+              }}
+              onStarted={(ids) => keepRuns([...ids, ...runs])} />}
+          </View>
+        </div>
+      )}
+      {searches && runs.length ? (
+        <section className="or-group" aria-labelledby="lr-h">
+          <h2 id="lr-h">Live search results</h2>
+          <div className="lie stack or-legacy">{runs.map((id) => <RunMonitor key={id} id={id} onClose={() => keepRuns(runs.filter((x) => x !== id))} />)}</div>
+        </section>
+      ) : null}
+      {searches ? <View r={cat} retry={reloadCat}>{(c) => <Sources c={c} f={{ mode, state, counties: selected, industries, cities, radius: radiusOk }} onPulled={onPulled} />}</View> : null}
+      <Territory focus={focus} setFocus={(s) => { setFocus(s); setSelected([]); setCities([]); setRadius(null); setZoom(null); }} selected={selected} setSelected={setSelected} campaignId={campaignId} setCampaignId={setCampaignId}
+        cities={cities} setCities={setCities} radius={radius} setRadius={setRadius} zoom={zoom} setZoom={setZoom}
+        showDemand={showDemand} setShowDemand={setShowDemand} canSearch={searches} canRefresh={!dial.limited}
+        applyEvent={(e, names) => { setMode('high_demand'); setSignal({ date: (e.starts_at ?? e.fetched_at).slice(0, 10), description: e.headline, url: e.source_url, kind: 'weather_warning' }); setIndustries(e.industries); setSelected(names); globalThis.scrollTo?.({ top: 0 }); }} />
+      {searches ? <View r={cat} retry={reloadCat}>
         {(c) => (
           <div className="lie stack or-legacy">
-            {focus && !c.places[focus] ? <p className="note warn">No place list is loaded for {focus} yet, so a search there has nothing to screen. The search form below uses the states with a place list ({Object.keys(c.places).join(', ')}).</p> : null}
-            <SourceNote c={c} />
-            {active ? <RunMonitor id={active} onClose={() => choose(null)} /> : null}
-            <NewSearch c={c} onRun={choose} preset={preset} />
-            <RecentRuns active={active} onPick={choose} />
+            <details className="or-card or-more"><summary><strong>Recent searches</strong></summary><RecentRuns active={runs[0] ?? null} onPick={(id) => keepRuns([id, ...runs.filter((x) => x !== id)])} /></details>
+            <details className="or-card or-more"><summary><strong>Detailed search form</strong> <span className="or-muted small">every option, including problem filters and run limits</span></summary><NewSearch c={c} onRun={(id) => keepRuns([id, ...runs])} preset={preset} /></details>
             <ManualProspect />
           </div>
         )}

@@ -10,6 +10,8 @@ import * as pre from './lie-presales';
 import { scoreboard } from './lie-score';
 import * as out from './lie-outreach';
 import * as dem from './lie-demand';
+import * as appr from './lie-approvals';
+import * as pulls from './lie-pulls';
 import { lie } from './lie-model';
 import { withRadiusCounties } from './places';
 import { dial, dialBusiness, dialCampaign, dialFollowUp, dialLead, dialNeighborhoodMembers, dialNewNeighborhood, dialNewSearch, dialQuestionnaire } from './lie-dialing';
@@ -61,6 +63,30 @@ export function registerLieRoutes(route: Route, db: Db, guestGuard: (req: Fastif
   route('POST', '/api/lie/prospects', { body: z.object({ name: text(200).min(1), phone: z.string().max(40), website: opt(300), city: opt(100), state: z.string().regex(/^[A-Z]{2}$/), industry: opt(40), campaignId: uuid.nullish() }) }, async (ctx, { body }) => { await dial(ctx, 'create_lead_searches', { industry: body.industry ?? undefined, campaignId: body.campaignId ?? undefined }); return disc.manualProspect(ctx, body); });
   route('GET', '/api/lie/suppressions', {}, (ctx) => calls.listSuppressions(ctx));
   route('POST', '/api/lie/suppressions/:id/lift', { params: id, body: z.object({}).optional() }, (ctx, { params }) => calls.liftSuppression(ctx, params.id));
+
+  // #76: approvals, Approved Leads folders, queue builder, recommendations
+  const approvalStatus = z.enum(['pending_approval', 'approved', 'rejected']);
+  route('GET', '/api/lie/approvals', { query: z.object({ status: approvalStatus.optional(), county: text(80).optional(), industry: z.string().max(40).optional(), limit: z.coerce.number().int().min(1).max(200).optional(), offset: z.coerce.number().int().min(0).max(100000).optional() }).strict() },
+    async (ctx, { query }) => { await dial(ctx, 'create_lead_searches'); return appr.listApprovals(ctx, query); });
+  route('POST', '/api/lie/approvals/:id', { params: id, body: z.object({ decision: z.enum(['approve', 'reject', 'reset']), reason: z.enum(appr.REJECT_REASONS).nullish(), note: opt(500) }).strict() },
+    async (ctx, { params, body }) => { await dialLead(ctx, 'create_lead_searches', params.id); return appr.decide(ctx, params.id, body); });
+  route('GET', '/api/lie/approvals/feedback', {}, async (ctx) => { await dial(ctx, 'business_intelligence'); return appr.feedback(ctx); });
+  route('GET', '/api/lie/approved/folders', {}, async (ctx) => { await dial(ctx, 'log_follow_ups', { scope: 'assigned_leads' as const }); return appr.folders(ctx); });
+  route('POST', '/api/lie/approved/queue', { body: z.object({
+    groups: z.array(z.object({ county: z.string().max(80).nullable(), industry: z.string().max(40).nullable(), count: z.number().int().min(1).max(30) }).strict()).max(40).optional(),
+    opportunityIds: z.array(uuid).max(30).optional(), idempotencyKey: key,
+  }).strict() }, async (ctx, { body }) => { await dial(ctx, 'log_follow_ups', { scope: 'assigned_leads' as const }); return appr.buildQueue(ctx, body); });
+  route('GET', '/api/lie/recommend', { query: z.object({ mode: z.enum(disc.MODES), state: z.string().regex(/^[A-Z]{2}$/) }).strict() },
+    async (ctx, { query }) => { await dial(ctx, 'create_lead_searches'); return appr.recommend(ctx, { ...query, extractCounts: disc.extractSupply() }); });
+
+  // #75: pull a fresh extract (OpenStreetMap; Google Maps scraper owner-only)
+  route('POST', '/api/lie/extracts/pull', { body: z.object({
+    source: z.enum(['osm', 'gmaps']), state: z.string().regex(/^[A-Z]{2}$/), city: opt(80),
+    radius: z.object({ lat: z.number().min(-90).max(90), lng: z.number().min(-180).max(180), miles: z.number().min(0.5).max(50) }).strict().nullish(),
+    industries: strs(10, 40).min(1),
+  }).strict() }, async (ctx, { body }) => { await dial(ctx, 'create_lead_searches'); return pulls.createPull(ctx, body); });
+  route('GET', '/api/lie/extracts/pulls', {}, async (ctx) => { await dial(ctx, 'create_lead_searches'); return { pulls: await pulls.listPulls(ctx), available: pulls.pullAvailability(ctx) }; });
+  route('GET', '/api/lie/extracts/pulls/:id', { params: id }, async (ctx, { params }) => { await dial(ctx, 'create_lead_searches'); return pulls.getPull(ctx, params.id); });
 
   // Pitches
   route('GET', '/api/lie/pitches', {}, async (ctx) => { await dial(ctx, 'approved_pitches'); return calls.listPitches(ctx); });

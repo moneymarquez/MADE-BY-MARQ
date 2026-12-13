@@ -128,7 +128,7 @@ function Integrations() {
             <h2 id="tm-flags-h">Feature switches</h2>
             <p className="tm-sub">Each switch is set in the deployment environment. This list only reports them.</p>
             <ul className="tm-kv">
-              {d.flags.map((f) => <li key={f.name}><span><strong>{f.name}</strong><br /><span className="tm-muted tm-small">{f.does}{f.ownerTask ? ` (${f.ownerTask})` : ''}</span></span><span><Pill v={f.on ? 'on' : 'off'}>{f.on ? 'On' : 'Off'}</Pill></span></li>)}
+              {d.flags.map((f) => <li key={f.name}><span><strong>{f.name}</strong><br /><span className="tm-muted tm-small">{f.does}{f.ownerTask ? ` (${f.ownerTask})` : ''}</span></span><span style={{ flex: 'none' }}><Pill v={f.on ? 'on' : 'off'}>{f.on ? 'On' : 'Off'}</Pill></span></li>)}
             </ul>
           </section>
         </>

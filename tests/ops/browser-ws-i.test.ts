@@ -129,7 +129,8 @@ const PLACES = [
       expect(await sw.getAttribute('aria-checked')).toBe('true');
       await page.getByRole('region', { name: 'Territory' }).getByLabel('Miles', { exact: true }).fill('15');
       await page.locator('svg.or-map circle.radius').waitFor();
-      await page.getByTestId('radius-note').getByText('15 miles around Provo', { exact: false }).waitFor();
+      // #76: the Find Leads panel shows the radius it will search.
+      await page.locator('.or-config').getByText('15 mi around Provo', { exact: false }).waitFor();
       await noSideways(page);
       await axe(page, `radius ${name}`);
       await page.screenshot({ path: join(SHOTS, `radius-${name}.png`), fullPage: true });

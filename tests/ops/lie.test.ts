@@ -77,7 +77,7 @@ describeDb('Lead Intelligence Engine', () => {
 
   it('shows the catalog with expected offers, checkable problems and truthful provider states', async () => {
     const c = ok(await caller.get('/api/lie/catalog'));
-    expect(c.modes).toEqual(['free_scrape', 'high_demand', 'growth_signals']);
+    expect(c.modes).toEqual(['free_scrape', 'high_demand', 'growth_signals', 'quick_wins']);
     const plumbing = c.industries.find((i: any) => i.key === 'plumbing');
     expect(plumbing.expected_offer).toBe('Growth launch');
     expect(plumbing.common_problems.length).toBeGreaterThan(1);
@@ -120,13 +120,20 @@ describeDb('Lead Intelligence Engine', () => {
     const by = (id: string) => cands.find((c: any) => c.source_id === id);
     expect(by('src-25')).toMatchObject({ stage: 'held', reason: 'corporate_or_franchise_brand' });
     expect(by('src-26')).toMatchObject({ stage: 'rejected', reason: 'permanently_closed' });
-    expect(by('src-27')).toMatchObject({ stage: 'held', reason: 'website_unknown_needs_verification' });
+    expect(by('src-27')).toMatchObject({ stage: 'held', reason: 'website_observed_needs_verification' });
     expect(by('src-28')).toMatchObject({ stage: 'held', reason: 'no_verified_issue' });
     expect(by('src-29').stage).toBe('retry');
     expect(by('src-30')).toMatchObject({ stage: 'duplicate', reason: 'additional_branch_of_known_business' });
     expect(by('src-31')).toBeUndefined(); // out of scope, counted only
     expect(by('src-32')).toMatchObject({ stage: 'held', reason: 'fewer_than_three_independent_issues' });
     expect(v.stage_counts.qualified).toBe(24);
+    // #76: new leads wait in Pending Approval and are not callable until approved.
+    expect(ok(await caller.get('/api/lie/queue'))).toHaveLength(0);
+    const pend = ok(await caller.get('/api/lie/approvals?limit=200'));
+    expect(pend.total).toBe(24);
+    expect(pend.cards[0].checks.site_reachable.state).toBe('observed');
+    for (const c of pend.cards) ok(await caller.post(`/api/lie/approvals/${c.id}`, { decision: 'approve' }));
+    expect(ok(await caller.get('/api/lie/approvals')).total).toBe(0);
     expect(v.stage_counts.out_of_scope).toBe(1);
     expect(v.usage.pages).toBeGreaterThanOrEqual(26);
     // The outage produced no finding.

@@ -89,8 +89,9 @@
    "paid": false,
    "license": "ODbL",
    "attribution": "© OpenStreetMap contributors",
-   "how": "Not wired yet: import as source_kind=osm with the same NDJSON shape",
-   "docs": "https://www.openstreetmap.org/copyright"
+   "how": "OPS_FLAG_LIE_OSM_PULL: owner or manager pulls an Overpass extract (mirrors in OPS_OVERPASS_URLS) into LIE_EXTRACT_DIR as source=osm NDJSON; runs read it like any extract",
+   "docs": "https://www.openstreetmap.org/copyright",
+   "flag": "OPS_FLAG_LIE_OSM_PULL"
   },
   {
    "key": "census_places",
@@ -99,7 +100,7 @@
    "paid": false,
    "license": "Public domain",
    "attribution": "U.S. Census Bureau Gazetteer",
-   "how": "Not wired yet (owner task OT-LIE-03); a seeded Utah and Florida county list is used",
+   "how": "Every state is selectable; towns come from the Census places file (scripts/lie/census_places.mjs, OPS_PLACES_FILE) when imported, else the seeded Utah, Arizona and Florida lists",
    "docs": "https://www.census.gov/geographies/reference-files/time-series/geo/gazetteer-files.html"
   },
   {
@@ -116,7 +117,8 @@
    "role": "evidence_js",
    "default": false,
    "paid": false,
-   "how": "Optional; counted against browser_seconds. Not wired in v1."
+   "how": "Gated: only through a separate worker at OPS_BROWSER_AUDIT_URL with OPS_FLAG_LIE_BROWSER_AUDIT on. Never runs Chromium inside the ops container.",
+   "flag": "OPS_FLAG_LIE_BROWSER_AUDIT"
   },
   {
    "key": "nws_alerts",
@@ -125,6 +127,15 @@
    "paid": false,
    "how": "High Demand mode accepts a dated signal with its source URL; automatic NWS lookup not wired in v1.",
    "docs": "https://www.weather.gov/documentation/services-web-api"
+  },
+  {
+   "key": "maps_scraper",
+   "role": "discovery_supplement",
+   "default": false,
+   "paid": false,
+   "flag": "OPS_MAPS_SCRAPER_URL",
+   "how": "Owner-only pull from a self-hosted google-maps-scraper REST worker (OPS_MAPS_SCRAPER_URL, optional OPS_MAPS_SCRAPER_TOKEN) into LIE_EXTRACT_DIR as source=gmaps NDJSON with rating and review count when listed",
+   "docs": "https://github.com/gosom/google-maps-scraper"
   },
   {
    "key": "google_places",
@@ -433,6 +444,91 @@
     "emergency_not_explicit",
     "tap_to_call"
    ]
+  },
+  "auto_detailing": {
+   "label": "Auto detailing",
+   "synonyms": [
+    "detailing",
+    "car wash",
+    "ceramic coating"
+   ],
+   "demand": "Appointment trade",
+   "expected_offer": "website_booking_social",
+   "common": [
+    "after_hours_route",
+    "mobile_viewport",
+    "tap_to_call"
+   ]
+  },
+  "photography": {
+   "label": "Photographers",
+   "synonyms": [
+    "photographer",
+    "photo studio"
+   ],
+   "demand": "Visual portfolio",
+   "expected_offer": "website_booking_social",
+   "common": [
+    "after_hours_route",
+    "mobile_viewport",
+    "booking_link_broken"
+   ]
+  },
+  "tattoo": {
+   "label": "Tattoo and piercing",
+   "synonyms": [
+    "tattoo",
+    "piercing"
+   ],
+   "demand": "Visual portfolio",
+   "expected_offer": "website_booking_social",
+   "common": [
+    "booking_link_broken",
+    "after_hours_route",
+    "mobile_viewport"
+   ]
+  },
+  "painting": {
+   "label": "Painters",
+   "synonyms": [
+    "painter",
+    "painting contractor"
+   ],
+   "demand": "Quote-driven trade",
+   "expected_offer": "website_booking_social",
+   "common": [
+    "photo_estimate",
+    "after_hours_route",
+    "service_area"
+   ]
+  },
+  "pressure_washing": {
+   "label": "Pressure washing",
+   "synonyms": [
+    "power washing",
+    "pressure washing"
+   ],
+   "demand": "Quote-driven trade",
+   "expected_offer": "website_booking_social",
+   "common": [
+    "photo_estimate",
+    "after_hours_route",
+    "tap_to_call"
+   ]
+  },
+  "handyman": {
+   "label": "Handyman",
+   "synonyms": [
+    "handyman",
+    "home repair"
+   ],
+   "demand": "Quote-driven trade",
+   "expected_offer": "website_booking_social",
+   "common": [
+    "photo_estimate",
+    "after_hours_route",
+    "service_area"
+   ]
   }
  },
  "recipes": [
@@ -679,6 +775,20 @@
    "strength": 1,
    "applies_to": "all",
    "alternative": null
+  },
+  {
+   "key": "no_website",
+   "version": 1,
+   "customer_task": "Find the business online",
+   "evidence": "Two independent directory sources list the business with a phone and no website, or the owner confirmed it has none. A single empty website field, or a failed fetch, is NOT enough.",
+   "observed_template": "{sources} list this business with a phone number and no website (checked {dates}).",
+   "hypothesis": "People who search for the business may find only a directory listing and call a competitor with a site.",
+   "discovery_line": "When someone hears about you and looks you up, where do you send them?",
+   "simple_service": "A simple site with services, area, photos and a booking or request button.",
+   "technical_scope": "One-page site on the owner's domain, booking or request form, Google Business Profile link, SSL.",
+   "strength": 5,
+   "applies_to": "all",
+   "alternative": "They may rely on referrals and a social profile on purpose; ask before assuming they want a site."
   }
  ],
  "rubric": {
@@ -1794,6 +1904,56 @@
     ]
    },
    "timezone": "America/New_York"
+  },
+  "AZ": {
+   "source": "Seed list for the Phoenix metro (Maricopa and northern Pinal counties). Other Arizona towns come from the Census places file when it is imported.",
+   "counties": {
+    "Maricopa": [
+     "Phoenix",
+     "Mesa",
+     "Chandler",
+     "Gilbert",
+     "Scottsdale",
+     "Tempe",
+     "Glendale",
+     "Peoria",
+     "Surprise",
+     "Goodyear",
+     "Avondale",
+     "Buckeye",
+     "Queen Creek",
+     "Fountain Hills",
+     "Paradise Valley",
+     "Cave Creek",
+     "Carefree",
+     "Litchfield Park",
+     "Tolleson",
+     "El Mirage",
+     "Sun City",
+     "Sun City West",
+     "Anthem",
+     "Wickenburg",
+     "Gila Bend",
+     "Guadalupe",
+     "Youngtown",
+     "Laveen",
+     "New River",
+     "Rio Verde"
+    ],
+    "Pinal": [
+     "San Tan Valley",
+     "Apache Junction",
+     "Maricopa",
+     "Casa Grande",
+     "Florence",
+     "Coolidge",
+     "Eloy",
+     "Gold Canyon",
+     "Superior",
+     "Kearny"
+    ]
+   },
+   "timezone": "America/Phoenix"
   }
  },
  "examples": [
@@ -1829,5 +1989,73 @@
    "question": null,
    "offer": "A text route counts even without a calendar widget."
   }
- ]
+ ],
+ "booking_platforms": {
+  "square": [
+   "squareup.com/appointments",
+   "square.site",
+   "book.squareup.com"
+  ],
+  "booksy": [
+   "booksy.com"
+  ],
+  "vagaro": [
+   "vagaro.com"
+  ],
+  "fresha": [
+   "fresha.com"
+  ],
+  "calendly": [
+   "calendly.com"
+  ],
+  "housecall_pro": [
+   "housecallpro.com",
+   "book.housecallpro.com"
+  ],
+  "jobber": [
+   "getjobber.com",
+   "clienthub.getjobber.com"
+  ],
+  "servicetitan": [
+   "servicetitan.com",
+   "scheduler.servicetitan.com"
+  ],
+  "acuity": [
+   "acuityscheduling.com",
+   "as.me"
+  ],
+  "setmore": [
+   "setmore.com"
+  ],
+  "glossgenius": [
+   "glossgenius.com"
+  ],
+  "schedulicity": [
+   "schedulicity.com"
+  ]
+ },
+ "quick_wins": {
+  "note": "Sole-proprietor visual and trade businesses where the gap is plain: no website confirmed, a site that fails, or no way to book or request work online.",
+  "industries": [
+   "personal_care",
+   "auto_detailing",
+   "photography",
+   "tattoo",
+   "landscaping",
+   "cleaning",
+   "pressure_washing",
+   "painting",
+   "handyman",
+   "hauling",
+   "upholstery",
+   "locksmith",
+   "garage_door",
+   "pest_control"
+  ],
+  "qualifying_states": [
+   "no_website_confirmed",
+   "site_broken_confirmed",
+   "no_online_booking_observed"
+  ]
+ }
 }

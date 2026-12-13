@@ -16,6 +16,7 @@ import { reconcileJob } from './reconciliation';
 import { afterBooking, autoStart, giveUp, notifyOwner, onInbound, onTimer } from './qualification';
 import { executeReminder, REMINDER_JOB } from './reminders';
 import { runStep as lieRunStep } from './lie-discovery';
+import { runPull as lieRunPull } from './lie-pulls';
 import { runGrowthChecks, CADENCES, type Cadence } from './growth';
 
 // Outbox job handlers. Each handler is idempotent: it re-reads state, does
@@ -49,6 +50,10 @@ export function handlers(cfg: OpsConfig, providers: Providers): Record<string, J
     // in the same transaction that advances the cursor.
     'lie.run_step': async (job, { db }) => {
       await lieRunStep(systemCtx(db, cfg, providers, job), String(job.payload.runId));
+    },
+    // #75/#76: pull a fresh extract (OSM or the maps scraper worker).
+    'lie.extract_pull': async (job, { db }) => {
+      await lieRunPull(systemCtx(db, cfg, providers, job), String(job.payload.pullId), Number(job.payload.poll ?? 0), lastAttempt(job));
     },
     'delivery.send': async (job, { db }) => {
       const ctx = systemCtx(db, cfg, providers, job);

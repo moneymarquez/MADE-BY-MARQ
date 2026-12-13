@@ -61,6 +61,8 @@ const ok = (r: { status: number; body: any }, what: string) => { if (r.status !=
     const camp = ok(await caller.post('/api/lie/searches', { name: 'Sandy plumbers', mode: 'free_scrape', territoryMode: 'user_selected', state: 'UT', counties: ['Salt Lake'], cities: ['Sandy'], industries: ['plumbing'], problemFilters: [] }), 'campaign');
     const run = ok(await caller.post(`/api/lie/searches/${camp.id}/runs`, { file: 'sandy-fixture.ndjson', target: 10, idempotencyKey: key() }), 'run');
     for (let i = 0; i < 40; i++) { const r = await h.work(); if (!r.done && !r.retried) break; }
+    // #76: Find Leads results wait in Approvals; approve them all before calling.
+    for (const c of ok(await owner.get('/api/lie/approvals?limit=200'), 'approvals').cards) ok(await owner.post(`/api/lie/approvals/${c.id}`, { decision: 'approve' }), 'approve lead');
     localStorage_run = run.id;
     // History for Follow-ups, Scoreboard and the guest form: a callback, a decline, and an interested prospect with a sent questionnaire.
     const q: any[] = ok(await caller.get('/api/lie/queue'), 'queue');
@@ -119,9 +121,10 @@ const ok = (r: { status: number; body: any }, what: string) => { if (r.status !=
     // Calling workspace, desktop: three-column showcase, persistent outcome column.
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto(`${ORIGIN}/app/outreach/calls`);
-    await page.getByRole('heading', { name: 'Call queue' }).waitFor();
-    await page.getByRole('spinbutton', { name: 'Session size' }).fill('5');
-    await page.getByRole('button', { name: /Start dialing 5/ }).click();
+    await page.getByRole('heading', { name: 'Approved leads' }).waitFor();
+    // #76: the queue builder takes a count from a County × Industry folder group.
+    await page.locator('.or-groups input.or-num').first().fill('5');
+    await page.getByRole('button', { name: 'Start dialing 5' }).click();
     await page.waitForURL(/\/app\/outreach\/call\/[0-9a-f-]{36}$/);
     await page.getByText(/Prospect 1 of 5/).waitFor();
     await page.getByRole('heading', { name: 'Pain points' }).waitFor();

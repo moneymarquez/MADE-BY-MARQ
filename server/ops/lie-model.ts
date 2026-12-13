@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { normalizeDomain, normalizeName } from './crypto';
+import { TRAILING_STATE, usState } from './us-states';
 
 // LIE pure model: everything here is deterministic and side-effect free so
 // it can be unit-tested without a database. The operating package
@@ -35,6 +36,8 @@ export interface LiePackage {
   service_modules: Record<string, string[]>;
   palette_concepts: Record<string, Array<[string, string, string, string]>>;
   places_seed: Record<string, { source: string; counties: Record<string, string[]>; timezone: string }>;
+  booking_platforms: Record<string, string[]>;
+  quick_wins: { note: string; industries: string[]; qualifying_states: string[] };
   examples: unknown[];
 }
 export interface PitchBody { opener_line: string; follow: string; roadmap: string[]; offer_key: string | null }
@@ -92,6 +95,8 @@ export interface RawCandidate {
   source: string; release: string; source_id: string; region?: string; name: string; industry: string; categories?: string[];
   confidence?: number | null; operating_status?: string | null; brand?: string | null; websites?: string[]; phones?: string[]; socials?: string[];
   address?: { freeform?: string | null; locality?: string | null; postcode?: string | null; region?: string | null; country?: string | null };
+  /** Listed rating and review count (gmaps); never generated. */
+  rating?: number | null; review_count?: number | null;
   lon?: number; lat?: number; attribution?: Array<{ dataset?: string | null; license?: string | null; property?: string | null; update_time?: string | null }>;
 }
 /** Canonical town name: directory data spells one town many ways
@@ -99,7 +104,13 @@ export interface RawCandidate {
 const CITY_ALIASES: Record<string, string> = { slc: 'salt lake city', 'salt lake cty': 'salt lake city', 'salt lake': 'salt lake city', 'west valley': 'west valley city', 'south salt lake city': 'south salt lake' };
 export function canonCity(raw: string | null | undefined): string | null {
   if (!raw) return null;
-  let s = raw.toLowerCase().replace(/[-_.,]+/g, ' ').replace(/\b(ut|utah|fl|florida)\b.*$/, '').replace(/\d{5}(-\d{4})?/g, '').replace(/\s+/g, ' ').trim();
+  // Directory data appends the state, ZIP and country to the town in any
+  // state ("Mesa, AZ 85201, USA"): strip them once, keeping a town whose
+  // whole name is a state name (Indiana, PA; Virginia, MN).
+  let t = raw.trim().replace(/(?:^|[\s,]+)(?:usa|united states(?: of america)?)\.?$/i, '').replace(/[\s,]+\d{5}(?:-\d{4})?$/, '');
+  const cut = t.replace(TRAILING_STATE, '');
+  if (cut.trim()) t = cut;
+  let s = t.toLowerCase().replace(/[-_.,]+/g, ' ').replace(/\d{5}(-\d{4})?/g, '').replace(/\s+/g, ' ').trim();
   s = s.replace(/^w /, 'west ').replace(/^s /, 'south ').replace(/^n /, 'north ').replace(/^e /, 'east ').replace(/^st /, 'st. ').replace(/ cty$/, ' city');
   s = CITY_ALIASES[s] ?? s;
   if (!s) return null;
@@ -190,7 +201,8 @@ export function detect(pages: Page[], listing: Listing, industry: string, pkg: L
     if (m) { const i = Math.max(0, m.index - 30); add('form_setup_copy', { page: short(t.p.finalUrl ?? t.p.url), excerpt: t.text.slice(i, m.index + m[0].length + 30).trim() }, t.p, short(t.p.url)); break; }
   }
   // after_hours_route
-  const hasForm = /<form[\s>]/i.test(allHtml) || /href\s*=\s*["'](sms:|mailto:)/i.test(allHtml) || /\b(book (now|online)|schedule (now|online|service)|request (a )?(quote|estimate|appointment))\b/i.test(allText);
+  const platforms = bookingPlatforms(allHtml, pkg);
+  const hasForm = platforms.length > 0 || /<form[\s>]/i.test(allHtml) || /href\s*=\s*["'](sms:|mailto:)/i.test(allHtml) || /\b(book (now|online)|schedule (now|online|service)|request (a )?(quote|estimate|appointment))\b/i.test(allText);
   if (!hasForm) add('after_hours_route', { pages: names }, home, names);
   // booking_link_broken: a followed booking link that definitively fails
   for (const p of pages) if (p.via && p.outcome === 'not_found') { add('booking_link_broken', { label: p.via.label, page: short(p.via.from), result: `a missing page (${p.status ?? 404})` }, p, `${short(p.via.from)} → ${short(p.url)}`); break; }
@@ -235,7 +247,7 @@ export function detect(pages: Page[], listing: Listing, industry: string, pkg: L
 // ── Qualification rubric ────────────────────────────────────────────────
 export interface FindingLike { id?: string; recipe: string; customer_task: string; strength: number; basis: string; status: string }
 export type Qualification =
-  | { status: 'qualified'; rule: 'three_issues' | 'single_issue_exception'; finding_ids: string[]; rationale?: string; rubric_version: number }
+  | { status: 'qualified'; rule: 'three_issues' | 'single_issue_exception' | 'quick_win'; finding_ids: string[]; rationale?: string; rubric_version: number }
   | { status: 'held' | 'rejected'; reason: string; rubric_version: number; count: number };
 /** Three independent sourced issues by default (different recipe and
  *  customer task, observed or owner-confirmed, not dismissed). A single
@@ -258,6 +270,58 @@ export function qualify(findings: FindingLike[], pkg: LiePackage = lie(), except
   }
   return { status: 'held', reason: picked.length ? 'fewer_than_three_independent_issues' : 'no_verified_issue', rubric_version: r.version, count: picked.length };
 }
+
+/** Quick Wins (#76 §3): one plain, sourced gap is enough — a confirmed
+ *  missing website, a listed site that failed on two checks, a broken
+ *  booking link, or no way to book or request work online. Hypotheses and
+ *  dismissed findings never count. */
+export const QUICK_WIN_RECIPES = ['no_website', 'credible_site', 'booking_link_broken', 'after_hours_route'] as const;
+export function qualifyQuickWin(findings: FindingLike[], pkg: LiePackage = lie()): Qualification {
+  const usable = findings.filter((f) => (f.basis === 'observed' || f.basis === 'owner_confirmed') && (f.status === 'open' || f.status === 'confirmed' || f.status === 'corrected'));
+  const hit = QUICK_WIN_RECIPES.map((k) => usable.find((f) => f.recipe === k)).find(Boolean);
+  if (hit) return { status: 'qualified', rule: 'quick_win', finding_ids: [hit.id ?? hit.recipe], rubric_version: pkg.rubric.version };
+  return { status: 'held', reason: 'no_quick_win_gap', rubric_version: pkg.rubric.version, count: 0 };
+}
+
+/** Third-party booking platforms linked or embedded on the pages
+ *  (Square, Booksy, Vagaro, Fresha, Calendly, Housecall Pro, Jobber,
+ *  ServiceTitan, ...). A business that books through one has online
+ *  booking, even without a form of its own. */
+export function bookingPlatforms(html: string, pkg: LiePackage = lie()): string[] {
+  const links = [...html.matchAll(/(?:href|src|action)\s*=\s*["']https?:\/\/([^"'/?#\s:]+)(?::\d+)?([^"'?#\s]*)/gi)].map((m) => ({ host: m[1].toLowerCase(), path: m[2].toLowerCase() }));
+  const onHost = (host: string, want: string) => host === want || host.endsWith(`.${want}`);
+  const out: string[] = [];
+  for (const [key, patterns] of Object.entries(pkg.booking_platforms ?? {})) {
+    const hit = patterns.some((pat) => {
+      const [h, ...rest] = pat.split('/');
+      const path = rest.length ? `/${rest.join('/')}` : '';
+      return links.some((l) => onHost(l.host, h) && (!path || l.path.startsWith(path)));
+    });
+    if (hit) out.push(key);
+  }
+  return out;
+}
+
+export type EvidenceState = 'confirmed' | 'observed' | 'unknown' | 'unavailable' | 'not_applicable';
+/** Website presence from directory listings only (no fetch). Confirmed
+ *  missing needs two independent sources that list the business with no
+ *  website, or the owner's word; one empty field is only observed; a
+ *  listed website means not_applicable. A failed fetch never feeds this. */
+export function websitePresence(listings: Array<{ source: string; website: string | null }>, ownerSaysNone = false): { state: EvidenceState; sources: string[] } {
+  if (listings.some((l) => ownDomain(l.website))) return { state: 'not_applicable', sources: [] };
+  const sources = [...new Set(listings.map((l) => sourceFamily(l.source)))].sort();
+  if (ownerSaysNone) return { state: 'confirmed', sources: [...sources, 'owner'] };
+  if (sources.length >= 2) return { state: 'confirmed', sources };
+  if (sources.length === 1) return { state: 'observed', sources };
+  return { state: 'unknown', sources };
+}
+/** One family per independent directory ("google_maps" and "gmaps" are the same). */
+export function sourceFamily(source: string): string {
+  const s = source.toLowerCase();
+  return s === 'google_maps' || s === 'gmaps' ? 'gmaps' : s === 'openstreetmap' ? 'osm' : s;
+}
+const SOURCE_LABEL: Record<string, string> = { gmaps: 'Google Maps', osm: 'OpenStreetMap', overture: 'Overture Places', owner: 'the owner' };
+export const sourceLabel = (s: string) => SOURCE_LABEL[s] ?? s;
 
 export function orderFindings<T extends { strength: number; basis: string; status: string }>(fs: T[]): T[] {
   const rank = (f: T) => (f.status === 'dismissed' ? -10 : 0) + (f.basis === 'owner_confirmed' ? 2 : f.basis === 'observed' ? 1 : 0) + f.strength * 2;
@@ -292,7 +356,7 @@ export function localTime(tz: string, at: Date): string {
   return new Intl.DateTimeFormat('en-US', { timeZone: tz, hour: 'numeric', minute: '2-digit', weekday: 'short', timeZoneName: 'short' }).format(at);
 }
 export function timezoneFor(state: string | null | undefined, pkg: LiePackage = lie()): string {
-  return (state && pkg.places_seed[state]?.timezone) || 'America/Denver';
+  return (state && (pkg.places_seed[state]?.timezone ?? usState(state)?.timezone)) || 'America/Denver';
 }
 
 // ── Palette and contrast (WCAG 2.2 SC 1.4.3) ────────────────────────────

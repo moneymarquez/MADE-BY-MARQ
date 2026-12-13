@@ -7,12 +7,15 @@ import { internal, requireRole } from './authz';
 import { audit } from './audit';
 import { conflict, invalid, notFound } from './errors';
 import { enqueue } from './outbox';
+import { namedFlagOn } from './config';
 import { normalizeName } from './crypto';
 import {
-  addressKey, businessKey, callCard, canonCity, contactType, detect, lie, normalizePhone, ownDomain, qualify, rankTerritories, recommendOffer, screen, territoryCities, timezoneFor,
+  addressKey, bookingPlatforms, businessKey, callCard, canonCity, contactType, detect, lie, normalizePhone, ownDomain, qualify, qualifyQuickWin, rankTerritories, recommendOffer, screen,
+  sourceFamily, sourceLabel, territoryCities, timezoneFor, visibleText, websitePresence, type EvidenceState,
   type Page, type RawCandidate, type RunLimits,
 } from './lie-model';
-import { fileTownsOf, inRadius, type Radius } from './places';
+import { allPlaces, fileTownsOf, inRadius, type Radius } from './places';
+import { US_STATES, stateCode } from './us-states';
 
 // LIE discovery: campaign → run → candidates → canonical business/branch →
 // evidence/findings → opportunity. A run is a persisted job with a cursor
@@ -21,7 +24,7 @@ import { fileTownsOf, inRadius, type Radius } from './places';
 // Ordinary code screens, dedupes and normalizes; public pages are fetched
 // only under the run's ceilings and only when research is switched on.
 
-export const MODES = ['free_scrape', 'high_demand', 'growth_signals'] as const;
+export const MODES = ['free_scrape', 'high_demand', 'growth_signals', 'quick_wins'] as const;
 const FILE_RE = /^[a-z0-9][a-z0-9._-]{0,80}\.ndjson$/i;
 export const extractDir = () => process.env.LIE_EXTRACT_DIR || join(process.cwd(), 'ops', 'lie-data');
 
@@ -64,7 +67,8 @@ export function catalog(ctx: Ctx) {
       common_problems: v.common.map((k) => recipes.get(k)?.customer_task ?? k) })),
     recipes: p.recipes.map((r) => ({ key: r.key, customer_task: r.customer_task, strength: r.strength })),
     offers: p.offers.map((o) => ({ ...o, fallback: undefined, has_internal_floor: Boolean(o.fallback) })),
-    places: Object.fromEntries(Object.entries(p.places_seed).map(([s, v]) => [s, { source: v.source, counties: v.counties, timezone: v.timezone }])),
+    // Every state is selectable (#76 §1); seeded states carry their county lists.
+    places: Object.fromEntries(US_STATES.map((st) => { const v = p.places_seed[st.code]; return [st.code, { name: st.name, source: v?.source ?? 'Census places file when imported; no seed list for this state', counties: v?.counties ?? {}, timezone: v?.timezone ?? st.timezone, seeded: !!v }]; })),
     limits_default: p.run_limits_default,
     post_call: p.post_call,
     roadmap: p.roadmap,
@@ -72,12 +76,42 @@ export function catalog(ctx: Ctx) {
     extracts: listExtracts().map((e) => ({ ...e, cities: e.cities.slice(0, 200) })),
   };
 }
+/** Businesses per state, county and industry across the loaded extracts
+ *  (supply for Find Leads recommendations). Cached per file version. */
+const supplyCache = new Map<string, { mtime: number; rows: Array<{ state: string; county: string | null; industry: string; n: number }> }>();
+export function extractSupply(): Map<string, Array<{ county: string | null; industry: string; n: number }>> {
+  const out = new Map<string, Array<{ county: string | null; industry: string; n: number }>>();
+  for (const e of listExtracts()) {
+    const path = join(extractDir(), e.file);
+    const mtime = existsSync(path) ? statSync(path).mtimeMs : 0;
+    let hit = supplyCache.get(path);
+    if (!hit || hit.mtime !== mtime) {
+      const counts = new Map<string, { state: string; county: string | null; industry: string; n: number }>();
+      for (const r of readExtract(e.file)) {
+        const st = stateCode(r.address?.region) ?? stateCode(r.region);
+        if (!st) continue;
+        const county = countyOf(st, r.address?.locality);
+        const k = `${st}|${county ?? ''}|${r.industry}`;
+        const x = counts.get(k) ?? { state: st, county, industry: r.industry, n: 0 };
+        x.n++; counts.set(k, x);
+      }
+      hit = { mtime, rows: [...counts.values()] };
+      supplyCache.set(path, hit);
+    }
+    for (const r of hit.rows) (out.get(r.state) ?? (out.set(r.state, []), out.get(r.state)!)).push({ county: r.county, industry: r.industry, n: r.n });
+  }
+  return out;
+}
 export function providerState(ctx: Ctx, key: string): string {
   switch (key) {
     case 'overture_places': return listExtracts().length ? 'extract_loaded' : 'no_extract';
     case 'web_research': return ctx.providers.lie.fetchMode === 'off' ? 'off' : ctx.providers.lie.fetchMode;
     case 'registrar_lookup': return ctx.providers.lie.domainProvider === 'none' ? 'not_configured' : ctx.providers.lie.domainProvider;
-    case 'census_places': return 'seed_list';
+    case 'census_places': return allPlaces().source === 'census_file' ? 'census_file' : 'seed_list';
+    case 'osm_extract': return namedFlagOn(ctx.cfg, 'OPS_FLAG_LIE_OSM_PULL') ? 'pull_on' : listExtracts().some((e) => e.source === 'osm') ? 'extract_loaded' : 'off';
+    case 'maps_scraper': return !process.env.OPS_MAPS_SCRAPER_URL?.trim() ? 'not_configured' : namedFlagOn(ctx.cfg, 'OPS_FLAG_LIE_MAPS_PULL') ? 'pull_on' : 'configured_flag_off';
+    case 'browser_render': return ctx.providers.lie.browserAudit ? 'worker' : 'off';
+    case 'google_places': return 'not_configured';
     default: return 'not_configured';
   }
 }
@@ -112,7 +146,7 @@ export async function createCampaign(ctx: Ctx, i: CampaignInput) {
   const p = lie();
   for (const ind of i.industries) if (!p.industries[ind]) throw invalid(`Unknown industry: ${ind}`);
   for (const f of i.problemFilters) if (!p.recipes.some((r) => r.key === f)) throw invalid(`Unknown problem filter: ${f}`);
-  if (i.mode !== 'free_scrape' && !i.signal) throw invalid(i.mode === 'high_demand' ? 'High Demand needs a dated signal with its source.' : 'Growth Signals needs a dated opening, expansion or new service with its source.');
+  if ((i.mode === 'high_demand' || i.mode === 'growth_signals') && !i.signal) throw invalid(i.mode === 'high_demand' ? 'High Demand needs a dated signal with its source.' : 'Growth Signals needs a dated opening, expansion or new service with its source.');
   if (i.mode === 'high_demand' && i.signal && !['weather_warning', 'documented_impact'].includes(i.signal.kind)) throw invalid('High Demand signals are a weather warning or a documented impact.');
   let recommendation = null;
   if (i.territoryMode === 'agent_recommended') recommendation = await recommendTerritory(ctx, { state: i.state, industries: i.industries });
@@ -178,13 +212,18 @@ export async function createRun(ctx: Ctx, campaignId: string, i: RunInput) {
     const run = (await one<{ id: string }>(c,
       `insert into ops.lie_runs (organization_id, campaign_id, status, target, source_kind, source_release, source_attribution, cursor, limits, preferences_version, overrides, idempotency_key, created_by, started_at)
        values ($1,$2,'running',$3,$4,$5,$6,$7,$8,$9,$10,$11,$12, now()) returning id`,
-      [m.organizationId, campaignId, target, first?.source === 'overture' ? 'overture' : first?.source === 'osm' ? 'osm' : 'fixture', first?.release ?? 'unknown',
+      [m.organizationId, campaignId, target, sourceKindOf(first?.source), first?.release ?? 'unknown',
         JSON.stringify(attribution), JSON.stringify({ file: basename(i.file), offset: 0, step: 0, total: rows.length }), JSON.stringify(limits), prefs.version,
         JSON.stringify({ ...(i.overrides ?? {}), package_version: p.version }), i.idempotencyKey, m.id]))!;
     await enqueueStep(c, m.organizationId, run.id, 0, ctx.correlationId);
     await audit(c, ctx, { action: 'lie.run_create', subjectType: 'lie_run', subjectId: run.id, outcome: 'succeeded', metadata: { target, file: basename(i.file), limits } });
     return { id: run.id, replayed: false };
   });
+}
+/** lie_runs.source_kind for an extract's first record. */
+export function sourceKindOf(source: string | undefined): 'overture' | 'osm' | 'gmaps' | 'fixture' {
+  const f = source ? sourceFamily(source) : '';
+  return f === 'overture' ? 'overture' : f === 'osm' ? 'osm' : f === 'gmaps' ? 'gmaps' : 'fixture';
 }
 const enqueueStep = (q: Queryable, orgId: string, runId: string, step: number, correlationId: string, runAfter?: Date) =>
   enqueue(q, { organizationId: orgId, kind: 'lie.run_step', dedupeKey: `lie.run:${runId}:${step}`, payload: { runId }, correlationId, runAfter, maxAttempts: 5 });
@@ -242,7 +281,8 @@ const countyOf = (state: string, city: string | null | undefined) => {
   if (!city) return null;
   const want = canonCity(city);
   for (const [county, cities] of Object.entries(lie().places_seed[state]?.counties ?? {})) if (cities.some((c) => canonCity(c) === want)) return county;
-  return null;
+  // Any state: the Census places file, when imported, knows the county.
+  return allPlaces().places.find((p) => p.state === state && p.county && p.name === want)?.county ?? null;
 };
 
 /** Links on the home page worth one more fetch (contact, booking, quote). */
@@ -309,10 +349,19 @@ export async function runStep(ctx: Ctx, runId: string): Promise<'continued' | 'd
     if (!pre) { bump('already_recorded'); continue; }
     bump(pre.stage);
     if (pre.stage !== 'raw') continue;
+    if (raw.rating != null || raw.review_count != null) await recordCheck(ctx.db, orgId, pre.businessId, runId, 'listed_rating', 'observed', { rating: raw.rating ?? null, review_count: raw.review_count ?? null, source: sourceFamily(raw.source) }, ctx.now());
     if (!pre.website) {
-      // An empty directory website field is not evidence of no website.
-      await ctx.db.query(`update ops.lie_candidates set stage='held', reason='website_unknown_needs_verification', updated_at=now() where id=$1`, [pre.candId]);
-      bump('raw', -1); bump('held');
+      // An empty directory website field is not evidence of no website: it is
+      // 'observed' from one source. Two independent sources (or the owner)
+      // make it 'confirmed', which Quick Wins accepts as its gap (#76 §4).
+      const presence = await websiteEvidence(ctx, orgId, pre.businessId, runId);
+      let stage = 'held', reason = presence.state === 'not_applicable' ? 'website_listed_elsewhere_needs_review' : `website_${presence.state}_needs_verification`;
+      if (camp.mode === 'quick_wins' && presence.state === 'confirmed') {
+        const q = await requalify(ctx.db, orgId, pre.businessId, camp, runId);
+        if (q.status === 'qualified') { stage = 'qualified'; reason = q.rule; } else reason = q.reason;
+      }
+      await ctx.db.query(`update ops.lie_candidates set stage=$2, reason=$3, updated_at=now() where id=$1`, [pre.candId, stage, reason]);
+      bump('raw', -1); bump(stage);
       continue;
     }
     const ev = await reviewBusiness(ctx, { orgId, runId, businessId: pre.businessId, website: pre.website, industry: raw.industry, listingPhone: pre.phone, limits: r0.limits, usage });
@@ -344,6 +393,79 @@ export async function runStep(ctx: Ctx, runId: string): Promise<'continued' | 'd
     if (status === 'running') await enqueueStep(c, orgId, runId, step, ctx.correlationId);
     return status === 'running' ? 'continued' as const : 'done' as const;
   });
+}
+
+// ── Evidence checks (#76 §4) ────────────────────────────────────────────
+async function recordCheck(q: Queryable, orgId: string, businessId: string, runId: string | null, key: string, state: EvidenceState, detail: Record<string, unknown>, at: Date) {
+  await q.query(`insert into ops.lie_evidence (organization_id, business_id, run_id, kind, outcome, check_key, state, detail, checked_at) values ($1,$2,$3,'check','ok',$4,$5,$6,$7)`,
+    [orgId, businessId, runId, key, state, JSON.stringify(detail), at]);
+}
+
+/** Website presence across every directory record of this business (and
+ *  any record with the same phone), recorded as a check. When confirmed,
+ *  the sourced `no_website` finding is written; an owner can also confirm
+ *  it by hand (a no_website finding with basis owner_confirmed). */
+async function websiteEvidence(ctx: Ctx, orgId: string, businessId: string, runId: string | null) {
+  const rows = await many<{ source: string; website: string | null; checked: Date }>(ctx.db,
+    `select c.raw->>'source' as source, coalesce(b.website, (select w from jsonb_array_elements_text(coalesce(c.raw->'websites','[]'::jsonb)) as w limit 1)) as website, c.created_at as checked
+       from ops.lie_candidates c join ops.lie_businesses b on b.id=c.business_id
+      where c.organization_id=$1 and (c.business_id=$2 or (b.phone_e164 is not null and b.phone_e164=(select phone_e164 from ops.lie_businesses where id=$2)))`, [orgId, businessId]);
+  const owner = await one(ctx.db, `select 1 from ops.lie_findings where business_id=$1 and recipe='no_website' and basis='owner_confirmed' and status<>'dismissed'`, [businessId]);
+  const presence = websitePresence(rows.map((r) => ({ source: r.source ?? 'unknown', website: r.website })), !!owner);
+  const now = ctx.now();
+  await recordCheck(ctx.db, orgId, businessId, runId, 'website_presence', presence.state, { sources: presence.sources, listings: rows.length }, now);
+  if (presence.state === 'confirmed' && !owner) {
+    const r = lie().recipes.find((x) => x.key === 'no_website')!;
+    const dates = [...new Set(rows.map((x) => new Date(x.checked).toISOString().slice(0, 10)))].join(', ');
+    const observed = r.observed_template.replace('{sources}', presence.sources.map(sourceLabel).join(' and ')).replace('{dates}', dates || now.toISOString().slice(0, 10));
+    await ctx.db.query(`insert into ops.lie_findings (organization_id, business_id, recipe, recipe_version, finding_key, customer_task, observed, hypothesis, alternative, discovery_line, simple_service, technical_scope, source_url, path_inspected, checked_at, strength, basis)
+                        values ($1,$2,'no_website',$3,'no_website',$4,$5,$6,$7,$8,$9,$10,null,$11,$12,$13,'observed')
+                        on conflict (organization_id, business_id, finding_key) do update set observed=excluded.observed, checked_at=excluded.checked_at, path_inspected=excluded.path_inspected, updated_at=now()
+                        where ops.lie_findings.status not in ('corrected','dismissed','confirmed')`,
+      [orgId, businessId, r.version, r.customer_task, observed, r.hypothesis, r.alternative, r.discovery_line, r.simple_service, r.technical_scope, `directory listings: ${presence.sources.join(', ')}`, now, r.strength]);
+  }
+  return presence;
+}
+
+/** Deterministic checks of the fetched pages. A page that did not load is
+ *  'unavailable' (never proof the site is missing); a skipped fetch is
+ *  'unknown'. */
+export function siteChecks(pages: Page[]): Array<{ check_key: string; state: EvidenceState; detail: Record<string, unknown> }> {
+  const home = pages.find((p) => !p.via);
+  if (!home) return [];
+  if (home.outcome === 'skipped') return [{ check_key: 'site_reachable', state: 'unknown', detail: { reason: 'research_off' } }];
+  if (home.outcome !== 'ok') return [{ check_key: 'site_reachable', state: 'unavailable', detail: { outcome: home.outcome, status: home.status ?? null } }];
+  const ok = pages.filter((p) => p.outcome === 'ok' && p.html);
+  const html = ok.map((p) => p.html!).join('\n');
+  const text = ok.map((p) => visibleText(p.html!)).join(' ');
+  const finalUrl = home.finalUrl ?? home.url;
+  const platforms = bookingPlatforms(html);
+  const socials = [...new Set([...html.matchAll(/href\s*=\s*["']https?:\/\/(?:www\.)?(facebook|instagram|tiktok|youtube|linkedin|nextdoor|yelp)\.com/gi)].map((m) => m[1].toLowerCase()))];
+  return [
+    { check_key: 'site_reachable', state: 'observed', detail: { status: home.status ?? null, final_url: finalUrl } },
+    { check_key: 'https', state: 'observed', detail: { https: finalUrl.startsWith('https://') } },
+    { check_key: 'mobile_viewport', state: 'observed', detail: { present: /<meta[^>]+name\s*=\s*["']viewport["']/i.test(home.html ?? '') } },
+    { check_key: 'tap_to_call', state: 'observed', detail: { present: /href\s*=\s*["']tel:/i.test(html) } },
+    { check_key: 'online_booking', state: 'observed', detail: { platforms, form: /<form[\s>]/i.test(html), present: platforms.length > 0 || /<form[\s>]/i.test(html) } },
+    { check_key: 'socials', state: 'observed', detail: { present: socials.length > 0, networks: socials } },
+    { check_key: 'hours', state: 'observed', detail: { present: /\b(\d{1,2}(:\d{2})?\s*(am|a\.m\.)\s*(-|–|to)\s*\d{1,2}(:\d{2})?\s*(pm|p\.m\.)|open 24 hours|hours)\b/i.test(text) } },
+  ];
+}
+
+/** Gated browser audit (#76 §0, §4): Lighthouse and a screenshot come only
+ *  from a separate worker (OPS_BROWSER_AUDIT_URL, OPS_FLAG_LIE_BROWSER_AUDIT),
+ *  never Chromium inside this container, and only within the run's
+ *  browser_seconds ceiling (0 by default, so nothing runs unless raised). */
+async function browserAudit(ctx: Ctx, i: { orgId: string; runId: string; businessId: string; url: string; limits: RunLimits; usage: RunRow['usage']; now: Date }) {
+  const prov = ctx.providers.lie;
+  if (!prov.browserAudit || i.usage.browser_seconds >= i.limits.browser_seconds) return;
+  const r = await prov.browserAudit(i.url).catch(() => null);
+  if (!r) { await recordCheck(ctx.db, i.orgId, i.businessId, i.runId, 'browser_audit', 'unavailable', { url: i.url }, i.now); return; }
+  i.usage.browser_seconds += Math.max(1, Math.ceil(r.seconds ?? 30));
+  await ctx.db.query(`insert into ops.lie_evidence (organization_id, business_id, run_id, kind, url, outcome, state, detail, checked_at) values ($1,$2,$3,'lighthouse',$4,'ok','observed',$5,$6)`,
+    [i.orgId, i.businessId, i.runId, i.url, JSON.stringify({ scores: r.scores, provider: prov.browserAuditProvider ?? 'worker' }), i.now]);
+  if (r.screenshotUrl) await ctx.db.query(`insert into ops.lie_evidence (organization_id, business_id, run_id, kind, url, outcome, state, detail, checked_at) values ($1,$2,$3,'screenshot',$4,'ok','observed',$5,$6)`,
+    [i.orgId, i.businessId, i.runId, i.url, JSON.stringify({ image_url: r.screenshotUrl, viewport: r.viewport ?? null }), i.now]);
 }
 
 async function reviewBusiness(ctx: Ctx, i: { orgId: string; runId: string; businessId: string; website: string; industry: string; listingPhone: string | null; limits: RunLimits; usage: RunRow['usage'] }) {
@@ -379,6 +501,8 @@ async function reviewBusiness(ctx: Ctx, i: { orgId: string; runId: string; busin
     }
   });
   const skipped = home.outcome === 'skipped';
+  for (const ch of siteChecks(pages)) await recordCheck(ctx.db, i.orgId, i.businessId, i.runId, ch.check_key, ch.state, ch.detail, now);
+  if (home.outcome === 'ok') await browserAudit(ctx, { ...i, url: home.finalUrl ?? home.url, now });
   return { retry: det.retry, skipped, reasonText: det.unknowns[0]?.reason ?? null, failure: !skipped && home.outcome !== 'ok' ? { outcome: home.outcome, status: home.status ?? null, retry_after: home.retryAfterSeconds ?? null } : null };
 }
 
@@ -388,7 +512,7 @@ export async function requalify(q: Queryable, orgId: string, businessId: string,
   const b = (await one<{ name: string; industry: string | null; activity: string; independence: string; owner_contact: { attribution?: string } | null }>(q, `select name, industry, activity, independence, owner_contact from ops.lie_businesses where id=$1`, [businessId]))!;
   const fs = await many<{ id: string; recipe: string; customer_task: string; strength: number; basis: string; status: string; observed: string; discovery_line: string; simple_service: string }>(q,
     `select id, recipe, customer_task, strength, basis, status, observed, discovery_line, simple_service from ops.lie_findings where business_id=$1`, [businessId]);
-  let quali = qualify(fs, lie(), exception);
+  let quali = camp.mode === 'quick_wins' && !exception ? qualifyQuickWin(fs) : qualify(fs, lie(), exception);
   if (quali.status === 'qualified' && camp.problem_filters.length && !fs.some((f) => camp.problem_filters.includes(f.recipe) && f.status !== 'dismissed'))
     quali = { status: 'held', reason: 'problem_filter_not_matched', rubric_version: quali.rubric_version, count: 0 };
   if (quali.status === 'qualified' && b.activity === 'closed') quali = { status: 'rejected', reason: 'permanently_closed', rubric_version: quali.rubric_version, count: 0 };
@@ -508,10 +632,10 @@ export async function manualProspect(ctx: Ctx, i: { name: string; phone: string;
     const b = await upsertBusiness(c, m.organizationId, raw, i.state, countyOf(i.state, i.city));
     if (await suppressed(c, m.organizationId, b.phone, b.domain, b.businessId)) throw conflict('suppressed', 'This business asked not to be contacted.');
     const opp = await one<{ id: string }>(c,
-      `insert into ops.lie_opportunities (organization_id, business_id, campaign_id, status, qualification, why_call, best_question)
-       values ($1,$2,$3,'qualified',$4,'Manually entered prospect: research not yet attached.','How do most new customers reach you today?')
+      `insert into ops.lie_opportunities (organization_id, business_id, campaign_id, status, qualification, why_call, best_question, approval_status, approval_by, approval_at)
+       values ($1,$2,$3,'qualified',$4,'Manually entered prospect: research not yet attached.','How do most new customers reach you today?','approved',$5,now())
        on conflict (organization_id, campaign_id, business_id) do update set updated_at=now() returning id`,
-      [m.organizationId, b.businessId, campaignId, JSON.stringify({ status: 'qualified', rule: 'manual_entry', finding_ids: [], rubric_version: lie().rubric.version })]);
+      [m.organizationId, b.businessId, campaignId, JSON.stringify({ status: 'qualified', rule: 'manual_entry', finding_ids: [], rubric_version: lie().rubric.version }), m.id]);
     await audit(c, ctx, { action: 'lie.manual_prospect', subjectType: 'lie_opportunity', subjectId: opp!.id, outcome: 'succeeded' });
     return { opportunityId: opp!.id, businessId: b.businessId };
   });

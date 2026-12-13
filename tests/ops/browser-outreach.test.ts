@@ -61,6 +61,8 @@ const ok = (r: { status: number; body: any }, what: string) => { if (r.status !=
     const camp = ok(await owner.post('/api/lie/searches', { name: 'Sandy plumbers', mode: 'free_scrape', territoryMode: 'user_selected', state: 'UT', counties: ['Salt Lake'], cities: ['Sandy'], industries: ['plumbing'], problemFilters: [] }), 'campaign');
     ok(await owner.post(`/api/lie/searches/${camp.id}/runs`, { file: 'sandy-fixture.ndjson', target: 10, idempotencyKey: key() }), 'run');
     for (let i = 0; i < 40; i++) { const r = await h.work(); if (!r.done && !r.retried) break; }
+    // #76: only approved leads can be dialed.
+    for (const c of ok(await owner.get('/api/lie/approvals?limit=200'), 'approvals').cards) ok(await owner.post(`/api/lie/approvals/${c.id}`, { decision: 'approve' }), 'approve lead');
     browser = await pw!.chromium.launch();
   }, 120_000);
   afterAll(async () => { await browser?.close(); await h?.close(); rmSync(dir, { recursive: true, force: true }); delete process.env.LIE_EXTRACT_DIR; });

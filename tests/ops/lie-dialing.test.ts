@@ -27,7 +27,7 @@ describeDb('LIE routes enforce dialing permissions', () => {
     const b = (await h.db.query(
       `insert into ops.lie_businesses (organization_id, dedupe_key, name, normalized_name, phone_e164, hq_city, hq_county, state, timezone, industry)
        values ($1,$2,$3,lower($3),$4,'Sandy','Salt Lake','UT','America/Denver','plumbing') returning id`, [orgId, `dial-${n}`, `Synthetic Plumbing ${n}`, `+1801555${String(3000 + n)}`])).rows[0].id;
-    return (await h.db.query(`insert into ops.lie_opportunities (organization_id, business_id, campaign_id, qualification, caller_membership_id) values ($1,$2,$3,'{}',$4) returning id`, [orgId, b, camp, caller])).rows[0].id as string;
+    return (await h.db.query(`insert into ops.lie_opportunities (organization_id, business_id, campaign_id, qualification, caller_membership_id, approval_status) values ($1,$2,$3,'{}',$4,'approved') returning id`, [orgId, b, camp, caller])).rows[0].id as string;
   }
   async function policy(s: Session, on: Cap[], over: Record<string, unknown> = {}) {
     const r = await owner.put(`/api/team/dialing/${s.membershipId}`, {
