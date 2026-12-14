@@ -67,6 +67,7 @@ OT-STAGING-02 (rollout decision), OT-STRIPE-02 (payment order), OT-STRIPE-03 (li
 | OT-SEO-01 | Optional: create a Google Cloud key restricted to the PageSpeed Insights API for real SEO audits | decision needed | live page-speed scores in Studio → SEO (fixture until then) | [section](#ot-seo-01--pagespeed-insights-key-for-seo-audits) |
 | OT-LIE-06 | Approve NOAA demand data: allow api.weather.gov and set `OPS_LIE_DEMAND=noaa` | decision needed | High-demand lead search overlay | [section](#ot-lie-06--approve-noaa-demand-data) |
 | OT-LIE-10 | #76: apply migration 0048 and deploy the lead approvals build; review the pending-approval backlog once | open (PR for #76 must merge) | approvals, queue builder, Quick Wins | [section](#ot-lie-10--apply-migration-0048-and-deploy-lead-approvals) |
+| OT-LIE-11 | #79: get a free Do Not Call Registry account, download your area codes, import them in Find leads; re-import every 31 days | open (#79 PR must merge) | calling owner cells safely | [section](#ot-lie-11--do-not-call-registry-and-owner-cell-lookups) |
 | OT-LIE-07 | #75: allow Overpass hosts and turn on `OPS_FLAG_LIE_OSM_PULL` | decision needed | fresh OpenStreetMap pulls in Find Leads | [section](#ot-lie-07--openstreetmap-pulls) |
 | OT-LIE-08 | #75: run the Google Maps scraper worker beside ops, set `OPS_MAPS_SCRAPER_URL`, turn on `OPS_FLAG_LIE_MAPS_PULL` | decision needed (your call on Google's terms) | owner-only Google Maps pulls | [section](#ot-lie-08--google-maps-scraper-worker) |
 | OT-LIE-09 | #76: optional browser-audit worker (Lighthouse + screenshot) outside the ops container | decision needed | Lighthouse scores and screenshots on lead cards | [section](#ot-lie-09--browser-audit-worker) |
@@ -776,6 +777,19 @@ Run 2 added Studio → Marketing (strategy, campaigns, creatives, calendar). A c
 - **Owner:** owner · **Environment:** staging, then production · **Checkpoint:** Outreach → Call queue shows Approvals and Approved leads
 
 **Action and reason.** Migration `0048_lead_approvals_quick_wins.sql` adds approval states, evidence states, Quick Wins mode, the `gmaps` source kind and the pull log. Existing leads are backfilled as **approved**, so nothing you could dial before disappears. New leads start as **pending approval** and cannot be dialed until someone approves them. Apply it the same way as OT-DEPLOY-01: backup, deploy the image to staging, `node dist-server/ops.js migrate:status`, `migrate`, check `/readyz`, then production with the same image tag (steps in `docs/crm/run/2026-12-13-issue76/README.md`). Rollback: `0048_lead_approvals_quick_wins.down.sql` refuses to run while Quick Wins searches, Google Maps runs or check/Lighthouse/screenshot evidence exist; delete those rows first if you really need to roll back. After deploying, open Call queue → Approvals and work through the first pending leads (Review mode: → approve, ← reject).
+
+**Evidence / date:** _none yet._
+
+---
+
+## OT-LIE-11 — Do Not Call registry and owner-cell lookups
+
+- [ ] **Status:** open (the #79 PR must merge first)
+- **Owner:** owner · **Environment:** production after deploy · **Checkpoint:** Find leads → Do Not Call list shows your area codes
+
+**Action and reason.** Owner cell numbers are personal numbers, so they are checked against the National Do Not Call Registry before anyone calls them. Create an organization account on the registry's telemarketer site (free for up to five area codes), download the files for the area codes you call (for example 480, 602, 623, 520), and import them in Outreach → Find leads → Do Not Call list. Large files upload in parts automatically. Matching owner cells are blocked from calling; only you can allow one, with a reason (for example, written permission), and that is audited. The registry expects lists to be refreshed at least every 31 days, so re-import monthly. Business lines are shown with the flag but not blocked; confirm with your advisor how the rules apply to your calls.
+
+**Owner-cell lookups.** "Find owner phone" opens TruePeopleSearch in a new tab, already searched for the owner's name and town. Its terms forbid automated access, so the app never fetches or scrapes it: a person reads the results and pastes a number into Owner cell. Pasted numbers start as unconfirmed and record who added them; "Reached owner" confirms a number, "Wrong person" and "Disconnected" hide it from calling.
 
 **Evidence / date:** _none yet._
 

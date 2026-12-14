@@ -37,10 +37,13 @@ export function fixtureDemand(): DemandProvider {
     key: 'fixture',
     async alerts(state) {
       if (state !== 'UT') return [];
+      // A storm that is always current (started yesterday, ends in two days,
+      // on the hour), so the fixture never expires under a real clock.
+      const hour = Math.floor(Date.now() / 3_600_000) * 3_600_000;
       return [{
         externalId: 'fixture-ut-winter-1', eventType: 'Winter Storm Warning', headline: 'FIXTURE: Winter Storm Warning for Salt Lake and Utah counties',
         description: 'Test fixture event. Heavy snow and hard freeze expected.', sourceUrl: 'https://www.weather.gov/slc/', severity: 'Moderate',
-        startsAt: '2026-12-12T07:00:00Z', endsAt: '2026-12-14T07:00:00Z', countyFips: ['49035', '49049'], industries: industriesFor('Winter Storm Warning'),
+        startsAt: new Date(hour - 24 * 3_600_000).toISOString(), endsAt: new Date(hour + 48 * 3_600_000).toISOString(), countyFips: ['49035', '49049'], industries: industriesFor('Winter Storm Warning'),
       }];
     },
   };

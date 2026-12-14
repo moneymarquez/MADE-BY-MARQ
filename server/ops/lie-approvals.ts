@@ -1,3 +1,4 @@
+import { ownerView } from './lie-owner';
 import { many, one, tx } from './db';
 import type { Ctx } from './context';
 import { internal } from './authz';
@@ -27,7 +28,7 @@ type Status = 'pending_approval' | 'approved' | 'rejected';
 interface CardRow {
   id: string; business_id: string; campaign_id: string; campaign: string; mode: string; status: string; approval_status: Status; approval_reason: string | null; approval_note: string | null; approval_at: Date | null;
   why_call: string | null; opening_offer: string | null; best_question: string | null; recommended_offer: string | null; qualification: { rule?: string } | null; created_at: Date;
-  name: string; industry: string | null; hq_city: string | null; hq_county: string | null; state: string | null; phone_e164: string | null; website: string | null; timezone: string | null;
+  name: string; industry: string | null; hq_city: string | null; hq_county: string | null; state: string | null; phone_e164: string | null; website: string | null; timezone: string | null; owner_contact: Record<string, unknown> | null;
 }
 
 /** Approval cards: the business, why it was found, its top findings and
@@ -39,7 +40,7 @@ export async function listApprovals(ctx: Ctx, f: { status?: Status; limit?: numb
   const rows = await many<CardRow>(ctx.db,
     `select o.id, o.business_id, o.campaign_id, c.name as campaign, c.mode, o.status, o.approval_status, o.approval_reason, o.approval_note, o.approval_at,
             o.why_call, o.opening_offer, o.best_question, o.recommended_offer, o.qualification, o.created_at,
-            b.name, b.industry, b.hq_city, b.hq_county, b.state, b.phone_e164, b.website, b.timezone
+            b.name, b.industry, b.hq_city, b.hq_county, b.state, b.phone_e164, b.website, b.timezone, b.owner_contact
        from ops.lie_opportunities o
        join ops.lie_businesses b on b.organization_id=o.organization_id and b.id=o.business_id
        join ops.lie_campaigns c on c.organization_id=o.organization_id and c.id=o.campaign_id
@@ -67,6 +68,7 @@ export async function listApprovals(ctx: Ctx, f: { status?: Status; limit?: numb
       findings: findings.filter((x) => x.business_id === r.business_id).slice(0, 3).map(({ business_id: _b, ...x }) => x),
       checks: Object.fromEntries(checks.filter((x) => x.business_id === r.business_id).map((x) => [x.check_key, { state: x.state, ...x.detail, checked_at: x.checked_at }])),
       audit: Object.fromEntries(audits.filter((x) => x.business_id === r.business_id).map((x) => [x.kind, { ...x.detail, checked_at: x.checked_at }])),
+      owner: ownerView(r.owner_contact, r.hq_city, r.state),
       foundAt: r.created_at,
     })),
   };

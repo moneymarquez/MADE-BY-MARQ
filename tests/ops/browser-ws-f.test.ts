@@ -97,7 +97,9 @@ const B = '/api/studio-tools/marketing';
   async function open(email: string, next: string, viewport: { width: number; height: number }) {
     let ctx = contexts.get(email);
     if (!ctx) {
-      ctx = await browser.newContext({ bypassCSP: true, viewport });
+      // The browser runs in the studio's time zone, so "this week" on the calendar
+      // is the same week the test computes `today` in.
+      ctx = await browser.newContext({ bypassCSP: true, viewport, timezoneId: h.cfg.scheduling.timezone });
       const page = await ctx.newPage();
       await page.setViewportSize(viewport);
       await signIn(page, email, next);
@@ -146,9 +148,19 @@ const B = '/api/studio-tools/marketing';
       await noSideways(page);
       await axe(page, `creatives ${label}`);
 
+      // "Storm checklist" is planned for tomorrow. The calendar opens on this
+      // week (Monday to Sunday) and on today's month, so on a Sunday, or on the
+      // last day of a month, the test moves to the period that holds tomorrow.
+      const tomorrow = addDays(today, 1);
+      const sunday = new Date(`${today}T12:00:00Z`).getUTCDay() === 0;
       await press(mk.getByRole('button', { name: 'Content', exact: true }));
+      if (sunday) await press(mk.getByRole('button', { name: 'Next week' }));
       await mk.getByText('Storm checklist').waitFor();
       await press(mk.getByRole('button', { name: 'Month', exact: true }));
+      // Moving a week moved the calendar's anchor date with it.
+      const anchor = sunday ? addDays(today, 7) : today;
+      if (tomorrow.slice(0, 7) < anchor.slice(0, 7)) await press(mk.getByRole('button', { name: 'Previous month' }));
+      else if (tomorrow.slice(0, 7) > anchor.slice(0, 7)) await press(mk.getByRole('button', { name: 'Next month' }));
       await mk.getByText('Storm checklist').waitFor();
       await noSideways(page);
       await axe(page, `content ${label}`);

@@ -9,6 +9,7 @@ import { validTimeZone } from './appointments';
 import { zonedTime } from './scheduling';
 import { contactType, formatPhone, lie, localTime, orderFindings, type PitchBody } from './lie-model';
 import { assertTruthfulPitch, pitchPrep } from './lie-pitch-prep';
+import { applyPhoneResult, assertDialable, listOwnerPhones, ownerView, type PhoneResult } from './lie-owner';
 
 // LIE calls: pitch templates (versioned), call sessions with a snapshotted
 // order, atomic outcomes, suppression, callbacks and the Interested intake.
@@ -236,7 +237,7 @@ export async function showcase(ctx: Ctx, opportunityId: string) {
     website: site ? { ...site, embed: (site as { frame_allowed?: boolean }).frame_allowed === true ? 'allowed' : 'blocked_or_unknown' } : null,
     profile: profile ?? { profile_match: 'unknown', note: 'No profile provider configured. Open the search link; reviews are not shown without an authorized provider.' },
     maps_search_url: `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${b.name} ${b.hq_city ?? ''} ${b.state ?? ''}`.trim())}`,
-    findings: ordered, prep, evidence, attempts, follow_ups: followUps, interest, booking,
+    findings: ordered, prep, owner: ownerView(b.owner_contact, b.hq_city, b.state), owner_phones: await listOwnerPhones(ctx.db, m.organizationId, b.id), evidence, attempts, follow_ups: followUps, interest, booking,
     offers, recommended_offer: o.recommended_offer, post_call: lie().post_call,
     listing_socials: listingSocials.filter((u) => /^https:\/\//.test(u)),
     score: evidenceScore(findings as Array<{ strength: number; status: string }>),
@@ -258,6 +259,8 @@ export interface OutcomeInput {
   notes?: string | null; exactWords?: string | null; nextAction?: string | null; declinedStage?: string | null; declinedReason?: string | null;
   callback?: { reason: string; localDateTime: string; timezone: string; askFor?: string | null; assignTo?: string | null } | null;
   pitchVersionId?: string | null; offerKey?: string | null; priceQuotedUsd?: number | null; dialedPhone?: string | null;
+  /** #79: the owner number dialed and what the call proved about it. */
+  ownerPhoneId?: string | null; ownerPhoneResult?: PhoneResult | null;
 }
 const DEFAULT_REACHED: Record<Outcome, 'nobody' | 'gatekeeper' | 'owner' | 'other'> = { no_answer: 'nobody', voicemail: 'nobody', front_desk: 'gatekeeper', wrong_number: 'other', declined: 'owner', callback: 'gatekeeper', interested: 'owner', do_not_contact: 'other', not_interested: 'owner', meeting_booked: 'owner' };
 const STATUS_FOR: Record<Outcome, string> = { no_answer: 'no_answer', voicemail: 'voicemail', front_desk: 'gatekeeper', wrong_number: 'wrong_number', declined: 'declined', callback: 'callback', interested: 'interested', do_not_contact: 'do_not_contact', not_interested: 'declined', meeting_booked: 'booked' };
@@ -296,14 +299,22 @@ export async function recordOutcome(ctx: Ctx, opportunityId: string, i: OutcomeI
     }
     if (i.pitchVersionId && !(await one(c, `select 1 from ops.lie_pitch_versions where id=$1 and organization_id=$2`, [i.pitchVersionId, m.organizationId]))) throw invalid('Unknown pitch version.');
     const b = (await one<{ phone_e164: string | null; website_domain: string | null }>(c, `select phone_e164, website_domain from ops.lie_businesses where id=$1`, [o.business_id]))!;
+    // #79: no call to a bad number or a Do-Not-Call number without an owner
+    // override. The check runs on the number that is stored with the attempt.
+    const ownerPhone = i.ownerPhoneId ? await one<{ phone_e164: string }>(c, `select phone_e164 from ops.lie_owner_phones where id=$1 and organization_id=$2 and business_id=$3`, [i.ownerPhoneId, m.organizationId, o.business_id]) : null;
+    if (i.ownerPhoneId && !ownerPhone) throw notFound('owner phone');
+    const dialed = i.dialedPhone ?? ownerPhone?.phone_e164 ?? b.phone_e164;
+    if (i.outcome !== 'do_not_contact') await assertDialable(c, m.organizationId, o.business_id, dialed, i.ownerPhoneId ?? null);
+    if (i.ownerPhoneResult && !i.ownerPhoneId) throw invalid('Say which number the result is for.');
     const reached = i.reached ?? DEFAULT_REACHED[i.outcome];
     const interest = i.interest ?? (i.outcome === 'interested' || i.outcome === 'meeting_booked' ? 'interested' : i.outcome === 'declined' || i.outcome === 'not_interested' ? 'none' : 'unknown');
     const a = (await one<{ id: string }>(c,
-      `insert into ops.lie_call_attempts (organization_id, session_id, opportunity_id, caller_membership_id, dialed_phone, outcome, reached, interest, next_action, declined_stage, declined_reason, exact_words, notes, pitch_version_id, offer_key, price_quoted_usd, idempotency_key)
-       values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17) returning id`,
-      [m.organizationId, i.sessionId ?? null, opportunityId, m.id, i.dialedPhone ?? b.phone_e164, i.outcome, reached, interest, i.nextAction ?? null,
+      `insert into ops.lie_call_attempts (organization_id, session_id, opportunity_id, caller_membership_id, dialed_phone, outcome, reached, interest, next_action, declined_stage, declined_reason, exact_words, notes, pitch_version_id, offer_key, price_quoted_usd, idempotency_key, owner_phone_id, created_at)
+       values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19) returning id`,
+      [m.organizationId, i.sessionId ?? null, opportunityId, m.id, dialed, i.outcome, reached, interest, i.nextAction ?? null,
         i.outcome === 'declined' ? i.declinedStage : null, i.outcome === 'declined' ? i.declinedReason : null, i.exactWords?.trim() || null, i.notes?.trim() || null,
-        i.pitchVersionId ?? null, i.offerKey ?? null, i.priceQuotedUsd ?? null, i.idempotencyKey]))!;
+        i.pitchVersionId ?? null, i.offerKey ?? null, i.priceQuotedUsd ?? null, i.idempotencyKey, i.ownerPhoneId ?? null, ctx.now()]))!; // the app clock, which the daily goal counts by
+    if (i.ownerPhoneId && i.ownerPhoneResult) await applyPhoneResult(c, ctx, m.organizationId, m.id, o.business_id, i.ownerPhoneId, i.ownerPhoneResult);
     // Any new outcome closes earlier open callbacks; a new callback replaces them.
     await c.query(`update ops.lie_follow_ups set status='done', history=history || $2::jsonb, updated_at=now() where opportunity_id=$1 and status='open'`,
       [opportunityId, JSON.stringify([{ at: ctx.now().toISOString(), by: m.id, action: 'closed_by_attempt', attempt_id: a.id }])]);

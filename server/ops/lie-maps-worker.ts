@@ -95,7 +95,7 @@ export function mapsCsvToCandidates(csv: string, s: PullScope, pulledAt: Date): 
   if (!head) return [];
   const col = (n: string) => head.findIndex((h) => h.trim().toLowerCase() === n);
   const c = { title: col('title'), category: col('category'), address: col('address'), website: col('website'), phone: col('phone'), reviews: col('review_count'), rating: col('review_rating'),
-    lat: col('latitude'), lon: col('longitude'), cid: col('cid'), dataId: col('data_id'), link: col('link'), status: col('status'), complete: col('complete_address') };
+    lat: col('latitude'), lon: col('longitude'), cid: col('cid'), dataId: col('data_id'), link: col('link'), status: col('status'), complete: col('complete_address'), owner: col('owner') };
   const release = pulledAt.toISOString().slice(0, 10);
   const seen = new Set<string>();
   const out: RawCandidate[] = [];
@@ -117,6 +117,9 @@ export function mapsCsvToCandidates(csv: string, s: PullScope, pulledAt: Date): 
     const rating = Number(get(c.rating)), reviews = Number(get(c.reviews));
     const lat = Number(get(c.lat)), lon = Number(get(c.lon));
     const closed = /permanently closed/i.test(get(c.status));
+    // #79: the profile's "owner" field ({id, name, link}); stored as listed, unverified.
+    let googleOwner: string | null = null;
+    try { const o = get(c.owner) ? JSON.parse(get(c.owner)) : null; if (o && typeof o.name === 'string') googleOwner = o.name.trim().slice(0, 120) || null; } catch { /* not JSON: ignore */ }
     out.push({
       source: 'gmaps', release, source_id: `gmaps:${id || phone}`, region: `${s.city ? `${s.city}, ` : ''}${s.state}`,
       name: title.slice(0, 200), industry: industryFor(get(c.category), title, s.industries), categories: get(c.category) ? [get(c.category).slice(0, 80)] : [],
@@ -125,6 +128,7 @@ export function mapsCsvToCandidates(csv: string, s: PullScope, pulledAt: Date): 
       address: { freeform: addr.street ?? (get(c.address) || null), locality: addr.city ?? null, postcode: addr.postal_code ?? null, region, country: 'US' },
       rating: Number.isFinite(rating) && rating > 0 && rating <= 5 ? rating : null, review_count: Number.isInteger(reviews) && reviews >= 0 ? reviews : null,
       ...(Number.isFinite(lat) && Number.isFinite(lon) && (lat !== 0 || lon !== 0) ? { lat, lon } : {}),
+      ...(googleOwner ? { google_owner: googleOwner, google_link: /^https:\/\//.test(get(c.link)) ? get(c.link).slice(0, 500) : null } : {}),
       attribution: [{ dataset: 'Google Maps listing (self-hosted scraper)', license: 'Listing data; display terms apply', property: 'Google Maps', update_time: pulledAt.toISOString() }],
     });
   }

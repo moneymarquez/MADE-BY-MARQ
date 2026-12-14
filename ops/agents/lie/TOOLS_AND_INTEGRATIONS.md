@@ -9,6 +9,10 @@
 | Seeded county list (all 50 states + DC) | Territory picker | on | free | in package | Every state has a timezone (AZ = `America/Phoenix`); counties seeded for UT, FL and AZ (Maricopa, Pinal); others come from the Census places file when present (OT-LIE-03) |
 | Browser-audit worker (Lighthouse + screenshot) | Evidence | **off** | browser seconds | `OPS_FLAG_LIE_BROWSER_AUDIT`, `OPS_BROWSER_AUDIT_URL`, `OPS_BROWSER_AUDIT_TOKEN`, `browser_seconds` ceiling (0) | Client built and fixture-tested (#76); no Chromium in the ops container; worker not provided. OT-LIE-09 |
 | NWS alerts | High Demand signal | manual | free | signal entered by caller with source | Manual in v1 |
+| Owner name (business pages + schema.org) | Owner contact | on with web research | free | `OPS_FLAG_LIE_WEB_RESEARCH` (same fetcher) | #79: fixed rules, no model; About/Team pages followed only after contact and booking pages; "Owner unknown" when nothing is found |
+| Google profile owner field | Owner contact (unverified) | with Maps pulls | free | `OPS_FLAG_LIE_MAPS_PULL` | #79: only when it is a person's name, not the business name |
+| TruePeopleSearch | Owner cell lookup | manual link | free | none | #79: opened by a person in a new tab; never fetched, scraped or automated |
+| National Do Not Call Registry files | Owner cell check | manual import | free (up to 5 area codes) | Find leads → Do Not Call list | #79: OT-LIE-11; personal cells on the list are blocked unless the owner allows one with a reason |
 | Registrar / domain availability | Questionnaire domain check | off | varies | owner task OT-LIE-04 | Answers *unknown* until a provider is chosen |
 | Google Places, Yelp (Apify) | Optional reviews/profile | off | paid | not wired | Optional by design; reviews show *unknown* without them |
 | Google Calendar + Meet | Booking | per `OPS_FLAG_CALENDAR` | — | existing OT-CAL-01 | Off → ICS draft fallback |

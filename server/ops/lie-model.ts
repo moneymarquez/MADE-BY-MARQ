@@ -96,7 +96,7 @@ export interface RawCandidate {
   confidence?: number | null; operating_status?: string | null; brand?: string | null; websites?: string[]; phones?: string[]; socials?: string[];
   address?: { freeform?: string | null; locality?: string | null; postcode?: string | null; region?: string | null; country?: string | null };
   /** Listed rating and review count (gmaps); never generated. */
-  rating?: number | null; review_count?: number | null;
+  rating?: number | null; review_count?: number | null; google_owner?: string | null; google_link?: string | null;
   lon?: number; lat?: number; attribution?: Array<{ dataset?: string | null; license?: string | null; property?: string | null; update_time?: string | null }>;
 }
 /** Canonical town name: directory data spells one town many ways

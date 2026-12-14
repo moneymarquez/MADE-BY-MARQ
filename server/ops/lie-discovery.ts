@@ -1,3 +1,4 @@
+import { clearSiteOwner, extractOwner, extraPhones, ownerFromGoogleProfile, saveFoundOwner, saveFoundPhones } from './lie-owner';
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import type { Queryable, Tx } from './db';
@@ -288,18 +289,20 @@ const countyOf = (state: string, city: string | null | undefined) => {
 /** Links on the home page worth one more fetch (contact, booking, quote). */
 export function followLinks(home: Page, max: number): Array<{ url: string; label: string }> {
   if (!home.html || max <= 0) return [];
-  const out: Array<{ url: string; label: string }> = [];
+  const out: Array<{ url: string; label: string; rank: number }> = [];
   const base = home.finalUrl ?? home.url;
   for (const m of home.html.matchAll(/<a\b[^>]*href\s*=\s*["']([^"'#]+)["'][^>]*>([\s\S]{0,200}?)<\/a>/gi)) {
     const label = m[2].replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
-    if (!/\b(contact|book|schedule|quote|estimate|appointment|request)\b/i.test(label)) continue;
+    // Contact and booking pages first (findings need them); About/Team pages
+    // (#79: where owners are named) only with pages to spare.
+    const rank = /\b(contact|book|schedule|quote|estimate|appointment|request)\b/i.test(label) ? 0 : /\b(about|team|our story|meet)\b/i.test(label) ? 1 : -1;
+    if (rank < 0) continue;
     let u: URL;
     try { u = new URL(m[1], base); } catch { continue; }
     if (!/^https?:$/.test(u.protocol) || u.href === base || out.some((o) => o.url === u.href)) continue;
-    out.push({ url: u.href, label: label.slice(0, 60) });
-    if (out.length >= max) break;
+    out.push({ url: u.href, label: label.slice(0, 60), rank });
   }
-  return out;
+  return out.sort((a, b) => a.rank - b.rank).slice(0, max).map(({ url, label }) => ({ url, label }));
 }
 
 /** One bounded step of a run (outbox job `lie.run_step`). Idempotent: the
@@ -344,6 +347,11 @@ export async function runStep(ctx: Ctx, runId: string): Promise<'continued' | 'd
       }
       const cand = (await one<{ id: string }>(c, `insert into ops.lie_candidates (organization_id, run_id, source_id, raw, stage, reason, business_id, branch_id) values ($1,$2,$3,$4,$5,$6,$7,$8) returning id`,
         [orgId, runId, raw.source_id, JSON.stringify(raw), stage, reason, b.businessId, b.branchId]))!;
+      // #79: the Google profile owner field, when the listing has one (unverified).
+      if (b.businessId && raw.google_owner) {
+        const g = ownerFromGoogleProfile(raw.google_owner, raw.name, raw.google_link ?? null);
+        if (g) await saveFoundOwner(c, b.businessId, g, ctx.now());
+      }
       return { candId: cand.id, stage, reason, ...b };
     });
     if (!pre) { bump('already_recorded'); continue; }
@@ -500,6 +508,12 @@ async function reviewBusiness(ctx: Ctx, i: { orgId: string; runId: string; busin
         [i.orgId, i.businessId, f.recipe, f.recipe_version, f.finding_key, f.customer_task, f.observed, f.hypothesis, f.alternative, f.discovery_line, f.simple_service, f.technical_scope, f.source_url, f.path_inspected, f.checked_at, f.strength, f.basis]);
     }
   });
+  // #79: the owner's name and any extra numbers on the business's own pages.
+  const biz = (await one<{ name: string; phone_e164: string | null }>(ctx.db, `select name, phone_e164 from ops.lie_businesses where id=$1`, [i.businessId]))!;
+  const owner = extractOwner(pages, biz.name);
+  if (owner) await saveFoundOwner(ctx.db, i.businessId, owner, now);
+  else if (pages.some((p) => p.outcome === 'ok' && p.html)) await clearSiteOwner(ctx.db, i.businessId);
+  await saveFoundPhones(ctx.db, i.orgId, i.businessId, extraPhones(pages, [biz.phone_e164, i.listingPhone]));
   const skipped = home.outcome === 'skipped';
   for (const ch of siteChecks(pages)) await recordCheck(ctx.db, i.orgId, i.businessId, i.runId, ch.check_key, ch.state, ch.detail, now);
   if (home.outcome === 'ok') await browserAudit(ctx, { ...i, url: home.finalUrl ?? home.url, now });
