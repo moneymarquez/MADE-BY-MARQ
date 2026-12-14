@@ -24,24 +24,26 @@ export interface Dialing {
   scope: (s: Scope) => boolean;
   /** Plain explanation for something missing. */
   why: (k: Cap | Scope) => string;
+  /** The member's role, for owner-only controls (the server checks again). */
+  role: string;
 }
-const ALL: Dialing = { limited: false, can: () => true, scope: () => true, why: () => '' };
+const ALL: Dialing = { limited: false, can: () => true, scope: () => true, why: () => '', role: 'owner' };
 const Ctx = createContext<Dialing>(ALL);
 export const useDialing = () => useContext(Ctx);
 
 export function DialingProvider({ role, children }: { role: string; children: ReactNode }) {
   const staff = role === 'staff';
   const [r] = useResource<any>(staff ? '/api/me/dialing' : null);
-  if (!staff) return <Ctx.Provider value={ALL}>{children}</Ctx.Provider>;
+  if (!staff) return <Ctx.Provider value={{ ...ALL, role }}>{children}</Ctx.Provider>;
   if (r.state === 'loading') return <Loading label="Checking your dialing permissions" />;
   // If the policy cannot be read, show the screens; the server still refuses.
-  if (r.state === 'error') return <Ctx.Provider value={ALL}>{children}</Ctx.Provider>;
+  if (r.state === 'error') return <Ctx.Provider value={{ ...ALL, role }}>{children}</Ctx.Provider>;
   const p = r.data.policy;
   const names: Record<string, string> = { ...FALLBACK };
   for (const c of r.data.catalog?.capabilities ?? []) names[c.key] = c.label;
   for (const s of r.data.catalog?.scopes ?? []) names[s.key] = s.label;
   const value: Dialing = {
-    limited: true,
+    limited: true, role,
     can: (c) => Boolean(p.capabilities?.[c]),
     scope: (s) => Boolean(p.scopes?.[s]),
     why: (k) => (p.source === 'inactive' ? `Dialing is not available: ${p.inactiveReason ?? 'your access is not active.'}` : `Ask the owner to switch on ${names[k] ?? k}.`),

@@ -6,6 +6,7 @@ import { OIcon } from './icons';
 import { ShowcaseSections } from './intel';
 import { Crumbs, GoalBar } from './ui';
 import { useDialing } from './perm';
+import { OwnerPanel, PHONE_STATUS } from './owner';
 
 // The calling workspace (master brief §5): one prospect at a time from a
 // call session (or one lead reopened from Follow-ups / the Lead Pool).
@@ -47,6 +48,7 @@ function Lead({ opp, session, sessionId, onAdvance, reloadSession }: { opp: stri
   const [offer, setOffer] = useState<{ key: string | null; usd: number | null }>({ key: null, usd: null });
   const [prep, setPrep] = useState(false);
   const [copied, setCopied] = useState(false);
+  const [dialedId, setDialedId] = useState<string | null>(null);
   const top = useRef<HTMLDivElement>(null);
   useEffect(() => { top.current?.scrollIntoView?.({ block: 'start' }); }, []);
   if (r.state !== 'ready') return <div className="or"><View r={r} retry={reload} loading="Loading the prospect">{() => null}</View></div>;
@@ -58,6 +60,8 @@ function Lead({ opp, session, sessionId, onAdvance, reloadSession }: { opp: stri
   const copy = () => { void navigator.clipboard?.writeText(d.header.phone_display || d.header.phone).then(() => { setCopied(true); setTimeout(() => setCopied(false), 1500); }, () => undefined); };
   const owner = d.header.owner_contact;
   const directPhone = owner && (owner.attribution === 'published' || owner.attribution === 'owner_confirmed') && owner.phone ? owner.phone : null;
+  const confirmedCell = (d.owner_phones as any[] ?? []).find((p) => p.kind === 'owner_cell' && p.status === 'confirmed' && p.callable);
+  const dialedPhone = (d.owner_phones as any[] ?? []).find((p) => p.id === dialedId && p.callable) ?? null;
   const county = d.header.county ? `${d.header.county} County` : 'County unknown';
   const tabs: Array<[typeof tab, string]> = [['showcase', 'Showcase'], ['roadmap', 'Roadmap'], ['pitch', 'Pitch']];
   return (
@@ -71,15 +75,15 @@ function Lead({ opp, session, sessionId, onAdvance, reloadSession }: { opp: stri
         <h2 className="or-company">{d.header.company}</h2>
         <p className="or-facts">{[d.header.town, county, d.header.state].filter(Boolean).join(', ')} · {label(d.business.industry ?? 'industry unknown')} · score {d.score.value} <span className="or-muted small">({d.score.findings} findings)</span> · their time {d.header.local_time}</p>
         <dl className="or-contact">
-          <div><dt>Owner</dt><dd>{owner?.name ? `${owner.name}${owner.role ? `, ${owner.role}` : ''}` : 'Not verified'}</dd></div>
+          <div><dt>Owner</dt><dd>{d.owner?.known ? d.owner.label : 'Owner unknown'}</dd></div>
           <div><dt>Business phone</dt><dd>{d.header.phone_display || 'None on file'}</dd></div>
-          <div><dt>Verified direct phone</dt><dd>{directPhone ?? 'Not verified'}</dd></div>
+          <div><dt>Verified direct phone</dt><dd>{directPhone ?? (confirmedCell ? `${confirmedCell.phone_display} (${PHONE_STATUS.confirmed.toLowerCase()})` : 'Not verified')}</dd></div>
           <div><dt>Email</dt><dd>{d.interest?.email ?? 'No verified email'}</dd></div>
         </dl>
         {d.header.suppressed ? <p className="note err" role="alert">Do not contact: {d.header.suppressed.reason}</p> : null}
         {d.lease && !d.lease.mine ? <p className="note warn" role="status">Another caller is working this business right now.</p> : null}
         <div className="or-call-actions">
-          {d.header.phone ? <a className="button or-black" href={`tel:${d.header.phone}`}><OIcon name="phone" size={18} /> Call business</a> : null}
+          {d.header.phone ? <a className="button or-black" href={`tel:${d.header.phone}`} onClick={() => setDialedId(null)}><OIcon name="phone" size={18} /> Call business</a> : null}
           {d.header.phone ? <button type="button" className="secondary" onClick={copy}><OIcon name="copy" size={18} /> {copied ? 'Copied' : 'Copy phone'}</button> : null}
           {session ? <>
             <button type="button" className="secondary" disabled={pos <= 0} onClick={() => move(pos - 1)}>Previous</button>
@@ -100,10 +104,11 @@ function Lead({ opp, session, sessionId, onAdvance, reloadSession }: { opp: stri
           </div>
         </div>
         <aside className="or-call-side" aria-label="Call outcome">
-          <OutcomePanel d={d} sessionId={sessionId} pitchVersionId={chosen?.version_id ?? null} offer={offer}
+          <OutcomePanel d={d} sessionId={sessionId} pitchVersionId={chosen?.version_id ?? null} offer={offer} ownerPhone={dialedPhone}
             onSaved={() => { reloadGoal(); onAdvance(); }} />
           <button type="button" className="secondary or-prep-btn" aria-expanded={prep} onClick={() => setPrep(!prep)}>{prep ? 'Hide meeting prep' : 'Intake and meeting prep'}</button>
           {!dial.can('send_proposals') ? <p className="or-muted small">Questionnaires and proposals: {dial.why('send_proposals')}</p> : null}
+          <OwnerPanel d={d} onChanged={reload} dialed={dialedId} onDial={setDialedId} />
         </aside>
       </div>
       {prep ? <div className="or-prep"><InterestDrawer opp={opp} sessionId={sessionId} onClose={() => { setPrep(false); reloadGoal(); reloadSession(); }} /></div> : null}
@@ -146,7 +151,8 @@ const CALLBACK_REASONS = ['Not available', 'Spoke to receptionist', 'Bad timing'
 const SERVICES: Array<[string, string]> = [['revamp', 'Revamp'], ['basic_scale', 'Basic scale'], ['complete_full_scale', 'Complete full scale'], ['new_build', 'New build']];
 type Mode = null | 'not_interested' | 'callback' | 'interested' | 'meeting' | 'dnc';
 
-function OutcomePanel({ d, sessionId, pitchVersionId, offer, onSaved }: { d: any; sessionId: string | null; pitchVersionId: string | null; offer: { key: string | null; usd: number | null }; onSaved: () => void }) {
+function OutcomePanel({ d, sessionId, pitchVersionId, offer, ownerPhone, onSaved }: { d: any; sessionId: string | null; pitchVersionId: string | null; offer: { key: string | null; usd: number | null }; ownerPhone: any; onSaved: () => void }) {
+  const [phoneResult, setPhoneResult] = useState<string | null>(null);
   const [mode, setMode] = useState<Mode>(null);
   const a = useAction();
   const dial = useDialing();
@@ -161,7 +167,8 @@ function OutcomePanel({ d, sessionId, pitchVersionId, offer, onSaved }: { d: any
   const idem = useRef(key());
   const blocked = Boolean(d.header.suppressed) || Boolean(d.lease && !d.lease.mine);
   const outcome = (body: Record<string, unknown>) => post(`/api/lie/opportunities/${d.opportunity.id}/outcomes`, {
-    idempotencyKey: idem.current, sessionId, pitchVersionId, offerKey: offer.key, priceQuotedUsd: offer.key ? offer.usd : null, dialedPhone: d.header.phone, ...body,
+    idempotencyKey: idem.current, sessionId, pitchVersionId, offerKey: offer.key, priceQuotedUsd: offer.key ? offer.usd : null, dialedPhone: ownerPhone?.phone_e164 ?? d.header.phone,
+    ownerPhoneId: ownerPhone?.id ?? null, ownerPhoneResult: ownerPhone ? phoneResult : null, ...body,
   });
   const save = (body: Record<string, unknown>, ok: string) => void a.run(async () => { const x = await outcome(body); onSaved(); return x; }, ok);
   const loadSlots = () => void a.run(async () => { setSlots(await get(`/api/lie/opportunities/${d.opportunity.id}/slots`)); });
@@ -184,6 +191,16 @@ function OutcomePanel({ d, sessionId, pitchVersionId, offer, onSaved }: { d: any
   return (
     <section className="or-card or-outcome" aria-labelledby="oc-h">
       <h3 id="oc-h">Call outcome</h3>
+      {ownerPhone ? (
+        <fieldset className="or-oc-number"><legend>Number you called: {ownerPhone.phone_display}</legend>
+          <div className="or-seg">
+            {([['reached_owner', 'Reached owner'], ['wrong_person', 'Wrong person'], ['disconnected', 'Disconnected']] as const).map(([k, t]) => (
+              <button key={k} type="button" className={phoneResult === k ? '' : 'secondary'} aria-pressed={phoneResult === k} onClick={() => setPhoneResult(phoneResult === k ? null : k)}>{t}</button>
+            ))}
+          </div>
+          <p className="or-muted small">Saved with the outcome. Wrong person and disconnected hide the number from calling.</p>
+        </fieldset>
+      ) : <p className="or-muted small">Calling the business line. To log an owner cell, use Call next to it under Owner.</p>}
       <div className="or-oc-btns">
         <button type="button" className="secondary" disabled={a.busy || blocked} onClick={() => save({ outcome: 'no_answer' }, 'Saved: no answer. It comes back for a retry.')}>No answer</button>
         {btn('not_interested', 'Not interested')}

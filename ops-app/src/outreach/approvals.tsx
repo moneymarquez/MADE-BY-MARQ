@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { View, label, navigate, post, useAction, useResource, when } from '../lib';
 import { SESSION_KEY, lieStore } from '../lie';
 import { OIcon } from './icons';
+import { OwnerLine } from './owner';
 
 // Calls page (issue #76 §5), in order: session controls, Approved Leads
 // (County folders × Industry groups with the queue builder), Approvals (a
@@ -126,6 +127,7 @@ function Card({ c, reasons, onDecided }: { c: any; reasons: any[]; onDecided: ()
       </div>
       {c.rule ? <span className="or-pill gold">{RULE_LABEL[c.rule] ?? label(c.rule)}</span> : null}
       <p className="small or-ap-why">{c.whyCall}</p>
+      <OwnerLine o={c.owner} compact />
       <Evidence card={c} max={3} />
       {rejecting ? <RejectReasons reasons={reasons} busy={a.busy} onPick={(k) => decide('reject', k)} /> : null}
       <div className="or-ap-actions">
@@ -220,6 +222,7 @@ export function ReviewMode({ cards, reasons, onClose }: { cards: any[]; reasons:
           {c.findings.length ? <ul className="or-plain small">{c.findings.map((f: any) => <li key={f.recipe}><span>{f.observed}{f.source_url ? <> · <a href={f.source_url} target="_blank" rel="noopener noreferrer">source ↗</a></> : null}</span></li>)}</ul> : null}
           <Evidence card={c} max={9} />
           {c.audit?.lighthouse ? <p className="small">Lighthouse: {Object.entries(c.audit.lighthouse.scores ?? {}).filter(([, v]) => v !== null).map(([k, v]) => `${label(k)} ${Math.round((v as number) * 100)}`).join(' · ')}</p> : null}
+          <OwnerLine o={c.owner} />
           {c.phone ? <p className="small"><strong>Phone:</strong> {c.phone}{c.website ? <> · <a href={c.website} target="_blank" rel="noopener noreferrer">{c.website.replace(/^https?:\/\//, '')} ↗</a></> : null}</p> : null}
         </div>
       ) : <div className="or-review-card"><p><OIcon name="check" /> All {cards.length} leads reviewed.</p></div>}

@@ -7,6 +7,7 @@ import { STATE_FIPS, USMap, useAtlas, type County, type MapCircle, type Status }
 import { CityRadius, type RadiusValue } from './radius';
 import { FindConfig, Sources } from './find-config';
 import { Locked, useDialing } from './perm';
+import { DncImport } from './owner';
 
 // Find leads (master brief §4, issue #76 §3). Top row: the four methods
 // (Free Scrape, High Demand, Quick Wins, Growth Signals) on the left and a
@@ -109,6 +110,7 @@ export default function FindLeadsPage() {
             <details className="or-card or-more"><summary><strong>Recent searches</strong></summary><RecentRuns active={runs[0] ?? null} onPick={(id) => keepRuns([id, ...runs.filter((x) => x !== id)])} /></details>
             <details className="or-card or-more"><summary><strong>Detailed search form</strong> <span className="or-muted small">every option, including problem filters and run limits</span></summary><NewSearch c={c} onRun={(id) => keepRuns([id, ...runs])} preset={preset} /></details>
             <ManualProspect />
+            {dial.role === 'owner' ? <DncCard /> : null}
           </div>
         )}
       </View> : null}
@@ -210,4 +212,9 @@ function Territory({ focus, setFocus, selected, setSelected, campaignId, setCamp
       ) : null}
     </section>
   );
+}
+
+function DncCard() {
+  const [r, reload] = useResource<any>('/api/lie/dnc');
+  return <DncImport status={r.state === 'ready' ? r.data : null} onDone={reload} />;
 }

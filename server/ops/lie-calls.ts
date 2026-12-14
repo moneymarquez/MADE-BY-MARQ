@@ -305,11 +305,11 @@ export async function recordOutcome(ctx: Ctx, opportunityId: string, i: OutcomeI
     const reached = i.reached ?? DEFAULT_REACHED[i.outcome];
     const interest = i.interest ?? (i.outcome === 'interested' || i.outcome === 'meeting_booked' ? 'interested' : i.outcome === 'declined' || i.outcome === 'not_interested' ? 'none' : 'unknown');
     const a = (await one<{ id: string }>(c,
-      `insert into ops.lie_call_attempts (organization_id, session_id, opportunity_id, caller_membership_id, dialed_phone, outcome, reached, interest, next_action, declined_stage, declined_reason, exact_words, notes, pitch_version_id, offer_key, price_quoted_usd, idempotency_key, owner_phone_id)
-       values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18) returning id`,
+      `insert into ops.lie_call_attempts (organization_id, session_id, opportunity_id, caller_membership_id, dialed_phone, outcome, reached, interest, next_action, declined_stage, declined_reason, exact_words, notes, pitch_version_id, offer_key, price_quoted_usd, idempotency_key, owner_phone_id, created_at)
+       values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19) returning id`,
       [m.organizationId, i.sessionId ?? null, opportunityId, m.id, i.dialedPhone ?? b.phone_e164, i.outcome, reached, interest, i.nextAction ?? null,
         i.outcome === 'declined' ? i.declinedStage : null, i.outcome === 'declined' ? i.declinedReason : null, i.exactWords?.trim() || null, i.notes?.trim() || null,
-        i.pitchVersionId ?? null, i.offerKey ?? null, i.priceQuotedUsd ?? null, i.idempotencyKey, i.ownerPhoneId ?? null]))!;
+        i.pitchVersionId ?? null, i.offerKey ?? null, i.priceQuotedUsd ?? null, i.idempotencyKey, i.ownerPhoneId ?? null, ctx.now()]))!; // the app clock, which the daily goal counts by
     if (i.ownerPhoneId && i.ownerPhoneResult) await applyPhoneResult(c, ctx, m.organizationId, m.id, o.business_id, i.ownerPhoneId, i.ownerPhoneResult);
     // Any new outcome closes earlier open callbacks; a new callback replaces them.
     await c.query(`update ops.lie_follow_ups set status='done', history=history || $2::jsonb, updated_at=now() where opportunity_id=$1 and status='open'`,
