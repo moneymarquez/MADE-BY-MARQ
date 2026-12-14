@@ -12,6 +12,7 @@ import * as out from './lie-outreach';
 import * as dem from './lie-demand';
 import * as appr from './lie-approvals';
 import * as pulls from './lie-pulls';
+import * as owner from './lie-owner';
 import { lie } from './lie-model';
 import { withRadiusCounties } from './places';
 import { dial, dialBusiness, dialCampaign, dialFollowUp, dialLead, dialNeighborhoodMembers, dialNewNeighborhood, dialNewSearch, dialQuestionnaire } from './lie-dialing';
@@ -76,6 +77,19 @@ export function registerLieRoutes(route: Route, db: Db, guestGuard: (req: Fastif
     groups: z.array(z.object({ county: z.string().max(80).nullable(), industry: z.string().max(40).nullable(), count: z.number().int().min(1).max(30) }).strict()).max(40).optional(),
     opportunityIds: z.array(uuid).max(30).optional(), idempotencyKey: key,
   }).strict() }, async (ctx, { body }) => { await dial(ctx, 'log_follow_ups', { scope: 'assigned_leads' as const }); return appr.buildQueue(ctx, body); });
+  // #79: owner numbers (manual lookups and numbers found on the business's pages) and Do Not Call
+  const phoneParams = z.object({ id: uuid, phoneId: uuid });
+  route('POST', '/api/lie/opportunities/:id/owner-phones', { params: id, body: z.object({ phone: text(40).min(7), note: opt(120) }).strict() },
+    async (ctx, { params, body }) => { await dialLead(ctx, 'business_intelligence', params.id, { scope: 'assigned_leads' as const }); return owner.addOwnerCell(ctx, params.id, body); });
+  route('POST', '/api/lie/opportunities/:id/owner-phones/:phoneId/status', { params: phoneParams, body: z.object({ result: z.enum(['reached_owner', 'wrong_person', 'disconnected', 'unconfirmed']) }).strict() },
+    async (ctx, { params, body }) => { await dialLead(ctx, 'log_follow_ups', params.id, { scope: 'assigned_leads' as const }); return owner.setPhoneStatus(ctx, params.id, params.phoneId, body.result); });
+  route('POST', '/api/lie/opportunities/:id/owner-phones/:phoneId/dnc', { params: phoneParams, body: z.object({ on: z.boolean() }).strict() },
+    async (ctx, { params, body }) => owner.markDnc(ctx, params.id, params.phoneId, body.on));
+  route('POST', '/api/lie/opportunities/:id/owner-phones/:phoneId/dnc-override', { params: phoneParams, body: z.object({ reason: text(500).nullable() }).strict() },
+    async (ctx, { params, body }) => owner.overrideDnc(ctx, params.id, params.phoneId, body.reason));
+  route('GET', '/api/lie/dnc', {}, async (ctx) => owner.dncStatus(ctx));
+  route('POST', '/api/lie/dnc/import', { body: z.object({ fileName: opt(200), csv: z.string().max(7_500_000), importId: uuid.nullish() }).strict() },
+    async (ctx, { body }) => owner.importDnc(ctx, body));
   route('GET', '/api/lie/recommend', { query: z.object({ mode: z.enum(disc.MODES), state: z.string().regex(/^[A-Z]{2}$/) }).strict() },
     async (ctx, { query }) => { await dial(ctx, 'create_lead_searches'); return appr.recommend(ctx, { ...query, extractCounts: disc.extractSupply() }); });
 
@@ -109,6 +123,7 @@ export function registerLieRoutes(route: Route, db: Db, guestGuard: (req: Fastif
     notes: opt(8000), exactWords: opt(2000), nextAction: opt(300), declinedStage: opt(30), declinedReason: opt(30),
     callback: z.object({ reason: text(300).min(1), localDateTime: localDT, timezone: z.string().max(64), askFor: opt(120), assignTo: uuid.nullish() }).nullish(),
     pitchVersionId: uuid.nullish(), offerKey: opt(40), priceQuotedUsd: z.number().int().min(0).max(1_000_000).nullish(), dialedPhone: opt(40),
+    ownerPhoneId: uuid.nullish(), ownerPhoneResult: z.enum(['reached_owner', 'wrong_person', 'disconnected']).nullish(),
   }).strict() }, async (ctx, { params, body }) => {
     await dialLead(ctx, 'log_follow_ups', params.id, { scope: 'assigned_leads' as const });
     // A price quoted below the offer's opening price is a discount: it needs
