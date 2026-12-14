@@ -299,15 +299,19 @@ export async function recordOutcome(ctx: Ctx, opportunityId: string, i: OutcomeI
     }
     if (i.pitchVersionId && !(await one(c, `select 1 from ops.lie_pitch_versions where id=$1 and organization_id=$2`, [i.pitchVersionId, m.organizationId]))) throw invalid('Unknown pitch version.');
     const b = (await one<{ phone_e164: string | null; website_domain: string | null }>(c, `select phone_e164, website_domain from ops.lie_businesses where id=$1`, [o.business_id]))!;
-    // #79: no call to a bad number or a Do-Not-Call personal cell without an owner override.
-    if (i.outcome !== 'do_not_contact') await assertDialable(c, m.organizationId, o.business_id, i.dialedPhone ?? null, i.ownerPhoneId ?? null);
+    // #79: no call to a bad number or a Do-Not-Call number without an owner
+    // override. The check runs on the number that is stored with the attempt.
+    const ownerPhone = i.ownerPhoneId ? await one<{ phone_e164: string }>(c, `select phone_e164 from ops.lie_owner_phones where id=$1 and organization_id=$2 and business_id=$3`, [i.ownerPhoneId, m.organizationId, o.business_id]) : null;
+    if (i.ownerPhoneId && !ownerPhone) throw notFound('owner phone');
+    const dialed = i.dialedPhone ?? ownerPhone?.phone_e164 ?? b.phone_e164;
+    if (i.outcome !== 'do_not_contact') await assertDialable(c, m.organizationId, o.business_id, dialed, i.ownerPhoneId ?? null);
     if (i.ownerPhoneResult && !i.ownerPhoneId) throw invalid('Say which number the result is for.');
     const reached = i.reached ?? DEFAULT_REACHED[i.outcome];
     const interest = i.interest ?? (i.outcome === 'interested' || i.outcome === 'meeting_booked' ? 'interested' : i.outcome === 'declined' || i.outcome === 'not_interested' ? 'none' : 'unknown');
     const a = (await one<{ id: string }>(c,
       `insert into ops.lie_call_attempts (organization_id, session_id, opportunity_id, caller_membership_id, dialed_phone, outcome, reached, interest, next_action, declined_stage, declined_reason, exact_words, notes, pitch_version_id, offer_key, price_quoted_usd, idempotency_key, owner_phone_id, created_at)
        values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19) returning id`,
-      [m.organizationId, i.sessionId ?? null, opportunityId, m.id, i.dialedPhone ?? b.phone_e164, i.outcome, reached, interest, i.nextAction ?? null,
+      [m.organizationId, i.sessionId ?? null, opportunityId, m.id, dialed, i.outcome, reached, interest, i.nextAction ?? null,
         i.outcome === 'declined' ? i.declinedStage : null, i.outcome === 'declined' ? i.declinedReason : null, i.exactWords?.trim() || null, i.notes?.trim() || null,
         i.pitchVersionId ?? null, i.offerKey ?? null, i.priceQuotedUsd ?? null, i.idempotencyKey, i.ownerPhoneId ?? null, ctx.now()]))!; // the app clock, which the daily goal counts by
     if (i.ownerPhoneId && i.ownerPhoneResult) await applyPhoneResult(c, ctx, m.organizationId, m.id, o.business_id, i.ownerPhoneId, i.ownerPhoneResult);

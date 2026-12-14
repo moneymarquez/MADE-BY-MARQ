@@ -335,3 +335,7 @@ button.or-ok { background: var(--m-ink); color: #fff; border-color: var(--m-ink)
 .or-phone-actions { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 6px; }
 .or-phone-actions p { margin: 0; }
 .or-oc-number { margin: 0 0 10px; }
+/* #79 review: owner-panel and "number you called" controls are 44px tall on phones. */
+@media (max-width: 760px) {
+  .or-ownerp .button.sm, .or-ownerp button.sm, .or-ownerp .or-cellrow button, .or-oc-number .or-seg button { min-height: 44px; }
+}

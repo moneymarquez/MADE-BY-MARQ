@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { describeDb, harness, key, type Harness, type Session } from './harness';
-import { extractOwner, extraPhones, ownerFromGoogleProfile, ownerView, parseDncFile, plausibleName, truePeopleSearchUrl, callable } from '../../server/ops/lie-owner';
+import { extractOwner, extraPhones, ownerFromGoogleProfile, ownerView, parseDncFile, plausibleName, truePeopleSearchUrl, callable, clearSiteOwner, saveFoundOwner } from '../../server/ops/lie-owner';
 import { followLinks } from '../../server/ops/lie-discovery';
 import { mapsCsvToCandidates } from '../../server/ops/lie-maps-worker';
 import type { Page } from '../../server/ops/lie-model';
@@ -46,6 +46,21 @@ describe('#79 owner name from free sources (fixed rules, never guessed)', () => 
   it('marks conflicting names low confidence and lists the others', () => {
     const f = extractOwner([page('https://f.example/', '<p>Owned and operated by Dan Reyes.</p>'), page('https://f.example/about', '<p>Lisa Reyes, owner</p>')]);
     expect(f).toMatchObject({ name: 'Dan Reyes', confidence: 'low', others: ['Lisa Reyes'] });
+    // Schema markup that names different people is not high confidence either.
+    const s = extractOwner([page('https://f2.example/', '', ld({ '@type': 'LocalBusiness', founder: [{ '@type': 'Person', name: 'Dan Reyes' }, { '@type': 'Person', name: 'Lisa Reyes' }] }))]);
+    expect(s).toMatchObject({ name: 'Dan Reyes', attribution: 'site_schema', confidence: 'low', others: ['Lisa Reyes'] });
+  });
+
+  it('does not take staff titles or companies for the owner', () => {
+    const staff = (title: string) => extractOwner([page('https://s.example/team', '', ld({ '@type': 'Person', name: 'Jane Doe', jobTitle: title }))]);
+    for (const t of ['Product Owner', 'Account Owner', 'Vice President', 'President', 'Regional Owner Liaison']) expect(staff(t), t).toBeNull();
+    expect(staff('Owner')).toMatchObject({ name: 'Jane Doe', role: 'owner' });
+    expect(staff('Co-Owner')).toMatchObject({ name: 'Jane Doe', role: 'co-owner' });
+    for (const html of ['<p>Jane Doe, President</p>', '<p>Account Owner: Jane Doe</p>', '<p>Jane Doe, Product Owner</p>', '<p>Jane Doe is the account owner.</p>'])
+      expect(extractOwner([page('https://s.example/about', html)]), html).toBeNull();
+    // A founder marked as a company is not a person.
+    expect(extractOwner([page('https://s.example/', '', ld({ '@type': 'LocalBusiness', founder: { '@type': 'Organization', name: 'Reyes Holdings' } }))])).toBeNull();
+    expect(extractOwner([page('https://s.example/', '', ld({ '@type': 'LocalBusiness', founder: { '@type': ['Organization', 'Corporation'], name: 'Lopez Group' } }))])).toBeNull();
   });
 
   it('uses the Google profile owner only when it is a person, labelled unverified', () => {
@@ -86,7 +101,9 @@ describe('#79 owner name from free sources (fixed rules, never guessed)', () => 
     expect(callable({ status: 'bad', dnc: false, dnc_override_reason: null, kind: 'owner_cell' })).toEqual({ callable: false, blocked_reason: 'bad_number' });
     expect(callable({ status: 'unconfirmed', dnc: true, dnc_override_reason: null, kind: 'owner_cell' })).toEqual({ callable: false, blocked_reason: 'dnc' });
     expect(callable({ status: 'unconfirmed', dnc: true, dnc_override_reason: 'Written permission on file', kind: 'owner_cell' }).callable).toBe(true);
-    expect(callable({ status: 'unconfirmed', dnc: true, dnc_override_reason: null, kind: 'listed' }).callable).toBe(true); // business line on the site
+    // A number listed on the site may still be a personal cell: on the list, it is blocked too.
+    expect(callable({ status: 'unconfirmed', dnc: true, dnc_override_reason: null, kind: 'listed' })).toEqual({ callable: false, blocked_reason: 'dnc' });
+    expect(callable({ status: 'unconfirmed', dnc: false, dnc_override_reason: null, kind: 'listed' }).callable).toBe(true);
   });
 });
 
@@ -211,6 +228,53 @@ describeDb('#79 owner names, owner cells, number status and Do Not Call', () => 
     const listed = (await owner.get(`/api/lie/opportunities/${opp['Desert Fade Barbers']}`)).body.owner_phones.find((p: any) => p.kind === 'listed');
     ok(await manager.post(`/api/lie/opportunities/${opp['Desert Fade Barbers']}/owner-phones/${listed.id}/dnc`, { on: true }));
     expect((await h.db.query(`select action from ops.audit_events where action like 'lie.dnc%' order by occurred_at`)).rows.map((r: any) => r.action)).toEqual(['lie.dnc_import', 'lie.dnc_import', 'lie.dnc_override', 'lie.dnc_mark']);
+  });
+
+  it('blocks a site-listed number on the list, and pasting it as an owner cell keeps the row and its flag', async () => {
+    const o = opp['Desert Fade Barbers'];
+    const before = (await owner.get(`/api/lie/opportunities/${o}`)).body.owner_phones.find((p: any) => p.phone_e164 === '+14805557000');
+    expect(before).toMatchObject({ kind: 'listed', dnc: true, callable: false, blocked_reason: 'dnc' }); // marked by the manager above
+    const blocked = await owner.post(`/api/lie/opportunities/${o}/outcomes`, { idempotencyKey: key(), outcome: 'no_answer', dialedPhone: '+14805557000' });
+    expect(blocked.body.code).toBe('dnc_blocked');
+    // Pasting the same number turns the listed row into an owner cell; it stays on the list.
+    const pasted = ok(await manager.post(`/api/lie/opportunities/${o}/owner-phones`, { phone: '(480) 555-7000' }));
+    expect(pasted).toMatchObject({ id: before.id, dnc: true, fromListed: true });
+    const after = (await h.db.query(`select kind, source, source_url, dnc, dnc_source, added_by is not null as has_adder from ops.lie_owner_phones where id=$1`, [before.id])).rows[0];
+    expect(after).toEqual({ kind: 'owner_cell', source: 'website', source_url: 'https://ow0.example/about', dnc: true, dnc_source: 'manual', has_adder: true });
+    // Pasting it again is a duplicate owner cell.
+    expect((await manager.post(`/api/lie/opportunities/${o}/owner-phones`, { phone: '480-555-7000' })).body.code).toBe('duplicate');
+  });
+
+  it('checks Do Not Call on the number that is stored with the outcome', async () => {
+    const o = opp['Sonoran Shine Detailing'];
+    const dncCell = (await owner.get(`/api/lie/opportunities/${o}`)).body.owner_phones.find((p: any) => p.phone_e164 === '+14805558010');
+    expect(dncCell).toMatchObject({ dnc: true, callable: false });
+    // Only the phone id: the number is looked up, checked and stored.
+    expect((await owner.post(`/api/lie/opportunities/${o}/outcomes`, { idempotencyKey: key(), outcome: 'no_answer', ownerPhoneId: dncCell.id })).body.code).toBe('dnc_blocked');
+    const k = key();
+    ok(await owner.post(`/api/lie/opportunities/${o}/outcomes`, { idempotencyKey: k, outcome: 'no_answer', ownerPhoneId: (await owner.get(`/api/lie/opportunities/${o}`)).body.owner_phones.find((p: any) => p.phone_e164 === '+14805558002').id }));
+    expect((await h.db.query(`select dialed_phone from ops.lie_call_attempts where idempotency_key=$1`, [k])).rows[0].dialed_phone).toBe('+14805558002');
+    // Neither given: the business line is stored, and it is checked too.
+    const k2 = key();
+    ok(await owner.post(`/api/lie/opportunities/${o}/outcomes`, { idempotencyKey: k2, outcome: 'no_answer' }));
+    expect((await h.db.query(`select dialed_phone from ops.lie_call_attempts where idempotency_key=$1`, [k2])).rows[0].dialed_phone).toBe('+14805554001');
+    expect((await owner.post(`/api/lie/opportunities/${o}/outcomes`, { idempotencyKey: key(), outcome: 'no_answer', ownerPhoneId: '00000000-0000-4000-8000-000000000000' })).status).toBe(404);
+  });
+
+  it('replaces or clears a name from an older read of the site, but never a confirmed one', async () => {
+    const b = (await h.db.query(`select id from ops.lie_businesses where name='Sonoran Shine Detailing'`)).rows[0].id;
+    const now = new Date('2026-12-15T00:00:00Z');
+    await h.db.query(`update ops.lie_businesses set owner_contact=$2 where id=$1`, [b, JSON.stringify({ name: 'Old Name', attribution: 'site_schema', confidence: 'high' })]);
+    await saveFoundOwner(h.db, b, { name: 'Dan Reyes', role: 'owner', attribution: 'site_text', source_url: 'https://ow1.example/about', confidence: 'medium', evidence: 'x' }, now);
+    expect((await h.db.query(`select owner_contact->>'name' as n from ops.lie_businesses where id=$1`, [b])).rows[0].n).toBe('Dan Reyes');
+    // The Google profile field never replaces a name the site gave.
+    await saveFoundOwner(h.db, b, { name: 'Pat Other', role: 'Google profile owner, unverified', attribution: 'google_profile', source_url: 'https://maps.google.com/?cid=1', confidence: 'low', evidence: 'x' }, now);
+    expect((await h.db.query(`select owner_contact->>'name' as n from ops.lie_businesses where id=$1`, [b])).rows[0].n).toBe('Dan Reyes');
+    await clearSiteOwner(h.db, b);
+    expect((await h.db.query(`select owner_contact from ops.lie_businesses where id=$1`, [b])).rows[0].owner_contact).toBeNull();
+    await h.db.query(`update ops.lie_businesses set owner_contact=$2 where id=$1`, [b, JSON.stringify({ name: 'Dan Reyes', attribution: 'owner_confirmed' })]);
+    await clearSiteOwner(h.db, b);
+    expect((await h.db.query(`select owner_contact->>'name' as n from ops.lie_businesses where id=$1`, [b])).rows[0].n).toBe('Dan Reyes');
   });
 });
 

@@ -75,7 +75,7 @@ function Lead({ opp, session, sessionId, onAdvance, reloadSession }: { opp: stri
         <h2 className="or-company">{d.header.company}</h2>
         <p className="or-facts">{[d.header.town, county, d.header.state].filter(Boolean).join(', ')} · {label(d.business.industry ?? 'industry unknown')} · score {d.score.value} <span className="or-muted small">({d.score.findings} findings)</span> · their time {d.header.local_time}</p>
         <dl className="or-contact">
-          <div><dt>Owner</dt><dd>{d.owner?.known ? d.owner.label : 'Owner unknown'}</dd></div>
+          <div><dt>Owner</dt><dd>{d.owner?.known ? <>{d.owner.label}{d.owner.sourceLabel || d.owner.confidence ? <span className="or-muted small"> · {[d.owner.sourceLabel, d.owner.confidence ? `${d.owner.confidence} confidence` : null].filter(Boolean).join(' · ')}</span> : null}</> : 'Owner unknown'}</dd></div>
           <div><dt>Business phone</dt><dd>{d.header.phone_display || 'None on file'}</dd></div>
           <div><dt>Verified direct phone</dt><dd>{directPhone ?? (confirmedCell ? `${confirmedCell.phone_display} (${PHONE_STATUS.confirmed.toLowerCase()})` : 'Not verified')}</dd></div>
           <div><dt>Email</dt><dd>{d.interest?.email ?? 'No verified email'}</dd></div>

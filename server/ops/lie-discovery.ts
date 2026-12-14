@@ -1,4 +1,4 @@
-import { extractOwner, extraPhones, ownerFromGoogleProfile, saveFoundOwner, saveFoundPhones } from './lie-owner';
+import { clearSiteOwner, extractOwner, extraPhones, ownerFromGoogleProfile, saveFoundOwner, saveFoundPhones } from './lie-owner';
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import type { Queryable, Tx } from './db';
@@ -512,6 +512,7 @@ async function reviewBusiness(ctx: Ctx, i: { orgId: string; runId: string; busin
   const biz = (await one<{ name: string; phone_e164: string | null }>(ctx.db, `select name, phone_e164 from ops.lie_businesses where id=$1`, [i.businessId]))!;
   const owner = extractOwner(pages, biz.name);
   if (owner) await saveFoundOwner(ctx.db, i.businessId, owner, now);
+  else if (pages.some((p) => p.outcome === 'ok' && p.html)) await clearSiteOwner(ctx.db, i.businessId);
   await saveFoundPhones(ctx.db, i.orgId, i.businessId, extraPhones(pages, [biz.phone_e164, i.listingPhone]));
   const skipped = home.outcome === 'skipped';
   for (const ch of siteChecks(pages)) await recordCheck(ctx.db, i.orgId, i.businessId, i.runId, ch.check_key, ch.state, ch.detail, now);

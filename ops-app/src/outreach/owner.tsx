@@ -45,7 +45,14 @@ export function OwnerPanel({ d, onChanged, dialed, onDial }: { d: any; onChanged
   const [override, setOverride] = useState<{ id: string; reason: string } | null>(null);
   const opp = d.opportunity.id;
   const phones: any[] = d.owner_phones ?? [];
-  const add = () => void a.run(async () => { await post(`/api/lie/opportunities/${opp}/owner-phones`, { phone: cell }); setCell(''); onChanged(); }, 'Saved as unconfirmed. Confirm it after you reach the owner.');
+  const add = () => void a.run(async () => {
+    const r = await post<{ fromListed?: boolean }>(`/api/lie/opportunities/${opp}/owner-phones`, { phone: cell });
+    setCell(''); onChanged();
+    return r;
+  }, (r) => (r?.fromListed ? 'That number was listed on their site; it is now an owner cell, still unconfirmed.' : 'Saved as unconfirmed. Confirm it after you reach the owner.'));
+  const canMark = dial.role === 'owner' || dial.role === 'manager';
+  const mark = (id: string, on: boolean) => void a.run(async () => { await post(`/api/lie/opportunities/${opp}/owner-phones/${id}/dnc`, { on }); if (on && dialed === id) onDial(null); onChanged(); },
+    on ? 'Marked Do Not Call. Calling it is blocked.' : 'Do Not Call mark removed.');
   const status = (id: string, result: string, ok: string) => void a.run(async () => { await post(`/api/lie/opportunities/${opp}/owner-phones/${id}/status`, { result }); if (result !== 'reached_owner' && dialed === id) onDial(null); onChanged(); }, ok);
   const allow = () => override && void a.run(async () => { await post(`/api/lie/opportunities/${opp}/owner-phones/${override.id}/dnc-override`, { reason: override.reason }); setOverride(null); onChanged(); }, 'Allowed. The reason is saved in the audit log.');
   return (
@@ -76,10 +83,12 @@ export function OwnerPanel({ d, onChanged, dialed, onDial }: { d: any; onChanged
                   <button type="button" className="secondary sm" disabled={a.busy} onClick={() => status(p.id, 'reached_owner', 'Confirmed: this number reaches the owner.')}>Reached owner</button>
                   <button type="button" className="secondary sm" disabled={a.busy} onClick={() => status(p.id, 'wrong_person', 'Marked wrong person. It is hidden from calling.')}>Wrong person</button>
                   <button type="button" className="secondary sm" disabled={a.busy} onClick={() => status(p.id, 'disconnected', 'Marked disconnected. It is hidden from calling.')}>Disconnected</button>
+                  {canMark && !p.dnc ? <button type="button" className="link" disabled={a.busy} onClick={() => mark(p.id, true)}>Mark Do Not Call</button> : null}
                 </div>
               ) : p.blocked_reason === 'dnc' ? (
                 <div className="or-phone-actions">
-                  <p className="small" role="note">Personal cell on the Do Not Call list: calling is blocked.</p>
+                  <p className="small" role="note">{p.dnc_source === 'manual' ? 'Marked Do Not Call by your team' : 'On the Do Not Call list'}: calling is blocked.</p>
+                  {canMark && p.dnc_source === 'manual' ? <button type="button" className="link" disabled={a.busy} onClick={() => mark(p.id, false)}>Remove Do Not Call mark</button> : null}
                   {dial.role === 'owner' ? (override && override.id === p.id ? (
                     <div className="or-cellrow">
                       <Field label="Why calling is allowed"><input value={override.reason} onChange={(e) => setOverride({ id: p.id, reason: e.target.value })} placeholder="e.g. written permission on file" /></Field>

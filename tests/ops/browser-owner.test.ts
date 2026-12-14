@@ -119,6 +119,14 @@ const rec = (n: number) => ({
       // The extra number from the About page is listed with its source.
       await panel.getByText('(480) 555-7100').waitFor();
       await panel.getByText('Listed on website').waitFor();
+      // The header names the owner with the source and confidence.
+      await page.locator('.or-contact').getByText(/Business website.* confidence/).waitFor();
+      if (vp.name === 'phone') {
+        // Touch targets in the Owner panel are at least 44px tall on a phone.
+        const heights = await panel.locator('a.button, button').evaluateAll((els: any[]) => els.filter((e) => e.offsetParent && !e.classList.contains('link')).map((e) => [e.textContent.trim(), Math.round(e.getBoundingClientRect().height)]));
+        expect(heights.length).toBeGreaterThan(3);
+        for (const [t, ht] of heights) expect(ht, t).toBeGreaterThanOrEqual(44);
+      }
       if (vp.name === 'desktop') {
         // Paste two cells: one ordinary, one on the imported Do Not Call list.
         await panel.getByLabel('Owner cell').fill('(480) 555-8801');
@@ -127,7 +135,7 @@ const rec = (n: number) => ({
         await panel.getByLabel('Owner cell').fill('480-555-8888');
         await panel.getByRole('button', { name: 'Add number' }).click();
         const dncRow = panel.locator('.or-phones li').filter({ hasText: '(480) 555-8888' });
-        await dncRow.getByText('Personal cell on the Do Not Call list: calling is blocked.').waitFor();
+        await dncRow.getByText('On the Do Not Call list: calling is blocked.').waitFor();
         expect(await dncRow.getByRole('link', { name: 'Call' }).count()).toBe(0);
         // Mark the first cell disconnected from the outcome panel.
         const row = panel.locator('.or-phones li').filter({ hasText: '(480) 555-8801' });

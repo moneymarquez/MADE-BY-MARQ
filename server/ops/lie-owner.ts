@@ -20,7 +20,12 @@ export interface OwnerFound {
 
 const WORD = "[A-Z][a-z]+(?:['’-][A-Z]?[a-z]+)?";
 const NAME = `(${WORD}(?:\\s+(?:[A-Z]\\.|${WORD})){1,2})`;
-const ROLE = '(co-?founder|founder|owner(?:\\s*(?:/|and|&)\\s*operator)?|proprietor|president)';
+// Only roles that mean the person owns the business. "President" is left out:
+// on a small business page it is as often a hired executive.
+const ROLE = '(co-?founder|founder|co-?owner|owner(?:\\s*(?:/|and|&)\\s*operator)?|proprietor)';
+/** Words before a role that make it a staff title, not the owner
+ *  ("Product Owner", "Account Owner", "Vice President"). */
+const STAFF_TITLE = /\b(product|account|project|process|business|content|data|system|systems|service|services|vice|vp|assistant|associate|deputy|regional|area|district|division|branch|sales|marketing|program|club|board|chapter|franchise)\b/i;
 // Words that start capitalised but are not part of a person's name.
 const NOT_NAME = new Set(['our', 'the', 'team', 'family', 'owned', 'operated', 'locally', 'local', 'company', 'llc', 'inc', 'co', 'services', 'service',
   'about', 'meet', 'contact', 'call', 'home', 'welcome', 'veteran', 'woman', 'women', 'black', 'small', 'business', 'licensed', 'insured', 'and', 'by', 'us',
@@ -61,30 +66,47 @@ function jsonLdObjects(html: string): unknown[] {
 
 const personName = (v: unknown): string | null => {
   if (typeof v === 'string') return v.trim() || null;
-  if (v && typeof v === 'object' && typeof (v as { name?: unknown }).name === 'string') return ((v as { name: string }).name).trim() || null;
-  return null;
+  if (!v || typeof v !== 'object') return null;
+  // A founder marked as a company (Organization, LocalBusiness, …) is not a person.
+  const t = (v as { '@type'?: unknown })['@type'];
+  const types = (Array.isArray(t) ? t : t === undefined ? [] : [t]).map((x) => String(x).toLowerCase());
+  if (types.length && !types.includes('person')) return null;
+  return typeof (v as { name?: unknown }).name === 'string' ? ((v as { name: string }).name).trim() || null : null;
 };
 
-/** schema.org Person/Organization markup: `founder`, or a Person (also as
- *  an `employee`) whose jobTitle says owner, founder, proprietor or president. */
-export function ownerFromSchema(page: Page, businessName = ''): OwnerFound | null {
-  if (!page.html) return null;
+/** An owner job title: an owner role with no staff-title word in it. */
+export function ownerTitle(title: string): string | null {
+  const r = new RegExp(`\\b${ROLE}\\b`, 'i').exec(title);
+  return r && !STAFF_TITLE.test(title) ? r[1] : null;
+}
+
+/** schema.org Person/Organization markup: a person `founder`, or a Person
+ *  (also as an `employee`) whose jobTitle is an owner role. Every match on the
+ *  page is returned, so the caller can see when the markup names different people. */
+export function ownersFromSchema(page: Page, businessName = ''): OwnerFound[] {
+  if (!page.html) return [];
   const url = page.finalUrl ?? page.url;
+  const found: OwnerFound[] = [];
+  const add = (f: OwnerFound) => { if (!found.some((x) => x.name === f.name)) found.push(f); };
   for (const o of jsonLdObjects(page.html) as Array<Record<string, unknown>>) {
     const founders = Array.isArray(o.founder) ? o.founder : o.founder ? [o.founder] : [];
     for (const f of founders) {
       const n = personName(f);
-      if (n && plausibleName(n, businessName)) return { name: n, role: 'founder', attribution: 'site_schema', source_url: url, confidence: 'high', evidence: 'schema.org founder' };
+      if (n && plausibleName(n, businessName)) add({ name: n, role: 'founder', attribution: 'site_schema', source_url: url, confidence: 'high', evidence: 'schema.org founder' });
     }
-    const type = String(o['@type'] ?? '').toLowerCase();
+    const types = (Array.isArray(o['@type']) ? o['@type'] : [o['@type']]).map((x) => String(x ?? '').toLowerCase());
     const title = typeof o.jobTitle === 'string' ? o.jobTitle : '';
-    const r = new RegExp(`\\b${ROLE}\\b`, 'i').exec(title);
-    if (type === 'person' && r) {
+    const role = ownerTitle(title);
+    if (types.includes('person') && role) {
       const n = personName(o);
-      if (n && plausibleName(n, businessName)) return { name: n, role: cleanRole(r[1]), attribution: 'site_schema', source_url: url, confidence: 'high', evidence: `schema.org Person, jobTitle "${title.slice(0, 60)}"` };
+      if (n && plausibleName(n, businessName)) add({ name: n, role: cleanRole(role), attribution: 'site_schema', source_url: url, confidence: 'high', evidence: `schema.org Person, jobTitle "${title.slice(0, 60)}"` });
     }
   }
-  return null;
+  return found;
+}
+/** The first owner the page's markup names, or null. */
+export function ownerFromSchema(page: Page, businessName = ''): OwnerFound | null {
+  return ownersFromSchema(page, businessName)[0] ?? null;
 }
 
 /** Plain-text rules on visible page text ("owned and operated by …",
@@ -110,6 +132,10 @@ export function ownerFromText(page: Page, businessName = ''): Array<OwnerFound> 
       const role = typeof rule.role === 'number' ? cleanRole(m[rule.role]) : rule.role;
       if (found.some((f) => f.name === name)) continue;
       const at = m.index ?? 0;
+      // "Account Owner: …" is a staff title. (After a name, the rules need the
+      // role right after the comma, so "Jane Doe, Product Owner" never matches.)
+      const before = text.slice(Math.max(0, at - 30), at).split(/\s+/).filter(Boolean).pop() ?? '';
+      if (rule.role === 1 && STAFF_TITLE.test(before)) continue;
       found.push({ name, role, attribution: 'site_text', source_url: url, confidence: 'medium', evidence: `“${text.slice(Math.max(0, at - 20), at + m[0].length + 20).trim()}”`.slice(0, 200) });
     }
   }
@@ -118,7 +144,7 @@ export function ownerFromText(page: Page, businessName = ''): Array<OwnerFound> 
 
 /** ROLE with a case-insensitive first letter, so NAME can stay case-sensitive. */
 function caseless(re: string) {
-  return re.replace(/\b(co|founder|owner|operator|proprietor|president|and)\b/g, (w) => `[${w[0].toUpperCase()}${w[0]}]${w.slice(1)}`);
+  return re.replace(/\b(co|founder|owner|operator|proprietor|and)\b/g, (w) => `[${w[0].toUpperCase()}${w[0]}]${w.slice(1)}`);
 }
 
 /** The owner a business's own pages name, or null. Schema markup first, then
@@ -126,11 +152,12 @@ function caseless(re: string) {
  *  others are listed: the caller sees all of them, nothing is picked silently. */
 export function extractOwner(pages: Page[], businessName = ''): OwnerFound | null {
   const ok = pages.filter((p) => p.outcome === 'ok' && p.html);
-  for (const p of ok) { const s = ownerFromSchema(p, businessName); if (s) return s; }
-  const all = ok.flatMap((p) => ownerFromText(p, businessName));
-  if (!all.length) return null;
-  const names = [...new Set(all.map((f) => f.name))];
-  return names.length === 1 ? all[0] : { ...all[0], confidence: 'low', others: names.slice(1, 4) };
+  const pick = (all: OwnerFound[]) => {
+    if (!all.length) return null;
+    const names = [...new Set(all.map((f) => f.name))];
+    return names.length === 1 ? all[0] : { ...all[0], confidence: 'low' as const, others: names.slice(1, 4) };
+  };
+  return pick(ok.flatMap((p) => ownersFromSchema(p, businessName))) ?? pick(ok.flatMap((p) => ownerFromText(p, businessName)));
 }
 
 /** The Google profile "owner" field (maps scraper). Often just the business
@@ -173,16 +200,26 @@ export function truePeopleSearchUrl(name: string, city: string | null, state: st
 
 // ── Saving what research found ──────────────────────────────────────────
 /** Stores the found owner unless a person entered or confirmed one, or a
- *  stronger source already named someone (schema > page text > Google profile). */
+ *  stronger source already named someone (schema > page text > Google profile).
+ *  A new read of the site always replaces an older read of it. */
 export async function saveFoundOwner(q: Queryable, businessId: string, f: OwnerFound, now: Date) {
   await q.query(
     `update ops.lie_businesses set owner_contact=$2, updated_at=now()
       where id=$1 and (owner_contact is null
         or (owner_contact->>'attribution' not in ('published', 'owner_confirmed', 'manual')
-            and (case owner_contact->>'attribution' when 'site_schema' then 3 when 'site_text' then 2 when 'google_profile' then 1 else 0 end) <= $3))`,
+            and ((case owner_contact->>'attribution' when 'site_schema' then 3 when 'site_text' then 2 when 'google_profile' then 1 else 0 end) <= $3
+                 -- a fresh read of the site replaces what an older read of it found
+                 or ($3 >= 2 and owner_contact->>'attribution' in ('site_schema', 'site_text')))))`,
     [businessId, JSON.stringify({ ...f, found_at: now.toISOString() }), OWNER_RANK[f.attribution]]);
 }
 const OWNER_RANK: Record<OwnerAttribution, number> = { site_schema: 3, site_text: 2, google_profile: 1 };
+
+/** The site was read again and no longer names anyone: a name that came
+ *  from the site is cleared, so a stale name is not shown. Names a person
+ *  entered or confirmed, and the Google profile field, stay. */
+export async function clearSiteOwner(q: Queryable, businessId: string) {
+  await q.query(`update ops.lie_businesses set owner_contact=null, updated_at=now() where id=$1 and owner_contact->>'attribution' in ('site_schema', 'site_text')`, [businessId]);
+}
 
 export async function saveFoundPhones(q: Queryable, orgId: string, businessId: string, list: ReturnType<typeof extraPhones>) {
   for (const p of list) {
@@ -204,7 +241,9 @@ export interface OwnerPhone {
 
 export function callable(p: { status: string; dnc: boolean; dnc_override_reason: string | null; kind: string }): { callable: boolean; blocked_reason: string | null } {
   if (p.status === 'bad') return { callable: false, blocked_reason: 'bad_number' };
-  if (p.dnc && p.kind === 'owner_cell' && !p.dnc_override_reason) return { callable: false, blocked_reason: 'dnc' };
+  // Any number on the list is blocked, whether pasted or found on the site:
+  // a number the business lists may still be a personal cell.
+  if (p.dnc && !p.dnc_override_reason) return { callable: false, blocked_reason: 'dnc' };
   return { callable: true, blocked_reason: null };
 }
 
@@ -232,13 +271,20 @@ export async function addOwnerCell(ctx: Ctx, opportunityId: string, i: { phone: 
   return tx(ctx.db, async (c) => {
     const businessId = await businessOf(c, m.organizationId, opportunityId);
     const dnc = Boolean(await one(c, `select 1 from ops.lie_dnc_numbers where organization_id=$1 and phone_e164=$2`, [m.organizationId, phone]));
-    const row = await one<{ id: string }>(c,
-      `insert into ops.lie_owner_phones (organization_id, business_id, phone_e164, kind, source, label, dnc, dnc_source, added_by)
-       values ($1,$2,$3,'owner_cell','manual',$4,$5,$6,$7) on conflict (organization_id, business_id, phone_e164) do nothing returning id`,
+    // A number already found on the site becomes an owner cell (it keeps its
+    // source link and any Do Not Call mark); an owner cell twice is refused.
+    const row = await one<{ id: string; inserted: boolean; dnc: boolean }>(c,
+      `insert into ops.lie_owner_phones as p (organization_id, business_id, phone_e164, kind, source, label, dnc, dnc_source, added_by)
+       values ($1,$2,$3,'owner_cell','manual',$4,$5,$6,$7)
+       on conflict (organization_id, business_id, phone_e164) do update
+         set kind='owner_cell', label=excluded.label, added_by=coalesce(p.added_by, excluded.added_by),
+             dnc = p.dnc or excluded.dnc, dnc_source = coalesce(p.dnc_source, excluded.dnc_source), updated_at=now()
+         where p.kind='listed'
+       returning id, (xmax = 0) as inserted, dnc`,
       [m.organizationId, businessId, phone, i.note?.trim().slice(0, 120) || 'Owner cell (manual lookup)', dnc, dnc ? 'registry' : null, m.id]);
-    if (!row) throw conflict('duplicate', 'That number is already on this lead.');
-    await audit(c, ctx, { action: 'lie.owner_phone_add', subjectType: 'lie_business', subjectId: businessId, outcome: 'succeeded', metadata: { owner_phone_id: row.id, dnc } });
-    return { id: row.id, dnc };
+    if (!row) throw conflict('duplicate', 'That number is already on this lead as an owner cell.');
+    await audit(c, ctx, { action: 'lie.owner_phone_add', subjectType: 'lie_business', subjectId: businessId, outcome: 'succeeded', metadata: { owner_phone_id: row.id, dnc: row.dnc, from_listed: !row.inserted } });
+    return { id: row.id, dnc: row.dnc, fromListed: !row.inserted };
   });
 }
 
@@ -296,7 +342,7 @@ export async function assertDialable(q: Queryable, orgId: string, businessId: st
   if (phoneId && !rows.some((r) => r.id === phoneId)) throw notFound('owner phone');
   for (const r of rows) {
     const c = callable(r);
-    if (c.blocked_reason === 'dnc') throw conflict('dnc_blocked', 'This personal cell is on the Do Not Call list. Only the owner can allow it, with a reason.');
+    if (c.blocked_reason === 'dnc') throw conflict('dnc_blocked', 'This number is on the Do Not Call list. Only the owner can allow it, with a reason.');
     if (c.blocked_reason === 'bad_number') throw conflict('number_bad', 'This number was marked wrong or disconnected. Use another number.');
   }
 }
