@@ -1,6 +1,6 @@
 # Made by Marq
 
-The marketing and client-intake site for **Made by Marq** — Cristopher Marquez's marketing and business-scaling agency for local businesses in Sandy, Utah.
+The marketing and client-intake site for **Made by Marq** — Cristopher Marquez's marketing and business-scaling agency for local businesses.
 
 Completely standalone: its own repo, its own Supabase project, its own deployment, its own secrets. It shares no code, no database, and no deployment with any other project.
 

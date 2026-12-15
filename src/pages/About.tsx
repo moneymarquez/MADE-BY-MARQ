@@ -1,5 +1,4 @@
 import { CtaButton } from '../components/Chrome';
-import { LOCATION } from '../config';
 
 export default function About() {
   return (
@@ -41,7 +40,7 @@ export default function About() {
           <div>
             <h2>Cristopher Marquez</h2>
             <p className="lede" style={{ marginTop: 0 }}>
-              I’m the founder of Made by Marq, based in {LOCATION}. I work with owners directly: no account team, no
+              I’m the founder of Made by Marq. I work with owners directly: no account team, no
               handoff after the sale.
             </p>
             <p className="muted">

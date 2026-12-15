@@ -1,5 +1,5 @@
 import { CtaButton } from '../components/Chrome';
-import { CONTACT_EMAIL, CONTACT_PHONE, LOCATION } from '../config';
+import { CONTACT_EMAIL, CONTACT_PHONE } from '../config';
 
 const cardLabel = { marginBottom: 8, fontSize: 12 } as const;
 const cardValue = {
@@ -43,12 +43,6 @@ export default function Contact() {
               <div style={cardValue}>{CONTACT_PHONE}</div>
             </a>
           )}
-          <div className="card">
-            <div className="eyebrow" style={cardLabel}>
-              Based in
-            </div>
-            <div style={cardValue}>{LOCATION}</div>
-          </div>
         </div>
 
         <CtaButton href="#/audit">Start a project</CtaButton>

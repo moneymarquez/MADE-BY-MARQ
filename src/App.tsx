@@ -12,6 +12,8 @@ import Audit from './pages/Audit';
 import Results from './pages/Results';
 import PartnerLogin from './pages/PartnerLogin';
 import Quiz from './pages/Quiz';
+import Launch from './pages/Launch';
+import Learn, { LearnArticle } from './pages/Learn';
 
 // Lazy so Stripe.js and the payment page stay out of the marketing bundle.
 const Pay = lazy(() => import('./pages/Pay'));
@@ -26,6 +28,8 @@ const ROUTES: Record<string, () => React.JSX.Element | null> = {
   '/contact': Contact,
   '/audit': Audit,
   '/quiz': Quiz,
+  '/launch': Launch,
+  '/learn': Learn,
   '/results': Results,
   '/partner-login': PartnerLogin,
 };
@@ -37,8 +41,10 @@ export default function App() {
   useEffect(() => applyMeta(route), [route]);
 
   const isPay = route === '/pay' || route.startsWith('/pay/');
+  // Articles live at #/learn/<slug>; Learn stays current in the nav.
+  const learnSlug = route.startsWith('/learn/') ? safeDecode(route.slice('/learn/'.length)) : null;
   const Page = ROUTES[route] ?? Home;
-  const isHome = !isPay && Page === Home;
+  const isHome = !isPay && learnSlug === null && Page === Home;
 
   return (
     // container-type keeps the audit and results pages' `cqw` type scale
@@ -58,7 +64,7 @@ export default function App() {
       </a>
       {/* Home renders its own header inside the hero, as the approved
           reference draws it. Every other page gets it here. */}
-      {!isHome && <Header route={route} />}
+      {!isHome && <Header route={learnSlug !== null ? '/learn' : route} />}
       <div id="main" tabIndex={-1} style={{ flex: 1, outline: 'none' }}>
         {isPay ? (
           <Suspense fallback={<main className="page" />}>
@@ -66,6 +72,8 @@ export default function App() {
                 starts fresh instead of reusing the previous link's state. */}
             <Pay key={route} route={route} />
           </Suspense>
+        ) : learnSlug !== null ? (
+          <LearnArticle slug={learnSlug} />
         ) : (
           <Page />
         )}
@@ -80,4 +88,12 @@ export default function App() {
 function skipToMain(e: React.MouseEvent) {
   e.preventDefault();
   document.getElementById('main')?.focus();
+}
+
+function safeDecode(s: string): string {
+  try {
+    return decodeURIComponent(s);
+  } catch {
+    return s;
+  }
 }
