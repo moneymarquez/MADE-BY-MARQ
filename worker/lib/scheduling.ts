@@ -7,7 +7,7 @@
 // instants, drops anything already booked or in the past, and hands the
 // site a ready-to-render shape.
 //
-// Timezone matters more than it looks. Sandy, Utah is America/Denver,
+// Timezone matters more than it looks. The studio is on America/Denver,
 // which observes DST. Storing the rules as `time` and resolving them
 // per-date — rather than baking in a fixed UTC offset — is what keeps a
 // 9:00 AM slot at 9:00 AM on both sides of a DST boundary.

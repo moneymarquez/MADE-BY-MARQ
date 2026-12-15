@@ -5,6 +5,8 @@
 // Rule: no prices, starting prices, installment amounts or price
 // placeholders anywhere in here. The offers are inquiry-led.
 
+import { findArticle } from './learn';
+
 export interface PageMeta {
   title: string;
   description: string;
@@ -15,7 +17,7 @@ export interface PageMeta {
 const HOME: PageMeta = {
   title: 'Made by Marq — Good design. Better business.',
   description:
-    'Websites, marketing, and automation for businesses ready to grow. An independent web design and business growth studio in Sandy, Utah.',
+    'Websites, marketing, and automation for businesses ready to grow. An independent web design and business growth studio.',
 };
 
 export const PAGE_META: Record<string, PageMeta> = {
@@ -38,7 +40,7 @@ export const PAGE_META: Record<string, PageMeta> = {
   '/about': {
     title: 'About — Made by Marq',
     description:
-      'Made by Marq is Cristopher Marquez, an independent designer and builder in Sandy, Utah, working directly with each client from inquiry to launch.',
+      'Made by Marq is Cristopher Marquez, an independent designer and builder, working directly with each client from inquiry to launch.',
   },
   '/contact': {
     title: 'Contact — Made by Marq',
@@ -47,6 +49,14 @@ export const PAGE_META: Record<string, PageMeta> = {
   '/audit': {
     title: 'Start a project — Made by Marq',
     description: 'Tell me about your business in a short questionnaire. Your answers save as you go.',
+  },
+  '/learn': {
+    title: 'The Dispatch — Made by Marq',
+    description: 'Notes on web design, local search and automation for businesses that want to grow: short news briefs and plain-English field notes.',
+  },
+  '/launch': {
+    title: 'Launch your idea — Made by Marq',
+    description: 'Have an idea or a product? Answer 8 quick questions and get a basic website mockup and game plan, walked through on a quick call.',
   },
   '/quiz': {
     title: 'Find your bottleneck — Made by Marq',
@@ -74,5 +84,9 @@ export const PAY_META: PageMeta = {
 
 export function metaFor(route: string): PageMeta {
   if (route === '/pay' || route.startsWith('/pay/')) return PAY_META;
+  if (route.startsWith('/learn/')) {
+    const a = findArticle(route.slice('/learn/'.length).replace(/\/+$/, ''));
+    if (a) return { title: a.title + ' — Made by Marq', description: a.deck };
+  }
   return PAGE_META[route] ?? HOME;
 }

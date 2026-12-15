@@ -39,7 +39,10 @@ export const CASE_STUDIES: CaseStudy[] = [
  *  (agreements, receipts, the payment page). */
 export const SITE_NAME = 'Made by Marq';
 
-export const LOCATION = 'Sandy, Utah';
+/** The studio's Instagram profile URL (https://www.instagram.com/<handle>/).
+ *  Empty until the owner confirms the handle; the footer then shows
+ *  "Instagram · Soon" instead of linking anywhere. */
+export const INSTAGRAM_URL: string = '';
 
 /** The featured project on Home and Work. Canyon Supply is a fictional
  *  brand, so it is always labelled as a concept, never as client work. Swap

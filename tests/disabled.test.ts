@@ -6,7 +6,7 @@ import type { AddressInfo } from 'node:net';
 import type { Server } from 'node:http';
 import { createApp, silentLogger } from '../server/app';
 import { loadConfig } from '../server/config';
-import { DISABLED_MESSAGE } from '../server/disabled';
+import { DISABLED_MESSAGE, SIGNUP_DISABLED } from '../server/disabled';
 import { blockOutboundFetch, OutboundBlockedError } from '../server/outbound';
 import { QUESTIONS } from '../worker/lib/questions';
 import { installFakeBackends, SAMPLE_ANSWERS, SAMPLE_CONTACT, type FakeBackends } from './helpers';
@@ -88,6 +88,17 @@ describe('backend disabled (no credentials)', () => {
       expect(res.headers.get('retry-after')).toBe('3600');
       expect(await res.json()).toEqual({ error: DISABLED_MESSAGE, code: 'backend_disabled' });
     }
+    expect(fake.calls).toHaveLength(0);
+  });
+
+  it('refuses the launch questionnaire and newsletter with their own 503, so the pages fall back to email (#78)', async () => {
+    for (const path of ['/api/launch', '/api/newsletter'] as const) {
+      const res = await post(path, { email: 'visitor@example.com' });
+      expect(res.status, path).toBe(503);
+      expect(res.headers.get('retry-after')).toBe('3600');
+      expect(await res.json()).toEqual({ error: SIGNUP_DISABLED[path], code: 'backend_disabled' });
+    }
+    expect((await fetch(`${base}/api/launch`)).status).toBe(404);
     expect(fake.calls).toHaveLength(0);
   });
 

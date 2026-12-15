@@ -84,6 +84,8 @@ export function installFakeBackends(): FakeBackends {
       leads: [],
       audits: [],
       audit_sessions: [],
+      launch_submissions: [],
+      newsletter_signups: [],
     },
     emails: [],
     supabaseDown: false,
@@ -130,6 +132,13 @@ export function installFakeBackends(): FakeBackends {
         const row: Row = { id: randomUUID(), created_at: new Date().toISOString(), ...(body as object) };
         if (table === 'audit_sessions') row.session_token = randomUUID();
         if (table === 'bookings' && rows.some((b) => b.scheduled_at === row.scheduled_at && b.status === 'booked')) {
+          return jsonResponse({ code: '23505' }, 409);
+        }
+        // PostgREST upsert: ?on_conflict=col with Prefer resolution=ignore-duplicates
+        // inserts nothing (and returns []) when the key already exists.
+        const conflict = url.searchParams.get('on_conflict');
+        if (conflict && rows.some((r) => r[conflict] === row[conflict])) {
+          if (headers.prefer?.includes('resolution=ignore-duplicates')) return jsonResponse([], 201);
           return jsonResponse({ code: '23505' }, 409);
         }
         rows.push(row);

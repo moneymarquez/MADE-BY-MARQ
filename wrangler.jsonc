@@ -19,7 +19,7 @@
   "vars": {
     // IANA zone the booking slots are expressed in. Must be a zone NAME,
     // not a fixed offset — booking_availability stores local wall-clock
-    // times and Sandy, UT observes DST.
+    // times and the studio's time zone observes DST.
     "BOOKING_TIMEZONE": "America/Denver"
   }
 

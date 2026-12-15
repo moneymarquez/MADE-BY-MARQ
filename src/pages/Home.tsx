@@ -10,12 +10,13 @@ import { OFFERS } from '../offers';
 // same markup reflows into a stacked layout. Styles: `.ref` in index.css.
 
 const HERO_ALT =
-  'Concept artwork: a laptop and a phone on a sunlit gold ledge, both showing the same Canyon Supply outdoor-goods storefront — the homepage on the laptop and its mobile layout on the phone.';
+  'A laptop and a phone on a sunlit gold ledge, both showing the Canyon Supply storefront concept: the headline “Gear for farther days.”, a backpack, cap and bottle on red rock, and a New this season shelf, with the same layout reflowed for the phone.';
 
-/** Primary navigation as the reference shows it: Work, Services, About. */
+/** Primary navigation: the reference's Work, Services, About, plus Learn. */
 const HOME_NAV: [href: string, label: string][] = [
   ['/work', 'Work'],
   ['/services', 'Services'],
+  ['/learn', 'Learn'],
   ['/about', 'About'],
 ];
 
@@ -27,7 +28,7 @@ export default function Home() {
           <img
             className="ref-hero__art"
             src="/work/hero-scene-1680.webp"
-            srcSet="/work/hero-scene-760.webp 760w, /work/hero-scene-1100.webp 1100w, /work/hero-scene-1680.webp 1680w"
+            srcSet="/work/hero-scene-760.webp 760w, /work/hero-scene-1100.webp 1100w, /work/hero-scene-1680.webp 1680w, /work/hero-scene-2400.webp 2400w"
             sizes="(min-width: 900px) 82vw, 100vw"
             width={1685}
             height={1261}
@@ -115,15 +116,7 @@ export default function Home() {
           </div>
         </div>
       </section>
-
-      <section className="ref-closer" aria-labelledby="closer-title">
-        <div className="ref-frame ref-closer__frame">
-          <h2 id="closer-title">Tell me what you’re building.</h2>
-          <a href="#/audit" className="ref-closer__btn">
-            Start a project
-          </a>
-        </div>
-      </section>
+      {/* The closing call to action now lives in the site footer. */}
     </main>
   );
 }
