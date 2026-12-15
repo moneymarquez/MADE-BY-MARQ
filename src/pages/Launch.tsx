@@ -1,5 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import { CONTACT_EMAIL } from '../config';
+import { CHOICES, OPEN } from '../launchQuestions';
+import { newSubmissionId, sendSignup } from '../signupApi';
 import './Launch.css';
 
 // Idea to Launch questionnaire: for people with an idea or a product and no
@@ -7,73 +9,25 @@ import './Launch.css';
 // their own words, four multiple choice to scope a basic mockup and game
 // plan, then contact details for the call.
 //
-// PREVIEW: there is no API endpoint for these answers yet. On submit the
-// answers are kept on this device and the visitor gets an email fallback
-// with everything filled in. Wire submitLaunch() to a real endpoint (for
-// example POST /api/launch, saved like audits) before this ships.
-
-type Choice = { id: string; label: string; hint?: string };
-
-const OPEN = [
-  { id: 'idea', q: 'What’s the idea or product?', help: 'Explain it in plain words, even if it’s rough.', rows: 4 },
-  { id: 'buyer', q: 'Who would buy this, and what does it do for them?', help: 'The problem it solves or the want it meets.', rows: 3 },
-  { id: 'look', q: 'What makes your version different?', help: 'Or name brands and sites you love the look of. It helps me design your mockup.', rows: 3 },
-] as const;
-
-const CHOICES: { id: string; q: string; options: Choice[] }[] = [
-  {
-    id: 'selling',
-    q: 'What are you selling?',
-    options: [
-      { id: 'physical', label: 'A physical product' },
-      { id: 'local', label: 'A local service' },
-      { id: 'digital', label: 'A digital product or course' },
-      { id: 'booking', label: 'A booking-based service' },
-      { id: 'unsure', label: 'Still figuring it out' },
-    ],
-  },
-  {
-    id: 'stage',
-    q: 'Where are you right now?',
-    options: [
-      { id: 'idea', label: 'Just an idea in my head' },
-      { id: 'no-brand', label: 'I have a product or skill, no brand or site yet' },
-      { id: 'some-sales', label: 'Already making a few sales on social or word of mouth' },
-    ],
-  },
-  {
-    id: 'firstSale',
-    q: 'How should customers buy or book first?',
-    options: [
-      { id: 'store', label: 'Online storefront' },
-      { id: 'call', label: 'Book a call or appointment' },
-      { id: 'quote', label: 'Request a quote' },
-      { id: 'waitlist', label: 'Waitlist or pre-order' },
-    ],
-  },
-  {
-    id: 'timeline',
-    q: 'When do you want to launch?',
-    options: [
-      { id: 'asap', label: 'As soon as possible', hint: 'Next 2–4 weeks' },
-      { id: 'quarter', label: 'In 1–3 months' },
-      { id: 'exploring', label: 'Just exploring what’s possible' },
-    ],
-  },
-];
+// On submit the answers are kept on this device first, then sent to
+// POST /api/launch (saved in Supabase, Cristopher is emailed). If the
+// backend is off or unreachable, the visitor gets an email fallback with
+// everything filled in, so nothing is lost.
 
 const TOTAL = OPEN.length + CHOICES.length + 1;
 const STORE_KEY = 'mbm-launch-answers';
 
 type Answers = Record<string, string>;
 
-function submitLaunch(a: Answers) {
+function saveOnDevice(a: Answers) {
   try {
     localStorage.setItem(STORE_KEY, JSON.stringify({ ...a, at: new Date().toISOString() }));
   } catch {
-    /* storage can be unavailable; the email fallback still works */
+    /* storage can be unavailable; the send and the email fallback still work */
   }
 }
+
+const CONTACT_KEYS = ['name', 'email', 'phone'] as const;
 
 function asEmail(a: Answers) {
   const label = (qid: string) => CHOICES.find((c) => c.id === qid)?.options.find((o) => o.id === a[qid])?.label ?? '';
@@ -90,13 +44,17 @@ function asEmail(a: Answers) {
 export default function Launch() {
   const [a, setA] = useState<Answers>({});
   const [errors, setErrors] = useState<string[]>([]);
-  const [sent, setSent] = useState(false);
+  const [sent, setSent] = useState<'no' | 'sending' | 'sent' | 'fallback'>('no');
+  const [sendError, setSendError] = useState('');
+  const [submissionId] = useState(newSubmissionId);
+  const [website, setWebsite] = useState('');
   const set = (k: string, v: string) => setA((prev) => ({ ...prev, [k]: v }));
 
   const answered = [...OPEN.map((o) => o.id), ...CHOICES.map((c) => c.id)].filter((k) => (a[k] ?? '').trim()).length + (a.name && a.email ? 1 : 0);
 
-  function submit(e: FormEvent) {
+  async function submit(e: FormEvent) {
     e.preventDefault();
+    if (sent === 'sending') return;
     const missing = [
       ...OPEN.filter((o) => !(a[o.id] ?? '').trim()).map((o) => o.id),
       ...CHOICES.filter((c) => !a[c.id]).map((c) => c.id),
@@ -108,20 +66,52 @@ export default function Launch() {
       document.getElementById('q-' + missing[0])?.scrollIntoView({ behavior: 'smooth', block: 'center' });
       return;
     }
-    submitLaunch(a);
-    setSent(true);
-    window.scrollTo({ top: 0 });
+    saveOnDevice(a);
+    setSendError('');
+    setSent('sending');
+    const answers = Object.fromEntries([...OPEN.map((o) => o.id), ...CHOICES.map((c) => c.id)].map((k) => [k, a[k] ?? '']));
+    const r = await sendSignup('/api/launch', { submissionId, answers, name: a.name, email: a.email, phone: a.phone, website });
+    if (r.ok) {
+      setSent('sent');
+      window.scrollTo({ top: 0 });
+    } else if (r.kind === 'invalid') {
+      // The server refused one answer: mark it, like a missing one.
+      setSent('no');
+      const field = r.field && [...OPEN.map((o) => o.id), ...CHOICES.map((c) => c.id), ...CONTACT_KEYS].includes(r.field) ? r.field : null;
+      setErrors(field ? [field] : []);
+      setSendError(r.error);
+      if (field) document.getElementById('q-' + field)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    } else {
+      setSendError(r.error);
+      setSent('fallback');
+      window.scrollTo({ top: 0 });
+    }
   }
 
-  if (sent) {
+  if (sent === 'sent') {
     return (
       <main className="page launch">
         <div className="wrap launch__wrap">
           <p className="eyebrow">Idea to launch</p>
           <h1>Got it, {a.name?.split(' ')[0]}.</h1>
-          <p className="lede">
-            Your answers are saved on this device. To make sure they reach me, send them by email with one tap. I’ll put
-            together a basic mockup and game plan, then call you at {a.phone} to walk you through it.
+          <p className="lede" role="status">
+            Your answers reached me. I’ll put together a basic mockup and game plan, then call you at {a.phone} to walk you
+            through it.
+          </p>
+        </div>
+      </main>
+    );
+  }
+
+  if (sent === 'fallback') {
+    return (
+      <main className="page launch">
+        <div className="wrap launch__wrap">
+          <p className="eyebrow">Idea to launch</p>
+          <h1>Almost there, {a.name?.split(' ')[0]}.</h1>
+          <p className="lede" role="status">
+            Your answers are saved on this device, but they couldn’t be sent online just now. Send them by email with one
+            tap and I’ll put together a basic mockup and game plan, then call you at {a.phone} to walk you through it.
           </p>
           <a className="launch-btn" href={asEmail(a)}>Send my answers</a>
         </div>
@@ -216,11 +206,23 @@ export default function Launch() {
             </div>
           </fieldset>
 
-          {errors.length > 0 && <p className="launch-error" role="alert">A few answers are missing. They’re marked above.</p>}
+          {/* Hidden from people; bots fill it in. */}
+          <div className="launch-hp" aria-hidden="true">
+            <label>
+              Website
+              <input type="text" name="website" tabIndex={-1} autoComplete="off" value={website} onChange={(e) => setWebsite(e.target.value)} />
+            </label>
+          </div>
+
+          {sendError ? (
+            <p className="launch-error" role="alert">{sendError}</p>
+          ) : errors.length > 0 ? (
+            <p className="launch-error" role="alert">A few answers are missing. They’re marked above.</p>
+          ) : null}
 
           <div className="launch-submit">
-            <button type="submit" className="launch-btn">
-              Send my idea
+            <button type="submit" className="launch-btn" disabled={sent === 'sending'} aria-busy={sent === 'sending' || undefined}>
+              {sent === 'sending' ? 'Sending…' : 'Send my idea'}
               <svg viewBox="0 0 28 18" fill="none" aria-hidden="true"><path d="M1 9h25M18 1.5L26 9l-8 7.5" stroke="currentColor" strokeWidth="2.2" /></svg>
             </button>
             <p>Already running a business? <a href="#/quiz">Find your bottleneck instead</a>.</p>

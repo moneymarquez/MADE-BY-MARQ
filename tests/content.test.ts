@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { PAGE_META } from '../src/seo';
 import { OFFERS } from '../src/offers';
-import { SHOW_PROOF } from '../src/config';
+import { INSTAGRAM_URL, SHOW_PROOF } from '../src/config';
 
 // Guards for the public site's content rules. The offers are inquiry-led, so
 // no page, metadata or structured data may carry a price, starting price,
@@ -75,13 +75,33 @@ describe('public content', () => {
   it('keeps the reference text on the home page', () => {
     const home = readFileSync(join(root, 'src/pages/Home.tsx'), 'utf8');
     expect(home).toContain('Websites, marketing, and automation for businesses ready to grow.');
-    expect(home).toContain('Start a project');
     expect(home).toContain('View the work');
     expect(home).toContain('Featured work');
     expect(home).toContain('Ways to work together');
-    expect(home).toContain('Tell me what you’re building.');
-    // Reference navigation: Work, Services, About.
-    expect(home).toMatch(/\['\/work', 'Work'\],\s*\['\/services', 'Services'\],\s*\['\/about', 'About'\],\s*\]/);
+    // The old closing section moved to the footer (#78).
+    expect(home).not.toContain('Tell me what you’re building.');
+    // Home navigation: Work, Services, Learn, About.
+    expect(home).toMatch(/\['\/work', 'Work'\],\s*\['\/services', 'Services'\],\s*\['\/learn', 'Learn'\],\s*\['\/about', 'About'\],\s*\]/);
+  });
+
+  it('closes every page with the footer call to action and a real Learn link', () => {
+    const chrome = readFileSync(join(root, 'src/components/Chrome.tsx'), 'utf8');
+    expect(chrome).toContain('Turn your idea into a sellable reality.');
+    expect(chrome).toMatch(/href="#\/launch"[\s\S]{0,200}Launch my idea/);
+    expect(chrome).toContain('Find your bottleneck');
+    expect(chrome).toContain('<a href="#/learn">Learn</a>');
+    // Site navigation includes Learn.
+    expect(chrome).toMatch(/\['\/services', 'Services'\],\s*\['\/learn', 'Learn'\],/);
+    for (const route of ['/launch', '/learn']) expect(PAGE_META[route], route).toBeDefined();
+  });
+
+  it('leaves Instagram as "Soon" until the handle is given (#78)', () => {
+    expect(INSTAGRAM_URL).toBe('');
+  });
+
+  it('never names a home town on the public site (#78)', () => {
+    const sources = [...files(join(root, 'src')), join(root, 'index.html'), ...files(join(root, 'public'))];
+    for (const p of sources) expect(readFileSync(p, 'utf8'), p).not.toMatch(/\bSandy\b/);
   });
 
   it('labels Canyon Supply as a concept, never a client', () => {

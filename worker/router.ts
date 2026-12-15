@@ -1,5 +1,6 @@
 import { auditQuestions, auditAutosave, auditResume, auditSubmit, auditGet } from './handlers/audit';
 import { bookingSlots, bookingConfirm } from './handlers/booking';
+import { launchSubmit, newsletterSignup } from './handlers/signup';
 import { json, type Env } from './lib/supabase';
 
 // The /api/* routing table, shared by both runtimes:
@@ -25,6 +26,8 @@ export async function handleApi(request: Request, env: Env): Promise<Response> {
   if (path === '/api/audit/submit' && method === 'POST') return auditSubmit(request, env);
   if (path === '/api/booking/slots' && method === 'GET') return bookingSlots(env);
   if (path === '/api/booking/confirm' && method === 'POST') return bookingConfirm(request, env);
+  if (path === '/api/launch' && method === 'POST') return launchSubmit(request, env);
+  if (path === '/api/newsletter' && method === 'POST') return newsletterSignup(request, env);
 
   // Matched last so the literal routes above always win. An audit id is
   // a UUID and could never collide with them, but ordering makes that

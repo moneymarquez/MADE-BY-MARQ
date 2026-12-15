@@ -135,6 +135,35 @@ create index if not exists bookings_scheduled_at_idx on bookings(scheduled_at);
 create unique index if not exists bookings_active_slot_idx
   on bookings(scheduled_at) where status in ('booked', 'completed');
 
+-- ── launch_submissions — the #/launch idea questionnaire (#78) ──────────
+-- answers is keyed by the question ids in src/launchQuestions.ts: the three
+-- open answers as text, the four picks as option ids. submission_id is made
+-- by the page per visit, so a retry never saves the same idea twice.
+create table if not exists launch_submissions (
+  id uuid primary key default gen_random_uuid(),
+  submission_id uuid not null unique,
+  answers jsonb not null,
+  contact_name text not null,
+  contact_email text not null,
+  contact_phone text not null,
+  status text not null default 'new'
+    check (status in ('new', 'contacted', 'booked', 'won', 'lost')),
+  created_at timestamptz not null default now()
+);
+alter table launch_submissions enable row level security;
+create index if not exists launch_submissions_created_at_idx on launch_submissions(created_at desc);
+
+-- ── newsletter_signups — The Dispatch list on the Learn page (#78) ──────
+-- One row per address; signing up again changes nothing. Nothing is sent
+-- to these addresses automatically.
+create table if not exists newsletter_signups (
+  id uuid primary key default gen_random_uuid(),
+  email text not null unique,
+  source text not null default 'learn',
+  created_at timestamptz not null default now()
+);
+alter table newsletter_signups enable row level security;
+
 -- ── Seed: weekday availability ──────────────────────────────────────────
 -- Mon-Fri at 9:00, 10:30, 13:00 and 15:30 local, matching the design.
 -- Edit or deactivate rows to change what the site offers.

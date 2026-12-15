@@ -1,4 +1,5 @@
 import { useRef, useState, type FormEvent } from 'react';
+import { sendSignup } from '../signupApi';
 import { ARTICLES, AUTHOR, NEWS, NOTES, TOPIC_LABEL, findArticle, type Article, type Block } from '../learn';
 import { LEARN_IMAGES } from '../learnImages';
 import './Learn.css';
@@ -61,10 +62,24 @@ function Meta({ a }: { a: Article }) {
 
 function Newsletter() {
   const [email, setEmail] = useState('');
-  const [state, setState] = useState<'idle' | 'bad' | 'done'>('idle');
-  const submit = (e: FormEvent) => {
+  const [website, setWebsite] = useState('');
+  const [state, setState] = useState<'idle' | 'bad' | 'sending' | 'done' | 'error'>('idle');
+  const [message, setMessage] = useState('');
+  const submit = async (e: FormEvent) => {
     e.preventDefault();
-    setState(/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email.trim()) ? 'done' : 'bad');
+    if (state === 'sending') return;
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email.trim())) {
+      setState('bad');
+      return;
+    }
+    setState('sending');
+    const r = await sendSignup('/api/newsletter', { email: email.trim(), website });
+    if (r.ok) setState('done');
+    else if (r.kind === 'invalid') setState('bad');
+    else {
+      setMessage(r.error);
+      setState('error');
+    }
   };
   return (
     <section id="subscribe" className="jr-news" aria-labelledby="jr-news-h">
@@ -87,20 +102,32 @@ function Newsletter() {
             placeholder="you@yourbusiness.com"
             value={email}
             aria-invalid={state === 'bad' || undefined}
+            disabled={state === 'done'}
             aria-describedby="jr-news-note"
             onChange={(e) => {
               setEmail(e.target.value);
               if (state !== 'idle') setState('idle');
             }}
           />
-          <button type="submit">Subscribe <span aria-hidden="true">→</span></button>
+          <button type="submit" disabled={state === 'sending'} aria-busy={state === 'sending' || undefined}>
+            {state === 'sending' ? 'Sending…' : <>Subscribe <span aria-hidden="true">→</span></>}
+          </button>
+        </div>
+        {/* Hidden from people; bots fill it in. */}
+        <div className="jr-hp" aria-hidden="true">
+          <label>
+            Website
+            <input type="text" name="website" tabIndex={-1} autoComplete="off" value={website} onChange={(e) => setWebsite(e.target.value)} />
+          </label>
         </div>
         <p id="jr-news-note" className="jr-news__note" role="status" data-state={state}>
           {state === 'done'
-            ? 'You’re on the preview list. Live signup hooks up at launch.'
+            ? 'You’re on the list. The next dispatch will land in your inbox.'
             : state === 'bad'
               ? 'That email doesn’t look right. Check it and try again.'
-              : ' '}
+              : state === 'error'
+                ? message
+                : ' '}
         </p>
       </form>
     </section>

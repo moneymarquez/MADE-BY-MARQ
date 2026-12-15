@@ -47,7 +47,7 @@ One process serves both the built site and its API, so the browser calls the sam
 
 ### 1. Database
 
-Create a Supabase project, then run [`supabase/schema.sql`](supabase/schema.sql) in its SQL editor. It creates five tables and seeds weekday booking availability.
+Create a Supabase project, then run [`supabase/schema.sql`](supabase/schema.sql) in its SQL editor. It creates seven tables (including `launch_submissions` and `newsletter_signups` for the `#/launch` questionnaire and the Learn newsletter) and seeds weekday booking availability. The file is safe to run again on an existing project: it only adds what is missing.
 
 There are **no Supabase Auth users** in this project — every visitor is anonymous, and only the Worker reads or writes, using the service-role key. So every table enables RLS with **no policies**, which denies the anon and authenticated roles outright. That's deliberate: without it, the anon key (public by definition) could read every lead.
 
