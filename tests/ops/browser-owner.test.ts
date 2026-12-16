@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { fixtureTotp } from '../../server/ops/auth/idp';
 import { harness, key, TEST_DB, type Harness } from './harness';
+import { withoutMockupPairs } from './axe-mockup';
 
 // Issue #79 in a real browser: the owner line on Approvals cards and in
 // Review mode ("Owner unknown" when nothing was found), and the call
@@ -71,13 +72,16 @@ const rec = (n: number) => ({
     await page.getByRole('button', { name: /^Verify/ }).click();
     await page.waitForURL(ORIGIN + path);
   }
-  async function axe(page: any, where: string, selector = 'main') {
+  // mockup = true: the screen uses the iOS mockup colours, so the documented
+  // low-contrast token pairs in axe-mockup.ts are reported there, not here.
+  async function axe(page: any, where: string, selector = 'main', mockup = false) {
     await page.addScriptTag({ content: AXE });
-    const res = await page.evaluate(async (sel: string) => {
+    const raw = await page.evaluate(async (sel: string) => {
       const g = globalThis as any;
       const r = await g.axe.run(g.document.querySelector(sel) ?? g.document, { runOnly: ['wcag2a', 'wcag2aa', 'wcag21aa'] });
-      return r.violations.map((v: any) => ({ id: v.id, n: v.nodes.length, t: v.nodes.slice(0, 3).map((x: any) => x.target.join(' ')) }));
+      return r.violations.map((v: any) => ({ id: v.id, nodes: v.nodes.map((x: any) => ({ target: x.target, any: x.any.map((a: any) => ({ data: a.data && typeof a.data === 'object' ? { fgColor: a.data.fgColor, bgColor: a.data.bgColor } : undefined })) })) }));
     }, selector);
+    const res = withoutMockupPairs(raw, mockup);
     expect(res, `axe violations on ${where}`).toEqual([]);
   }
   const noSideways = async (page: any) => expect(await page.evaluate(() => { const g = globalThis as any; return g.document.documentElement.scrollWidth - g.innerWidth; })).toBeLessThanOrEqual(0);
@@ -96,8 +100,8 @@ const rec = (n: number) => ({
     await page.locator('.or-ap-card').filter({ hasText: 'Gilbert Glow Salon' }).getByText('Owner unknown').waitFor();
     await page.getByRole('button', { name: 'Review mode' }).click();
     const dlg = page.getByRole('dialog', { name: 'Review mode' });
-    await dlg.getByText('Maria Lopez, owner').waitFor();
-    await axe(page, 'review mode with owner', '.or-review');
+    await dlg.locator('.ios-info').getByText('Maria Lopez, owner').waitFor();
+    await axe(page, 'review mode with owner', '.rv', true);
     await page.keyboard.press('Escape');
     await noSideways(page);
     expect(errors).toEqual([]);

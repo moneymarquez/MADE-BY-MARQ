@@ -1,8 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { View, label, navigate, post, useAction, useResource, when } from '../lib';
+import { View, label, navigate, post, useAction, useResource } from '../lib';
 import { SESSION_KEY, lieStore } from '../lie';
 import { OIcon } from './icons';
 import { OwnerLine } from './owner';
+import './review.css';
+import { BottomActionBar, InfoList, InsetList, InsetRow, InsetSection, IosBarSpacer, IosButton, IosNavBar, IosTopBar, LeadHeader, PhoneBlock, Pill, WhyCall, WorkingList } from '../ui/ios';
+import { LeadNotes } from './lead-note';
+import { eyebrow, foundLong, foundShort, host, leadRows } from './lead-rows';
 
 // Calls page (issue #76 §5), in order: session controls, Approved Leads
 // (County folders × Industry groups with the queue builder), Approvals (a
@@ -159,9 +163,10 @@ export function Approvals() {
   );
 }
 
-/** Immersive review: one lead at a time. Swipe or press → / A to approve,
- *  ← / R to reject (then a reason: buttons or 1–9), U to undo the last
- *  decision, Esc to close. */
+/** Immersive review (#87): one lead at a time in the iOS review-card layout
+ *  (docs/design/mockups/review-*.html). Swipe or press → / A to approve,
+ *  ← / R to reject (then a reason: rows or 1–9), U to undo the last
+ *  decision, Esc to close. Notes autosave per lead. */
 export function ReviewMode({ cards, reasons, onClose }: { cards: any[]; reasons: any[]; onClose: () => void }) {
   const [i, setI] = useState(0);
   const [rejecting, setRejecting] = useState(false);
@@ -177,6 +182,7 @@ export function ReviewMode({ cards, reasons, onClose }: { cards: any[]; reasons:
     void a.run(async () => {
       await post(`/api/lie/approvals/${c.id}`, { decision, reason: reason ?? null });
       setLast({ id: c.id, i }); setRejecting(false); setDx(0); setDone((n) => n + 1); setI((n) => n + 1);
+      box.current?.scrollTo?.({ top: 0 });
     });
   }, [a, c, i]);
   const undo = useCallback(() => {
@@ -197,44 +203,96 @@ export function ReviewMode({ cards, reasons, onClose }: { cards: any[]; reasons:
     globalThis.addEventListener('keydown', onKey);
     return () => globalThis.removeEventListener('keydown', onKey);
   }, [c, rejecting, reasons, decide, undo, onClose]);
-  const onDown = (e: React.PointerEvent) => { if ((e.target as HTMLElement).closest('button')) return; start.current = e.clientX; };
+  // Swipe never starts on a control or inside the Notes box (text selection).
+  const onDown = (e: React.PointerEvent) => { if ((e.target as HTMLElement).closest('button, a, textarea, input, label')) return; start.current = e.clientX; };
   const onMove = (e: React.PointerEvent) => { if (start.current !== null) setDx(e.clientX - start.current); };
   const onUp = () => {
     if (start.current === null) return;
     start.current = null;
     if (dx > 110) decide('approve'); else if (dx < -110) { setRejecting(true); setDx(0); } else setDx(0);
   };
+  const pos = c ? `${i + 1} of ${cards.length}` : `Done · ${done} reviewed`;
+  const rows = c ? leadRows(c) : null;
+  const owner = c?.owner?.known ? c.owner : null;
+  const undoAct = last ? [{ label: 'Undo', onClick: undo }] : [];
   return (
-    <div className="or-review" role="dialog" aria-modal="true" aria-labelledby="rv-h" ref={box} tabIndex={-1}>
-      <div className="or-review-top">
-        <h2 id="rv-h" className="or-h2">Review mode</h2>
-        <span className="or-muted small" aria-live="polite">{c ? `${i + 1} of ${cards.length}` : `Done · ${done} reviewed`}</span>
-        <button type="button" className="secondary sm" onClick={undo} disabled={!last || a.busy}>Undo</button>
-        <button type="button" className="secondary sm" onClick={onClose} aria-label="Close review mode">Close</button>
-      </div>
-      {c ? (
-        <div className={`or-review-card${dx > 60 ? ' yes' : dx < -60 ? ' no' : ''}`} style={{ transform: `translateX(${dx}px) rotate(${dx / 40}deg)` }}
+    <div className="ios ios-page rv" role="dialog" aria-modal="true" aria-labelledby="rv-h" ref={box} tabIndex={-1}>
+      <h2 id="rv-h" className="sr">Review mode</h2>
+      <IosNavBar title="Review" back={{ label: 'Calls', onClick: onClose }} actions={[...undoAct, { label: 'Close', onClick: onClose }]} />
+      <IosTopBar title="Review mode" subtitle={`${pos} · Approvals`} tools={[{ label: 'Undo', icon: 'undo', onClick: undo, testId: 'rv-undo' }, { label: 'Close', onClick: onClose }]} />
+      <p className="sr" aria-live="polite" data-testid="rv-pos">{pos}</p>
+      {c && rows ? (
+        <div className={`ios-wrap rv-card${dx > 60 ? ' yes' : dx < -60 ? ' no' : ''}`} style={{ transform: dx ? `translateX(${dx}px) rotate(${dx / 40}deg)` : undefined }}
           onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={() => { start.current = null; setDx(0); }}>
-          <p className="or-muted small">{[c.industryLabel, c.city, c.county ? `${c.county} County` : null, c.state].filter(Boolean).join(' · ')} · found {when(c.foundAt)}</p>
-          <h3 className="or-review-name">{c.name}</h3>
-          {c.rule ? <span className="or-pill gold">{RULE_LABEL[c.rule] ?? label(c.rule)}</span> : null}
-          <p><strong>Why call:</strong> {c.whyCall}</p>
-          {c.findings.length ? <ul className="or-plain small">{c.findings.map((f: any) => <li key={f.recipe}><span>{f.observed}{f.source_url ? <> · <a href={f.source_url} target="_blank" rel="noopener noreferrer">source ↗</a></> : null}</span></li>)}</ul> : null}
-          <Evidence card={c} max={9} />
-          {c.audit?.lighthouse ? <p className="small">Lighthouse: {Object.entries(c.audit.lighthouse.scores ?? {}).filter(([, v]) => v !== null).map(([k, v]) => `${label(k)} ${Math.round((v as number) * 100)}`).join(' · ')}</p> : null}
-          <OwnerLine o={c.owner} />
-          {c.phone ? <p className="small"><strong>Phone:</strong> {c.phone}{c.website ? <> · <a href={c.website} target="_blank" rel="noopener noreferrer">{c.website.replace(/^https?:\/\//, '')} ↗</a></> : null}</p> : null}
+          <div className="ios-col-l rv-left">
+            <LeadHeader eyebrow={eyebrow(c)} title={c.name}
+              meta={<>{c.rule ? <Pill>{RULE_LABEL[c.rule] ?? label(c.rule)}</Pill> : null}
+                <span className="ios-found">{[c.county ? `${c.county} County` : null].filter(Boolean).map((x) => `${x} · `)}<span className="rv-m">{foundShort(c.foundAt, c.timezone)}</span><span className="rv-d">{foundLong(c.foundAt, c.timezone)}</span></span></>}
+              position={<span className="rv-m" aria-hidden="true">{i + 1} of {cards.length}</span>} />
+            <PhoneBlock
+              label={<><span className="rv-m">Business phone · {owner ? owner.label : 'Owner unknown'}</span><span className="rv-d">Business phone</span></>}
+              phone={c.phoneDisplay ?? c.phone} tel={c.phone} website={host(c.website)} websiteHref={c.website}
+              extra={owner ? <p className="rv-m rv-owner-src"><OwnerSource o={owner} /></p> : null} />
+            <div className="rv-notes"><LeadNotes key={c.id} opportunityId={c.id} initial={c.note} id={`note-${c.id}`} /></div>
+            <div className="rv-why"><WhyCall>{c.whyCall}</WhyCall></div>
+            <div className="rv-info"><InfoList rows={[
+              { label: 'Owner', value: owner ? <OwnerSource o={owner} name /> : 'Owner unknown' },
+              ...(c.website ? [{ label: 'Website', value: host(c.website), href: c.website }] : []),
+            ]} /></div>
+          </div>
+          <div className="ios-col-r">
+            {rows.problems.length ? (
+              <InsetSection title="Problems found" count={rows.problems.length}>
+                <InsetList icons fixed label="Problems found">{rows.problems.map((r) => <InsetRow key={r.key} icon={r.icon} tone={r.tone} title={r.title} subtitle={r.full ? <span title={r.full}>{r.subtitle}</span> : r.subtitle} source={r.source} />)}</InsetList>
+              </InsetSection>
+            ) : null}
+            {rows.working.length ? (
+              <InsetSection title="What’s working" count={rows.working.length}>
+                <WorkingList label="What’s working" items={rows.working.map((r) => ({ label: r.title, icon: r.icon, value: r.value }))} />
+              </InsetSection>
+            ) : null}
+            {rows.unknown.length ? (
+              <InsetSection title="Not checked" count={rows.unknown.length}>
+                <InsetList label="Not checked">{rows.unknown.map((r) => <InsetRow key={r.key} title={r.title} value={r.value} />)}</InsetList>
+              </InsetSection>
+            ) : null}
+            {c.audit?.lighthouse ? (
+              <InsetSection title="Lighthouse">
+                <InsetList label="Lighthouse">{Object.entries(c.audit.lighthouse.scores ?? {}).filter(([, v]) => v !== null).map(([k, v]) => <InsetRow key={k} title={label(k)} value={String(Math.round((v as number) * 100))} />)}</InsetList>
+              </InsetSection>
+            ) : null}
+          </div>
         </div>
-      ) : <div className="or-review-card"><p><OIcon name="check" /> All {cards.length} leads reviewed.</p></div>}
-      {c && rejecting ? <RejectReasons reasons={reasons} busy={a.busy} autoFocus onPick={(k) => decide('reject', k)} /> : null}
-      {c ? (
-        <div className="or-review-actions">
-          <button type="button" className="or-big or-x" disabled={a.busy} onClick={() => setRejecting(true)} aria-label="Reject (left arrow)"><span aria-hidden="true">✕</span></button>
-          <button type="button" className="or-big or-ok" disabled={a.busy} onClick={() => decide('approve')} aria-label="Approve (right arrow)"><OIcon name="check" size={30} /></button>
+      ) : (
+        <div className="ios-wrap"><div className="ios-col-l"><LeadHeader title={`All ${cards.length} leads reviewed.`} /></div></div>
+      )}
+      {a.node ? <div className="rv-msg">{a.node}</div> : null}
+      <IosBarSpacer />
+      {c && rejecting ? (
+        <div className="rv-sheet" role="group" aria-labelledby="rv-why">
+          <InsetSection title={<span id="rv-why">Why reject? (required)</span>}>
+            <InsetList label="Why reject?">
+              {reasons.map((r: any, n: number) => <InsetRow key={r.key} title={r.label} value={n < 9 ? String(n + 1) : undefined} onClick={() => decide('reject', r.key)} testId={`rv-reason-${r.key}`} />)}
+            </InsetList>
+          </InsetSection>
         </div>
       ) : null}
-      <p className="or-muted small or-review-keys">Swipe right or press → to approve · swipe left or press ← to reject, then pick a reason (1–9) · U undo · Esc close</p>
-      {a.node}
+      {c ? (
+        <BottomActionBar hintLeft="← Reject, then pick a reason · U undo · Esc close" hintRight="→ Approve">
+          <IosButton kind="secondary" icon="x" disabled={a.busy} onClick={() => setRejecting(true)} ariaKeyShortcuts="ArrowLeft">Reject</IosButton>
+          <IosButton kind="primary" icon="check" disabled={a.busy} onClick={() => decide('approve')} ariaKeyShortcuts="ArrowRight">Approve</IosButton>
+        </BottomActionBar>
+      ) : null}
     </div>
   );
+}
+
+/** Owner name (optional), source link and confidence, as OwnerLine shows them. */
+function OwnerSource({ o, name }: { o: any; name?: boolean }) {
+  const conf: Record<string, string> = { high: 'high confidence', medium: 'medium confidence', low: 'low confidence' };
+  const parts: React.ReactNode[] = [];
+  if (name) parts.push(o.label);
+  if (o.sourceLabel) parts.push(o.source_url ? <a key="s" href={o.source_url} target="_blank" rel="noopener noreferrer">{o.sourceLabel} ↗</a> : o.sourceLabel);
+  if (o.confidence) parts.push(conf[o.confidence]);
+  return <>{parts.map((p, n) => <span key={n}>{n ? ' · ' : ''}{p}</span>)}</>;
 }
