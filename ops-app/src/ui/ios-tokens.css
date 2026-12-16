@@ -1,0 +1,127 @@
+/* Made by Marq ops: iOS-style tokens (#86). Copied from docs/design/tokens.css,
+   which is extracted from the approved mockups in docs/design/mockups.
+   Mobile values are the base (390 canvas); desktop values apply from 1024px
+   (1440 canvas). The 1024px switch point is DESIGN.md section 9.1.
+   The components in ios.css use these. */
+
+:root {
+  /* ---- Color (base.css) ---- */
+  --ios-bg: #F2F2F7;                       /* page background */
+  --ios-card: #FFFFFF;                     /* cards, lists, Notes box, phone block */
+  --ios-label: #000000;                    /* titles, row titles, phone number */
+  --ios-label-strong: #1C1C1E;             /* primary buttons, selected tab, pill text */
+  --ios-secondary: rgba(60, 60, 67, .6);    /* eyebrows, section headers, subtitles, values */
+  --ios-tertiary: rgba(60, 60, 67, .3);     /* placeholders, chevrons */
+  --ios-separator: rgba(60, 60, 67, .16);   /* 0.5px hairlines */
+  --ios-fill: rgba(120, 120, 128, .12);     /* pill and toolbar button fill */
+  --ios-blue: #007AFF;                     /* links, Source, back chevron, nav actions */
+  --ios-green: #34C759;                    /* Call button, working icons and checks */
+  --ios-red: #FF3B30;                      /* severe problem icon tile */
+  --ios-orange: #FF9500;                   /* lesser problem icon tile */
+  --ios-on-dark: #FFFFFF;                  /* text/glyphs on dark or colored fills */
+
+  /* Outlines drawn as inset shadows */
+  --ios-outline-secondary-btn: inset 0 0 0 1px rgba(60, 60, 67, .14);  /* Reject */
+  --ios-outline-notes: inset 0 0 0 1px rgba(60, 60, 67, .08);         /* Notes box */
+
+  /* Bars (translucent; mockups do NOT use backdrop-filter) */
+  --ios-bar-top: rgba(255, 255, 255, .8);       /* desktop top bar */
+  --ios-bar-bottom: rgba(242, 242, 247, .9);    /* desktop bottom action bar */
+  --ios-bar-bottom-mobile: rgba(242, 242, 247, .92); /* mobile bottom action bar */
+
+  --ios-hairline: .5px;
+
+  /* ---- Type ---- */
+  --ios-font: -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", "Inter", system-ui, sans-serif;
+  --ios-tracking-base: -0.01em;   /* html, body */
+  --ios-body-size: 16px;          /* body default in mockups (browser default; not set explicitly) */
+
+  /* Mobile type roles (size / line-height / weight / letter-spacing) */
+  --ios-large-title-size: 34px;  --ios-large-title-lh: 41px;  --ios-large-title-weight: 700; --ios-large-title-tracking: -0.022em;
+  --ios-phone-size: 32px;        --ios-phone-lh: 38px;        --ios-phone-weight: 600;       --ios-phone-tracking: -0.02em;
+  --ios-why-size: 17px;          --ios-why-lh: 22px;          --ios-why-tracking: -0.012em;
+  --ios-row-title-size: 16px;    --ios-row-title-lh: 20px;    --ios-row-title-weight: 500;   --ios-row-title-tracking: -0.012em;
+  --ios-row-sub-size: 13px;      --ios-row-sub-lh: 16px;
+  --ios-section-size: 13px;      --ios-section-weight: 400;   --ios-section-tracking: .01em;
+  --ios-eyebrow-size: 13px;      --ios-eyebrow-weight: 500;
+  --ios-nav-size: 17px;          --ios-nav-title-weight: 600;
+  --ios-button-size: 17px;       --ios-button-weight: 600;
+  --ios-pill-size: 13px;         --ios-pill-weight: 600;
+  --ios-notes-size: 16px;        --ios-notes-lh: 21px;        --ios-notes-tracking: -0.012em;
+  --ios-source-size: 14px;
+  --ios-ok-item-size: 15px;      --ios-ok-item-weight: 500;
+  --ios-login-title-size: 28px;  --ios-login-title-weight: 700; --ios-login-title-tracking: -0.02em;
+
+  /* ---- Radii (mobile) ---- */
+  --ios-radius-list: 12px;
+  --ios-radius-phone: 16px;
+  --ios-radius-notes: 12px;
+  --ios-radius-button: 14px;
+  --ios-radius-icon: 7px;
+  --ios-radius-pill: 999px;
+
+  /* ---- Layout (mobile) ---- */
+  --ios-gutter-list: 16px;   /* lists, cards, phone block, Notes */
+  --ios-gutter-text: 20px;   /* header text, Why call text */
+  --ios-section-gap: 14px;
+  --ios-row-min-height: 44px;
+  --ios-row-pad-x: 16px;
+  --ios-row-gap: 12px;
+  --ios-sep-inset-icon: 58px;  /* separator starts after the icon tile */
+  --ios-sep-inset-text: 16px;  /* separator starts at the text (rows without icons) */
+  --ios-icon-tile: 30px;
+  --ios-icon-glyph: 19px;
+  --ios-nav-height: 44px;
+  --ios-call-size: 56px;
+  --ios-button-height: 50px;
+  --ios-notes-min-height: 64px;
+  --ios-tap-min: 44px;
+}
+
+@media (min-width: 1024px) {
+  :root {
+    /* Desktop type roles */
+    --ios-large-title-size: 52px; --ios-large-title-lh: 58px; --ios-large-title-tracking: -0.025em;
+    --ios-phone-size: 46px;       --ios-phone-lh: 54px;       --ios-phone-tracking: -0.025em;
+    --ios-why-size: 21px;         --ios-why-lh: 29px;         --ios-why-tracking: -0.014em;
+    --ios-row-title-size: 17px;   --ios-row-title-lh: 22px;
+    --ios-row-sub-size: 14px;     --ios-row-sub-lh: 18px;
+    --ios-section-weight: 600;    --ios-section-tracking: .03em;
+    --ios-eyebrow-size: 15px;
+    --ios-pill-size: 14px;
+    --ios-notes-size: 17px;       --ios-notes-lh: 24px;
+    --ios-source-size: 15px;
+
+    /* Desktop radii */
+    --ios-radius-list: 14px;
+    --ios-radius-phone: 18px;
+    --ios-radius-notes: 14px;
+    --ios-radius-icon: 8px;
+
+    /* Desktop layout */
+    --ios-section-gap: 28px;
+    --ios-row-min-height: 62px;   /* Problems found / What's working rows */
+    --ios-row-pad-x: 18px;
+    --ios-row-gap: 14px;
+    --ios-sep-inset-icon: 64px;
+    --ios-sep-inset-text: 18px;
+    --ios-icon-tile: 32px;
+    --ios-icon-glyph: 20px;
+    --ios-top-bar-height: 64px;
+    --ios-button-height: 52px;
+    --ios-button-width: 220px;
+    --ios-notes-min-height: 88px;
+    --ios-bottom-bar-height: 96px;
+    --ios-content-max: 1360px;
+    --ios-col-left: 520px;
+    --ios-col-gap: 56px;
+  }
+}
+
+/* Base text rendering, as in base.css */
+html, body {
+  font-family: var(--ios-font);
+  -webkit-font-smoothing: antialiased;
+  color: var(--ios-label);
+  letter-spacing: var(--ios-tracking-base);
+}
