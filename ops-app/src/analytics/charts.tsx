@@ -7,7 +7,7 @@ import './analytics.css';
 // a toggle switch, and bar charts that always carry a table view.
 //
 // Chart colors (validated with the dataviz palette checker on white):
-// series 1 gold #b87a0a, series 2 blue #257de0. Values and labels use the
+// series 1 dark #1c1c1e (#90; was gold), series 2 blue #257de0. Values and labels use the
 // text inks, never the series color.
 
 export const pct = (r: { rate: number | null } | null | undefined) => (r && r.rate !== null ? `${r.rate}%` : '—');

@@ -56,7 +56,7 @@
 @media (prefers-reduced-motion: no-preference) { .seo-switch, .seo-switch::after { transition: background .15s, transform .15s; } }
 
 .seo-seg-i.open { background: #b4232a; }
-.seo-seg-i.delegated { background: var(--ws-gold, #f0a81c); }
+.seo-seg-i.delegated { background: var(--ws-gold, #1c1c1e); }
 .seo-seg-i.resolved { background: var(--ws-ok, #1f7a3a); }
 .seo-table { width: 100%; border-collapse: collapse; font: 400 14px/20px var(--m-font); }
 .seo-table th, .seo-table td { text-align: left; padding: 8px 8px 8px 0; border-top: 1px solid var(--ws-line, #ececee); vertical-align: top; overflow-wrap: anywhere; }

@@ -1,38 +1,45 @@
-/* Design tokens, docs/crm/plan/03-functional-spec.md §0, as approved in
-   OT-DESIGN-01 (DEV-020 previews): white page, cream only for raised,
-   selected and active surfaces, Fraunces for titles, Inter for body.
-   Contrast on white (checked in docs/crm/design-previews/README.md):
-   ink 17:1, ink-2 12:1, ink-3 9:1, ink-4 6.6:1, gold-ink 5.9:1.
-   Gold (#f4b63d) is a fill colour only, never text. */
+/* Design tokens. #90 rolls the approved iOS-style system (docs/design,
+   DESIGN.md §2 and §4.5) out to every ops screen: grey #F2F2F7 page, white
+   cards, near-black primary actions, no cream, gold or serif. The mockup's
+   own secondary grey and blue are below WCAG AA on these screens, so the
+   screens without a mockup use AA-safe neighbours of the same hues:
+   muted #636366 (5.4:1 on #F2F2F7, 6.0:1 on white) and link #0066CC
+   (5.0:1 on #F2F2F7, 5.6:1 on white). Status colours keep their AA text
+   values; their dots use the system green, orange and red. */
 :root {
-  --surface: #ffffff;
-  --surface-raised: #fffdf7;
-  --cream: #fff7e6;
-  --line: #e6d8bd;
-  --ink: #1b1b1b;
-  --ink-2: #3a3731;
-  --ink-3: #4d4940;
-  --ink-4: #625c50;
-  --gold: #f4b63d;
-  --gold-ink: #8a5a00;
-  --on-ink: #fff7e6;
-  --ok-fg: #1f7a45;  --ok-bg: #e8f4ec;
-  --warn-fg: #8a5a00; --warn-bg: #fff1d1;
-  --err-fg: #b42318;  --err-bg: #fdeceb;
-  --info-bg: #f1efe9;
-  --focus-ring: 0 0 0 2px #1b1b1b, 0 0 0 6px rgba(244, 182, 61, .45);
-  --font-display: 'Fraunces Variable', 'Iowan Old Style', Georgia, serif;
-  --font-body: 'Inter Variable', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
-  --r: 10px;
-  /* 4/8-pt spacing */
+  --surface: #f2f2f7;          /* page */
+  --surface-raised: #ffffff;   /* cards, lists, dialogs */
+  --cream: #efeff0;            /* fill rgba(120,120,128,.12) on white: selected and hover rows */
+  --line: #e0e0e1;             /* separator rgba(60,60,67,.16) on white */
+  --ink: #000000;              /* primary label */
+  --ink-2: #3c3c43;            /* secondary label, opaque */
+  --ink-3: #48484a;
+  --ink-4: #636366;            /* muted, AA */
+  --gold: #1c1c1e;             /* was the gold accent; now the strong dark */
+  --gold-ink: #0066cc;         /* links, AA blue */
+  --on-ink: #ffffff;
+  --strong: #1c1c1e;           /* primary buttons, selected tabs, pills */
+  --fill: rgba(120, 120, 128, .12);
+  --link: #0066cc;
+  --ok-fg: #1a6e3d;  --ok-bg: #efeff0;  --ok-dot: #34c759;
+  --warn-fg: #8a5a00; --warn-bg: #efeff0; --warn-dot: #ff9500;
+  --err-fg: #b42318;  --err-bg: #efeff0;  --err-dot: #ff3b30;
+  --info-bg: #efeff0;
+  --focus-ring: 0 0 0 2px #ffffff, 0 0 0 4px #1c1c1e;
+  /* #86: ops uses the system font stack from the approved iOS mockups
+     (docs/design/tokens.css); no serif display font in ops. */
+  --font-display: -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", "Inter", system-ui, sans-serif;
+  --font-body: -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", "Inter", system-ui, sans-serif;
+  --r: 12px;                   /* inset list radius, mobile; 14px from 1024px */
+  /* Spacing */
   --s1: 4px; --s2: 8px; --s3: 12px; --s4: 16px; --s5: 24px; --s6: 32px; --s7: 48px;
 
-  /* The shared stylesheet's variables, pointed at the light tokens so the
-     screens that still use them follow the new system. */
+  /* The shared stylesheet's variables, pointed at the same tokens. */
   --bg: var(--surface); --panel: var(--surface-raised); --panel-2: var(--cream);
-  --muted: var(--ink-4); --accent: var(--ink); --accent-ink: var(--on-ink);
-  --ok: var(--ok-fg); --warn: var(--warn-fg); --err: var(--err-fg); --focus: var(--ink);
+  --muted: var(--ink-4); --accent: var(--strong); --accent-ink: var(--on-ink);
+  --ok: var(--ok-fg); --warn: var(--warn-fg); --err: var(--err-fg); --focus: var(--strong);
   --radius: var(--r);
   color-scheme: light;
   font: 15px/1.5 var(--font-body);
 }
+@media (min-width: 1024px) { :root { --r: 14px; } }

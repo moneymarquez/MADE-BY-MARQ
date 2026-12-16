@@ -9,6 +9,7 @@ import { validTimeZone } from './appointments';
 import { zonedTime } from './scheduling';
 import { contactType, formatPhone, lie, localTime, orderFindings, type PitchBody } from './lie-model';
 import { assertTruthfulPitch, pitchPrep } from './lie-pitch-prep';
+import { notesFor } from './lie-notes';
 import { applyPhoneResult, assertDialable, listOwnerPhones, ownerView, type PhoneResult } from './lie-owner';
 
 // LIE calls: pitch templates (versioned), call sessions with a snapshotted
@@ -226,6 +227,11 @@ export async function showcase(ctx: Ctx, opportunityId: string) {
   // County as a listing gave it, or worked out from the town (#76 §6).
   const listedCounty = b.hq_county ? await one(ctx.db, `select 1 from ops.lie_candidates where business_id=$1 and lower(raw->>'county') like lower($2) || '%' limit 1`, [b.id, b.hq_county.replace(/\s+county$/i, '')]) : null;
   const ordered = orderFindings(findings);
+  // #88: the review card's checks (latest per check, with its evidence state)
+  // and the lead's note, so the Showcase shows the same lists and Notes.
+  const checks = await many<{ check_key: string; state: string; detail: Record<string, unknown>; checked_at: Date }>(ctx.db,
+    `select distinct on (check_key) check_key, state, detail, checked_at from ops.lie_evidence where business_id=$1 and kind='check' order by check_key, checked_at desc`, [b.id]);
+  const note = (await notesFor(ctx, [b.id])).get(b.id) ?? { body: '', version: 0, updatedAt: null };
   const prep = pitchPrep({ name: b.name, industry: b.industry, town: b.hq_city, county: b.hq_county, countyBasis: b.hq_county ? (listedCounty ? 'listed' : 'derived') : null, state: b.state,
     findings: ordered as Array<{ recipe?: string; observed?: string; status?: string }>, mode: (o as { mode?: string }).mode ?? null });
   return {
@@ -242,6 +248,9 @@ export async function showcase(ctx: Ctx, opportunityId: string) {
     listing_socials: listingSocials.filter((u) => /^https:\/\//.test(u)),
     score: evidenceScore(findings as Array<{ strength: number; status: string }>),
     lease: lease ? { mine: lease.membership_id === m.id, expires_at: lease.expires_at } : null,
+    checks: Object.fromEntries(checks.map((x) => [x.check_key, { state: x.state, ...x.detail, checked_at: x.checked_at }])),
+    note,
+    industry_label: b.industry ? lie().industries[b.industry]?.label ?? b.industry : null,
   };
 }
 

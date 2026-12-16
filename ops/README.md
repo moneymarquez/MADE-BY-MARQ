@@ -79,6 +79,10 @@ node dist-server/ops.js migrate            # apply (needs owner approval on stag
    - Every attempt writes a `migration.rollback` audit row (allowed, then succeeded or error). The final row can't be written when the rollback removes the audit table itself. Down files are tested in `tests/ops/migrations.test.ts` (apply → roll back → re-apply).
 3. The website is unaffected either way: it does not read schema `ops`.
 
+### Lead notes (#87, migration 0050)
+
+`0050_lead_notes.sql` adds `ops.lie_lead_notes`: one note per lead (the business behind an opportunity), up to 4,000 characters, written on the review card and read back on every card for that lead. `GET`/`PUT /api/lie/opportunities/:id/note` allow anyone who may review the lead (approvals) or open its Showcase. Saves are audited as `lie.lead_note_saved` with the length only, never the text. `0050_lead_notes.down.sql` refuses while any note has text. The owner approves and applies 0050 after a backup; it is not applied anywhere by this change.
+
 ## Backup and restore
 
 **Scripted, encrypted backups and a timed restore drill** are in `scripts/ops-backup.sh` and `scripts/ops-restore-drill.sh`. The runbook is [`docs/crm/runbooks/backup-and-restore.md`](../docs/crm/runbooks/backup-and-restore.md), covering scheduling, RPO/RTO, point-in-time recovery options and the quarterly drill. Nothing is scheduled until the owner does OT-BACKUP-01. The manual commands below still work and are what the scripts run.

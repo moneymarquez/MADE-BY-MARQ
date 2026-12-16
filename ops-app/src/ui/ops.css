@@ -1,49 +1,63 @@
-/* Ops app design system (DEV-021), matching the approved DEV-020 previews
-   (docs/crm/design-previews). Loaded by the ops entry only, after the
-   shared ../styles.css, so the client portal keeps its own look. Fonts are
-   self-hosted Fraunces and Inter (fontsource), no network.
+/* Ops app design system. #90: restyled to the approved iOS-style system
+   (docs/design/DESIGN.md §4.5): grey page, white inset cards, dark primary
+   buttons, white secondary buttons with a hairline outline, toolbar-style
+   tabs with a dark selected state, no cream, gold, serif or drop shadows.
+   Loaded by the ops entry only, after the shared ../styles.css, so the
+   client portal keeps its own look.
    Layouts: desktop ≥1100px sidebar, tablet 700–1099px icon rail, phone
    <700px bottom bar with a "More" sheet. */
 @import './tokens.css';
+@import './ios.css';
 
 * { box-sizing: border-box; }
 html, body { margin: 0; }
 body { background: var(--surface); color: var(--ink); -webkit-font-smoothing: antialiased; }
-h1, h2 { font-family: var(--font-display); font-weight: 600; letter-spacing: -.01em; line-height: 1.15; }
-h1 { font-size: 30px; margin: 0 0 var(--s4); }
-h2 { font-size: 19px; margin: 0 0 var(--s3); }
-h3 { font: 650 15px/1.4 var(--font-body); margin: var(--s2) 0; }
+h1, h2 { font-family: var(--font-display); font-weight: 700; letter-spacing: -.022em; line-height: 1.2; }
+h1 { font-size: 34px; line-height: 41px; margin: 0 0 var(--s4); }
+h2 { font-size: 17px; line-height: 22px; font-weight: 600; letter-spacing: -.012em; margin: 0 0 var(--s3); }
+h3 { font: 600 15px/1.4 var(--font-body); margin: var(--s2) 0; }
 a { color: var(--gold-ink); }
 :focus-visible { outline: 2px solid transparent; outline-offset: 0; box-shadow: var(--focus-ring); }
 .skip:focus { background: var(--surface-raised); border: 1px solid var(--line); border-radius: 8px; color: var(--ink); }
 .muted { color: var(--ink-4); }
 .small { font-size: 13px; }
 .brand { color: var(--ink); }
-.eyebrow { font: 650 12px/1 var(--font-body); letter-spacing: .08em; text-transform: uppercase; color: var(--gold-ink); margin: 0 0 var(--s2); }
+.eyebrow { font: 400 13px/16px var(--font-body); letter-spacing: .01em; text-transform: uppercase; color: var(--ink-4); margin: 0 0 var(--s2); }
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 
-/* Controls: charcoal primary with cream text, raised secondary. */
+/* Controls (DESIGN.md §3.11): primary #1C1C1E, radius 14, 17px 600;
+   secondary white with the hairline outline; small buttons are toolbar
+   buttons (fill, radius 9, 15px 500). */
 button, .button {
-  gap: var(--s2); justify-content: center; min-height: 44px; padding: 0 var(--s4); border-radius: 8px;
-  border: 1px solid var(--ink); background: var(--ink); color: var(--on-ink); font-weight: 600; white-space: nowrap;
+  gap: var(--s2); justify-content: center; min-height: 44px; padding: 0 var(--s4); border-radius: 14px;
+  border: 0; background: var(--strong); color: var(--on-ink); font-size: 17px; font-weight: 600; letter-spacing: -.01em; white-space: nowrap;
 }
-button.secondary, .button.secondary { background: var(--surface-raised); color: var(--ink); border-color: var(--line); }
-button.secondary:hover, .button.secondary:hover { border-color: var(--ink-4); }
-button.danger { background: var(--surface-raised); color: var(--err-fg); border-color: var(--err-fg); }
-button.link { background: none; border: 0; color: var(--gold-ink); padding: 0; justify-content: flex-start; white-space: normal; }
-button.sm, .button.sm { min-height: 36px; padding: 0 var(--s3); font-size: 14px; }
+button.secondary, .button.secondary { background: var(--surface-raised); color: var(--strong); box-shadow: inset 0 0 0 1px rgba(60, 60, 67, .14); }
+button.secondary:hover, .button.secondary:hover { background: #fafafa; }
+button.danger { background: var(--surface-raised); color: var(--err-fg); box-shadow: inset 0 0 0 1px rgba(60, 60, 67, .14); }
+button.link { background: none; border: 0; box-shadow: none; color: var(--link); padding: 0; justify-content: flex-start; white-space: normal; font-size: inherit; font-weight: 400; }
+button.sm, .button.sm { min-height: 34px; padding: 0 14px; border-radius: 9px; font-size: 15px; font-weight: 500; }
+button.sm.secondary, .button.sm.secondary { background: var(--fill); box-shadow: none; }
+button.secondary:focus-visible, .button.secondary:focus-visible, button.danger:focus-visible { box-shadow: var(--focus-ring); }
 button svg, .button svg { width: 18px; height: 18px; flex: none; }
-input, select, textarea { background: var(--surface-raised); color: var(--ink); border: 1px solid var(--line); border-radius: 8px; padding: 0 var(--s3); }
-textarea { padding: var(--s2) var(--s3); }
-input:hover, select:hover, textarea:hover { border-color: var(--ink-4); }
-.field-label { font-size: 14px; font-weight: 600; color: var(--ink-2); }
+/* Fields: white, hairline outline (the secondary-button outline), radius 12. */
+input, select, textarea { background: var(--surface-raised); color: var(--ink); border: 0; box-shadow: inset 0 0 0 1px rgba(60, 60, 67, .14); border-radius: 12px; padding: 0 var(--s4); }
+input:focus-visible, select:focus-visible, textarea:focus-visible { box-shadow: var(--focus-ring); }
+input[type='checkbox'], input[type='radio'] { box-shadow: none; accent-color: #1c1c1e; }
+textarea { padding: 11px var(--s4); line-height: 21px; } /* the Notes box */
 
-/* Chips (status badges): colour plus a text label, never colour alone. */
-.badge { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 650; line-height: 1; padding: 5px 8px; border: 0; border-radius: 999px; background: var(--info-bg); color: var(--ink-2); }
-.badge::before { content: ''; width: 7px; height: 7px; border-radius: 50%; background: currentColor; flex: none; }
-.b-paid, .b-accepted, .b-active, .b-done, .b-passed, .b-ok, .b-confirmed, .b-completed, .b-approved, .b-released, .b-claimed { background: var(--ok-bg); color: var(--ok-fg); }
-.b-failed, .b-dead, .b-suspended, .b-rejected, .b-suppressed, .b-offboarded, .b-expired, .b-needs_reconciliation { background: var(--err-bg); color: var(--err-fg); }
-.b-blocked, .b-review_requested, .b-returned, .b-stale, .b-fixture, .b-off, .b-waived { background: var(--warn-bg); color: var(--warn-fg); }
+.field-label { font-size: 13px; font-weight: 400; color: var(--ink-4); }
+
+/* Status badges: the system pill (fill, 13px 600) with a status dot in the
+   system green, orange or red, and the word. Never colour alone. */
+.badge { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 600; line-height: 1; padding: 4px 10px; border: 0; border-radius: 999px; background: var(--fill); color: var(--strong); }
+.badge::before { content: ''; width: 7px; height: 7px; border-radius: 50%; background: #8e8e93; flex: none; }
+.b-paid, .b-accepted, .b-active, .b-done, .b-passed, .b-ok, .b-confirmed, .b-completed, .b-approved, .b-released, .b-claimed { background: var(--fill); color: var(--ok-fg); }
+.b-failed, .b-dead, .b-suspended, .b-rejected, .b-suppressed, .b-offboarded, .b-expired, .b-needs_reconciliation { background: var(--fill); color: var(--err-fg); }
+.b-blocked, .b-review_requested, .b-returned, .b-stale, .b-fixture, .b-off, .b-waived { background: var(--fill); color: var(--warn-fg); }
+:is(.b-paid, .b-accepted, .b-active, .b-done, .b-passed, .b-ok, .b-confirmed, .b-completed, .b-approved, .b-released, .b-claimed, .b-met)::before { background: var(--ok-dot); }
+:is(.b-failed, .b-dead, .b-suspended, .b-rejected, .b-suppressed, .b-offboarded, .b-expired, .b-needs_reconciliation)::before { background: var(--err-dot); }
+:is(.b-blocked, .b-review_requested, .b-returned, .b-stale, .b-fixture, .b-off, .b-waived, .b-not_met)::before { background: var(--warn-dot); }
 
 .b-met { background: var(--ok-bg); color: var(--ok-fg); }
 .b-not_met { background: var(--warn-bg); color: var(--warn-fg); }
@@ -52,14 +66,14 @@ input:hover, select:hover, textarea:hover { border-color: var(--ink-4); }
 .b-planned::before { background: transparent; border: 1px solid currentColor; }
 
 /* Notices and loading/empty/error states */
-.note { padding: var(--s3) var(--s4); border-radius: var(--r); border: 1px solid var(--line); background: var(--info-bg); color: var(--ink); font-size: 14px; }
-.note.ok { background: var(--ok-bg); border-color: transparent; color: var(--ok-fg); }
-.note.err { background: var(--err-bg); border-color: transparent; color: var(--err-fg); }
-.note.warn { background: var(--warn-bg); border-color: transparent; color: var(--warn-fg); }
+.note { padding: var(--s3) var(--s4); border-radius: var(--r); border: 0; background: var(--surface-raised); color: var(--ink); font-size: 15px; }
+.note.ok { color: var(--ok-fg); }
+.note.err { color: var(--err-fg); }
+.note.warn { color: var(--warn-fg); }
 .state { padding: var(--s5); border: 0; border-radius: var(--r); background: var(--surface-raised); }
-.state-why { margin: var(--s1) 0 0; color: var(--ink-2); max-width: 60ch; }
+.state-why { margin: var(--s1) 0 0; color: var(--ink-4); max-width: 60ch; }
 .state-action { margin-top: var(--s3); }
-.state-icon { display: inline-flex; width: 28px; height: 28px; color: var(--ink-3); margin-bottom: var(--s2); }
+.state-icon { display: inline-flex; width: 28px; height: 28px; color: var(--ink-4); margin-bottom: var(--s2); }
 .state-icon svg { width: 100%; height: 100%; }
 .state .state-sub { font-size: 1rem; margin: var(--s4) 0 var(--s1); }
 .state-steps { margin: 0; padding-left: 1.4em; max-width: 60ch; color: var(--ink-2); }
@@ -67,38 +81,45 @@ input:hover, select:hover, textarea:hover { border-color: var(--ink-4); }
 .section-actions { justify-content: space-between; margin-bottom: var(--s4); }
 .section-actions p { margin: 0; }
 .candidates { list-style: none; margin: var(--s3) 0; padding: 0; display: grid; gap: var(--s3); }
-.candidates li { border: 1px solid var(--line); border-radius: var(--r); padding: var(--s3) var(--s4); background: var(--surface); }
+.candidates li { border: 0; border-radius: var(--r); padding: var(--s3) var(--s4); background: var(--surface-raised); }
 .candidates .reqs { list-style: none; margin: var(--s2) 0; padding: 0; display: flex; flex-wrap: wrap; gap: var(--s2); }
-.state.failure { border: 1px solid transparent; background: var(--err-bg); }
+.state.failure { border: 0; background: var(--surface-raised); }
 .state.failure .state-title { color: var(--err-fg); }
-.spinner { border-color: var(--line); border-top-color: var(--gold-ink); }
+.spinner { border-color: var(--line); border-top-color: var(--strong); }
 
 /* Cards, grids, tables */
 .grid { gap: var(--s4); }
-.card { background: var(--surface-raised); border: 1px solid var(--line); border-radius: var(--r); padding: var(--s5); }
-table { font-size: 14px; }
-th { font-size: 12px; font-weight: 650; letter-spacing: .04em; text-transform: uppercase; color: var(--ink-3); padding: var(--s3); white-space: nowrap; }
+/* Cards: white, no border or shadow, list radius. */
+.card { background: var(--surface-raised); border: 0; border-radius: var(--r); padding: var(--s5); }
+/* Tables (desktop): inside a white card, hairline rows, secondary uppercase headers. */
+.table-wrap { background: var(--surface-raised); border-radius: var(--r); }
+.card .table-wrap { background: none; border-radius: 0; }
+table { font-size: 15px; }
+th, td { border-bottom: .5px solid rgba(60, 60, 67, .16); }
+th { font-size: 13px; font-weight: 400; letter-spacing: .01em; text-transform: uppercase; color: var(--ink-4); padding: var(--s3); white-space: nowrap; }
 td { padding: var(--s3); vertical-align: middle; }
 tr:last-child td { border-bottom: 0; }
-tbody tr:hover { background: var(--cream); }
+tbody tr:hover { background: #fafafa; }
 .kv li { padding: var(--s2) 0; }
 .kv li:last-child, .checklist li:last-child { border-bottom: 0; }
 .timeline li:last-child { border-bottom: 0; }
 
-/* Tabs: underlined, gold bar on the current one */
-.tabs { gap: var(--s1); flex-wrap: nowrap; overflow-x: auto; border-bottom: 1px solid var(--line); margin-bottom: var(--s4); }
-.tabs a { border: 0; border-bottom: 2px solid transparent; border-radius: 0; margin-bottom: -1px; padding: 0 var(--s3); color: var(--ink-3); font-weight: 550; white-space: nowrap; }
-.tabs a:hover { color: var(--ink); }
-.tabs a[aria-current='page'] { color: var(--gold-ink); border-bottom-color: var(--gold); font-weight: 650; }
+/* Tabs: toolbar buttons, selected dark (.tb.on, DESIGN.md §3.11 and §9.15).
+   44px high on phones for the tap target, 34px from 1024px as in the mockup. */
+.tabs { gap: 8px; flex-wrap: nowrap; overflow-x: auto; border-bottom: 0; margin-bottom: var(--s4); scrollbar-width: none; }
+.tabs a { border: 0; border-radius: 9px; min-height: 44px; padding: 0 14px; background: var(--fill); color: var(--strong); font-size: 15px; font-weight: 500; white-space: nowrap; text-decoration: none; }
+.tabs a[aria-current='page'] { background: var(--strong); color: #fff; }
+@media (min-width: 1024px) { .tabs a { min-height: 34px; } }
 
 /* Lifecycle stages: done in cream, current in charcoal */
 .stages { gap: 2px; font-size: 12px; }
-.stages li { border: 0; border-radius: 6px; background: var(--info-bg); color: var(--ink-3); font-weight: 600; padding: 6px 8px; }
-.stages li.done { background: var(--cream); color: var(--ink); }
-.stages li.now { background: var(--ink); color: var(--on-ink); }
+.stages li { border: 0; border-radius: 999px; background: var(--fill); color: var(--ink-4); font-weight: 600; padding: 4px 10px; }
+.stages li.done { background: var(--fill); color: var(--strong); }
+.stages li.now { background: var(--strong); color: var(--on-ink); }
 
 details.panel { border-top-color: var(--line); }
-dialog { background: var(--surface-raised); border: 1px solid var(--line); color: var(--ink); box-shadow: 0 8px 24px rgba(27, 27, 27, .14); padding: var(--s5); }
+/* Dialogs and sheets: white, radius 14, no shadow. */
+dialog { background: var(--surface-raised); border: 0; border-radius: 14px; color: var(--ink); box-shadow: none; padding: var(--s5); }
 dialog::backdrop { background: rgb(27 27 27 / .35); }
 
 /* ── Shell ──────────────────────────────────────────────────────────── */
@@ -169,7 +190,6 @@ dialog::backdrop { background: rgb(27 27 27 / .35); }
     padding: calc(var(--s4) + env(safe-area-inset-top)) calc(var(--s4) + env(safe-area-inset-right)) calc(var(--s6) + 64px + env(safe-area-inset-bottom)) calc(var(--s4) + env(safe-area-inset-left));
   }
   .mtop { display: flex; }
-  h1 { font-size: 26px; }
   .grid { grid-template-columns: 1fr; gap: var(--s3); }
   .card { padding: var(--s4); }
   .bottombar {
@@ -197,17 +217,34 @@ dialog::backdrop { background: rgb(27 27 27 / .35); }
 
 /* ── Scaling Map (DEV-120), live tokens only; restyled by DEV-111 ───── */
 .map-tools { margin-bottom: var(--s4); gap: var(--s3); }
-.map-tools button[aria-pressed='true'] { background: var(--cream); border-color: var(--ink); }
+.map-tools button[aria-pressed='true'] { background: var(--strong); color: #fff; }
 .phases { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--s3); grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); }
-.phase { border: 1px solid var(--line); border-radius: var(--r); padding: var(--s3) var(--s4); background: var(--surface); }
+.phase { border: 0; border-radius: var(--r); padding: var(--s3) var(--s4); background: var(--surface-raised); }
 .phase h3 { margin: 0; }
 .phase-count { margin: var(--s1) 0 var(--s2); font-size: 14px; }
 .phase-count strong { font: 600 26px/1.1 var(--font-display); }
 .phase .kv li { font-size: 13px; padding: var(--s1) 0; flex-wrap: nowrap; }
 ul.plain { list-style: none; margin: 0; padding: 0; }
 .stepper { list-style: none; margin: 0 0 var(--s4); padding: 0; display: grid; gap: 2px; grid-template-columns: repeat(auto-fit, minmax(96px, 1fr)); }
-.step { display: grid; gap: 2px; padding: var(--s2) var(--s3); border-radius: 6px; background: var(--info-bg); color: var(--ink-3); font-size: 13px; }
-.step-name { font-weight: 650; }
+.step { display: grid; gap: 2px; padding: var(--s2) var(--s3); border-radius: 9px; background: var(--fill); color: var(--ink-4); font-size: 13px; }
+.step-name { font-weight: 600; }
 .step-state { font-size: 12px; }
-.step.s-done { background: var(--cream); color: var(--ink); }
-.step.s-current { background: var(--ink); color: var(--on-ink); }
+.step.s-done { background: var(--fill); color: var(--strong); }
+.step.s-current { background: var(--strong); color: var(--on-ink); }
+
+/* Mobile (<1024px): page titles 34/41; tables are labelled rows in a white card (styles.css turns them into blocks below 640px). */
+@media (max-width: 639px) {
+  h1 { font-size: 34px; line-height: 41px; }
+  tbody tr { background: var(--surface-raised); }
+}
+
+/* Tab rows from 1024px: the 34px desktop toolbar button. */
+@media (min-width: 1024px) {
+  .mbm :is(.an-tabs a, .an-seg button, .tm-tabs a, .tin-tabs a, .tin-seg button, .tg-tabs button, .ws-tabs a, .ws-tabs button) { min-height: 34px; }
+}
+
+/* Tab text colours, stated with the shell prefix so the shell's
+   `.mbm a { color: inherit }` cannot turn selected text dark on dark. */
+.mbm :is(.tabs, .an-tabs, .tm-tabs, .tin-tabs, .ws-tabs) a { color: #1c1c1e; }
+.mbm :is(.tabs, .an-tabs, .tm-tabs, .tin-tabs, .ws-tabs) a[aria-current='page'],
+.mbm .ws-tabs [aria-pressed='true'] { color: #fff; background: #1c1c1e; }

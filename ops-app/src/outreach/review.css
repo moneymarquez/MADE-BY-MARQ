@@ -1,0 +1,27 @@
+/* Review mode in the review-card layout (#87), from
+   docs/design/mockups/review-mobile*.html and review-desktop.html. The
+   shared look is in ui/ios.css; this file only places it. */
+.rv { position: fixed; inset: 0; z-index: 60; overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }
+.rv:focus { outline: none; }
+.rv-card { touch-action: pan-y; }
+.rv-m { display: inline; }
+.rv-d { display: none; }
+.rv-left { display: flex; flex-direction: column; }
+.rv-owner-src { margin: 2px 0 0; font-size: 13px; color: var(--ios-secondary); }
+.rv-owner-src a, .rv-info a { color: var(--ios-blue); }
+.rv-msg { padding: 12px 20px 0; }
+/* Reject reasons: the existing picker as a grouped list above the bar. */
+.rv-sheet { position: fixed; left: 0; right: 0; bottom: calc(79px + env(safe-area-inset-bottom, 0px)); z-index: 21; max-height: 60vh; overflow-y: auto; background: var(--ios-bg); border-top: .5px solid var(--ios-separator); padding-bottom: 14px; }
+
+@media (min-width: 1024px) {
+  .rv-m { display: none; }
+  .rv-d { display: inline; }
+  .rv .ios-top { position: sticky; top: 0; z-index: 10; }
+  .rv-left > .ios-head { order: 1; }
+  .rv-left > .ios-phone { order: 2; }
+  .rv-why { order: 3; }
+  .rv-notes { order: 4; }
+  .rv-info { order: 5; }
+  .rv-sheet { bottom: 96px; left: 50%; right: auto; width: 520px; transform: translateX(-50%); border: 0; border-radius: 14px 14px 0 0; padding: 0 0 28px; }
+  .rv-sheet .ios-sec { margin-top: 28px; }
+}

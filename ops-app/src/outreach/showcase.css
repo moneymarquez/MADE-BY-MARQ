@@ -1,0 +1,60 @@
+/* The call screen's Showcase in the review card layout (#88), from
+   docs/design/mockups/showcase-mobile.html and showcase-desktop.html. The
+   shared look is in ui/ios.css; this file only places it. Each block carries
+   its mobile and desktop order (--om / --od, DESIGN.md 4.3). */
+.sc { position: fixed; inset: 0; z-index: 55; overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }
+.sc-wrap { display: flex; flex-direction: column; padding-bottom: 32px; }
+.sc-left, .sc-right, .sc-panel { display: contents; }
+.sc-slot { order: var(--om); min-width: 0; }
+.sc-d-only { display: none; }
+/* §9.8: the three tabs as toolbar buttons under the nav bar on a phone. */
+.sc-tabs { display: flex; gap: 8px; padding: 2px 16px 6px; }
+.sc-tools { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.sc-tools .ios-tb:disabled { opacity: .4; }
+.sc-calltools { margin: 14px 16px 0; }
+.sc-calltools .or-goal { flex: 1 1 100%; }
+.sc-note { margin: 12px 16px 0; }
+.sc .ios-val { min-width: 0; text-align: right; }
+.sc-card { background: var(--ios-card); border-radius: 12px; margin: 14px 16px 0; padding: 14px 16px; }
+.sc-card > .or-sec, .sc-card > .or-card { margin: 0; padding: 0; border: 0; box-shadow: none; background: none; }
+.sc-detail { display: block; }
+.sc-detail-in p { margin: 0 0 6px; font-size: 15px; line-height: 20px; }
+.sc-detail-in .sc-tools { margin-top: 8px; }
+.sc-sub { color: var(--ios-secondary); font-size: 13px; }
+.sc-evidence { padding: 10px 16px 0; font-size: 14px; }
+.sc-evidence.alone { background: var(--ios-card); border-radius: 12px; padding: 12px 16px; }
+.sc-prev-list { margin-top: 10px; }
+.sc-shot { display: block; }
+.sc-shot img { display: block; max-width: 100%; border-radius: 8px; margin-top: 6px; }
+
+/* 44px tap targets on a phone for the controls the mockup doesn't draw. */
+.sc-tabs .ios-tb, .sc-calltools .ios-tb { height: 44px; padding: 0 16px; }
+
+@media (min-width: 1024px) {
+  .sc-calltools .ios-tb { height: 34px; padding: 0 14px; }
+  .sc .ios-top { position: sticky; top: 0; z-index: 10; }
+  .sc-tabs { display: none; }
+  .sc-wrap { display: grid; padding-bottom: 64px; }
+  .sc-left, .sc-right { display: flex; flex-direction: column; min-width: 0; }
+  .sc-panel { display: contents; }
+  .sc-slot { order: var(--od); }
+  .sc-d-only { display: block; }
+  .sc-left .ios-sec { margin-top: 28px; }
+  .sc-right .sc-slot + .sc-slot > .ios-sec:first-child { margin-top: 28px; }
+  .sc-calltools { margin: 12px 0 0; }
+  .sc-note { margin: 16px 0 0; }
+  .sc-card { margin: 28px 0 0; border-radius: 14px; padding: 18px; }
+  .sc-evidence { padding: 10px 18px 0; }
+  .sc-evidence.alone { border-radius: 14px; padding: 14px 18px; }
+}
+
+/* The call screen's own controls (outcome, owner, meeting prep, website
+   evidence) aren't in the mockups (§9.9): same controls, in the mockup's
+   toolbar-button and dark primary-button style. */
+.sc-card button, .sc-evidence button { min-height: 44px; border-radius: 10px; border: 0; background: #1C1C1E; color: #fff; font-weight: 600; box-shadow: none; }
+.sc-card button.secondary, .sc-evidence button.secondary { background: var(--ios-fill); color: #1C1C1E; font-weight: 500; }
+.sc-card button.secondary[aria-pressed="true"], .sc-card button.secondary.on { background: #1C1C1E; color: #fff; }
+.sc-card button.danger { background: var(--ios-card); color: var(--err-fg); box-shadow: inset 0 0 0 1px var(--err-fg); }
+.sc-card button:disabled, .sc-evidence button:disabled { opacity: .4; }
+.sc-card .or-outcome > h3, .sc-card .or-ownerp > h3 { font-size: 13px; font-weight: 600; color: var(--ios-secondary); text-transform: uppercase; letter-spacing: .03em; margin: 0 0 8px; }
+.sc-evidence a { color: var(--ios-blue); }

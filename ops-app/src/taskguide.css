@@ -2,9 +2,9 @@
    with fallbacks so the panel reads the same on the Task Desk and in Studio.
    The panel scrolls inside itself: max 240px or 32vh, never the screen. */
 .tg { margin-top: 8px; font-family: var(--m-font, system-ui, sans-serif); color: var(--m-ink, #0b0b0b); min-width: 0; }
-.tg-tabs { display: flex; gap: 2px; padding: 2px; border-radius: 10px; background: #f1f1f3; max-width: 420px; }
-.tg-tabs button { flex: 1 1 0; min-height: 36px; border: 0; border-radius: 8px; background: transparent; font: 600 13.5px var(--m-font, system-ui); color: var(--m-ink-2, #3a3a3e); cursor: pointer; white-space: nowrap; padding: 0 8px; }
-.tg-tabs button[aria-selected='true'] { background: #fff; color: var(--m-ink, #0b0b0b); box-shadow: 0 1px 3px rgba(0, 0, 0, .12); }
+.tg-tabs { display: flex; gap: 8px; max-width: 420px; }
+.tg-tabs button { flex: 1 1 0; min-height: 44px; border: 0; background: rgba(120, 120, 128, .12); color: #1c1c1e; font: 500 15px/20px var(--m-font); border-radius: 9px; box-shadow: none; cursor: pointer; white-space: nowrap; padding: 0 8px; }
+.tg-tabs button[aria-selected='true'] { background: #1c1c1e; color: #fff; box-shadow: none; }
 .tg-panel { margin-top: 8px; max-height: min(240px, 32vh); overflow-y: auto; overflow-x: hidden; padding: 12px 14px; border-radius: 12px; background: #fafafa; border: 1px solid var(--m-line, #ececee); font-size: 14px; line-height: 20px; overflow-wrap: anywhere; }
 .tg-panel:focus-visible { outline: 2px solid var(--m-ink, #0b0b0b); outline-offset: 2px; }
 .tg-panel h4 { margin: 12px 0 4px; font: 600 12.5px/16px var(--m-font, system-ui); letter-spacing: .04em; text-transform: uppercase; color: var(--m-muted, #6b6b70); }

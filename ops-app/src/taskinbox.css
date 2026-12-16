@@ -1,14 +1,15 @@
 /* Task Desk inbox (master brief §9). Tokens from ui/home.css (.mbm). */
 .tin { font-family: var(--m-font); }
-.tin-tabs { display: flex; gap: 20px; border-bottom: 1px solid var(--m-line); margin-bottom: 20px; }
-.tin-tabs a { padding: 10px 0; margin-bottom: -1px; border-bottom: 2px solid transparent; font-weight: 600; color: var(--m-muted); }
-.mbm .tin-tabs a[aria-current='page'] { background: transparent; color: var(--m-ink); border-bottom-color: var(--m-ink); }
-.tin-seg { display: grid; grid-template-columns: repeat(3, 1fr); gap: 2px; padding: 2px; border-radius: 12px; background: #f1f1f3; margin-bottom: 16px; max-width: 560px; }
-.tin-seg button { min-height: 40px; border: 0; border-radius: 10px; background: transparent; font: 600 14px var(--m-font); color: var(--m-ink-2); cursor: pointer; white-space: normal; }
-.tin-seg button[aria-selected='true'] { background: #fff; color: var(--m-ink); box-shadow: 0 1px 3px rgba(0, 0, 0, .12); }
+/* #90: toolbar-button tabs, selected dark. */
+.tin-tabs { display: flex; gap: 8px; overflow-x: auto; margin-bottom: 20px; scrollbar-width: none; }
+.tin-tabs a { display: inline-flex; align-items: center; flex: none; min-height: 44px; padding: 0 14px; background: rgba(120, 120, 128, .12); color: #1c1c1e; font: 500 15px/20px var(--m-font); border-radius: 9px; box-shadow: none; white-space: nowrap; }
+.mbm .tin-tabs a[aria-current='page'] { background: #1c1c1e; color: #fff; box-shadow: none; }
+.tin-seg { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 16px; max-width: 560px; }
+.tin-seg button { min-height: 44px; border: 0; background: rgba(120, 120, 128, .12); color: #1c1c1e; font: 500 15px/20px var(--m-font); border-radius: 9px; box-shadow: none; cursor: pointer; white-space: normal; padding: 0 8px; }
+.tin-seg button[aria-selected='true'] { background: #1c1c1e; color: #fff; box-shadow: none; }
 .tin-count { display: inline-block; min-width: 20px; padding: 0 6px; border-radius: 999px; background: var(--m-gold-soft); color: var(--m-gold-ink); font-size: 12px; line-height: 20px; }
-.tin-empty { padding: 16px; border: 1px solid var(--m-line); border-radius: var(--m-radius); color: var(--m-muted); }
-.tin-list { list-style: none; margin: 0; padding: 0; border: 1px solid var(--m-line); border-radius: var(--m-radius); background: #fff; }
+.tin-empty { padding: 16px; border: 0; background: #fff; border-radius: var(--m-radius); color: var(--m-muted); }
+.tin-list { list-style: none; margin: 0; padding: 0; border: 0; border-radius: var(--m-radius); background: #fff; }
 .tin-item + .tin-item { border-top: 1px solid var(--m-line); }
 .tin-item summary { display: grid; grid-template-columns: 44px minmax(0, 1fr) auto; align-items: center; gap: 12px; min-height: 56px; padding: 10px 16px; cursor: pointer; list-style: none; }
 .tin-item summary::-webkit-details-marker { display: none; }

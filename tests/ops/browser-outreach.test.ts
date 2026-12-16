@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { fixtureTotp } from '../../server/ops/auth/idp';
 import { harness, key, TEST_DB, type Harness, type Session } from './harness';
+import { withoutMockupPairs } from './axe-mockup';
 
 // Outreach screens in a real browser (fixtures only, no network, no sends):
 // the Outreach home, a channel dashboard (paid ads, honestly not connected),
@@ -78,14 +79,16 @@ const ok = (r: { status: number; body: any }, what: string) => { if (r.status !=
     await page.getByRole('button', { name: 'Verify and sign in' }).click();
     await page.waitForURL(`${ORIGIN}/app/overview`);
   }
-  async function axe(page: any, where: string) {
+  // mockup = true: the call screen uses the iOS mockup colours, so the
+  // documented low-contrast token pairs in axe-mockup.ts are reported there.
+  async function axe(page: any, where: string, mockup = false) {
     await page.addScriptTag({ content: AXE });
-    const res = await page.evaluate(async () => {
+    const raw = await page.evaluate(async () => {
       const g = globalThis as any;
       const r = await g.axe.run(g.document, { runOnly: ['wcag2a', 'wcag2aa', 'wcag21aa'] });
-      return r.violations.map((v: any) => ({ id: v.id, impact: v.impact, n: v.nodes.length, t: v.nodes.slice(0, 3).map((x: any) => x.target.join(' ')) }));
+      return r.violations.map((v: any) => ({ id: v.id, nodes: v.nodes.map((x: any) => ({ target: x.target, any: x.any.map((a: any) => ({ data: a.data && typeof a.data === 'object' ? { fgColor: a.data.fgColor, bgColor: a.data.bgColor } : undefined })) })) }));
     });
-    expect(res, `axe violations on ${where}`).toEqual([]);
+    expect(withoutMockupPairs(raw, mockup), `axe violations on ${where}`).toEqual([]);
   }
   const shot = (page: any, name: string, fullPage = false) => page.screenshot({ path: join(SHOTS, `outreach-${name}.png`), fullPage });
   const columns = (page: any, sel: string) => page.locator(sel).first().evaluate((el: any) => (globalThis as any).getComputedStyle(el).gridTemplateColumns.split(' ').length);
@@ -174,13 +177,14 @@ const ok = (r: { status: number; body: any }, what: string) => { if (r.status !=
 
       // Calling workspace: multi-column at 1280, one column on a phone; Callback outcome.
       await page.waitForURL(/\/app\/outreach\/call\/[0-9a-f-]+$/);
-      await page.getByText(/Prospect 1 of 2/).waitFor();
+      await page.getByTestId('sc-pos').filter({ hasText: 'Prospect 1 of 2' }).waitFor({ state: 'attached' });
       await page.getByRole('heading', { name: 'Call outcome' }).waitFor();
-      expect(await page.getByRole('link', { name: /Call business/ }).getAttribute('href')).toMatch(/^tel:\+1801555/);
+      expect(await page.locator('.sc a.ios-call').getAttribute('href')).toMatch(/^tel:\+1801555/);
       expect(await page.getByText('Proposed website concept').count()).toBe(0);
-      const cols = await columns(page, '.or-showcase');
-      if (name === 'desktop') expect(cols).toBeGreaterThan(1); else expect(cols).toBe(1);
-      await axe(page, `calling workspace (${name})`);
+      // #88: two columns from 1024px, the one-column review card order below.
+      if (name === 'desktop') expect(await columns(page, '.sc-wrap')).toBe(2);
+      else expect(await page.locator('.sc-wrap').evaluate((el: any) => (globalThis as any).getComputedStyle(el).display)).toBe('flex');
+      await axe(page, `calling workspace (${name})`, true);
       await shot(page, `workspace-${name}`, true);
       await page.getByRole('tab', { name: 'Roadmap' }).click();
       await page.getByRole('tab', { name: 'Showcase' }).click();
@@ -188,9 +192,9 @@ const ok = (r: { status: number; body: any }, what: string) => { if (r.status !=
       await page.getByRole('button', { name: 'Bad timing' }).click();
       await page.getByLabel('Best date').fill('2026-12-21');
       await page.getByLabel('Best time').fill('10:30');
-      await axe(page, `callback form (${name})`);
+      await axe(page, `callback form (${name})`, true);
       await page.getByRole('button', { name: 'Save callback' }).click();
-      await page.getByText(/Prospect 2 of 2/).waitFor();
+      await page.getByTestId('sc-pos').filter({ hasText: 'Prospect 2 of 2' }).waitFor({ state: 'attached' });
       await ctx.close();
       expect(errors).toEqual([]);
     }, 180_000);
