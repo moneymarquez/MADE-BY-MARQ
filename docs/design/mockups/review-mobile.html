@@ -1,0 +1,176 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><style>
+/* inlined from base.css */
+
+:root{
+  --bg:#F2F2F7; --card:#FFFFFF; --label:#000; --secondary:rgba(60,60,67,.6); --tertiary:rgba(60,60,67,.3);
+  --sep:rgba(60,60,67,.16); --blue:#007AFF; --green:#34C759; --red:#FF3B30; --orange:#FF9500; --fill:rgba(120,120,128,.12);
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","SF Pro Display","Inter",system-ui,sans-serif;-webkit-font-smoothing:antialiased;color:var(--label);letter-spacing:-0.01em}
+svg{display:block}
+.wm{display:block}
+</style><style>
+body{width:390px;height:844px;overflow:hidden;background:var(--bg);position:relative;padding-bottom:0}
+.sb{height:54px;display:flex;align-items:flex-end;justify-content:space-between;padding:0 30px 10px 36px;font-weight:600;font-size:16px}
+.sb .r{display:flex;align-items:center;gap:6px}.sb .r svg{height:12px}.sb .sig{width:18px}.sb .wf{width:17px}.sb .bt{width:27px}
+.nav{height:44px;display:flex;align-items:center;justify-content:space-between;padding:0 16px}
+.nav .l{display:flex;align-items:center;gap:2px;color:var(--blue);font-size:17px}.nav .l svg{width:22px;height:22px}
+.nav .t{font-size:17px;font-weight:600;position:absolute;left:0;right:0;text-align:center;pointer-events:none}
+.nav .c{font-size:17px;color:var(--blue)}
+.prog{display:flex;gap:3px;padding:4px 16px 0}
+.prog i{flex:1;height:3px;border-radius:2px;background:rgba(120,120,128,.18)}
+.prog i.on{background:#1C1C1E}
+.head{padding:10px 20px 0}
+.eyebrow{font-size:13px;color:var(--secondary);font-weight:500}
+h1{font-size:34px;line-height:41px;font-weight:700;letter-spacing:-0.022em;margin-top:2px}
+.meta{display:flex;align-items:center;gap:8px;margin-top:8px}
+.pill{font-size:13px;font-weight:600;padding:3px 10px;border-radius:999px;background:rgba(120,120,128,.12);color:#1C1C1E}
+.dot{color:var(--tertiary)}
+.found{font-size:13px;color:var(--secondary)}.cnt{margin-left:auto;font-variant-numeric:tabular-nums}
+.phone{margin:12px 16px 0;background:#fff;border-radius:16px;padding:14px 16px 14px 18px;display:flex;align-items:center;justify-content:space-between}
+.phone .k{font-size:13px;color:var(--secondary);font-weight:500}
+.phone .n{font-size:32px;font-weight:600;letter-spacing:-0.02em;line-height:38px;font-variant-numeric:tabular-nums;margin-top:1px}
+.phone .w{font-size:13px;color:var(--blue);margin-top:2px;display:flex;align-items:center;gap:2px}.phone .w svg{width:13px;height:13px}
+.call{width:56px;height:56px;border-radius:50%;background:var(--green);display:flex;align-items:center;justify-content:center}
+.call svg{width:28px;height:28px}
+.why{padding:12px 20px 0}
+.why .k{font-size:13px;font-weight:600;color:var(--secondary);text-transform:uppercase;letter-spacing:.02em}
+.why p{font-size:17px;line-height:22px;margin-top:4px;letter-spacing:-0.012em}
+.sec{margin:14px 16px 0}
+.sec h2{font-size:13px;font-weight:400;color:var(--secondary);text-transform:uppercase;padding:0 16px 7px;letter-spacing:.01em;display:flex;justify-content:space-between}
+.sec h2 b{font-weight:400;text-transform:none}
+.list{background:#fff;border-radius:12px;overflow:hidden}
+.row{display:flex;align-items:center;gap:12px;padding:0 16px;height:44px;position:relative}
+.row+.row::before{content:"";position:absolute;left:58px;right:0;top:0;height:.5px;background:var(--sep)}
+.ic{width:30px;height:30px;border-radius:7px;display:flex;align-items:center;justify-content:center;flex:none}
+.ic svg{width:19px;height:19px}
+.ic svg[stroke]{stroke:#fff}
+.ic.red{background:var(--red)}.ic.org{background:var(--orange)}.ic.grn{background:var(--green)}
+.tx{flex:1;min-width:0}
+.tx .a{font-size:16px;line-height:20px;font-weight:500;letter-spacing:-0.012em}
+.tx .b{font-size:13px;line-height:16px;color:var(--secondary);margin-top:1px}
+.src{font-size:14px;color:var(--blue);display:flex;align-items:center;gap:1px;flex:none}.src svg{width:14px;height:14px}
+.val{font-size:16px;color:var(--secondary);flex:none}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.tile{background:#fff;border-radius:12px;display:flex;align-items:center;gap:10px;padding:0 12px;height:46px}
+.tile .a{font-size:15px}
+.bar{position:absolute;left:0;right:0;bottom:0;padding:10px 16px 18px;background:rgba(242,242,247,.92);border-top:.5px solid var(--sep)}
+.acts{display:flex;gap:12px}
+.btn{flex:1;height:50px;border-radius:14px;display:flex;align-items:center;justify-content:center;gap:8px;font-size:17px;font-weight:600}
+.btn svg{width:20px;height:20px}
+.btn.rej{background:#fff;color:#1C1C1E;box-shadow:inset 0 0 0 1px rgba(60,60,67,.14)}
+.btn.ok{background:#1C1C1E;color:#fff}
+.hint{text-align:center;font-size:12px;color:var(--secondary);margin-top:9px}
+.fade{position:absolute;left:0;right:0;bottom:118px;height:28px;background:linear-gradient(rgba(242,242,247,0),rgba(242,242,247,1))}
+.list.ok{display:grid;grid-template-columns:1fr 1fr}
+.list.ok .row{height:44px;gap:10px}
+.list.ok .row+.row::before{display:none}
+.list.ok .row:nth-child(2)::before,.list.ok .row:nth-child(4)::before{display:block;left:0}
+.list.ok .row:nth-child(3)::before,.list.ok .row:nth-child(4)::before{display:block;left:16px}
+.list.ok .row:nth-child(3)::after,.list.ok .row:nth-child(4)::after{content:"";position:absolute;left:0;top:10px;bottom:10px;width:.5px;background:var(--sep)}
+.list.ok .row:nth-child(3)::before{display:none}
+.ic.sm{width:22px;height:22px;border-radius:50%}
+.ic.sm svg{width:13px;height:13px}
+.list.ok .row+.row::before{left:48px}
+.okrow{background:#fff;border-radius:12px;display:grid;grid-template-columns:1fr 1fr;padding:6px 0}
+.oki{display:flex;align-items:center;gap:8px;font-size:15px;font-weight:500;padding:7px 16px;letter-spacing:-0.012em;white-space:nowrap}
+.ck{width:18px;height:18px;border-radius:50%;background:var(--green);display:flex;align-items:center;justify-content:center;flex:none}
+.ck svg{width:11px;height:11px}
+.notes{margin-bottom:12px}
+.notes-h{display:flex;justify-content:space-between;align-items:baseline;padding:0 16px 6px;font-size:13px;color:var(--secondary);text-transform:uppercase;letter-spacing:.01em}
+.notes-h .saved{text-transform:none;font-size:13px}
+.notes-box{background:#fff;border-radius:12px;min-height:64px;padding:11px 16px;font-size:16px;line-height:21px;color:#000;letter-spacing:-0.012em;box-shadow:inset 0 0 0 1px rgba(60,60,67,.08)}
+.notesec{margin-top:16px}
+</style></head><body>
+<div class="sb"><span>9:41</span><span class="r"><span class="sig"></span><span class="wf"></span><span class="bt"></span></span></div>
+<div class="nav"><span class="l"><span class="cl"></span>Calls</span><span class="t">Review</span><span class="c">Close</span></div>
+
+<div class="head">
+  <div class="eyebrow">Landscaping, irrigation and snow · Chandler, AZ</div>
+  <h1>House of Yards</h1>
+  <div class="meta"><span class="pill">Quick win</span><span class="found">Maricopa County · Found Dec 14</span><span class="found cnt">1 of 39</span></div>
+</div>
+
+<div class="phone">
+  <div>
+    <div class="k">Business phone · Owner unknown</div>
+    <div class="n">(480) 818-4516</div>
+    <div class="w">arizona.houseofyards.com<span class="ex"></span></div>
+  </div>
+  <div class="call"></div>
+</div>
+
+<div class="sec notesec">
+  <div class="notes">
+    <div class="notes-h"><span>Notes</span><span class="saved">Saved</span></div>
+    <div class="notes-box">Called 12/15, ask for owner after 3pm</div>
+  </div>
+</div>
+
+<div class="why">
+  <div class="k">Why call</div>
+  <p>Their website gives visitors a phone number, but no way to book, text, or request a quote.</p>
+</div>
+
+<div class="sec">
+  <h2><span>Problems found</span><b>5</b></h2>
+  <div class="list">
+    <div class="row"><div class="ic red" data-i="cal"></div><div class="tx"><div class="a">No online booking</div><div class="b">No form or booking link on the site</div></div><span class="src">Source<span class="ex"></span></span></div>
+    <div class="row"><div class="ic red" data-i="tap"></div><div class="tx"><div class="a">No tap-to-call</div><div class="b">Phone number isn’t a call link on mobile</div></div></div>
+    <div class="row"><div class="ic org" data-i="clock"></div><div class="tx"><div class="a">No hours shown</div><div class="b">Visitors can’t see when they’re open</div></div></div>
+    <div class="row"><div class="ic org" data-i="share"></div><div class="tx"><div class="a">No social links</div><div class="b">No profiles linked from the site</div></div></div>
+    <div class="row"><div class="ic org" data-i="pin"></div><div class="tx"><div class="a">No service area listed</div><div class="b">No list of towns they serve</div></div><span class="src">Source<span class="ex"></span></span></div>
+  </div>
+</div>
+
+<div class="sec">
+  <h2><span>What’s working</span><b>4</b></h2>
+  <div class="okrow">
+    <div class="oki"><span class="ck"></span>Site loads</div>
+    <div class="oki"><span class="ck"></span>Mobile layout</div>
+    <div class="oki"><span class="ck"></span>HTTPS</div>
+    <div class="oki"><span class="ck"></span>4.6 ★ · 129 reviews</div>
+  </div>
+</div>
+
+<div class="bar">
+  <div class="acts"><div class="btn rej"><span class="xi"></span>Reject</div><div class="btn ok"><span class="ci"></span>Approve</div></div>
+</div>
+
+<script>
+
+// icon helpers
+const S = (p, c='currentColor', w=2) => '<svg viewBox="0 0 24 24" fill="none" stroke="'+c+'" stroke-width="'+w+'" stroke-linecap="round" stroke-linejoin="round">'+p+'</svg>';
+const I = {
+ phone: '<svg viewBox="0 0 24 24" fill="#fff"><path d="M6.6 3.2c.5-.2 1.1 0 1.4.5l1.7 2.9c.3.5.2 1.1-.2 1.5l-1.1 1c-.3.3-.4.7-.2 1.1.9 1.8 2.3 3.2 4.1 4.1.4.2.8.1 1.1-.2l1-1.1c.4-.4 1-.5 1.5-.2l2.9 1.7c.5.3.7.9.5 1.4l-.7 1.9c-.3.8-1.1 1.3-1.9 1.2C10.3 18.3 5.7 13.7 4.2 7.3 4 6.5 4.5 5.7 5.3 5.4l1.3-.5z" transform="translate(-.3 -.3) scale(1.03)"/></svg>',
+ x: S('<path d="M7 7l10 10M17 7L7 17"/>', 'currentColor', 2.2),
+ check: S('<path d="M5 12.5l4.5 4.5L19 7.5"/>', 'currentColor', 2.4),
+ cal: S('<rect x="3.5" y="5" width="17" height="15.5" rx="2.5"/><path d="M3.5 10h17M8 3v4M16 3v4"/><path d="M9.5 13.5l5 4M14.5 13.5l-5 4"/>'),
+ tap: S('<rect x="7" y="2.8" width="10" height="18.4" rx="2.4"/><path d="M10.5 18.2h3"/>'),
+ clock: S('<circle cx="12" cy="12" r="8.8"/><path d="M12 7.2V12l3.2 2"/>'),
+ share: S('<circle cx="18" cy="5.5" r="2.6"/><circle cx="6" cy="12" r="2.6"/><circle cx="18" cy="18.5" r="2.6"/><path d="M8.3 10.7l7.4-3.9M8.3 13.3l7.4 3.9"/>'),
+ pin: S('<path d="M12 21s-6.5-5.6-6.5-11a6.5 6.5 0 0 1 13 0c0 5.4-6.5 11-6.5 11z"/><circle cx="12" cy="10" r="2.4"/>'),
+ globe: S('<circle cx="12" cy="12" r="8.8"/><path d="M3.2 12h17.6M12 3.2c2.6 2.6 3.8 5.6 3.8 8.8s-1.2 6.2-3.8 8.8c-2.6-2.6-3.8-5.6-3.8-8.8S9.4 5.8 12 3.2z"/>'),
+ mobile: S('<rect x="7" y="2.8" width="10" height="18.4" rx="2.4"/><path d="M10.5 18.2h3"/>'),
+ lock: S('<rect x="5" y="10.5" width="14" height="10" rx="2.4"/><path d="M8 10.5V7.5a4 4 0 0 1 8 0v3"/>'),
+ star: '<svg viewBox="0 0 24 24" fill="#fff"><path d="M12 2.8l2.8 5.8 6.3.9-4.6 4.4 1.1 6.3L12 17.2l-5.6 3 1.1-6.3L2.9 9.5l6.3-.9z"/></svg>',
+ chevL: S('<path d="M15 5l-7 7 7 7"/>', 'currentColor', 2.4),
+ chevR: S('<path d="M9 6l6 6-6 6"/>', 'currentColor', 2.2),
+ ext: S('<path d="M8 16L16 8M9.5 8H16v6.5"/>', 'currentColor', 2.2),
+ copy: S('<rect x="8.5" y="8.5" width="11" height="12" rx="2.2"/><path d="M15.5 8.5V5.7a2.2 2.2 0 0 0-2.2-2.2H6.7a2.2 2.2 0 0 0-2.2 2.2v9.6a2.2 2.2 0 0 0 2.2 2.2h1.8"/>'),
+ undo: S('<path d="M4 9h10a5 5 0 0 1 0 10H8"/><path d="M8 5L4 9l4 4"/>'),
+ signal: '<svg viewBox="0 0 18 12" fill="#000"><rect x="0" y="8" width="3" height="4" rx="1"/><rect x="5" y="5.5" width="3" height="6.5" rx="1"/><rect x="10" y="3" width="3" height="9" rx="1"/><rect x="15" y="0" width="3" height="12" rx="1"/></svg>',
+ wifi: '<svg viewBox="0 0 17 12" fill="#000"><path d="M8.5 2.2c2.6 0 5 1 6.8 2.6l-1.5 1.6A7.6 7.6 0 0 0 8.5 4.4 7.6 7.6 0 0 0 3.2 6.4L1.7 4.8A9.9 9.9 0 0 1 8.5 2.2z"/><path d="M8.5 6c1.5 0 2.9.6 3.9 1.5L10.9 9A3.5 3.5 0 0 0 8.5 8.1 3.5 3.5 0 0 0 6.1 9L4.6 7.5A5.7 5.7 0 0 1 8.5 6z"/><circle cx="8.5" cy="10.6" r="1.4"/></svg>',
+ battery: '<svg viewBox="0 0 27 13"><rect x=".5" y=".5" width="23" height="12" rx="3.5" fill="none" stroke="#000" stroke-opacity=".35"/><rect x="2" y="2" width="17" height="9" rx="2.2" fill="#000"/><path d="M25 4.5v4c.8-.3 1.3-1.1 1.3-2s-.5-1.7-1.3-2z" fill="#000" fill-opacity=".4"/></svg>',
+};
+
+</script>
+<script>
+document.querySelector('.sig').innerHTML=I.signal;document.querySelector('.wf').innerHTML=I.wifi;document.querySelector('.bt').innerHTML=I.battery;
+document.querySelector('.cl').innerHTML=I.chevL;document.querySelector('.call').innerHTML=I.phone;
+document.querySelectorAll('.ex').forEach(e=>e.innerHTML=I.ext);
+document.querySelectorAll('.ic').forEach(e=>e.innerHTML=I[e.dataset.i]);
+document.querySelectorAll('.ck').forEach(e=>e.innerHTML=I.check);document.querySelector('.xi').innerHTML=I.x;document.querySelector('.ci').innerHTML=I.check;
+
+</script>
+</body></html>
