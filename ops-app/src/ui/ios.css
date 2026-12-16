@@ -245,3 +245,22 @@
 @media (min-width: 768px) and (max-width: 1023px) {
   .ios-wrap { max-width: 680px; margin: 0 auto; }
 }
+
+/* ── Partner Login page (#89, partner-login-mobile.html; DESIGN.md 4.4) ── */
+.ios-auth { min-height: 100vh; min-height: 100dvh; background: var(--ios-bg); display: flex; }
+.ios-auth-col { flex: 1; display: flex; flex-direction: column; width: 100%; max-width: 400px; margin: 0 auto; padding: env(safe-area-inset-top, 0px) 0 calc(44px + env(safe-area-inset-bottom, 0px)); box-sizing: border-box; }
+.ios-auth-brand { display: flex; justify-content: center; margin-top: 84px; }
+.ios-auth-brand img { height: 44px; width: auto; display: block; }
+.ios-auth-title { text-align: center; font-size: 28px; line-height: normal; font-weight: 700; letter-spacing: -0.02em; margin: 36px 0 0; font-family: inherit; color: #000; }
+.ios-auth-sub { text-align: center; font-size: 15px; color: var(--ios-secondary); margin: 6px 0 0; }
+.ios-auth-form, .ios-auth-box { display: flex; flex-direction: column; }
+.ios-auth-text { margin: 16px 20px 0; font-size: 15px; line-height: 20px; color: #000; text-align: center; }
+.ios-auth-text p { margin: 0 0 8px; }
+.ios-auth-text .qr { display: block; margin: 8px auto; max-width: 200px; }
+.ios-auth-hint { margin: 0; padding: 7px 32px 0; font-size: 13px; color: var(--ios-secondary); }
+.ios-auth-link { display: block; margin: 7px auto 0; min-height: 44px; padding: 0 12px; border: 0; background: none; font: inherit; font-size: 15px; color: var(--ios-blue); cursor: pointer; }
+.ios-auth-note { margin: 16px 16px 0; }
+.ios-auth-msg { margin: 16px 16px 0; }
+.ios-auth-kv { margin: 24px 16px 0; }
+.ios-auth-foot { margin: auto 0 0; padding-top: 32px; text-align: center; font-size: 13px; color: var(--ios-secondary); }
+.ios-auth .ios-go:disabled { opacity: .5; }

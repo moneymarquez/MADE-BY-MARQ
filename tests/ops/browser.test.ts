@@ -10,6 +10,7 @@ import { fixtureTotp } from '../../server/ops/auth/idp';
 import { bootstrapOwner } from '../../server/ops/team';
 import { createStaticHandler } from '../../server/static';
 import { harness, TEST_DB, type Harness } from './harness';
+import { withoutMockupPairs } from './axe-mockup';
 
 // A04 (and C04 portal): the built UI in a real browser at three viewport
 // classes, with axe accessibility checks. Needs TEST_DATABASE_URL, a built
@@ -83,15 +84,17 @@ const VIEWPORTS = [
 
   const shown = (l: Locator) => l.first().waitFor({ state: 'visible', timeout: 5000 });
 
-  async function axe(page: Page, where: string) {
+  // mockup = true: the screen uses the iOS mockup colours, so the documented
+  // low-contrast token pairs in axe-mockup.ts are reported there, not here.
+  async function axe(page: Page, where: string, mockup = false) {
     await page.addScriptTag({ content: AXE });
     // Runs in the browser page (DOM globals are not in this file's lib).
-    const res = await page.evaluate(async () => {
+    const raw = await page.evaluate(async () => {
       const g = globalThis as any;
-      const r = await (g.axe as { run: (c: unknown, o: unknown) => Promise<{ violations: Array<{ id: string; impact: string; nodes: Array<{ target: unknown[] }> }> }> }).run(g.document, { runOnly: ['wcag2a', 'wcag2aa', 'wcag21aa'] });
-      return r.violations.map((v) => ({ id: v.id, impact: v.impact, n: v.nodes.length, at: String(v.nodes[0]?.target?.[0] ?? '') }));
+      const r = await g.axe.run(g.document, { runOnly: ['wcag2a', 'wcag2aa', 'wcag21aa'] });
+      return r.violations.map((v: any) => ({ id: v.id, nodes: v.nodes.map((x: any) => ({ target: x.target, any: x.any.map((a: any) => ({ data: a.data && typeof a.data === 'object' ? { fgColor: a.data.fgColor, bgColor: a.data.bgColor } : undefined })) })) }));
     });
-    expect(res, `axe violations on ${where}`).toEqual([]);
+    expect(withoutMockupPairs(raw, mockup), `axe violations on ${where}`).toEqual([]);
   }
 
   async function navNames(page: Page) {
@@ -1129,7 +1132,7 @@ const VIEWPORTS = [
     await page.goto(claimUrl);
     await shown(page.getByRole('heading', { name: 'Set up your account' }));
     await shown(page.getByText('fluffyzebra'));
-    await axe(page, 'account setup (phone)');
+    await axe(page, 'account setup (phone)', true);
     await page.getByLabel(/^Email address/).fill('zebra@ui.test');
     await page.getByLabel(/^New password/).fill(password);
     await page.getByLabel('Confirm new password').fill(password);
@@ -1165,7 +1168,19 @@ const VIEWPORTS = [
     await page.goto(`${ORIGIN}/app/team`);
     await page.waitForURL(`${ORIGIN}/login?next=%2Fapp%2Fteam`);
     await shown(page.getByRole('heading', { name: 'Partner Login' }));
-    await axe(page, 'login (phone)');
+    await axe(page, 'login (phone)', true);
+    // #89: the mockup's rows and copy; autofill attributes stay on the inputs.
+    await shown(page.getByText('Sign in to Made by Marq ops'));
+    await shown(page.getByText('Access is by invitation only.'));
+    const user = page.getByLabel('Username or email');
+    expect(await user.getAttribute('autocomplete')).toBe('username');
+    expect(await user.getAttribute('autocapitalize')).toBe('none');
+    expect(await user.getAttribute('placeholder')).toBe('Username or email');
+    expect(await page.locator('.ios-field label').allInnerTexts()).toEqual(['Username', 'Password']);
+    const pw = page.getByLabel('Password');
+    expect(await pw.getAttribute('autocomplete')).toBe('current-password');
+    expect(await pw.getAttribute('placeholder')).toBe('Required');
+    expect(await page.locator('form').count()).toBe(1);
     // Wrong password is refused; the right one plus a code lands on the requested page.
     await page.getByLabel('Username or email').fill('fluffyzebra');
     await page.getByLabel('Password').fill(`wrong-${randomUUID()}`);
@@ -1183,7 +1198,7 @@ const VIEWPORTS = [
     await page.getByRole('button', { name: 'Sign out' }).click();
     await page.waitForURL(`${ORIGIN}/login`);
     // Forgotten password: request a link, then set a new password on /reset-password.
-    await page.getByRole('button', { name: 'Forgot your password?' }).click();
+    await page.getByRole('button', { name: 'Forgot password?' }).click();
     await page.getByLabel('Username or email').fill('fluffyzebra');
     await page.getByRole('button', { name: 'Send reset link' }).click();
     await shown(page.getByText('If that account exists, a reset link is on its way'));
@@ -1191,7 +1206,7 @@ const VIEWPORTS = [
     await page.goto(`${ORIGIN}/reset-password#access_token=${recovery}&type=recovery`);
     await shown(page.getByRole('heading', { name: 'Choose a new password' }));
     expect(page.url()).toBe(`${ORIGIN}/reset-password`); // token removed from the address bar
-    await axe(page, 'reset password (phone)');
+    await axe(page, 'reset password (phone)', true);
     const next = `Pw-${randomUUID()}`;
     await page.getByLabel(/^New password/).fill(next);
     await page.getByLabel('Confirm new password').fill(next);
