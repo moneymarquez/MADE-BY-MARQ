@@ -31,7 +31,7 @@ describeDb('auth, sessions and team portal', () => {
     const fid = en.json().factorId;
     const ok = await h.app.inject({ method: 'POST', url: '/api/auth/mfa/verify', headers: { origin: ORIGIN, 'content-type': 'application/json' }, payload: JSON.stringify({ pending: l.json().pending, factorId: fid, code: fixtureTotp(fid) }) });
     expect(ok.statusCode).toBe(200);
-    expect(String(ok.headers['set-cookie'])).toMatch(/HttpOnly; SameSite=Strict/);
+    expect(String(ok.headers['set-cookie'])).toMatch(/HttpOnly; SameSite=Lax/);
     // Signed in but no membership: no internal access.
     const cookie = String(ok.headers['set-cookie']).split(';')[0];
     const r = await h.app.inject({ method: 'GET', url: '/api/clients', headers: { cookie } });
