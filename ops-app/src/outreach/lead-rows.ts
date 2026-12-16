@@ -10,7 +10,7 @@ import { label } from '../lib';
 // can't tap to call, no working website), orange the rest, as in the mockup.
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
-export interface LeadRow { key: string; title: string; subtitle?: string; icon: IosIconName; tone: Tone; source?: string | null; value?: string; full?: string }
+export interface LeadRow { key: string; title: string; subtitle?: string; icon: IosIconName; tone: Tone; source?: string | null; value?: string; full?: string; finding?: any }
 
 /** One-line subtitles in the mockup's style, written from each recipe's
  *  observed text without the page names. The full observed sentence stays
@@ -94,7 +94,7 @@ export function leadRows(card: { findings?: any[]; checks?: Record<string, any> 
   const recipes = new Set(findings.map((f) => f.recipe));
   const problems: (LeadRow & { order: number })[] = findings.map((f, i) => {
     const m = FINDING[f.recipe] ?? { title: label(f.recipe), icon: 'globe' as IosIconName, tone: 'org' as Tone, order: 12 };
-    return { key: `f${i}-${f.recipe}`, title: m.title, subtitle: SHORT[f.recipe] ?? f.observed, full: f.observed, icon: m.icon, tone: m.tone, source: f.source_url, order: m.order };
+    return { key: f.id ?? `f${i}-${f.recipe}`, title: m.title, subtitle: SHORT[f.recipe] ?? f.observed, full: f.observed, icon: m.icon, tone: m.tone, source: f.source_url, order: m.order, finding: f };
   });
   const working: LeadRow[] = [];
   const unknown: LeadRow[] = [];
@@ -145,4 +145,11 @@ export function foundLong(iso: string, t?: string | null) {
   const date = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', year: 'numeric', ...tz(t) }).format(d);
   const time = new Intl.DateTimeFormat('en-US', { hour: 'numeric', minute: '2-digit', ...tz(t) }).format(d);
   return `Found ${date} at ${time}`;
+}
+
+export const RULE_LABEL: Record<string, string> = { quick_win: 'Quick win', three_issues: 'Three issues', single_issue_exception: 'Single-issue exception', manual_entry: 'Manual entry' };
+
+/** "Dec 14" (Showcase rows, as in the mockup). */
+export function shortDate(iso: string | null | undefined, t?: string | null) {
+  return iso ? new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', ...tz(t) }).format(new Date(iso)) : 'unknown';
 }

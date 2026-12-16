@@ -64,6 +64,14 @@ describeDb('#87 lead notes', () => {
     expect(cards.find((x) => x.id === other).note).toEqual({ body: '', version: 0, updatedAt: null });
   });
 
+  it('puts the same note, the checks and the industry label on the Showcase (#88)', async () => {
+    const d = ok(await owner.get(`/api/lie/opportunities/${opp}`));
+    expect(d.note).toMatchObject({ body: 'Called 12/15, ask for owner after 3pm. Left a voicemail.', version: 2 });
+    expect(d.checks.site_reachable).toMatchObject({ state: expect.any(String) });
+    expect(d.industry_label).toBeTruthy();
+    expect(ok(await owner.get(`/api/lie/opportunities/${other}`)).note).toEqual({ body: '', version: 0, updatedAt: null });
+  });
+
   it('audits the save by length only, never the text', async () => {
     const rows = (await h.db.query(`select metadata from ops.audit_events where action='lie.lead_note_saved' and subject_id=$1 order by occurred_at`, [opp])).rows;
     expect(rows.length).toBe(2);

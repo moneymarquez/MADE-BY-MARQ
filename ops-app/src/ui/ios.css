@@ -92,7 +92,7 @@
 .ios-list.fixed .ios-row { min-height: 44px; padding-top: 3px; padding-bottom: 3px; }
 .ios-row + .ios-row::before { content: ''; position: absolute; left: 16px; right: 0; top: 0; height: .5px; background: var(--ios-separator); }
 .ios-list.icons .ios-row + .ios-row::before { left: 58px; }
-.ios-row-btn { display: flex; align-items: center; gap: inherit; flex: 1; min-width: 0; text-align: left; color: inherit; }
+.ios-row-btn { display: flex; align-items: center; gap: inherit; flex: 1; min-width: 0; text-align: left; color: inherit; white-space: normal; }
 .ios-ic { width: 30px; height: 30px; border-radius: 7px; display: flex; align-items: center; justify-content: center; flex: none; color: #fff; }
 .ios-ic svg { width: 19px; height: 19px; }
 .ios-ic.red { background: var(--ios-red); }

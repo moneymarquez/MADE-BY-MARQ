@@ -123,8 +123,8 @@ const rec = (n: number) => ({
       // The extra number from the About page is listed with its source.
       await panel.getByText('(480) 555-7100').waitFor();
       await panel.getByText('Listed on website').waitFor();
-      // The header names the owner with the source and confidence.
-      await page.locator('.or-contact').getByText(/Business website.* confidence/).waitFor();
+      // Call details name the owner with the source and confidence.
+      await page.getByRole('list', { name: 'Call details' }).getByText(/Business website.* confidence/).waitFor();
       if (vp.name === 'phone') {
         // Touch targets in the Owner panel are at least 44px tall on a phone.
         const heights = await panel.locator('a.button, button').evaluateAll((els: any[]) => els.filter((e) => e.offsetParent && !e.classList.contains('link')).map((e) => [e.textContent.trim(), Math.round(e.getBoundingClientRect().height)]));
@@ -162,7 +162,7 @@ const rec = (n: number) => ({
       }
       await page.waitForLoadState('networkidle');
       await noSideways(page);
-      await axe(page, `call screen owner (${vp.name})`);
+      await axe(page, `call screen owner (${vp.name})`, 'main', true);
       await shot(page, `call-${vp.name}`);
       expect(errors).toEqual([]);
       await ctx.close();

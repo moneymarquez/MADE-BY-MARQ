@@ -194,7 +194,7 @@ const PAGE = (n: number) => `<html><head><meta name="viewport" content="width=de
     for (let i = 0; i < n; i++) await boxes.nth(i).check();
     await page.getByRole('button', { name: 'Start dialing 3' }).click();
     await page.waitForURL(/\/app\/outreach\/call\/[0-9a-f-]{36}$/);
-    await page.getByText(/Prospect 1 of 3/).waitFor();
+    await page.getByTestId('sc-pos').filter({ hasText: 'Prospect 1 of 3' }).waitFor({ state: 'attached' });
     expect(errors).toEqual([]);
     await ctx.close();
   });

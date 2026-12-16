@@ -6,7 +6,7 @@ import { OwnerLine } from './owner';
 import './review.css';
 import { BottomActionBar, InfoList, InsetList, InsetRow, InsetSection, IosBarSpacer, IosButton, IosNavBar, IosTopBar, LeadHeader, PhoneBlock, Pill, WhyCall, WorkingList } from '../ui/ios';
 import { LeadNotes } from './lead-note';
-import { eyebrow, foundLong, foundShort, host, leadRows } from './lead-rows';
+import { RULE_LABEL, eyebrow, foundLong, foundShort, host, leadRows } from './lead-rows';
 
 // Calls page (issue #76 §5), in order: session controls, Approved Leads
 // (County folders × Industry groups with the queue builder), Approvals (a
@@ -89,7 +89,6 @@ const CHECK_LABEL: Record<string, string> = {
   website_presence: 'Website', online_booking: 'Online booking', mobile_viewport: 'Mobile layout', tap_to_call: 'Tap to call', https: 'HTTPS', socials: 'Social links', hours: 'Hours shown', site_reachable: 'Site loads', listed_rating: 'Listed rating',
 };
 const STATE_LABEL: Record<string, string> = { confirmed: 'Confirmed', observed: 'Observed', unknown: 'Unknown', unavailable: 'Unavailable', not_applicable: 'Not applicable' };
-const RULE_LABEL: Record<string, string> = { quick_win: 'Quick win', three_issues: 'Three issues', single_issue_exception: 'Single-issue exception', manual_entry: 'Manual entry' };
 
 /** One line per check: what was seen, and how sure (evidence state). */
 function checkLine(k: string, c: any): string {

@@ -3,8 +3,13 @@ import { ApiError, Field, View, get, label, navigate, post, useAction, useAsk, u
 import { InterestDrawer, PitchPanel, fill } from '../lie-call';
 import { lieStore, SESSION_KEY } from '../lie';
 import { OIcon } from './icons';
-import { ShowcaseSections } from './intel';
 import { Crumbs, GoalBar } from './ui';
+import { InfoList, InsetList, InsetRow, InsetSection, IosNavBar, IosTopBar, LeadHeader, PhoneBlock, Pill, ToolbarButton, WhyCall } from '../ui/ios';
+import { LeadNotes } from './lead-note';
+import { RULE_LABEL, eyebrow, foundLong, foundShort, host } from './lead-rows';
+import { Help, Previous, Problems, Reviews, Slot, Social, Website, Working, showcaseRows } from './showcase';
+import './review.css';
+import './showcase.css';
 import { useDialing } from './perm';
 import { OwnerPanel, PHONE_STATUS } from './owner';
 
@@ -64,54 +69,99 @@ function Lead({ opp, session, sessionId, onAdvance, reloadSession }: { opp: stri
   const dialedPhone = (d.owner_phones as any[] ?? []).find((p) => p.id === dialedId && p.callable) ?? null;
   const county = d.header.county ? `${d.header.county} County` : 'County unknown';
   const tabs: Array<[typeof tab, string]> = [['showcase', 'Showcase'], ['roadmap', 'Roadmap'], ['pitch', 'Pitch']];
+  const tabName = tabs.find(([k]) => k === tab)![1];
+  const where = session ? `Prospect ${pos + 1} of ${session.total} · Call queue` : 'Reopened lead · Follow-ups';
+  const rows = showcaseRows(d);
+  const rule = (d.opportunity.qualification as any)?.rule as string | undefined;
+  const ownerKnown = d.owner?.known ? d.owner : null;
+  const back = { label: 'Calls', href: '/app/outreach/calls' };
+  const sc = tab === 'showcase';
   return (
-    <div className="or or-call" ref={top}>
-      <Crumbs items={[['Call queue', '/app/outreach/calls'], [session ? county : `${county} · single lead`, null]]} />
-      <header className="or-call-head">
-        <div className="or-call-meta">
-          <p className="or-muted">{session ? `Prospect ${pos + 1} of ${session.total}` : 'Reopened lead'} · {d.opportunity.campaign_name}</p>
-          <GoalBar goal={goal.state === 'ready' ? goal.data : null} compact />
-        </div>
-        <h2 className="or-company">{d.header.company}</h2>
-        <p className="or-facts">{[d.header.town, county, d.header.state].filter(Boolean).join(', ')} · {label(d.business.industry ?? 'industry unknown')} · score {d.score.value} <span className="or-muted small">({d.score.findings} findings)</span> · their time {d.header.local_time}</p>
-        <dl className="or-contact">
-          <div><dt>Owner</dt><dd>{d.owner?.known ? <>{d.owner.label}{d.owner.sourceLabel || d.owner.confidence ? <span className="or-muted small"> · {[d.owner.sourceLabel, d.owner.confidence ? `${d.owner.confidence} confidence` : null].filter(Boolean).join(' · ')}</span> : null}</> : 'Owner unknown'}</dd></div>
-          <div><dt>Business phone</dt><dd>{d.header.phone_display || 'None on file'}</dd></div>
-          <div><dt>Verified direct phone</dt><dd>{directPhone ?? (confirmedCell ? `${confirmedCell.phone_display} (${PHONE_STATUS.confirmed.toLowerCase()})` : 'Not verified')}</dd></div>
-          <div><dt>Email</dt><dd>{d.interest?.email ?? 'No verified email'}</dd></div>
-        </dl>
-        {d.header.suppressed ? <p className="note err" role="alert">Do not contact: {d.header.suppressed.reason}</p> : null}
-        {d.lease && !d.lease.mine ? <p className="note warn" role="status">Another caller is working this business right now.</p> : null}
-        <div className="or-call-actions">
-          {d.header.phone ? <a className="button or-black" href={`tel:${d.header.phone}`} onClick={() => setDialedId(null)}><OIcon name="phone" size={18} /> Call business</a> : null}
-          {d.header.phone ? <button type="button" className="secondary" onClick={copy}><OIcon name="copy" size={18} /> {copied ? 'Copied' : 'Copy phone'}</button> : null}
-          {session ? <>
-            <button type="button" className="secondary" disabled={pos <= 0} onClick={() => move(pos - 1)}>Previous</button>
-            <button type="button" className="secondary" disabled={pos >= session.total - 1} onClick={() => move(pos + 1)}>Skip</button>
-          </> : null}
-        </div>
-      </header>
-
-      <div className="or-call-body">
-        <div className="or-call-main">
-          <div className="or-tabs" role="tablist" aria-label="Prospect views">
-            {tabs.map(([k, t]) => <button key={k} id={`tab-${k}`} type="button" role="tab" aria-selected={tab === k} aria-controls={`panel-${k}`} className={tab === k ? 'on' : ''} onClick={() => setTab(k)}>{t}</button>)}
-          </div>
-          <div id={`panel-${tab}`} role="tabpanel" aria-labelledby={`tab-${tab}`} className="or-tabpanel">
-            {tab === 'showcase' ? <ShowcaseSections d={d} onChanged={reload} /> : null}
-            {tab === 'roadmap' ? <Roadmap d={d} pitch={chosen} /> : null}
-            {tab === 'pitch' ? <div className="or-sec"><PitchPanel d={d} pitches={pitches.state === 'ready' ? pitches.data : []} chosen={chosen} setChosen={setPitchVersion} offer={offer} setOffer={setOffer} /></div> : null}
-          </div>
-        </div>
-        <aside className="or-call-side" aria-label="Call outcome">
-          <OutcomePanel d={d} sessionId={sessionId} pitchVersionId={chosen?.version_id ?? null} offer={offer} ownerPhone={dialedPhone}
-            onSaved={() => { reloadGoal(); onAdvance(); }} />
-          <button type="button" className="secondary or-prep-btn" aria-expanded={prep} onClick={() => setPrep(!prep)}>{prep ? 'Hide meeting prep' : 'Intake and meeting prep'}</button>
-          {!dial.can('send_proposals') ? <p className="or-muted small">Questionnaires and proposals: {dial.why('send_proposals')}</p> : null}
-          <OwnerPanel d={d} onChanged={reload} dialed={dialedId} onDial={setDialedId} />
-        </aside>
+    <div className="ios ios-page sc" ref={top} data-testid="call-screen">
+      <h2 className="sr">Calling workspace</h2>
+      <p className="sr" aria-live="polite" data-testid="sc-pos">{where}</p>
+      <IosNavBar title={tabName} back={back} actions={[sc ? { label: 'Roadmap', onClick: () => setTab('roadmap') } : { label: 'Showcase', onClick: () => setTab('showcase') }]} />
+      <IosTopBar title={tabName} subtitle={where} back={back} tabsLabel="Prospect views"
+        tools={tabs.map(([k, t]) => ({ label: t, role: 'tab' as const, selected: tab === k, controls: 'sc-panel', onClick: () => setTab(k), testId: `tab-${k}` }))} />
+      {/* §9.8: all three tabs stay reachable on a phone. */}
+      <div className="sc-tabs" role="tablist" aria-label="Prospect views">
+        {tabs.map(([k, t]) => <ToolbarButton key={k} label={t} role="tab" selected={tab === k} controls="sc-panel" onClick={() => setTab(k)} />)}
       </div>
-      {prep ? <div className="or-prep"><InterestDrawer opp={opp} sessionId={sessionId} onClose={() => { setPrep(false); reloadGoal(); reloadSession(); }} /></div> : null}
+      <div className="ios-wrap sc-wrap">
+        <div className="ios-col-l sc-left">
+          <Slot m={1} d={1}>
+            <LeadHeader eyebrow={eyebrow({ industryLabel: d.industry_label, city: d.header.town, state: d.header.state })} title={d.header.company}
+              meta={<>{rule ? <Pill>{RULE_LABEL[rule] ?? label(rule)}</Pill> : null}
+                <span className="ios-found">{county} · <span className="rv-m">{foundShort(d.opportunity.created_at, d.header.timezone)}</span><span className="rv-d">{foundLong(d.opportunity.created_at, d.header.timezone)}</span></span></>}
+              position={session ? <span className="rv-m" aria-hidden="true">{pos + 1} of {session.total}</span> : null} />
+          </Slot>
+          <Slot m={2} d={2}>
+            {d.header.suppressed ? <p className="note err sc-note" role="alert">Do not contact: {d.header.suppressed.reason}</p> : null}
+            {d.lease && !d.lease.mine ? <p className="note warn sc-note" role="status">Another caller is working this business right now.</p> : null}
+            <PhoneBlock
+              label={<><span className="rv-m">Business phone · {ownerKnown ? ownerKnown.label : 'Owner unknown'}</span><span className="rv-d">Business phone</span></>}
+              phone={d.header.phone_display || null} tel={d.header.phone} none="None on file" onCall={() => setDialedId(null)}
+              website={host(d.business.website)} websiteHref={d.business.website} />
+          </Slot>
+          <Slot m={5} d={2}>
+              <div className="sc-tools sc-calltools">
+                {d.header.phone ? <ToolbarButton label={copied ? 'Copied' : 'Copy phone'} icon="copy" onClick={copy} /> : null}
+                {session ? <>
+                  <button type="button" className="ios-tb" disabled={pos <= 0} onClick={() => move(pos - 1)}>Previous</button>
+                  <button type="button" className="ios-tb" disabled={pos >= session.total - 1} onClick={() => move(pos + 1)}>Skip</button>
+                </> : null}
+                <GoalBar goal={goal.state === 'ready' ? goal.data : null} compact />
+              </div>
+          </Slot>
+          <Slot m={3} d={4}><LeadNotes key={opp} opportunityId={opp} initial={d.note} id={`note-${opp}`} /></Slot>
+          <Slot m={4} d={3}><WhyCall>{d.pinned.why_call ?? 'No reason recorded yet.'}</WhyCall></Slot>
+          <Slot m={0} d={5} className="sc-d-only">
+            <InfoList rows={[
+              { label: 'Owner', value: ownerKnown ? <>{ownerKnown.label}{ownerKnown.sourceLabel || ownerKnown.confidence ? <span> · {[ownerKnown.sourceLabel, ownerKnown.confidence ? `${ownerKnown.confidence} confidence` : null].filter(Boolean).join(' · ')}</span> : null}</> : 'Owner unknown' },
+              ...(d.business.website ? [{ label: 'Website', value: host(d.business.website), href: d.business.website }] : []),
+            ]} />
+          </Slot>
+          {sc ? <>
+            <Slot m={9} d={6}><Website d={d} /></Slot>
+            <Slot m={12} d={7}><Previous d={d} /></Slot>
+          </> : null}
+          <Slot m={13} d={8}>
+            <InsetSection title="Call details">
+              <InsetList label="Call details">
+                {ownerKnown ? <InsetRow title="Owner" value={ownerKnown.label} subtitle={[ownerKnown.sourceLabel, ownerKnown.confidence ? `${ownerKnown.confidence} confidence` : null].filter(Boolean).join(' · ') || undefined} /> : null}
+                <InsetRow title="Their time" value={d.header.local_time} />
+                <InsetRow title="Evidence score" value={`${d.score.value} (${d.score.findings} findings)`} />
+                <InsetRow title="Verified direct phone" value={directPhone ?? (confirmedCell ? `${confirmedCell.phone_display} (${PHONE_STATUS.confirmed.toLowerCase()})` : 'Not verified')} />
+                <InsetRow title="Email" value={d.interest?.email ?? 'No verified email'} />
+                <InsetRow title="Lead search" value={d.opportunity.campaign_name} />
+              </InsetList>
+            </InsetSection>
+          </Slot>
+        </div>
+        <div className="ios-col-r sc-right">
+          <div id="sc-panel" role="tabpanel" aria-label={tabName} className="sc-panel">
+            {sc ? <>
+              <Slot m={6} d={1}><Problems d={d} rows={rows} onChanged={reload} /></Slot>
+              <Slot m={7} d={2}><Working rows={rows} /></Slot>
+              <Slot m={8} d={3}><Reviews d={d} /></Slot>
+              <Slot m={10} d={4}><Social d={d} /></Slot>
+              <Slot m={11} d={5}><Help d={d} /></Slot>
+            </> : null}
+            {tab === 'roadmap' ? <Slot m={6} d={1}><div className="sc-card"><Roadmap d={d} pitch={chosen} /></div></Slot> : null}
+            {tab === 'pitch' ? <Slot m={6} d={1}><div className="sc-card"><PitchPanel d={d} pitches={pitches.state === 'ready' ? pitches.data : []} chosen={chosen} setChosen={setPitchVersion} offer={offer} setOffer={setOffer} /></div></Slot> : null}
+          </div>
+          <Slot m={14} d={9} className="sc-outcome-slot">
+            <div className="sc-card sc-outcome" role="region" aria-label="Call outcome">
+              <OutcomePanel d={d} sessionId={sessionId} pitchVersionId={chosen?.version_id ?? null} offer={offer} ownerPhone={dialedPhone}
+                onSaved={() => { reloadGoal(); onAdvance(); }} />
+              <button type="button" className="secondary or-prep-btn" aria-expanded={prep} onClick={() => setPrep(!prep)}>{prep ? 'Hide meeting prep' : 'Intake and meeting prep'}</button>
+              {!dial.can('send_proposals') ? <p className="or-muted small">Questionnaires and proposals: {dial.why('send_proposals')}</p> : null}
+            </div>
+            <div className="sc-card"><OwnerPanel d={d} onChanged={reload} dialed={dialedId} onDial={setDialedId} /></div>
+            {prep ? <div className="or-prep sc-card"><InterestDrawer opp={opp} sessionId={sessionId} onClose={() => { setPrep(false); reloadGoal(); reloadSession(); }} /></div> : null}
+          </Slot>
+        </div>
+      </div>
     </div>
   );
 }
