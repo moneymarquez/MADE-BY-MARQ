@@ -27,7 +27,11 @@
 .sc-shot { display: block; }
 .sc-shot img { display: block; max-width: 100%; border-radius: 8px; margin-top: 6px; }
 
+/* 44px tap targets on a phone for the controls the mockup doesn't draw. */
+.sc-tabs .ios-tb, .sc-calltools .ios-tb { height: 44px; padding: 0 16px; }
+
 @media (min-width: 1024px) {
+  .sc-calltools .ios-tb { height: 34px; padding: 0 14px; }
   .sc .ios-top { position: sticky; top: 0; z-index: 10; }
   .sc-tabs { display: none; }
   .sc-wrap { display: grid; padding-bottom: 64px; }
