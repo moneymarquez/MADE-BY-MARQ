@@ -296,20 +296,8 @@ button.or-ok { background: var(--m-ink); color: #fff; border-color: var(--m-ink)
 .or-reasons legend { font-size: 13px; font-weight: 650; padding: 0 4px; }
 .or-reasons > div { display: flex; flex-wrap: wrap; gap: 6px; }
 .or-reasons kbd { font: 600 11px/1 var(--m-font); border: 1px solid var(--m-line); border-radius: 4px; padding: 2px 4px; color: var(--m-muted); }
-.or-review { position: fixed; inset: 0; z-index: 60; background: rgba(250, 250, 250, .98); display: flex; flex-direction: column; align-items: center; gap: 14px; padding: max(16px, env(safe-area-inset-top)) 16px max(16px, env(safe-area-inset-bottom)); overflow: auto; }
-.or-review:focus { outline: none; }
-.or-review-top { width: min(100%, 640px); display: flex; align-items: center; gap: 10px; }
-.or-review-top h2 { margin: 0 auto 0 0; }
-.or-review-card { width: min(100%, 640px); background: #fff; border: 1px solid var(--m-line); border-radius: 18px; padding: 20px; box-shadow: 0 6px 24px rgba(0,0,0,.06); touch-action: pan-y; user-select: none; transition: border-color .15s; display: flex; flex-direction: column; gap: 8px; }
-.or-review-card.yes { border-color: var(--m-ok); }
-.or-review-card.no { border-color: var(--m-err, #b42318); }
-.or-review-name { font: 750 24px/1.2 var(--m-font) !important; margin: 0; }
-.or-review .or-reasons { width: min(100%, 640px); background: #fff; }
-.or-review-actions { display: flex; gap: 28px; }
 .or-big { width: 72px; height: 72px; border-radius: 50% !important; display: inline-flex; align-items: center; justify-content: center; font-size: 28px; padding: 0 !important; }
 .or-big.or-x { background: #fff; color: var(--m-ink); border: 1.5px solid var(--m-line); }
-.or-review-keys { text-align: center; max-width: 640px; }
-@media (prefers-reduced-motion: reduce) { .or-review-card { transition: none; } }
 @container main (min-width: 820px) {
   .or-find-top { display: grid; grid-template-columns: minmax(280px, 380px) minmax(0, 1fr); align-items: start; }
 }

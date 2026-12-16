@@ -1,0 +1,247 @@
+/* Shared iOS-style components for ops (#86). Every value is copied from the
+   approved mockup CSS in docs/design/mockups (review-*, showcase-*,
+   partner-login-mobile). Mobile (390 canvas) is the base; desktop (1440
+   canvas) applies from 1024px, DESIGN.md section 9.1. No shadows, blurs,
+   gradients or animations: the mockups have none.
+
+   Ops' global button/input styles (ops.css) are reset on each component, so
+   the components look the same wherever they are used. */
+@import './ios-tokens.css';
+
+.ios { font-family: var(--ios-font); -webkit-font-smoothing: antialiased; color: var(--ios-label); letter-spacing: var(--ios-tracking-base); }
+.ios-page { background: var(--ios-bg); }
+.ios svg { display: block; }
+.ios a { text-decoration: none; }
+.ios :focus-visible { outline: 2px solid var(--ios-label-strong); outline-offset: 2px; box-shadow: none; }
+
+/* Reset ops.css button styling for every button-like component below. */
+.ios-btn, .ios-go, .ios-tb, .ios-call, .ios-nav-back, .ios-nav-action, .ios-top-back, .ios-row-btn, .ios-src {
+  border: 0; background: none; margin: 0; padding: 0; min-height: 0; font: inherit; letter-spacing: inherit;
+  color: inherit; cursor: pointer; white-space: nowrap; text-decoration: none; -webkit-appearance: none; appearance: none;
+}
+
+/* Link colours win over page-level `a` / `.or a` rules (ops.css, outreach.css). */
+.ios a.ios-phone-w, .ios a.ios-src, .ios a.ios-val.link, .ios a.ios-irow-v.link, .ios a.ios-nav-back, .ios a.ios-nav-action, .ios a.ios-top-back, .ios a .ios-tx-a.link { color: var(--ios-blue); }
+.ios a.ios-phone-n { color: var(--ios-label); }
+.ios a.ios-call, .ios a.ios-go, .ios a.ios-btn.primary, .ios a.ios-tb.on { color: #fff; }
+.ios a.ios-tb, .ios a.ios-btn.secondary { color: var(--ios-label-strong); }
+.ios a.ios-row-btn { color: inherit; }
+
+/* ── Mobile nav bar (review-mobile.html .nav) ─────────────────────────── */
+.ios-nav { box-sizing: content-box; height: 44px; padding: env(safe-area-inset-top, 0px) 16px 0; display: flex; align-items: center; justify-content: space-between; position: relative; }
+.ios-nav-back { display: flex; align-items: center; gap: 2px; color: var(--ios-blue); font-size: 17px; }
+.ios-nav-back svg { width: 22px; height: 22px; }
+.ios-nav-title { font-size: 17px; font-weight: 600; position: absolute; left: 0; right: 0; bottom: 0; height: 44px; line-height: 44px; text-align: center; pointer-events: none; }
+.ios-nav-action { font-size: 17px; color: var(--ios-blue); margin-left: auto; }
+.ios-nav-end { display: flex; align-items: center; gap: 16px; margin-left: auto; }
+
+/* ── Desktop top bar (review-desktop.html / showcase-desktop.html .top) ─ */
+.ios-top { display: none; height: 64px; align-items: center; justify-content: space-between; padding: 0 40px; background: var(--ios-bar-top); border-bottom: .5px solid var(--ios-separator); position: relative; }
+.ios-top-wm { display: block; height: 26px; width: auto; }
+.ios-top-mid { position: absolute; left: 0; right: 0; text-align: center; pointer-events: none; }
+.ios-top-mid b { font-size: 17px; font-weight: 600; display: block; line-height: 20px; }
+.ios-top-mid span { font-size: 12px; color: var(--ios-secondary); }
+.ios-top-back { display: flex; align-items: center; gap: 2px; color: var(--ios-blue); font-size: 17px; margin-left: 28px; margin-right: auto; position: relative; }
+.ios-top-back svg { width: 22px; height: 22px; }
+.ios-top-r { display: flex; gap: 10px; position: relative; }
+
+/* Toolbar button / tab (.tb, .tb.on) */
+.ios-tb { height: 34px; padding: 0 14px; border-radius: 9px; background: var(--ios-fill); display: flex; align-items: center; gap: 6px; font-size: 15px; font-weight: 500; color: var(--ios-label-strong); }
+.ios-tb svg { width: 16px; height: 16px; }
+.ios-tb.on, .ios-tb[aria-selected='true'] { background: var(--ios-label-strong); color: #fff; }
+
+/* ── Lead header (.head / .eyebrow / h1 / .meta) ──────────────────────── */
+.ios-head { padding: 10px 20px 0; }
+.ios-eyebrow { font-size: 13px; color: var(--ios-secondary); font-weight: 500; }
+.ios-title { font-size: 34px; line-height: 41px; font-weight: 700; letter-spacing: -0.022em; margin: 2px 0 0; font-family: inherit; }
+.ios-meta { display: flex; align-items: center; gap: 8px; margin-top: 8px; }
+.ios-found { font-size: 13px; color: var(--ios-secondary); }
+.ios-cnt { margin-left: auto; font-variant-numeric: tabular-nums; }
+
+/* Pill (.pill) and the selected/dark variant (.tb.on colors) */
+.ios-pill { font-size: 13px; font-weight: 600; padding: 3px 10px; border-radius: 999px; background: var(--ios-fill); color: var(--ios-label-strong); white-space: nowrap; }
+.ios-pill.dark { background: var(--ios-label-strong); color: #fff; }
+
+/* ── Card (white rounded block) ────────────────────────────────────────── */
+.ios-card { background: var(--ios-card); border-radius: 12px; }
+
+/* ── Phone block (.phone / .call) ──────────────────────────────────────── */
+.ios-phone { margin: 12px 16px 0; background: var(--ios-card); border-radius: 16px; padding: 14px 16px 14px 18px; display: flex; align-items: center; justify-content: space-between; }
+.ios-phone-k { font-size: 13px; color: var(--ios-secondary); font-weight: 500; }
+.ios-phone-n { display: block; white-space: nowrap; font-size: 32px; font-weight: 600; letter-spacing: -0.02em; line-height: 38px; font-variant-numeric: tabular-nums; margin-top: 1px; color: var(--ios-label); }
+.ios-phone-none { font-size: 17px; line-height: 22px; color: var(--ios-secondary); margin-top: 2px; }
+.ios-phone-w { font-size: 13px; color: var(--ios-blue); margin-top: 2px; display: flex; align-items: center; gap: 2px; }
+.ios-phone-w svg { width: 13px; height: 13px; }
+.ios-call { width: 56px; height: 56px; flex: none; border-radius: 50%; background: var(--ios-green); color: #fff; display: flex; align-items: center; justify-content: center; }
+.ios-call svg { width: 28px; height: 28px; }
+.ios-call-label { display: none; }
+
+/* ── Why call (.why) ──────────────────────────────────────────────────── */
+.ios-why { padding: 12px 20px 0; }
+.ios-why-k { font-size: 13px; font-weight: 600; color: var(--ios-secondary); text-transform: uppercase; letter-spacing: .02em; }
+.ios-why p { font-size: 17px; line-height: 22px; margin: 4px 0 0; letter-spacing: -0.012em; }
+
+/* ── Section + inset grouped list (.sec / .list / .row) ───────────────── */
+.ios-sec { margin: 14px 16px 0; }
+.ios-sec-h { font-size: 13px; font-weight: 400; color: var(--ios-secondary); text-transform: uppercase; padding: 0 16px 7px; letter-spacing: .01em; display: flex; justify-content: space-between; margin: 0; font-family: inherit; line-height: normal; }
+.ios-sec-h b { font-weight: 400; text-transform: none; }
+.ios-list { background: var(--ios-card); border-radius: 12px; overflow: hidden; margin: 0; padding: 0; list-style: none; }
+.ios-row { display: flex; align-items: center; gap: 12px; padding: 8px 16px; min-height: 44px; position: relative; }
+/* Review rows: 44 high for a title + one-line subtitle, as in the mockup;
+   longer real text wraps instead of being cut off. */
+.ios-list.fixed .ios-row { min-height: 44px; padding-top: 3px; padding-bottom: 3px; }
+.ios-row + .ios-row::before { content: ''; position: absolute; left: 16px; right: 0; top: 0; height: .5px; background: var(--ios-separator); }
+.ios-list.icons .ios-row + .ios-row::before { left: 58px; }
+.ios-row-btn { display: flex; align-items: center; gap: inherit; flex: 1; min-width: 0; text-align: left; color: inherit; white-space: normal; }
+.ios-ic { width: 30px; height: 30px; border-radius: 7px; display: flex; align-items: center; justify-content: center; flex: none; color: #fff; }
+.ios-ic svg { width: 19px; height: 19px; }
+.ios-ic.red { background: var(--ios-red); }
+.ios-ic.org { background: var(--ios-orange); }
+.ios-ic.grn { background: var(--ios-green); }
+.ios-tx { flex: 1; min-width: 0; }
+.ios-tx-a { font-size: 16px; line-height: 20px; font-weight: 500; letter-spacing: -0.012em; }
+.ios-tx-a.link { color: var(--ios-blue); }
+.ios-tx-b { font-size: 13px; line-height: 16px; color: var(--ios-secondary); margin-top: 1px; }
+.ios-src { font-size: 14px; color: var(--ios-blue); display: flex; align-items: center; gap: 1px; flex: none; }
+.ios-src svg { width: 14px; height: 14px; }
+.ios-val { font-size: 16px; color: var(--ios-secondary); flex: none; }
+.ios-val.link { color: var(--ios-blue); display: flex; align-items: center; gap: 1px; }
+.ios-val.link svg { width: 14px; height: 14px; }
+.ios-chev { color: var(--ios-tertiary); flex: none; }
+.ios-chev svg { width: 15px; height: 15px; }
+.ios-foot { font-size: 12px; color: var(--ios-secondary); padding: 6px 16px 0; margin: 0; }
+
+/* What's working, mobile: 2×2 check card (.okrow / .oki / .ck) */
+.ios-okrow { background: var(--ios-card); border-radius: 12px; display: grid; grid-template-columns: 1fr 1fr; padding: 6px 0; margin: 0; list-style: none; }
+.ios-oki { display: flex; align-items: center; gap: 8px; font-size: 15px; font-weight: 500; padding: 7px 16px; letter-spacing: -0.012em; white-space: nowrap; min-width: 0; }
+.ios-ck { width: 18px; height: 18px; border-radius: 50%; background: var(--ios-green); color: #fff; display: flex; align-items: center; justify-content: center; flex: none; }
+.ios-ck svg { width: 11px; height: 11px; }
+.ios-ok-desktop { display: none; }
+
+/* Info list (desktop Owner / Website, .info / .irow). Desktop only: the
+   mobile mockups put the owner in the phone label (DESIGN.md 9.3). */
+.ios-info { display: none; margin-top: 32px; background: var(--ios-card); border-radius: 14px; overflow: hidden; }
+.ios-irow { display: flex; justify-content: space-between; align-items: center; gap: 12px; height: 48px; padding: 0 18px; font-size: 16px; position: relative; }
+.ios-irow + .ios-irow::before { content: ''; position: absolute; left: 18px; right: 0; top: 0; height: .5px; background: var(--ios-separator); }
+.ios-irow-v { color: var(--ios-secondary); }
+.ios-irow-v.link { color: var(--ios-blue); display: flex; align-items: center; gap: 3px; }
+.ios-irow-v.link svg { width: 15px; height: 15px; }
+
+/* ── Notes (.notesec / .notes-h / .notes-box) ─────────────────────────── */
+.ios-notes { margin: 16px 16px 12px; }
+.ios-notes-h { display: flex; justify-content: space-between; align-items: baseline; padding: 0 16px 6px; font-size: 13px; color: var(--ios-secondary); text-transform: uppercase; letter-spacing: .01em; }
+.ios-notes-h label { cursor: text; }
+.ios-notes-saved { text-transform: none; font-size: 13px; }
+.ios-notes-saved.err { color: var(--ios-red); }
+.ios-notes-box {
+  display: block; width: 100%; box-sizing: border-box; resize: none; overflow: hidden; border: 0; margin: 0;
+  background: var(--ios-card); border-radius: 12px; min-height: 64px; padding: 11px 16px;
+  font: inherit; font-size: 16px; line-height: 21px; color: #000; letter-spacing: -0.012em;
+  box-shadow: inset 0 0 0 1px rgba(60, 60, 67, .08);
+}
+.ios-notes-box::placeholder { color: var(--ios-tertiary); opacity: 1; }
+.ios-notes-box:focus-visible { outline: 2px solid var(--ios-label-strong); outline-offset: 2px; box-shadow: inset 0 0 0 1px rgba(60, 60, 67, .08); }
+
+/* ── Buttons (.btn / .btn.rej / .btn.ok) ──────────────────────────────── */
+.ios-btn { flex: 1; height: 50px; border-radius: 14px; display: flex; align-items: center; justify-content: center; gap: 8px; font-size: 17px; font-weight: 600; }
+.ios-btn svg { width: 20px; height: 20px; }
+.ios-btn.secondary { background: #fff; color: var(--ios-label-strong); box-shadow: inset 0 0 0 1px rgba(60, 60, 67, .14); }
+.ios-btn.primary { background: var(--ios-label-strong); color: #fff; }
+.ios-btn:disabled { opacity: .5; cursor: default; }
+
+/* ── Bottom action bar (.bar / .acts / .kbd) ──────────────────────────── */
+.ios-bar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 20; padding: 10px 16px calc(18px + env(safe-area-inset-bottom, 0px)); background: var(--ios-bar-bottom-mobile); border-top: .5px solid var(--ios-separator); }
+.ios-bar-acts { display: flex; gap: 12px; }
+.ios-kbd { display: none; }
+/* Content under a fixed bar: 79px bar (10 + 50 + 18 + hairline) plus the safe area. */
+.ios-bar-spacer { height: calc(79px + env(safe-area-inset-bottom, 0px)); }
+
+/* ── Login field group (partner-login-mobile.html .form / .f / .go) ──── */
+.ios-fields { margin: 32px 16px 0; background: var(--ios-card); border-radius: 12px; overflow: hidden; }
+.ios-field { height: 52px; display: flex; align-items: center; padding: 0 16px; position: relative; font-size: 17px; }
+.ios-field + .ios-field::before { content: ''; position: absolute; left: 16px; right: 0; top: 0; height: .5px; background: var(--ios-separator); }
+.ios-field label { width: 104px; flex: none; color: #000; }
+.ios-field input {
+  flex: 1; min-width: 0; height: 100%; border: 0; margin: 0; padding: 0; background: transparent; box-shadow: none;
+  font: inherit; font-size: 17px; letter-spacing: inherit; color: #000; border-radius: 0; min-height: 0;
+}
+.ios-field input::placeholder { color: rgba(60, 60, 67, .3); opacity: 1; }
+.ios-field input:focus-visible { outline: none; box-shadow: none; }
+.ios-field:focus-within { box-shadow: inset 0 0 0 2px var(--ios-label-strong); border-radius: inherit; }
+.ios-go { display: flex; width: calc(100% - 32px); margin: 24px 16px 0; height: 52px; border-radius: 14px; background: var(--ios-label-strong); color: #fff; align-items: center; justify-content: center; font-size: 17px; font-weight: 600; flex: none; }
+
+/* ── Desktop (1440 canvas), from 1024px ───────────────────────────────── */
+@media (min-width: 1024px) {
+  .ios-nav { display: none; }
+  .ios-top { display: flex; }
+
+  .ios-head { padding: 0; }
+  .ios-eyebrow { font-size: 15px; }
+  .ios-title { font-size: 52px; line-height: 58px; letter-spacing: -0.025em; margin-top: 4px; }
+  .ios-meta { gap: 10px; margin-top: 14px; }
+  .ios-found { font-size: 14px; }
+  .ios-pill { font-size: 14px; padding: 4px 11px; }
+
+  .ios-card { border-radius: 14px; }
+
+  .ios-phone { margin: 32px 0 0; border-radius: 18px; padding: 22px 24px 22px 26px; }
+  .ios-phone-k { font-size: 14px; }
+  .ios-phone-n { font-size: 46px; line-height: 54px; letter-spacing: -0.025em; margin-top: 2px; }
+  .ios-phone-w { font-size: 15px; margin-top: 4px; gap: 3px; }
+  .ios-phone-w svg { width: 15px; height: 15px; }
+  .ios-call { width: auto; height: 56px; border-radius: 28px; gap: 9px; padding: 0 22px 0 18px; font-size: 17px; font-weight: 600; }
+  .ios-call svg { width: 24px; height: 24px; }
+  .ios-call-label { display: inline; }
+
+  .ios-why { padding: 0; margin-top: 32px; }
+  .ios-why-k { letter-spacing: .03em; }
+  .ios-why p { font-size: 21px; line-height: 29px; margin-top: 6px; letter-spacing: -0.014em; }
+
+  .ios-sec { margin: 0; }
+  .ios-sec + .ios-sec { margin-top: 28px; }
+  .ios-sec-h { font-weight: 600; padding: 0 18px 8px; letter-spacing: .03em; }
+  .ios-sec-h b { font-weight: 600; }
+  .ios-list { border-radius: 14px; }
+  .ios-row { gap: 14px; padding: 0 18px; min-height: 62px; }
+  .ios-list.fixed .ios-row { min-height: 62px; padding-top: 8px; padding-bottom: 8px; }
+  .ios-row + .ios-row::before { left: 18px; }
+  .ios-list.icons .ios-row + .ios-row::before { left: 64px; }
+  .ios-ic { width: 32px; height: 32px; border-radius: 8px; }
+  .ios-ic svg { width: 20px; height: 20px; }
+  .ios-tx-a { font-size: 17px; line-height: 22px; }
+  .ios-tx-b { font-size: 14px; line-height: 18px; }
+  .ios-src { font-size: 15px; gap: 2px; }
+  .ios-src svg { width: 15px; height: 15px; }
+  .ios-val.link { gap: 2px; }
+  .ios-val.link svg { width: 15px; height: 15px; }
+  .ios-chev svg { width: 16px; height: 16px; }
+  .ios-foot { font-size: 13px; padding: 7px 18px 0; }
+
+  .ios-ok-mobile { display: none; }
+  .ios-info { display: block; }
+  .ios-ok-desktop { display: block; }
+
+  .ios-notes { margin: 28px 0 0; }
+  .ios-notes-h { padding: 0 18px 8px; font-weight: 600; letter-spacing: .03em; }
+  .ios-notes-saved { font-weight: 400; letter-spacing: 0; }
+  .ios-notes-box { border-radius: 14px; min-height: 88px; padding: 14px 18px; font-size: 17px; line-height: 24px; }
+
+  .ios-btn { flex: none; width: 220px; height: 52px; }
+
+  .ios-bar { height: 96px; padding: 0 0 env(safe-area-inset-bottom, 0px); display: flex; align-items: center; justify-content: center; gap: 16px; background: var(--ios-bar-bottom); }
+  .ios-bar-acts { gap: 16px; }
+  .ios-kbd { display: block; position: absolute; right: 40px; font-size: 13px; color: var(--ios-secondary); }
+  .ios-kbd.l { right: auto; left: 40px; }
+  .ios-bar-spacer { height: 96px; }
+
+  /* Two-column lead layout (.wrap) */
+  .ios-wrap { display: grid; grid-template-columns: 520px 1fr; gap: 56px; padding: 48px 80px 0; max-width: 1360px; margin: 0 auto; box-sizing: border-box; }
+  .ios-col-l > .ios-sec { margin-top: 28px; }
+  /* Left-column lists (showcase-desktop.html .left .list .row) */
+  .ios-col-l .ios-list .ios-row { height: auto; min-height: 52px; padding-top: 10px; padding-bottom: 10px; }
+}
+
+/* Between phone and desktop: the mobile layout in a centred column (DESIGN.md 9.1). */
+@media (min-width: 768px) and (max-width: 1023px) {
+  .ios-wrap { max-width: 680px; margin: 0 auto; }
+}

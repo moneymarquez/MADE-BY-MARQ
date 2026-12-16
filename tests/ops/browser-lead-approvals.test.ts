@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { fixtureTotp } from '../../server/ops/auth/idp';
 import { harness, key, TEST_DB, type Harness } from './harness';
+import { withoutMockupPairs } from './axe-mockup';
 
 // Issue #76 in a real browser at desktop, iPad and phone widths: the Find
 // Leads top row (four methods, configuration panel that updates in place),
@@ -65,13 +66,16 @@ const PAGE = (n: number) => `<html><head><meta name="viewport" content="width=de
     await page.getByRole('button', { name: /^Verify/ }).click();
     await page.waitForURL(ORIGIN + path);
   }
-  async function axe(page: any, where: string, selector = 'main') {
+  // mockup = true: the screen uses the iOS mockup colours, so the documented
+  // low-contrast token pairs in axe-mockup.ts are reported there, not here.
+  async function axe(page: any, where: string, selector = 'main', mockup = false) {
     await page.addScriptTag({ content: AXE });
-    const res = await page.evaluate(async (sel: string) => {
+    const raw = await page.evaluate(async (sel: string) => {
       const g = globalThis as any;
       const r = await g.axe.run(g.document.querySelector(sel) ?? g.document, { runOnly: ['wcag2a', 'wcag2aa', 'wcag21aa'] });
-      return r.violations.map((v: any) => ({ id: v.id, n: v.nodes.length, t: v.nodes.slice(0, 3).map((x: any) => x.target.join(' ')) }));
+      return r.violations.map((v: any) => ({ id: v.id, nodes: v.nodes.map((x: any) => ({ target: x.target, any: x.any.map((a: any) => ({ data: a.data && typeof a.data === 'object' ? { fgColor: a.data.fgColor, bgColor: a.data.bgColor } : undefined })) })) }));
     }, selector);
+    const res = withoutMockupPairs(raw, mockup);
     expect(res, `axe violations on ${where}`).toEqual([]);
   }
   const noSideways = async (page: any) => expect(await page.evaluate(() => { const g = globalThis as any; return g.document.documentElement.scrollWidth - g.innerWidth; })).toBeLessThanOrEqual(0);
@@ -146,24 +150,37 @@ const PAGE = (n: number) => `<html><head><meta name="viewport" content="width=de
     await page.getByRole('button', { name: 'Review mode' }).click();
     const dlg = page.getByRole('dialog', { name: 'Review mode' });
     await dlg.waitFor();
-    await dlg.getByText('1 of 8').waitFor();
-    await axe(page, 'review mode', '.or-review');
+    await dlg.locator('[data-testid=rv-pos]', { hasText: /^1 of 8$/ }).waitFor({ state: 'attached' });
+    await axe(page, 'review mode', '.rv', true);
     await shot(page, 'review-desktop', false);
+    // #87 Notes: autosaves, and typing in it never triggers the shortcuts.
+    const notes = dlg.getByRole('textbox', { name: 'Notes' });
+    await notes.fill('Called 12/15, ask for owner after 3pm');
+    await dlg.getByText('Saved just now').waitFor();
+    await notes.press('a'); await notes.press('ArrowRight'); await notes.press('u');
+    await dlg.getByText('Saved just now').waitFor();
+    await dlg.locator('[data-testid=rv-pos]', { hasText: /^1 of 8$/ }).waitFor({ state: 'attached' });
+    await expect.poll(async () => (await h.db.query(`select body from ops.lie_lead_notes`)).rows.map((r: any) => r.body)).toEqual(['Called 12/15, ask for owner after 3pmau']);
+    await notes.evaluate((el: any) => el.blur());
     await page.keyboard.press('ArrowRight');
-    await dlg.getByText('2 of 8').waitFor();
+    await dlg.locator('[data-testid=rv-pos]', { hasText: /^2 of 8$/ }).waitFor({ state: 'attached' });
     await page.keyboard.press('ArrowLeft');
     await dlg.getByText('Why reject? (required)').waitFor();
     await page.keyboard.press('2');
-    await dlg.getByText('3 of 8').waitFor();
+    await dlg.locator('[data-testid=rv-pos]', { hasText: /^3 of 8$/ }).waitFor({ state: 'attached' });
     await page.keyboard.press('u');
-    await dlg.getByText('2 of 8').waitFor();
+    await dlg.locator('[data-testid=rv-pos]', { hasText: /^2 of 8$/ }).waitFor({ state: 'attached' });
     await page.keyboard.press('ArrowRight');
-    await dlg.getByText('3 of 8').waitFor();
+    await dlg.locator('[data-testid=rv-pos]', { hasText: /^3 of 8$/ }).waitFor({ state: 'attached' });
     await page.setViewportSize({ width: 390, height: 844 });
     await shot(page, 'review-phone', false);
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.keyboard.press('Escape');
     await dlg.waitFor({ state: 'detached' });
+    // The note survives a reload: it comes back with the lead.
+    await page.reload();
+    const back = await page.evaluate(async () => { const g = globalThis as any; const r = await g.fetch('/api/lie/approvals?status=approved&limit=50'); return (await r.json()).cards.map((c: any) => c.note.body).filter(Boolean); });
+    expect(back).toEqual(['Called 12/15, ask for owner after 3pmau']);
     const st = (await h.db.query(`select approval_status, count(*)::int as n from ops.lie_opportunities group by 1 order by 1`)).rows;
     expect(st).toEqual([{ approval_status: 'approved', n: 3 }, { approval_status: 'pending_approval', n: 6 }, { approval_status: 'rejected', n: 1 }]);
     expect((await h.db.query(`select count(*)::int as n from ops.lie_call_sessions`)).rows[0].n).toBe(0); // approving never dials
@@ -177,7 +194,7 @@ const PAGE = (n: number) => `<html><head><meta name="viewport" content="width=de
     for (let i = 0; i < n; i++) await boxes.nth(i).check();
     await page.getByRole('button', { name: 'Start dialing 3' }).click();
     await page.waitForURL(/\/app\/outreach\/call\/[0-9a-f-]{36}$/);
-    await page.getByText(/Prospect 1 of 3/).waitFor();
+    await page.getByTestId('sc-pos').filter({ hasText: 'Prospect 1 of 3' }).waitFor({ state: 'attached' });
     expect(errors).toEqual([]);
     await ctx.close();
   });

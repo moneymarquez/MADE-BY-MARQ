@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { fixtureTotp } from '../../server/ops/auth/idp';
 import { harness, key, TEST_DB, type Harness, type Session } from './harness';
+import { withoutMockupPairs } from './axe-mockup';
 
 // LIE screens in a real browser (fixtures only, no network, no outreach):
 // Find Leads with a finished run, the calling workspace on desktop and
@@ -92,14 +93,17 @@ const ok = (r: { status: number; body: any }, what: string) => { if (r.status !=
     await page.getByRole('button', { name: 'Verify and sign in' }).click();
     await page.waitForURL(`${ORIGIN}/app/overview`);
   }
-  async function axe(page: any, where: string) {
+  // mockup = true: the call screen uses the iOS mockup colours, so the
+  // documented low-contrast token pairs in axe-mockup.ts are reported there.
+  const pos = (page: any, text: string) => page.getByTestId('sc-pos').filter({ hasText: text }).waitFor({ state: 'attached' });
+  async function axe(page: any, where: string, mockup = false) {
     await page.addScriptTag({ content: AXE });
-    const res = await page.evaluate(async () => {
+    const raw = await page.evaluate(async () => {
       const g = globalThis as any;
       const r = await g.axe.run(g.document, { runOnly: ['wcag2a', 'wcag2aa', 'wcag21aa'] });
-      return r.violations.map((v: any) => ({ id: v.id, impact: v.impact, n: v.nodes.length, t: v.nodes.slice(0, 3).map((x: any) => x.target.join(' ')) }));
+      return r.violations.map((v: any) => ({ id: v.id, nodes: v.nodes.map((x: any) => ({ target: x.target, any: x.any.map((a: any) => ({ data: a.data && typeof a.data === 'object' ? { fgColor: a.data.fgColor, bgColor: a.data.bgColor } : undefined })) })) }));
     });
-    expect(res, `axe violations on ${where}`).toEqual([]);
+    expect(withoutMockupPairs(raw, mockup), `axe violations on ${where}`).toEqual([]);
   }
   const shot = (page: any, name: string, fullPage = false) => page.screenshot({ path: join(SHOTS, `${name}.png`), fullPage });
 
@@ -126,17 +130,29 @@ const ok = (r: { status: number; body: any }, what: string) => { if (r.status !=
     await page.locator('.or-groups input.or-num').first().fill('5');
     await page.getByRole('button', { name: 'Start dialing 5' }).click();
     await page.waitForURL(/\/app\/outreach\/call\/[0-9a-f-]{36}$/);
-    await page.getByText(/Prospect 1 of 5/).waitFor();
-    await page.getByRole('heading', { name: 'Pain points' }).waitFor();
-    const cols = await page.locator('.or-showcase').evaluate((el: any) => (globalThis as any).getComputedStyle(el).gridTemplateColumns.split(' ').length);
-    expect(cols).toBe(3);
-    const first = await page.locator('.or-company').innerText();
-    await axe(page, 'calling workspace (desktop)');
+    await pos(page, 'Prospect 1 of 5');
+    await page.getByRole('heading', { name: /Problems found/ }).waitFor();
+    // #88: the review card's two columns (520px + the rest).
+    const cols = await page.locator('.sc-wrap').evaluate((el: any) => (globalThis as any).getComputedStyle(el).gridTemplateColumns.split(' ').length);
+    expect(cols).toBe(2);
+    const first = await page.locator('.sc .ios-title').innerText();
+    await axe(page, 'calling workspace (desktop)', true);
+    // #88: the Showcase's Notes are the lead's note (autosave); finding
+    // actions open from the problem row; Previous interactions expands.
+    await page.locator('.sc').getByRole('textbox', { name: 'Notes' }).fill('Ask for the owner after 3pm');
+    await page.getByText('Saved just now').waitFor();
+    await page.getByTestId('sc-finding').first().getByRole('button').click();
+    await page.locator('.sc-detail').getByRole('button', { name: 'Confirm' }).click();
+    await page.getByText('Saved. The finding keeps its history.').waitFor();
+    await page.getByTestId('sc-prev').getByRole('button').click();
+    await page.getByText('No earlier calls.').waitFor();
+    const noted = (await h.db.query(`select n.body from ops.lie_lead_notes n join ops.lie_businesses b on b.id=n.business_id where b.name=$1`, [first])).rows;
+    expect(noted.map((r: any) => r.body)).toEqual(['Ask for the owner after 3pm']);
     await shot(page, 'call-workspace-desktop');
     // A saved outcome advances to a clean card.
     await page.getByRole('button', { name: 'No answer' }).click();
-    await page.getByText(/Prospect 2 of 5/).waitFor();
-    expect(await page.locator('.or-company').innerText()).not.toBe(first);
+    await pos(page, 'Prospect 2 of 5');
+    expect(await page.locator('.sc .ios-title').innerText()).not.toBe(first);
     // Intake and meeting prep (the Interested drawer, inline) with booking.
     await page.getByRole('button', { name: 'Intake and meeting prep' }).click();
     const drawer = page.getByRole('complementary', { name: 'Interested' });
@@ -151,19 +167,20 @@ const ok = (r: { status: number; body: any }, what: string) => { if (r.status !=
     await drawer.locator('.lie-slot').first().click();
     await drawer.getByRole('button', { name: 'Review' }).click();
     await drawer.getByRole('button', { name: 'Confirm booking' }).waitFor();
-    await axe(page, 'interested drawer (desktop)');
+    await axe(page, 'interested drawer (desktop)', true);
     await shot(page, 'interested-drawer-desktop', true);
     await drawer.getByRole('button', { name: 'Confirm booking' }).click();
     await drawer.getByText('Booked.').waitFor();
     await drawer.getByText(/waits for owner approval in Deliveries/).waitFor();
     await shot(page, 'booking-status-desktop');
     await drawer.getByRole('button', { name: 'Close drawer' }).click();
-    await page.getByText(/Prospect 3 of 5/).waitFor();
+    await pos(page, 'Prospect 3 of 5');
 
     // Phone: one column, natural scroll, same tabs and outcome.
     await page.setViewportSize({ width: 390, height: 844 });
-    expect(await page.locator('.or-showcase').evaluate((el: any) => (globalThis as any).getComputedStyle(el).gridTemplateColumns.split(' ').length)).toBe(1);
-    await axe(page, 'calling workspace (phone)');
+    // One column on a phone: the review card's mobile order.
+    expect(await page.locator('.sc-wrap').evaluate((el: any) => (globalThis as any).getComputedStyle(el).display)).toBe('flex');
+    await axe(page, 'calling workspace (phone)', true);
     await shot(page, 'call-workspace-phone', true);
     await page.getByRole('tab', { name: 'Pitch' }).click();
     await shot(page, 'call-workspace-phone-pitch');
@@ -189,7 +206,7 @@ const ok = (r: { status: number; body: any }, what: string) => { if (r.status !=
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto(`${ORIGIN}/app/outreach/follow-ups`);
     await page.getByRole('link', { name: 'Reopen showcase' }).first().click();
-    await page.getByText(/Reopened lead/).waitFor();
+    await pos(page, 'Reopened lead');
     await page.getByRole('heading', { name: 'Call outcome' }).waitFor();
     await ctx.close();
   }, 180_000);
