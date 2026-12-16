@@ -3,33 +3,35 @@
    Scoped to .mbm so nothing else in the CRM changes until the owner approves
    the working dashboard. */
 .mbm {
-  --m-bg: #ffffff;
-  --m-ink: #0b0b0b;
+  --m-bg: #f2f2f7;             /* #90: iOS page grey */
+  --m-ink: #000000;
   --m-ink-2: #3c3c43;          /* secondary text (Apple secondary label, opaque) */
-  --m-muted: #6b6b70;          /* muted secondary text, 5.3:1 on white */
-  --m-line: #ececee;           /* hairline borders and row separators */
+  --m-muted: #636366;          /* muted secondary text, AA: 5.4:1 on #F2F2F7 */
+  --m-line: #e0e0e1;           /* separator rgba(60,60,67,.16) on white */
   --m-card: #ffffff;
-  --m-card-border: 1px solid rgba(0, 0, 0, .045);
-  --m-shadow: 0 1px 2px rgba(0, 0, 0, .04), 0 4px 14px rgba(0, 0, 0, .045);
-  --m-gold: #f0a81c;           /* icon and progress gold (fill/stroke only) */
-  --m-gold-soft: #fbf0d6;      /* "Daily Goal" pill */
-  --m-gold-ink: #6b4a00;       /* text on the gold pill */
-  --m-ok: #1f7a3a;  --m-ok-bg: #e9f6ec;  --m-ok-dot: #2fb35a;
-  --m-warn-dot: #f0a81c; --m-warn-bg: #fdf3df; --m-warn-ink: #6b4a00;
-  --m-idle-dot: #8e8e93; --m-idle-bg: #f2f2f4; --m-idle-ink: #48484d;
+  --m-card-border: 0;
+  --m-shadow: none;            /* no drop shadows in the system */
+  --m-gold: #1c1c1e;           /* #90: the gold accent becomes the strong dark */
+  --m-gold-soft: rgba(120, 120, 128, .12); /* pill fill */
+  --m-gold-ink: #1c1c1e;       /* pill text */
+  --m-ok: #1a6e3d;  --m-ok-bg: #efeff0;  --m-ok-dot: #34c759;
+  --m-warn-dot: #ff9500; --m-warn-bg: #efeff0; --m-warn-ink: #8a5a00;
+  --m-idle-dot: #8e8e93; --m-idle-bg: #efeff0; --m-idle-ink: #48484a;
   --m-track: #eeeef0;          /* progress track */
-  --m-radius: 14px;            /* cards */
+  --m-radius: 12px;            /* inset lists and cards; 14px from 1024px */
   --m-radius-sm: 10px;
   --m-pad: 16px;               /* page margin */
   --m-gap: 11px;               /* gap between metric cards */
   --m-section: 26px;           /* space above a section heading */
   --m-icon: 24px;
   --m-icon-stroke: 1.6;
-  --m-font: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Inter Variable', system-ui, 'Segoe UI', Roboto, sans-serif;
-  --m-font-display: -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Inter Variable', system-ui, 'Segoe UI', Roboto, sans-serif;
-  --m-focus: 0 0 0 2px #fff, 0 0 0 4px #0b0b0b;
+  --m-font: -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", "Inter", 'Inter Variable', system-ui, sans-serif;
+  --m-font-display: var(--m-font);
+  --m-focus: 0 0 0 2px #fff, 0 0 0 4px #1c1c1e;
   background: var(--m-bg);
   color: var(--m-ink);
   font-family: var(--m-font);
   -webkit-font-smoothing: antialiased;
+  letter-spacing: -0.01em;
 }
+@media (min-width: 1024px) { .mbm { --m-radius: 14px; } }

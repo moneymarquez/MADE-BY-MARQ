@@ -56,7 +56,7 @@ dialog.lie-call[open] { display: flex; flex-direction: column; }
 .lie-prep p { margin: .15rem 0; }
 .lie-offer { display: flex; flex-direction: column; gap: .15rem; border: 1px solid var(--line); border-radius: 8px; padding: .4rem .6rem; cursor: pointer; }
 .lie-internal { color: var(--warn); }
-.lie-bar { flex: none; align-self: flex-end; margin: 0 1rem .75rem; max-width: calc(100% - 2rem); z-index: 3; background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: 0 6px 24px rgb(0 0 0 / .35); padding: .5rem; max-height: 60vh; overflow: auto; }
+.lie-bar { flex: none; align-self: flex-end; margin: 0 1rem .75rem; max-width: calc(100% - 2rem); z-index: 3; background: var(--panel); border: .5px solid rgba(60, 60, 67, .16); border-radius: var(--radius); box-shadow: none; padding: .5rem; max-height: 60vh; overflow: auto; }
 .lie-btns { display: flex; flex-wrap: wrap; gap: .35rem; justify-content: flex-end; }
 .lie-btns button { min-height: 44px; padding-inline: .7rem; }
 .lie-form fieldset { border: 0; padding: 0; margin: 0; }

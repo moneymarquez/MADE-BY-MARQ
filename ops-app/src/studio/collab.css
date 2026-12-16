@@ -12,7 +12,7 @@
 .cb-gap { margin-left: 8px; vertical-align: 2px; }
 .cb-settings { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--ws-line, #ececee); }
 .cb-msgs { max-height: 560px; overflow: auto; }
-.cb-msgs li.agent { background: #fff; border: 1px solid var(--ws-line, #ececee); border-left: 3px solid var(--ws-gold, #f0a81c); }
+.cb-msgs li.agent { background: #fff; border: 1px solid var(--ws-line, #ececee); border-left: 3px solid var(--ws-gold, #1c1c1e); }
 .cb-body { display: block; white-space: pre-wrap; overflow-wrap: anywhere; }
 .cb-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
 .cb-chip-btn { border: 0; cursor: pointer; min-height: 32px; padding: 4px 10px; font: 600 13px var(--m-font, system-ui); }
@@ -44,8 +44,8 @@
 
 /* Small bar charts (one series each, no legend). */
 .cb-chart { width: 100%; height: auto; display: block; margin-top: 8px; }
-.cb-chart .bar { fill: var(--ws-gold, #f0a81c); }
-.cb-chart .bar:hover, .cb-chart .bar:focus { fill: #c78400; outline: none; }
+.cb-chart .bar { fill: var(--ws-gold, #1c1c1e); }
+.cb-chart .bar:hover, .cb-chart .bar:focus { fill: #3a3a3c; outline: none; }
 .cb-chart .axis { stroke: #d6d6da; stroke-width: 1; }
 .cb-chart text { fill: #6b6b70; font: 500 11px var(--m-font, system-ui); }
 .cb-charts { display: grid; gap: 16px; }
