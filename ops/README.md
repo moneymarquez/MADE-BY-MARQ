@@ -40,6 +40,8 @@ node dist-server/ops.js <command>
 | `POST /api/webhooks/stripe/<org-slug>` | Stripe events, `stripe-signature` header, raw body. |
 | `POST /api/webhooks/docuseal/<org-slug>` | DocuSeal events, `x-mbm-webhook-secret` header. |
 
+**Sign-in sessions (#84).** A session lives in `ops.sessions` (Postgres), so it survives restarts and redeploys. It slides: every visit moves the idle window forward (`OPS_SESSION_IDLE_MINUTES`, default 7 days) and the cookie (`__Host-mbm_ops`, HttpOnly, Secure, SameSite=Lax, Path=/) gets a fresh `Max-Age` at most once an hour. An absolute cap (`OPS_SESSION_MAX_HOURS`, default 30 days) is set at sign-in and never extended. Both values have a 24-hour floor in config validation. Logout, password reset, suspension and offboarding end a session on the next request, as before; 2FA at sign-in and step-up are unchanged.
+
 Defaults are zero side effects: `OPS_PROVIDER_MODE=fixture` makes no provider calls and blocks all outbound HTTP except the identity provider; every `OPS_FLAG_*` is off; fixture auth is refused on staging and production; live mode needs production **and** `OPS_LIVE_APPROVAL_REF`.
 
 ## Deploying on Dokploy (second application)
