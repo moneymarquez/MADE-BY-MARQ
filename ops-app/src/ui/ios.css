@@ -20,6 +20,13 @@
   color: inherit; cursor: pointer; white-space: nowrap; text-decoration: none; -webkit-appearance: none; appearance: none;
 }
 
+/* Link colours win over page-level `a` / `.or a` rules (ops.css, outreach.css). */
+.ios a.ios-phone-w, .ios a.ios-src, .ios a.ios-val.link, .ios a.ios-irow-v.link, .ios a.ios-nav-back, .ios a.ios-nav-action, .ios a.ios-top-back, .ios a .ios-tx-a.link { color: var(--ios-blue); }
+.ios a.ios-phone-n { color: var(--ios-label); }
+.ios a.ios-call, .ios a.ios-go, .ios a.ios-btn.primary, .ios a.ios-tb.on { color: #fff; }
+.ios a.ios-tb, .ios a.ios-btn.secondary { color: var(--ios-label-strong); }
+.ios a.ios-row-btn { color: inherit; }
+
 /* ── Mobile nav bar (review-mobile.html .nav) ─────────────────────────── */
 .ios-nav { box-sizing: content-box; height: 44px; padding: env(safe-area-inset-top, 0px) 16px 0; display: flex; align-items: center; justify-content: space-between; position: relative; }
 .ios-nav-back { display: flex; align-items: center; gap: 2px; color: var(--ios-blue); font-size: 17px; }
@@ -80,7 +87,9 @@
 .ios-sec-h b { font-weight: 400; text-transform: none; }
 .ios-list { background: var(--ios-card); border-radius: 12px; overflow: hidden; margin: 0; padding: 0; list-style: none; }
 .ios-row { display: flex; align-items: center; gap: 12px; padding: 8px 16px; min-height: 44px; position: relative; }
-.ios-list.fixed .ios-row { height: 44px; padding-top: 0; padding-bottom: 0; }
+/* Review rows: 44 high for a title + one-line subtitle, as in the mockup;
+   longer real text wraps instead of being cut off. */
+.ios-list.fixed .ios-row { min-height: 44px; padding-top: 3px; padding-bottom: 3px; }
 .ios-row + .ios-row::before { content: ''; position: absolute; left: 16px; right: 0; top: 0; height: .5px; background: var(--ios-separator); }
 .ios-list.icons .ios-row + .ios-row::before { left: 58px; }
 .ios-row-btn { display: flex; align-items: center; gap: inherit; flex: 1; min-width: 0; text-align: left; color: inherit; }
@@ -194,7 +203,7 @@
   .ios-sec-h b { font-weight: 600; }
   .ios-list { border-radius: 14px; }
   .ios-row { gap: 14px; padding: 0 18px; min-height: 62px; }
-  .ios-list.fixed .ios-row { height: 62px; }
+  .ios-list.fixed .ios-row { min-height: 62px; padding-top: 8px; padding-bottom: 8px; }
   .ios-row + .ios-row::before { left: 18px; }
   .ios-list.icons .ios-row + .ios-row::before { left: 64px; }
   .ios-ic { width: 32px; height: 32px; border-radius: 8px; }
