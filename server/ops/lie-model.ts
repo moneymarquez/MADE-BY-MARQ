@@ -40,7 +40,9 @@ export interface LiePackage {
   quick_wins: { note: string; industries: string[]; qualifying_states: string[] };
   examples: unknown[];
 }
-export interface PitchBody { opener_line: string; follow: string; roadmap: string[]; offer_key: string | null }
+/** A pitch: opener, follow line, the six-step roadmap and, optionally, the
+ *  rest of a written script as "when … say …" lines plus caller notes. */
+export interface PitchBody { opener_line: string; follow: string; roadmap: string[]; offer_key: string | null; script?: Array<{ when: string; say: string }>; notes?: string[] }
 export interface RunLimits { pages: number; browser_seconds: number; tokens: number; cash_cents: number; per_page: number; pages_per_business: number }
 
 let cached: LiePackage | null = null;

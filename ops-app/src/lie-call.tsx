@@ -271,6 +271,14 @@ export function PitchPanel({ d, pitches, chosen, setChosen, offer, setOffer }: {
           ) : null}
           <p className="lie-opener">{fill(chosen.body.opener_line, d)}</p>
           {chosen.body.follow ? <p className="small">{fill(chosen.body.follow, d)}</p> : null}
+          {chosen.body.script?.length ? (
+            <dl className="lie-script" aria-label="Script">
+              {chosen.body.script.map((s: { when: string; say: string }, i: number) => (
+                <div key={i}><dt className="small muted">{s.when}</dt><dd>{fill(s.say, d)}</dd></div>
+              ))}
+            </dl>
+          ) : null}
+          {chosen.body.notes?.length ? <ul className="small muted">{chosen.body.notes.map((n: string, i: number) => <li key={i}>{n}</li>)}</ul> : null}
           <ol className="small">{chosen.body.roadmap.map((s: string, i: number) => <li key={i}>{s}</li>)}</ol>
           <button type="button" className="link" onClick={() => setEditing(!editing)}>{editing ? 'Stop editing' : 'Edit this pitch'}</button>
           {editing ? <PitchEditor p={chosen} offers={offers} onSaved={(v) => { setEditing(false); if (v) setChosen(v); }} /> : null}
