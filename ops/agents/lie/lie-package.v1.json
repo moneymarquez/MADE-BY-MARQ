@@ -875,6 +875,49 @@
     ],
     "offer_key": null
    }
+  },
+  {
+   "key": "mil_pitch",
+   "name": "Mil pitch",
+   "opener": "demand_growth",
+   "body": {
+    "opener_line": "Hey, what's up, man? Is this {company}? Awesome, this is Christopher with Made by Marq. Real quick, are you guys taking on new clients right now, or are you pretty booked up?",
+    "follow": "Your objective on the first call is to get permission to send the preview. Let the quality of your work help sell the meeting.",
+    "roadmap": [
+     "Interrupt respectfully and ask permission.",
+     "Icebreaker grounded in the business.",
+     "Present one observation; ask what happens behind the scenes.",
+     "Explain one service and its value in plain language.",
+     "Pull back and test fit: \"Is that something you actually want more of right now?\"",
+     "Close with a defined next step, time and decision-maker."
+    ],
+    "offer_key": null,
+    "script": [
+     {
+      "when": "If they say yes",
+      "say": "Sweet. I was checking you guys out online and noticed I couldn't find a website for you, so I actually put together a quick mockup of what one could look like. Can I shoot it over to you real quick?"
+     },
+     {
+      "when": "If they agree",
+      "say": "Perfect. Is this a good number to send it to?"
+     },
+     {
+      "when": "Once they've received it",
+      "say": "Take a look and let me know what you think. If you like the direction, I've got about 10 minutes later today to walk you through everything. What time works best for you?"
+     },
+     {
+      "when": "If they ask how much",
+      "say": "I'm doing a $500 package right now that includes the website, social media setup and basic SEO. But take a look first and see if you even like it."
+     },
+     {
+      "when": "If they're fully booked",
+      "say": "That's actually a good problem to have. Are you guys looking to grow at all, or are you pretty happy where you're at?"
+     }
+    ],
+    "notes": [
+     "Only mention an existing mockup when you've actually created one."
+    ]
+   }
   }
  ],
  "offers": [

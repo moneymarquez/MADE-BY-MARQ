@@ -52,6 +52,9 @@ dialog.lie-call[open] { display: flex; flex-direction: column; }
 .lie-finding[open] { border-color: var(--accent); }
 .lie-finding p { margin: .35rem 0; }
 .lie-opener { font-weight: 600; font-size: 1.05rem; }
+.lie-script { margin: 0; display: grid; gap: .6rem; }
+.lie-script dt { margin: 0; }
+.lie-script dd { margin: .1rem 0 0; }
 .lie-prep { border-left: 3px solid var(--accent, #2f6f4f); padding: .25rem 0 .25rem .6rem; }
 .lie-prep p { margin: .15rem 0; }
 .lie-offer { display: flex; flex-direction: column; gap: .15rem; border: 1px solid var(--line); border-radius: 8px; padding: .4rem .6rem; cursor: pointer; }
