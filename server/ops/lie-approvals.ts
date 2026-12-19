@@ -5,7 +5,7 @@ import { internal } from './authz';
 import { audit } from './audit';
 import { conflict, invalid, notFound } from './errors';
 import { eligible, startSession, suppressTx } from './lie-calls';
-import { lie, timezoneFor } from './lie-model';
+import { LEAD_SCORE_SQL, lie, timezoneFor, type LeadScore } from './lie-model';
 import { US_STATES } from './us-states';
 
 // Lead approvals and the queue builder (issue #76 §1, §5).
@@ -27,7 +27,7 @@ type Status = 'pending_approval' | 'approved' | 'rejected';
 
 interface CardRow {
   id: string; business_id: string; campaign_id: string; campaign: string; mode: string; status: string; approval_status: Status; approval_reason: string | null; approval_note: string | null; approval_at: Date | null;
-  why_call: string | null; opening_offer: string | null; best_question: string | null; recommended_offer: string | null; qualification: { rule?: string } | null; created_at: Date;
+  why_call: string | null; opening_offer: string | null; best_question: string | null; recommended_offer: string | null; qualification: { rule?: string; lead_score?: LeadScore } | null; created_at: Date;
   name: string; industry: string | null; hq_city: string | null; hq_county: string | null; state: string | null; phone_e164: string | null; website: string | null; timezone: string | null; owner_contact: Record<string, unknown> | null;
 }
 
@@ -46,7 +46,7 @@ export async function listApprovals(ctx: Ctx, f: { status?: Status; limit?: numb
        join ops.lie_campaigns c on c.organization_id=o.organization_id and c.id=o.campaign_id
       where o.organization_id=$1 and o.approval_status=$2 and ($2 <> 'pending_approval' or o.status='qualified')
         and ($5::text is null or coalesce(b.hq_county,'')=$5) and ($6::text is null or b.industry=$6)
-      order by o.created_at ${status === 'pending_approval' ? 'asc' : 'desc'}, o.id limit $3 offset $4`,
+      order by ${status === 'pending_approval' ? `${LEAD_SCORE_SQL} desc nulls last, o.created_at asc` : 'o.created_at desc'}, o.id limit $3 offset $4`,
     [m.organizationId, status, limit, f.offset ?? 0, f.county ?? null, f.industry ?? null]);
   const total = (await one<{ n: number }>(ctx.db, `select count(*)::int as n from ops.lie_opportunities o where o.organization_id=$1 and o.approval_status=$2 and ($2 <> 'pending_approval' or o.status='qualified')`, [m.organizationId, status]))!.n;
   const ids = rows.map((r) => r.business_id);
@@ -62,7 +62,7 @@ export async function listApprovals(ctx: Ctx, f: { status?: Status; limit?: numb
     cards: rows.map((r) => ({
       id: r.id, businessId: r.business_id, name: r.name, industry: r.industry, industryLabel: r.industry ? lie().industries[r.industry]?.label ?? r.industry : null,
       city: r.hq_city, county: r.hq_county, state: r.state, phone: r.phone_e164, website: r.website, timezone: r.timezone ?? timezoneFor(r.state),
-      campaign: r.campaign, campaignId: r.campaign_id, mode: r.mode, rule: r.qualification?.rule ?? null, status: r.status,
+      campaign: r.campaign, campaignId: r.campaign_id, mode: r.mode, rule: r.qualification?.rule ?? null, leadScore: r.qualification?.lead_score ?? null, status: r.status,
       whyCall: r.why_call, openingOffer: r.opening_offer, bestQuestion: r.best_question,
       approval: { status: r.approval_status, reason: r.approval_reason, note: r.approval_note, at: r.approval_at },
       findings: findings.filter((x) => x.business_id === r.business_id).slice(0, 3).map(({ business_id: _b, ...x }) => x),
