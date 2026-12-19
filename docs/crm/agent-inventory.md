@@ -48,9 +48,9 @@ Not imports. These three role folders are written for Made by Marq from `ops/age
 
 | Role folder | What it drafts | Never does | Disposition |
 |---|---|---|---|
-| `lead_researcher` | The next lead search: tier 1 trades, one territory, source, batch size | Start a run, pull an extract, contact anyone | **adopt** (draft, owner approval pending: OT-LIE-12) |
-| `lead_verifier` | A verdict on one qualified lead, item by item against saved evidence | Approve, reject or edit a record | **adopt** (draft, owner approval pending) |
-| `lead_outreach` | One first email and up to two follow-ups for one approved lead | Send, state a price, invent proof, write one message for many businesses | **adopt** (draft, owner approval pending) |
+| `lead-researcher` | The next lead search: tier 1 trades, one territory, source, batch size | Start a run, pull an extract, contact anyone | **adopt** (draft, owner approval pending: OT-LIE-12) |
+| `lead-verifier` | A verdict on one qualified lead, item by item against saved evidence | Approve, reject or edit a record | **adopt** (draft, owner approval pending) |
+| `lead-outreach` | One first email and up to two follow-ups for one approved lead | Send, state a price, invent proof, write one message for many businesses | **adopt** (draft, owner approval pending) |
 
 ## What the owner reviews before activation
 

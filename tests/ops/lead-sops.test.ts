@@ -5,7 +5,7 @@ import { SECRETISH } from '../../server/ops/academy';
 // The lead role SOP drafts (Researcher, Verifier, Outreach): seed data
 // only, no database. They must stay draft-only, sourced and safe.
 
-const LEAD_ROLES = ['lead_researcher', 'lead_verifier', 'lead_outreach'];
+const LEAD_ROLES = ['lead-researcher', 'lead-verifier', 'lead-outreach'];
 const lead = SOP_DRAFTS.filter((s) => LEAD_ROLES.includes(s.roleKey));
 
 describe('lead role SOP drafts', () => {
@@ -51,7 +51,7 @@ describe('lead role SOP drafts', () => {
   });
 
   it('writes outreach for one business, with identity and a stop line, and no invented proof', () => {
-    const o = lead.find((s) => s.roleKey === 'lead_outreach')!;
+    const o = lead.find((s) => s.roleKey === 'lead-outreach')!;
     expect(o.body).toMatch(/one business/);
     expect(o.body).toMatch(/postal address/);
     expect(o.body).toMatch(/stop further emails/);
