@@ -33,3 +33,13 @@ Each recipe produces:
 ## Roadmap (6 steps)
 
 The six steps are in the `roadmap` field of the package. The call screen shows them under the pitch.
+
+## Can pay, trade tiers and the lead score (v2)
+
+The rubric proves a business has a problem. These say whether it can afford to fix it, and put the best leads first.
+
+- **Can pay** reads only the listed review count and rating, which come from Google Maps pulls. 30 or more reviews with 4.3 stars or better is "ok"; 75 or more is "strong"; fewer reviews or a lower rating is "thin". No listed count is "unknown" and scores in the middle. It is never treated as low.
+- **Too new to judge.** In Free scrape, a business with a known review count under 5 is held. An owner exception with a rationale still qualifies it. Quick wins does not use this rule.
+- **Trade tiers.** Tier 1 is high job value (roofing, HVAC, plumbing, contractors, restoration, electrical, garage doors). Tier 3 is low ticket or sole-proprietor work (personal care, detailing, photography, tattoo, pressure washing, handyman, upholstery, events). Everything else is tier 2.
+- **Lead score.** 0 to 100: need (the three strongest verified issues) 40, can pay 35, trade tier 15, known owner contact 10. Pending approvals and the call queue show the highest score first. The score only orders leads. It does not qualify or reject one.
+

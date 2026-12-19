@@ -126,6 +126,7 @@ function Card({ c, reasons, onDecided }: { c: any; reasons: any[]; onDecided: ()
         <span className="or-muted small">{[c.industryLabel, c.city, c.county ? `${c.county} County` : null, c.state].filter(Boolean).join(' · ')}</span>
       </div>
       {c.rule ? <span className="or-pill gold">{RULE_LABEL[c.rule] ?? label(c.rule)}</span> : null}
+      {c.leadScore ? <span className="or-pill" title={c.leadScore.reasons.join(' · ')}>Lead score {c.leadScore.score}</span> : null}
       <p className="small or-ap-why">{c.whyCall}</p>
       <OwnerLine o={c.owner} compact />
       <Evidence card={c} max={3} />
@@ -218,6 +219,7 @@ export function ReviewMode({ cards, reasons, onClose }: { cards: any[]; reasons:
           <p className="or-muted small">{[c.industryLabel, c.city, c.county ? `${c.county} County` : null, c.state].filter(Boolean).join(' · ')} · found {when(c.foundAt)}</p>
           <h3 className="or-review-name">{c.name}</h3>
           {c.rule ? <span className="or-pill gold">{RULE_LABEL[c.rule] ?? label(c.rule)}</span> : null}
+          {c.leadScore ? <span className="or-pill" title={c.leadScore.reasons.join(' · ')}>Lead score {c.leadScore.score}</span> : null}
           <p><strong>Why call:</strong> {c.whyCall}</p>
           {c.findings.length ? <ul className="or-plain small">{c.findings.map((f: any) => <li key={f.recipe}><span>{f.observed}{f.source_url ? <> · <a href={f.source_url} target="_blank" rel="noopener noreferrer">source ↗</a></> : null}</span></li>)}</ul> : null}
           <Evidence card={c} max={9} />

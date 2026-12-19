@@ -2,11 +2,11 @@
 
 This folder is the operating package for the Lead Intelligence Engine. It follows the repository's twelve-file agent convention (see `docs/crm/agent-inventory.md`).
 
-The app reads **one machine file**, `lie-package.v1.json`. The Markdown files explain it for people and for any agent that runs a role. When the two disagree, the JSON wins, and the Markdown is corrected in the same change.
+The app reads **one machine file**, `lie-package.v2.json` (v1 is kept for results produced under it). The Markdown files explain it for people and for any agent that runs a role. When the two disagree, the JSON wins, and the Markdown is corrected in the same change.
 
 | File | What it holds |
 |---|---|
-| `lie-package.v1.json` | Default preferences, territory policy, provider manifest, run limits, 19 trades, 15 detection recipes, qualification rubric, 6-step roadmap, 3 pitch templates, offer catalog, post-call fields, question bank and modules, palette concepts, county seed, output examples |
+| `lie-package.v2.json` | Default preferences, territory policy, provider manifest, run limits, 19 trades, 15 detection recipes, qualification rubric with the can-pay rules and lead score, trade tiers, 6-step roadmap, 3 pitch templates, offer catalog, post-call fields, question bank and modules, palette concepts, county seed, output examples |
 | `AGENT_IDENTITY.md` | What LIE is, who it serves, what it never does |
 | `AGENT_INSTRUCTIONS.md` | Researcher, Verifier and Sales roles: inputs, outputs and limits for each |
 | `WORKFLOWS.md` | Find Leads → Start Dialing → follow-up → booking → questionnaire → presales → handoff |
@@ -27,7 +27,7 @@ The app reads **one machine file**, `lie-package.v1.json`. The Markdown files ex
   - Qualifications: `lie_opportunities.qualification.rubric_version`.
   - Call attempts: the exact pitch version used.
 - Pitch templates are copied into the database on first use and versioned there (`lie_pitch_versions`). Each call attempt stores the exact pitch version used.
-- To change the package: write `lie-package.v2.json`, update `server/ops/lie-model.ts` to load it, keep v1 in the folder, and record the change in `CLAUDE_MIGRATION.md`. Results produced under v1 keep pointing at v1.
+- To change the package: write the next `lie-package.vN.json`, update `server/ops/lie-model.ts` to load it, keep the older files in the folder, and record the change in `CLAUDE_MIGRATION.md`. Results produced under v1 keep pointing at v1.
 
 ## Standing preferences vs one-run overrides
 
