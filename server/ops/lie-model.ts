@@ -5,7 +5,7 @@ import { TRAILING_STATE, usState } from './us-states';
 
 // LIE pure model: everything here is deterministic and side-effect free so
 // it can be unit-tested without a database. The operating package
-// (ops/agents/lie/lie-package.v1.json) is the single source for recipes,
+// (ops/agents/lie/lie-package.v2.json) is the single source for recipes,
 // rubric, templates, offers and questions; every stored result records the
 // package version it used.
 
@@ -26,7 +26,15 @@ export interface LiePackage {
   run_limits_default: RunLimits;
   industries: Record<string, { label: string; synonyms: string[]; demand: string; expected_offer: string; common: string[] }>;
   recipes: Recipe[];
-  rubric: { version: number; min_independent_issues: number; single_issue_exception: { requires_rationale: boolean; min_strength: number }; hold_when: string[]; reject_when: string[] };
+  rubric: {
+    version: number; min_independent_issues: number; single_issue_exception: { requires_rationale: boolean; min_strength: number }; hold_when: string[]; reject_when: string[];
+    /** v2: ability to pay, from the listed rating and review count only. */
+    can_pay?: { min_reviews: number; strong_reviews: number; min_rating: number; hold_below_reviews: number; hold_modes: string[] };
+    /** v2: weights of the 0-100 lead score that orders approvals and the call queue. */
+    lead_score?: { weights: { need: number; can_pay: number; tier: number; owner_known: number }; unknown_can_pay_share: number };
+  };
+  /** v2: trades by job value. A trade not listed is tier 2. */
+  industry_tiers?: { tier_1: string[]; tier_2: string[]; tier_3: string[] };
   roadmap: string[];
   pitch_templates: Array<{ key: string; name: string; opener: 'permission_first' | 'customer_path' | 'demand_growth'; body: PitchBody }>;
   offers: Offer[];
@@ -44,7 +52,7 @@ export interface PitchBody { opener_line: string; follow: string; roadmap: strin
 export interface RunLimits { pages: number; browser_seconds: number; tokens: number; cash_cents: number; per_page: number; pages_per_business: number }
 
 let cached: LiePackage | null = null;
-export const PACKAGE_PATH = join(process.cwd(), 'ops', 'agents', 'lie', 'lie-package.v1.json');
+export const PACKAGE_PATH = join(process.cwd(), 'ops', 'agents', 'lie', 'lie-package.v2.json');
 export function lie(): LiePackage {
   if (!cached) cached = JSON.parse(readFileSync(PACKAGE_PATH, 'utf8')) as LiePackage;
   return cached;
@@ -282,6 +290,71 @@ export function qualifyQuickWin(findings: FindingLike[], pkg: LiePackage = lie()
   if (hit) return { status: 'qualified', rule: 'quick_win', finding_ids: [hit.id ?? hit.recipe], rubric_version: pkg.rubric.version };
   return { status: 'held', reason: 'no_quick_win_gap', rubric_version: pkg.rubric.version, count: 0 };
 }
+
+// ── Can pay, trade tier and the lead score (package v2) ─────────────────
+// The rubric above proves a business has a problem. These say whether it
+// can afford to fix it, and put the best leads first. They read only what
+// was listed (rating and review count from a Google Maps pull): a missing
+// count is unknown, never low. The score orders leads; it never qualifies
+// or rejects one.
+export interface ListedRating { rating?: number | null; review_count?: number | null }
+export type CanPayLevel = 'strong' | 'ok' | 'thin' | 'unknown';
+export interface CanPay { level: CanPayLevel; share: number; reason: string }
+
+/** Ability to pay from the listed reviews. `share` is 0..1 of the can-pay weight. */
+export function canPay(l: ListedRating | null | undefined, pkg: LiePackage = lie()): CanPay {
+  const r = pkg.rubric.can_pay;
+  const unknownShare = pkg.rubric.lead_score?.unknown_can_pay_share ?? 0.4;
+  const n = l?.review_count;
+  if (!r || n == null) return { level: 'unknown', share: unknownShare, reason: 'No listed review count (not a Google Maps pull)' };
+  const rating = l?.rating ?? null;
+  const reviews = `${n.toLocaleString('en-US')} review${n === 1 ? '' : 's'}${rating != null ? `, ${rating.toFixed(1)} stars` : ''}`;
+  if (n < r.min_reviews) return { level: 'thin', share: Math.max(0, Math.min(n / r.min_reviews, 1)) * 0.4, reason: `${reviews}: under ${r.min_reviews} reviews` };
+  if (rating != null && rating < r.min_rating) return { level: 'thin', share: 0.4, reason: `${reviews}: rating under ${r.min_rating}` };
+  if (n >= r.strong_reviews && rating != null) return { level: 'strong', share: 1, reason: `${reviews}: an established, busy business` };
+  return { level: 'ok', share: 0.75, reason: `${reviews}: enough customers to afford the work` };
+}
+
+/** 1 (high job value) to 3 (low ticket). A trade not listed is tier 2. */
+export function industryTier(industry: string | null | undefined, pkg: LiePackage = lie()): 1 | 2 | 3 {
+  const t = pkg.industry_tiers;
+  if (!t || !industry) return 2;
+  return t.tier_1.includes(industry) ? 1 : t.tier_3.includes(industry) ? 3 : 2;
+}
+
+/** Free scrape only (rubric.can_pay.hold_modes): a business whose listed
+ *  review count is known and tiny is too new to judge. Missing data never
+ *  holds, and an owner exception is decided by the caller. */
+export function tooNewToJudge(mode: string, l: ListedRating | null | undefined, pkg: LiePackage = lie()): boolean {
+  const r = pkg.rubric.can_pay;
+  return !!r && r.hold_modes.includes(mode) && l?.review_count != null && l.review_count < r.hold_below_reviews;
+}
+
+export interface LeadScore { score: number; need: number; can_pay: number; tier: 1 | 2 | 3; can_pay_level: CanPayLevel; owner_known: boolean; reasons: string[]; rubric_version: number }
+/** One 0-100 number: need (strength of the verified issues that qualified
+ *  the lead) + can pay + trade tier + a known owner. Deterministic. */
+export function leadScore(i: { industry: string | null; strengths: number[]; listed?: ListedRating | null; ownerKnown: boolean }, pkg: LiePackage = lie()): LeadScore {
+  const w = pkg.rubric.lead_score?.weights ?? { need: 40, can_pay: 35, tier: 15, owner_known: 10 };
+  // Need: the three strongest issues, each on the recipes' 1-5 strength scale.
+  const top = [...i.strengths].sort((a, b) => b - a).slice(0, 3);
+  const needShare = Math.min(top.reduce((a, s) => a + Math.max(0, Math.min(s, 5)), 0) / 15, 1);
+  const pay = canPay(i.listed, pkg);
+  const tier = industryTier(i.industry, pkg);
+  const tierShare = tier === 1 ? 1 : tier === 2 ? 0.5 : 0;
+  const need = Math.round(needShare * w.need), can_pay = Math.round(pay.share * w.can_pay);
+  const score = Math.max(0, Math.min(100, need + can_pay + Math.round(tierShare * w.tier) + (i.ownerKnown ? w.owner_known : 0)));
+  const reasons = [
+    `${top.length} verified issue${top.length === 1 ? '' : 's'}`,
+    pay.reason,
+    tier === 1 ? 'High job value trade' : tier === 3 ? 'Low ticket trade' : 'Mid ticket trade',
+    i.ownerKnown ? 'Owner contact known' : 'Business line only',
+  ];
+  return { score, need, can_pay, tier, can_pay_level: pay.level, owner_known: i.ownerKnown, reasons, rubric_version: pkg.rubric.version };
+}
+
+/** The stored lead score of opportunity `o`, for ORDER BY. Null on leads
+ *  qualified before package v2 until they are requalified. */
+export const LEAD_SCORE_SQL = `(o.qualification->'lead_score'->>'score')::numeric`;
 
 /** Third-party booking platforms linked or embedded on the pages
  *  (Square, Booksy, Vagaro, Fresha, Calendly, Housecall Pro, Jobber,

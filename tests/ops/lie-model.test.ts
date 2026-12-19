@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { businessKey, composeQuestionnaire, contactType, contrast, detect, lie, normalizePhone, ownDomain, qualify, rankTerritories, screen, suggestPalettes, visibleFields, type Page } from '../../server/ops/lie-model';
+import { businessKey, canPay, composeQuestionnaire, contactType, contrast, detect, industryTier, leadScore, lie, normalizePhone, ownDomain, qualify, rankTerritories, screen, suggestPalettes, tooNewToJudge, visibleFields, type Page } from '../../server/ops/lie-model';
 import { isPrivateAddress, publicDestination, robotsAllows, frameAllowed } from '../../server/ops/lie-providers';
 import { localToInstant } from '../../server/ops/lie-calls';
 import { generate } from '../../server/ops/lie-presales';
@@ -196,5 +196,62 @@ describe('territory names', () => {
     expect(screen({ ...base, address: { locality: 'SANDY' } }, { industries: ['plumbing'], cities: scope }).stage).toBe('raw');
     expect(screen({ ...base, address: { locality: 'Bountiful' } }, { industries: ['plumbing'], cities: scope })).toEqual({ stage: 'rejected', reason: 'outside_territory' });
     expect(screen({ ...base, address: {} }, { industries: ['plumbing'], cities: scope })).toEqual({ stage: 'rejected', reason: 'outside_territory' });
+  });
+});
+
+describe('package v2: can pay, trade tier and lead score', () => {
+  it('loads package v2 with every industry in exactly one tier', () => {
+    const p = lie();
+    expect(p.version).toBe(2);
+    expect(p.rubric.version).toBe(2);
+    const t = p.industry_tiers!;
+    const all = [...t.tier_1, ...t.tier_2, ...t.tier_3];
+    expect([...all].sort()).toEqual(Object.keys(p.industries).sort());
+    expect(new Set(all).size).toBe(all.length);
+  });
+
+  it('treats a missing review count as unknown, never low', () => {
+    expect(canPay(null).level).toBe('unknown');
+    expect(canPay({ rating: 4.9, review_count: null }).level).toBe('unknown');
+    expect(canPay(null).share).toBeGreaterThan(canPay({ rating: 5, review_count: 3 }).share);
+  });
+
+  it('grades listed reviews and rating', () => {
+    expect(canPay({ rating: 4.8, review_count: 120 }).level).toBe('strong');
+    expect(canPay({ rating: 4.5, review_count: 40 }).level).toBe('ok');
+    expect(canPay({ rating: 4.9, review_count: 12 }).level).toBe('thin');
+    expect(canPay({ rating: 3.6, review_count: 200 }).level).toBe('thin');
+    expect(canPay({ rating: null, review_count: 200 }).level).toBe('ok');
+  });
+
+  it('ranks trades by job value and defaults an unlisted trade to tier 2', () => {
+    expect(industryTier('roofing')).toBe(1);
+    expect(industryTier('landscaping')).toBe(2);
+    expect(industryTier('tattoo')).toBe(3);
+    expect(industryTier('not_a_trade')).toBe(2);
+    expect(industryTier(null)).toBe(2);
+  });
+
+  it('holds only a Free scrape lead with a known, tiny review count', () => {
+    expect(tooNewToJudge('free_scrape', { review_count: 2 })).toBe(true);
+    expect(tooNewToJudge('free_scrape', { review_count: 5 })).toBe(false);
+    expect(tooNewToJudge('free_scrape', { review_count: null })).toBe(false);
+    expect(tooNewToJudge('free_scrape', null)).toBe(false);
+    expect(tooNewToJudge('quick_wins', { review_count: 0 })).toBe(false);
+  });
+
+  it('puts a busy roofer with a known owner above a thin low-ticket lead', () => {
+    const best = leadScore({ industry: 'roofing', strengths: [5, 5, 4], listed: { rating: 4.8, review_count: 140 }, ownerKnown: true });
+    const weak = leadScore({ industry: 'tattoo', strengths: [3, 3, 2], listed: { rating: 4.9, review_count: 6 }, ownerKnown: false });
+    const unknown = leadScore({ industry: 'roofing', strengths: [5, 5, 4], listed: null, ownerKnown: true });
+    expect(best.score).toBeGreaterThan(unknown.score);
+    expect(unknown.score).toBeGreaterThan(weak.score);
+    expect(best.score).toBeLessThanOrEqual(100);
+    expect(weak.score).toBeGreaterThanOrEqual(0);
+    expect(best.tier).toBe(1);
+    expect(best.can_pay_level).toBe('strong');
+    expect(best.reasons).toHaveLength(4);
+    expect(best.rubric_version).toBe(2);
+    expect(leadScore({ industry: 'roofing', strengths: [5, 5, 5], listed: { rating: 5, review_count: 500 }, ownerKnown: true }).score).toBe(100);
   });
 });

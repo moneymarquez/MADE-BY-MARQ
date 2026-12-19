@@ -11,9 +11,9 @@ import { enqueue } from './outbox';
 import { namedFlagOn } from './config';
 import { normalizeName } from './crypto';
 import {
-  addressKey, bookingPlatforms, businessKey, callCard, canonCity, contactType, detect, lie, normalizePhone, ownDomain, qualify, qualifyQuickWin, rankTerritories, recommendOffer, screen,
-  sourceFamily, sourceLabel, territoryCities, timezoneFor, visibleText, websitePresence, type EvidenceState,
-  type Page, type RawCandidate, type RunLimits,
+  addressKey, bookingPlatforms, businessKey, callCard, canonCity, contactType, detect, leadScore, lie, normalizePhone, ownDomain, qualify, qualifyQuickWin, rankTerritories, recommendOffer, screen,
+  sourceFamily, sourceLabel, territoryCities, timezoneFor, tooNewToJudge, visibleText, websitePresence, type EvidenceState,
+  type ListedRating, type Page, type RawCandidate, type RunLimits,
 } from './lie-model';
 import { allPlaces, fileTownsOf, inRadius, type Radius } from './places';
 import { US_STATES, stateCode } from './us-states';
@@ -530,19 +530,27 @@ export async function requalify(q: Queryable, orgId: string, businessId: string,
   if (quali.status === 'qualified' && camp.problem_filters.length && !fs.some((f) => camp.problem_filters.includes(f.recipe) && f.status !== 'dismissed'))
     quali = { status: 'held', reason: 'problem_filter_not_matched', rubric_version: quali.rubric_version, count: 0 };
   if (quali.status === 'qualified' && b.activity === 'closed') quali = { status: 'rejected', reason: 'permanently_closed', rubric_version: quali.rubric_version, count: 0 };
+  // Package v2: the latest listed rating and review count (Google Maps
+  // pulls only; absent means unknown). A tiny known count holds a Free
+  // scrape lead as too new to judge unless the owner made an exception.
+  const listed = (await one<{ detail: ListedRating | null }>(q, `select detail from ops.lie_evidence where business_id=$1 and kind='check' and check_key='listed_rating' order by checked_at desc limit 1`, [businessId]))?.detail ?? null;
+  if (quali.status === 'qualified' && !exception && tooNewToJudge(camp.mode, listed))
+    quali = { status: 'held', reason: 'too_few_reviews_to_judge', rubric_version: quali.rubric_version, count: quali.finding_ids.length };
   if (quali.status !== 'qualified') {
     await q.query(`update ops.lie_opportunities set status='held', qualification=$3, updated_at=now() where business_id=$1 and campaign_id=$2 and status='qualified'`, [businessId, camp.id, JSON.stringify(quali)]);
     return quali;
   }
   const offer = recommendOffer(b.industry, fs);
-  const card = callCard(b, fs.filter((f) => quali.status === 'qualified' && quali.finding_ids.includes(f.id)), offer);
+  const picked = fs.filter((f) => quali.status === 'qualified' && quali.finding_ids.includes(f.id));
+  const card = callCard(b, picked, offer);
+  const lead_score = leadScore({ industry: b.industry, strengths: picked.map((f) => f.strength), listed, ownerKnown: contactType(b.owner_contact) === 'owner_direct' });
   await q.query(
     `insert into ops.lie_opportunities (organization_id, business_id, campaign_id, run_id, status, qualification, recommended_offer, why_call, opening_offer, best_question)
      values ($1,$2,$3,$4,'qualified',$5,$6,$7,$8,$9)
      on conflict (organization_id, campaign_id, business_id) do update set qualification=excluded.qualification, recommended_offer=excluded.recommended_offer,
        why_call=excluded.why_call, opening_offer=excluded.opening_offer, best_question=excluded.best_question,
        status=case when ops.lie_opportunities.status='held' then 'qualified' else ops.lie_opportunities.status end, updated_at=now()`,
-    [orgId, businessId, camp.id, runId, JSON.stringify({ ...quali, contact_type: contactType(b.owner_contact) }), offer.key, card.why_call, card.opening_offer, card.best_question]);
+    [orgId, businessId, camp.id, runId, JSON.stringify({ ...quali, contact_type: contactType(b.owner_contact), lead_score }), offer.key, card.why_call, card.opening_offer, card.best_question]);
   return quali;
 }
 

@@ -7,7 +7,7 @@ import { conflict, invalid, notFound } from './errors';
 import { normalizeEmail } from './crypto';
 import { validTimeZone } from './appointments';
 import { zonedTime } from './scheduling';
-import { contactType, formatPhone, lie, localTime, orderFindings, type PitchBody } from './lie-model';
+import { LEAD_SCORE_SQL, contactType, formatPhone, lie, localTime, orderFindings, type PitchBody } from './lie-model';
 import { assertTruthfulPitch, pitchPrep } from './lie-pitch-prep';
 import { applyPhoneResult, assertDialable, listOwnerPhones, ownerView, type PhoneResult } from './lie-owner';
 
@@ -98,7 +98,7 @@ const SUPPRESSED_SQL = `exists (select 1 from ops.lie_suppressions s where s.org
 export async function eligible(ctx: Ctx, f: { campaignId?: string; limit?: number; ids?: string[] }) {
   const m = internal(ctx);
   return many(ctx.db,
-    `select o.id, o.status, o.why_call, o.recommended_offer, o.campaign_id, b.name, b.hq_city, b.hq_county, b.industry, b.phone_e164, b.timezone,
+    `select o.id, o.status, o.why_call, o.recommended_offer, o.campaign_id, ${LEAD_SCORE_SQL} as lead_score, b.name, b.hq_city, b.hq_county, b.industry, b.phone_e164, b.timezone,
             (select count(*)::int from ops.lie_findings f where f.business_id=b.id and f.status not in ('dismissed')) as findings
        from ops.lie_opportunities o join ops.lie_businesses b on b.id=o.business_id
       where o.organization_id=$1 and o.status = any($2) and ($3::uuid is null or o.campaign_id=$3) and b.phone_e164 is not null and o.approval_status='approved'
@@ -107,7 +107,7 @@ export async function eligible(ctx: Ctx, f: { campaignId?: string; limit?: numbe
         and not exists (select 1 from ops.lie_follow_ups u where u.opportunity_id=o.id and u.status='open')
         and not ${LEASED_BY_OTHER('o.id', '$5', '$7')}
         and (o.caller_membership_id is null or o.caller_membership_id=$5 or $6)
-      order by (o.status='qualified') desc, o.last_attempt_at nulls first, o.created_at limit $4`,
+      order by (o.status='qualified') desc, o.last_attempt_at nulls first, ${LEAD_SCORE_SQL} desc nulls last, o.created_at limit $4`,
     [m.organizationId, ELIGIBLE, f.campaignId ?? null, Math.min(f.limit ?? 100, f.ids ? 1000 : 300), m.id, m.role !== 'staff', ctx.now(), f.ids ?? null]);
 }
 
