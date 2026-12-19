@@ -68,6 +68,7 @@ OT-STAGING-02 (rollout decision), OT-STRIPE-02 (payment order), OT-STRIPE-03 (li
 | OT-LIE-06 | Approve NOAA demand data: allow api.weather.gov and set `OPS_LIE_DEMAND=noaa` | decision needed | High-demand lead search overlay | [section](#ot-lie-06--approve-noaa-demand-data) |
 | OT-LIE-10 | #76: apply migration 0048 and deploy the lead approvals build; review the pending-approval backlog once | open (PR for #76 must merge) | approvals, queue builder, Quick Wins | [section](#ot-lie-10--apply-migration-0048-and-deploy-lead-approvals) |
 | OT-LIE-11 | #79: get a free Do Not Call Registry account, download your area codes, import them in Find leads; re-import every 31 days | open (#79 PR must merge) | calling owner cells safely | [section](#ot-lie-11--do-not-call-registry-and-owner-cell-lookups) |
+| OT-LIE-12 | Lead role SOPs: run `seed-academy`, then read and approve (or reject) the Researcher, Verifier and Outreach drafts in Team → Academy | open (after the lead-role-sops PR merges and deploys) | lead agents that plan searches, check leads and draft emails | [section](#ot-lie-12--review-the-lead-role-sops) |
 | OT-LIE-07 | #75: allow Overpass hosts and turn on `OPS_FLAG_LIE_OSM_PULL` | decision needed | fresh OpenStreetMap pulls in Find Leads | [section](#ot-lie-07--openstreetmap-pulls) |
 | OT-LIE-08 | #75: run the Google Maps scraper worker beside ops, set `OPS_MAPS_SCRAPER_URL`, turn on `OPS_FLAG_LIE_MAPS_PULL` | decision needed (your call on Google's terms) | owner-only Google Maps pulls | [section](#ot-lie-08--google-maps-scraper-worker) |
 | OT-LIE-09 | #76: optional browser-audit worker (Lighthouse + screenshot) outside the ops container | decision needed | Lighthouse scores and screenshots on lead cards | [section](#ot-lie-09--browser-audit-worker) |
@@ -790,6 +791,23 @@ Run 2 added Studio → Marketing (strategy, campaigns, creatives, calendar). A c
 **Action and reason.** Owner cell numbers are personal numbers, so they are checked against the National Do Not Call Registry before anyone calls them. Create an organization account on the registry's telemarketer site (free for up to five area codes), download the files for the area codes you call (for example 480, 602, 623, 520), and import them in Outreach → Find leads → Do Not Call list. Large files upload in parts automatically. Matching owner cells are blocked from calling; only you can allow one, with a reason (for example, written permission), and that is audited. The registry expects lists to be refreshed at least every 31 days, so re-import monthly. Business lines are shown with the flag but not blocked; confirm with your advisor how the rules apply to your calls.
 
 **Owner-cell lookups.** "Find owner phone" opens TruePeopleSearch in a new tab, already searched for the owner's name and town. Its terms forbid automated access, so the app never fetches or scrapes it: a person reads the results and pastes a number into Owner cell. Pasted numbers start as unconfirmed and record who added them; "Reached owner" confirms a number, "Wrong person" and "Disconnected" hide it from calling.
+
+**Evidence / date:** _none yet._
+
+---
+
+## OT-LIE-12 — Review the lead role SOPs
+
+- [ ] **Status:** open (after the lead-role-sops PR merges and deploys)
+- **Owner:** owner · **Environment:** staging, then production · **Checkpoint:** Team → Academy shows three new draft SOPs
+
+**Action and reason.** Three role folders were added for the lead flow: **Lead Researcher** (plans the next search, tier 1 trades first), **Lead Verifier** (checks one lead against its saved evidence before approval) and **Lead Outreach** (drafts a first email and up to two follow-ups for one lead). Each has one **draft** SOP. Nothing is live, and agents only draft. The plain-words version, with the email structure and templates, is [`docs/crm/lead-sops.md`](../../docs/crm/lead-sops.md).
+
+1. After deploying, run `node dist-server/ops.js seed-academy` once. It adds the three folders and drafts and leaves everything else alone.
+2. In Team → Academy, read each draft and its provenance. Approve only the versions you accept (step-up), or edit and save a new version first.
+3. Activation then follows OT-AGENT-01: model account and spend limits, a passing human-accepted evaluation, a verified practical, and your approval of each capability.
+
+**Not unlocked by this task.** Approving the Outreach SOP lets an agent **draft** emails. It does not send one. Real email to leads still needs OT-LEGAL-01 (counsel on messaging), OT-EMAIL-01 (sender domain) and a lead email channel with an approval queue, a daily cap and opt-out handling, which is not built yet.
 
 **Evidence / date:** _none yet._
 

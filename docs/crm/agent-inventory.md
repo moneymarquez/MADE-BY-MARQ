@@ -42,6 +42,16 @@ Every folder has the same twelve files (confirmed): `AGENT_IDENTITY`, `AGENT_INS
 | `mastermind-by-marq` "Nova" persona prompts | Browser-side assistant persona | **defer** | Prompts are built server-side here; no persona. |
 | `madebymarq-workspace` (`README.md` only; one commit) | States that governance, RUN authorizations and owner tasks are proposed in a later setup PR; no RUN authorized | confirmed | Governance source. `hooks/` and `settings.json` do not exist there (confirmed). |
 
+## Made by Marq's own lead roles (added 2026-12-19)
+
+Not imports. These three role folders are written for Made by Marq from `ops/agents/lie` and package v2, so their provenance names this repository, not the workspace export. Each has one **draft** SOP candidate (`server/ops/seed.ts`); the readable version is [`lead-sops.md`](lead-sops.md).
+
+| Role folder | What it drafts | Never does | Disposition |
+|---|---|---|---|
+| `lead_researcher` | The next lead search: tier 1 trades, one territory, source, batch size | Start a run, pull an extract, contact anyone | **adopt** (draft, owner approval pending: OT-LIE-12) |
+| `lead_verifier` | A verdict on one qualified lead, item by item against saved evidence | Approve, reject or edit a record | **adopt** (draft, owner approval pending) |
+| `lead_outreach` | One first email and up to two follow-ups for one approved lead | Send, state a price, invent proof, write one message for many businesses | **adopt** (draft, owner approval pending) |
+
 ## What the owner reviews before activation
 
 Tracked as owner task **OT-AGENT-01** in [`ops/owner-tasks/README.md`](../../ops/owner-tasks/README.md):
