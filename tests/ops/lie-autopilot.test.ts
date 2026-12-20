@@ -5,6 +5,8 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { describeDb, harness, type Harness, type Session } from './harness';
 import { enqueueAutopilot, extractsForState } from '../../server/ops/lie-autopilot';
 
+const TEN_MIN = 600_000;
+
 // Lead autopilot: a saved search refills itself once a day. It starts the
 // same bounded run a person starts, continues where the last run stopped,
 // and never contacts anyone or approves a lead. No network: site fetches
@@ -83,7 +85,7 @@ describeDb('lead autopilot', () => {
   });
 
   it('switching it on starts a bounded run in that person\'s name, and the leads wait for approval', async () => {
-    expect(ok(await owner.put(`/api/lie/searches/${campaignId}/autopilot`, { enabled: true, batch: 3, floor: 15 }))).toEqual({ enabled: true, batch: 3, floor: 15 });
+    expect(ok(await owner.put(`/api/lie/searches/${campaignId}/autopilot`, { enabled: true, batch: 3, floor: 15 }))).toEqual({ enabled: true, batch: 3, floor: 15, approveMin: null });
     await drain();
     const rs = await runs();
     expect(rs).toHaveLength(1);
@@ -174,3 +176,112 @@ describeDb('lead autopilot', () => {
     expect((await view()).enabled).toBe(false);
   });
 });
+
+describeDb('lead autopilot: automatic approval', () => {
+  let h: Harness;
+  let owner: Session, staff: Session;
+  let dir: string;
+  let campaignId: string;
+  let bucket = 1;
+  const drain = async () => { for (let i = 0; i < 60; i++) { const r = await h.work(); if (!r.done && !r.retried) break; } };
+  // A new ten-minute bucket each time, so every call queues a fresh approval
+  // pass. Buckets count from noon UTC today, so they never cross into
+  // another day and start an extra daily run.
+  const noon = () => { const d = new Date(); return Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate(), 12); };
+  const pass = async () => { await enqueueAutopilot(h.db, new Date(noon() + bucket++ * TEN_MIN)); await drain(); };
+  const nextDay = async (d: number) => { await enqueueAutopilot(h.db, new Date(Date.now() + d * DAY)); await drain(); };
+  const leads = async () => (await h.db.query(
+    `select o.id, o.business_id, o.approval_status, o.approval_auto, o.approval_by, o.approval_note, o.auto_approve_checked_at, (o.qualification->'lead_score'->>'score')::int as score
+       from ops.lie_opportunities o where o.campaign_id=$1 order by o.created_at`, [campaignId])).rows as Array<{ id: string; business_id: string; approval_status: string; approval_auto: boolean; approval_by: string | null; approval_note: string | null; auto_approve_checked_at: Date | null; score: number }>;
+
+  beforeAll(async () => {
+    dir = mkdtempSync(join(tmpdir(), 'lie-auto-appr-'));
+    process.env.LIE_EXTRACT_DIR = dir;
+    const rows = [];
+    for (let n = 1; n <= 30; n++) rows.push(rec(n));
+    writeFileSync(join(dir, 'ut.ndjson'), rows.map((r) => JSON.stringify(r)).join('\n'));
+    h = await harness();
+    for (let n = 1; n <= 30; n++) h.providers.state.lie.pages.set(`https://biz${n}.example/`, { finalUrl: `https://biz${n}.example/`, outcome: 'ok', status: 200, html: BARE(n), frameAllowed: n % 2 === 0 });
+    owner = await h.user('owner@example.test', 'owner');
+    staff = await h.user('caller@example.test', 'staff');
+    campaignId = ok(await owner.post('/api/lie/searches', { name: 'Sandy plumbers', mode: 'free_scrape', territoryMode: 'user_selected', state: 'UT', counties: ['Salt Lake'], cities: ['Sandy'], industries: ['plumbing'], problemFilters: [] }), 'search').id;
+  });
+  afterAll(async () => { await h?.close(); rmSync(dir, { recursive: true, force: true }); delete process.env.LIE_EXTRACT_DIR; });
+
+  it('is off by default: every lead waits for a person', async () => {
+    expect((await staff.put(`/api/lie/searches/${campaignId}/autopilot`, { enabled: true, approveMin: 50 })).status).toBe(403);
+    expect((await owner.put(`/api/lie/searches/${campaignId}/autopilot`, { enabled: true, approveMin: 0 })).status).toBe(400);
+    expect((await owner.put(`/api/lie/searches/${campaignId}/autopilot`, { enabled: true, approveMin: 101 })).status).toBe(400);
+    ok(await owner.put(`/api/lie/searches/${campaignId}/autopilot`, { enabled: true, batch: 3, floor: 500 }));
+    await drain();
+    await pass();
+    const ls = await leads();
+    expect(ls.length).toBeGreaterThan(0);
+    expect(ls.every((l) => l.approval_status === 'pending_approval' && !l.approval_auto && l.auto_approve_checked_at === null)).toBe(true);
+    expect(ok(await owner.get('/api/lie/autopilot')).searches.find((s: any) => s.id === campaignId).approveMin).toBeNull();
+  });
+
+  it('applies only to leads found after it is set, and approves in the name of the person who set it', async () => {
+    const before = await leads();
+    const min = Math.min(...before.map((l) => l.score));
+    expect(min).toBeGreaterThan(0);
+    expect(ok(await owner.put(`/api/lie/searches/${campaignId}/autopilot`, { enabled: true, approveMin: min })).approveMin).toBe(min);
+    await drain();
+    await pass();
+    // Leads that were already waiting stay with a person.
+    const still = await leads();
+    expect(still.filter((l) => before.some((b) => b.id === l.id)).every((l) => l.approval_status === 'pending_approval' && !l.approval_auto)).toBe(true);
+
+    // The next day's run finds new leads. One is put on the do-not-contact list before the approval pass.
+    await nextDay(1);
+    const fresh = (await leads()).filter((l) => !before.some((b) => b.id === l.id));
+    expect(fresh.length).toBeGreaterThan(1);
+    expect(fresh.every((l) => l.approval_status === 'pending_approval')).toBe(true);
+    const blocked = fresh[0];
+    await h.db.query(`insert into ops.lie_suppressions (organization_id, business_id, reason, source) values ($1,$2,'Asked not to be called','test')`, [h.orgId, blocked.business_id]);
+    await pass();
+
+    const after = (await leads()).filter((l) => fresh.some((f) => f.id === l.id));
+    const expected = fresh.filter((l) => l.id !== blocked.id && l.score >= min).map((l) => l.id).sort();
+    expect(expected.length).toBeGreaterThan(0);
+    expect(after.filter((l) => l.approval_status === 'approved').map((l) => l.id).sort()).toEqual(expected);
+    for (const l of after.filter((x) => x.approval_status === 'approved')) {
+      expect(l).toMatchObject({ approval_auto: true, approval_by: owner.membershipId });
+      expect(l.approval_note).toBe(`Approved by autopilot: lead score ${l.score} (minimum ${min}).`);
+    }
+    // The do-not-contact lead was looked at and left pending.
+    const b = after.find((l) => l.id === blocked.id)!;
+    expect(b.approval_status).toBe('pending_approval');
+    expect(b.auto_approve_checked_at).not.toBeNull();
+    const audit = (await h.db.query(`select actor_kind, metadata from ops.audit_events where action='lie.lead_auto_approve' and subject_id = any($1)`, [expected])).rows;
+    expect(audit).toHaveLength(expected.length);
+    expect(audit.every((a: any) => a.actor_kind === 'system' && a.metadata.onBehalfOf === owner.membershipId && a.metadata.min === min)).toBe(true);
+    // Approved leads are ready to call; nobody was contacted.
+    expect((await h.db.query(`select count(*)::int n from ops.lie_call_attempts`)).rows[0].n).toBe(0);
+  });
+
+  it('never undoes a person: a lead sent back to pending or lifted off the list is not approved again', async () => {
+    const approved = (await leads()).filter((l) => l.approval_auto && l.approval_status === 'approved');
+    ok(await owner.post(`/api/lie/approvals/${approved[0].id}`, { decision: 'reset' }));
+    await h.db.query(`update ops.lie_suppressions set lifted_at=now() where organization_id=$1`, [h.orgId]);
+    await pass();
+    await pass();
+    const ls = await leads();
+    expect(ls.find((l) => l.id === approved[0].id)!.approval_status).toBe('pending_approval');
+    expect(ls.filter((l) => l.approval_status === 'approved').length).toBe(approved.length - 1);
+  });
+
+  it('a score nothing reaches approves nothing, and clearing it turns approval off', async () => {
+    ok(await owner.put(`/api/lie/searches/${campaignId}/autopilot`, { enabled: true, approveMin: 100 }));
+    await drain();
+    const n = (await leads()).length;
+    await nextDay(2);
+    await pass();
+    const ls = await leads();
+    const fresh = ls.slice(n);
+    expect(fresh.length).toBeGreaterThan(0);
+    expect(fresh.every((l) => l.approval_status === 'pending_approval' && l.auto_approve_checked_at !== null)).toBe(true);
+    expect(ok(await owner.put(`/api/lie/searches/${campaignId}/autopilot`, { enabled: true, approveMin: null })).approveMin).toBeNull();
+  });
+});
+
