@@ -173,6 +173,6 @@ describeDb('WS K: scheduled work', () => {
     expect(logs).toEqual([{ level: 'error', msg: 'periodic job failed', job: 'boom', error: 'exploded' }]);
     expect((await h.db.query(`select count(*)::int n from ops.seo_monitor_runs where trigger='schedule'`)).rows[0].n).toBeGreaterThan(before);
     // The worker's list includes both new jobs after the existing ones.
-    expect(periodicJobs(h.db, h.cfg, h.providers).map((j) => j.name)).toEqual(['calendar.periodic', 'billing.reconciliation', 'growth.checks', 'voice.retention', 'marketing.monitor', 'seo.monitors', 'receptionist.retention']);
+    expect(periodicJobs(h.db, h.cfg, h.providers).map((j) => j.name)).toEqual(['calendar.periodic', 'billing.reconciliation', 'growth.checks', 'lie.autopilot', 'voice.retention', 'marketing.monitor', 'seo.monitors', 'receptionist.retention']);
   });
 });

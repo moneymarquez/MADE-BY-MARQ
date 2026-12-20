@@ -7,6 +7,7 @@ import { handlers } from './jobs';
 import { enqueuePeriodic } from './scheduling';
 import { enqueueReconciliation } from './reconciliation';
 import { enqueueGrowthChecks } from './growth';
+import { enqueueAutopilot } from './lie-autopilot';
 import { purgeExpired } from './voice-delegation';
 import { runScheduledMarketingMonitor } from './studio-tools/marketing/performance';
 import { runScheduledSeoMonitors } from './studio-tools/seo/monitors';
@@ -27,6 +28,8 @@ export function periodicJobs(db: Db, cfg: OpsConfig, providers: Providers): Peri
     // Daily Stripe ↔ ledger reconciliation, only with OPS_FLAG_RECONCILIATION.
     { name: 'billing.reconciliation', run: () => enqueueReconciliation(db, cfg) },
     { name: 'growth.checks', run: () => enqueueGrowthChecks(db) }, // Growth Manager checks (deterministic)
+    // Lead autopilot: one refill check a day for each search that has it on.
+    { name: 'lie.autopilot', run: (now) => enqueueAutopilot(db, now) },
     // Voice notes past their retention period: audio deleted, transcript kept.
     { name: 'voice.retention', run: (now) => purgeExpired(db, providers, now) },
     // Marketing underperformance rules (drafts and attention items only).
