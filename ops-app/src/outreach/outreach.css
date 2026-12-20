@@ -339,3 +339,13 @@ button.or-ok { background: var(--m-ink); color: #fff; border-color: var(--m-ink)
 @media (max-width: 760px) {
   .or-ownerp .button.sm, .or-ownerp button.sm, .or-ownerp .or-cellrow button, .or-oc-number .or-seg button { min-height: 44px; }
 }
+
+/* Lead autopilot card (Find leads). */
+.or-auto-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; }
+.or-auto-row { border-top: 1px solid var(--line, rgba(0, 0, 0, 0.08)); padding-top: 12px; }
+.or-auto-row:first-child { border-top: 0; padding-top: 0; }
+.or-auto-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.or-auto-fields { display: flex; align-items: flex-end; gap: 12px; flex-wrap: wrap; margin-top: 8px; }
+.or-auto-fields .or-field { max-width: 180px; }
+.or-auto-warn { font-weight: 600; }
+

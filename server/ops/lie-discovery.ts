@@ -118,7 +118,7 @@ export function providerState(ctx: Ctx, key: string): string {
 }
 
 // ── Preferences (standing, versioned) ───────────────────────────────────
-export async function getPreferences(q: Queryable, m: MembershipRef) {
+export async function getPreferences(q: Queryable, m: Pick<MembershipRef, 'organizationId' | 'id'>) {
   const row = await one<{ version: number; prefs: Record<string, unknown> }>(q,
     `select version, prefs from ops.lie_preferences where organization_id=$1 and (membership_id=$2 or membership_id is null) order by (membership_id is null), version desc limit 1`, [m.organizationId, m.id]);
   return row ?? { version: 0, prefs: lie().preferences_default };
@@ -194,7 +194,13 @@ export async function recommendTerritory(ctx: Ctx, f: { state: string; industrie
 // ── Runs ────────────────────────────────────────────────────────────────
 export interface RunInput { target?: number; file: string; limits?: Partial<RunLimits>; overrides?: Record<string, unknown>; idempotencyKey: string }
 export async function createRun(ctx: Ctx, campaignId: string, i: RunInput) {
-  const m = internal(ctx);
+  return createRunFor(ctx, internal(ctx), campaignId, i);
+}
+/** The run itself, for a named member. `createRun` is the signed-in
+ *  caller; lead autopilot passes the person who switched it on and a
+ *  `startOffset`, so a daily run continues where the last one stopped in
+ *  the extract and nothing is researched twice. */
+export async function createRunFor(ctx: Ctx, m: Pick<MembershipRef, 'organizationId' | 'id'>, campaignId: string, i: RunInput & { startOffset?: number }) {
   const p = lie();
   const rows = readExtract(i.file);
   const prefs = await getPreferences(ctx.db, m);
@@ -204,6 +210,8 @@ export async function createRun(ctx: Ctx, campaignId: string, i: RunInput) {
   const target = i.target ?? (prefs.prefs.default_candidate_count as number) ?? 300;
   if (target < 1 || target > 30_000) throw invalid('Batch size is 1 to 30,000.');
   const first = rows[0];
+  const startOffset = i.startOffset ?? 0;
+  if (!Number.isInteger(startOffset) || startOffset < 0 || startOffset > rows.length) throw invalid('Start position is outside the extract.');
   return tx(ctx.db, async (c) => {
     const camp = await one<{ id: string }>(c, `select id from ops.lie_campaigns where id=$1 and organization_id=$2 and archived_at is null`, [campaignId, m.organizationId]);
     if (!camp) throw notFound('campaign');
@@ -214,7 +222,7 @@ export async function createRun(ctx: Ctx, campaignId: string, i: RunInput) {
       `insert into ops.lie_runs (organization_id, campaign_id, status, target, source_kind, source_release, source_attribution, cursor, limits, preferences_version, overrides, idempotency_key, created_by, started_at)
        values ($1,$2,'running',$3,$4,$5,$6,$7,$8,$9,$10,$11,$12, now()) returning id`,
       [m.organizationId, campaignId, target, sourceKindOf(first?.source), first?.release ?? 'unknown',
-        JSON.stringify(attribution), JSON.stringify({ file: basename(i.file), offset: 0, step: 0, total: rows.length }), JSON.stringify(limits), prefs.version,
+        JSON.stringify(attribution), JSON.stringify({ file: basename(i.file), offset: startOffset, step: 0, total: rows.length }), JSON.stringify(limits), prefs.version,
         JSON.stringify({ ...(i.overrides ?? {}), package_version: p.version }), i.idempotencyKey, m.id]))!;
     await enqueueStep(c, m.organizationId, run.id, 0, ctx.correlationId);
     await audit(c, ctx, { action: 'lie.run_create', subjectType: 'lie_run', subjectId: run.id, outcome: 'succeeded', metadata: { target, file: basename(i.file), limits } });

@@ -8,6 +8,7 @@ import { CityRadius, type RadiusValue } from './radius';
 import { FindConfig, Sources } from './find-config';
 import { Locked, useDialing } from './perm';
 import { DncImport } from './owner';
+import { Autopilot } from './autopilot';
 
 // Find leads (master brief §4, issue #76 §3). Top row: the four methods
 // (Free Scrape, High Demand, Quick Wins, Growth Signals) on the left and a
@@ -100,6 +101,7 @@ export default function FindLeadsPage() {
         </section>
       ) : null}
       {searches ? <View r={cat} retry={reloadCat}>{(c) => <Sources c={c} f={{ mode, state, counties: selected, industries, cities, radius: radiusOk }} onPulled={onPulled} />}</View> : null}
+      {searches ? <Autopilot /> : null}
       <Territory focus={focus} setFocus={(s) => { setFocus(s); setSelected([]); setCities([]); setRadius(null); setZoom(null); }} selected={selected} setSelected={setSelected} campaignId={campaignId} setCampaignId={setCampaignId}
         cities={cities} setCities={setCities} radius={radius} setRadius={setRadius} zoom={zoom} setZoom={setZoom}
         showDemand={showDemand} setShowDemand={setShowDemand} canSearch={searches} canRefresh={!dial.limited}
