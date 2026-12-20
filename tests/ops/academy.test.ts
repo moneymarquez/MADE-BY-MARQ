@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, expect, it } from 'vitest';
 import { describeDb, harness, type Harness, type Session } from './harness';
-import { SOP_DRAFTS } from '../../server/ops/seed';
+import { ROLE_FOLDERS, SOP_DRAFTS } from '../../server/ops/seed';
 import { passPractical } from './practical-fixture';
 
 // D04–D05: imported instructions stay candidates; promotion needs an
@@ -53,7 +53,7 @@ describeDb('academy and supervised agents', () => {
     }
     expect((await h.db.query(`select count(*)::int n from ops.agent_capabilities`)).rows[0].n).toBe(0);
     const folders = (await h.db.query(`select role_key, disposition from ops.role_folders where organization_id=$1 order by role_key`, [h.orgId])).rows;
-    expect(folders.length).toBe(6);
+    expect(folders.length).toBe(ROLE_FOLDERS.length);
     sopId = rows.find((r: { role_key: string }) => r.role_key === 'orchestrator').id;
   });
 

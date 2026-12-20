@@ -37,3 +37,8 @@ One worker may run several roles. Each role gets only the inputs its task needs.
   - Prices come from the offer catalog or the price the caller quoted on the call, never from the browser.
   - The internal $500 floor is never shown in customer-facing text.
   - Nothing is sent without a person's approval.
+
+## Draft SOPs for these roles
+
+Three draft SOP candidates cover the judgment work around the engine: **Lead Researcher** (plan the next search), **Lead Verifier** (check one lead before approval) and **Lead Outreach** (draft emails for one lead). They are seeded as drafts in Team → Academy and written out in [`docs/crm/lead-sops.md`](../../../docs/crm/lead-sops.md). None is live until the owner approves it (OT-LIE-12).
+
