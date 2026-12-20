@@ -101,7 +101,7 @@ describeDb('lead autopilot', () => {
     const opp = (await h.db.query(`select approval_status, count(*)::int n from ops.lie_opportunities where campaign_id=$1 group by 1`, [campaignId])).rows;
     expect(opp.every((r: any) => r.approval_status === 'pending_approval')).toBe(true);
     expect((await h.db.query(`select count(*)::int n from ops.lie_call_attempts`)).rows[0].n).toBe(0);
-    const audit = (await h.db.query(`select action, actor_kind from ops.audit_events where action in ('lie.autopilot_set','lie.autopilot_check') and subject_id=$1 order by created_at`, [campaignId])).rows;
+    const audit = (await h.db.query(`select action, actor_kind from ops.audit_events where action in ('lie.autopilot_set','lie.autopilot_check') and subject_id=$1 order by occurred_at`, [campaignId])).rows;
     expect(audit.map((a: any) => a.action)).toEqual(expect.arrayContaining(['lie.autopilot_set', 'lie.autopilot_check']));
     expect(audit.find((a: any) => a.action === 'lie.autopilot_check').actor_kind).toBe('system');
   });
