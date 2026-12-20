@@ -32,7 +32,8 @@ const text = (max = 2000) => z.string().trim().max(max);
 const opt = (max = 2000) => text(max).nullish();
 const strs = (n = 20, max = 80) => z.array(z.string().trim().min(1).max(max)).max(n);
 const roadmap = z.array(text(400).min(1)).length(6);
-const pitchBody = z.object({ opener_line: text(600).min(1), follow: text(600), roadmap, offer_key: z.string().max(40).nullable() }).strict();
+const pitchScript = z.array(z.object({ when: text(120).min(1), say: text(800).min(1) }).strict()).max(20);
+const pitchBody = z.object({ opener_line: text(600).min(1), follow: text(600), roadmap, offer_key: z.string().max(40).nullable(), script: pitchScript.optional(), notes: z.array(text(400).min(1)).max(10).optional() }).strict();
 const localDT = z.string().regex(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/);
 
 export function registerLieRoutes(route: Route, db: Db, guestGuard: (req: FastifyRequest) => void) {

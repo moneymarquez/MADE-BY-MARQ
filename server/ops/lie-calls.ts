@@ -59,7 +59,7 @@ function checkBody(b: PitchBody) {
   if (!b.opener_line?.trim()) throw invalid('The opener cannot be empty.');
   if (!Array.isArray(b.roadmap) || b.roadmap.length !== 6 || b.roadmap.some((s) => !s?.trim())) throw invalid('The roadmap has six steps.');
   if (b.offer_key && !lie().offers.some((o) => o.key === b.offer_key)) throw invalid('Unknown offer.');
-  assertTruthfulPitch([b.opener_line, b.follow, ...b.roadmap]);
+  assertTruthfulPitch([b.opener_line, b.follow, ...b.roadmap, ...(b.script ?? []).map((s) => s.say), ...(b.notes ?? [])]);
 }
 export async function savePitchVersion(ctx: Ctx, templateId: string, body: PitchBody, expectedVersion: number) {
   const m = internal(ctx);

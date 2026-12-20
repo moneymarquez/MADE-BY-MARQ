@@ -395,7 +395,12 @@ export function Pitches() {
 }
 
 export function PitchEditor({ p, offers, onSaved }: { p: any; offers: any[]; onSaved: (versionId?: string) => void }) {
-  const [b, setB] = useState(() => ({ opener_line: p.body.opener_line, follow: p.body.follow ?? '', roadmap: [...p.body.roadmap] as string[], offer_key: p.body.offer_key ?? null }));
+  const [b, setB] = useState(() => ({
+    opener_line: p.body.opener_line, follow: p.body.follow ?? '', roadmap: [...p.body.roadmap] as string[], offer_key: p.body.offer_key ?? null,
+    // Written scripts (e.g. the Mil pitch) keep their "when … say …" lines and notes through an edit.
+    ...(p.body.script ? { script: p.body.script.map((s: { when: string; say: string }) => ({ ...s })) as Array<{ when: string; say: string }> } : {}),
+    ...(p.body.notes ? { notes: [...p.body.notes] as string[] } : {}),
+  }));
   const a = useAction();
   const { ask, node } = useAsk();
   const save = () => void a.run(async () => { const r = await post(`/api/lie/pitches/${p.id}/versions`, { body: b, expectedVersion: p.current_version }); onSaved(r.versionId); return r; }, (r: any) => `Saved as version ${r.version}.`);
@@ -414,6 +419,17 @@ export function PitchEditor({ p, offers, onSaved }: { p: any; offers: any[]; onS
       <fieldset className="option"><legend>Roadmap (six steps)</legend>
         <ol className="stack">{b.roadmap.map((s, i) => <li key={i}><input aria-label={`Step ${i + 1}`} value={s} onChange={(e) => { const r = [...b.roadmap]; r[i] = e.target.value; setB({ ...b, roadmap: r }); }} /></li>)}</ol>
       </fieldset>
+      {b.script ? (
+        <fieldset className="option"><legend>Script</legend>
+          <ol className="stack">{b.script.map((s, i) => (
+            <li key={i} className="stack">
+              <input aria-label={`Script line ${i + 1}: when`} value={s.when} onChange={(e) => { const r = b.script!.map((x) => ({ ...x })); r[i].when = e.target.value; setB({ ...b, script: r }); }} />
+              <textarea aria-label={`Script line ${i + 1}: say`} rows={2} value={s.say} onChange={(e) => { const r = b.script!.map((x) => ({ ...x })); r[i].say = e.target.value; setB({ ...b, script: r }); }} />
+            </li>
+          ))}</ol>
+        </fieldset>
+      ) : null}
+      {b.notes ? b.notes.map((n, i) => <Field key={i} label={`Note ${i + 1}`}><input value={n} onChange={(e) => { const r = [...b.notes!]; r[i] = e.target.value; setB({ ...b, notes: r }); }} /></Field>) : null}
       <Field label="Default offer">
         <select value={b.offer_key ?? ''} onChange={(e) => setB({ ...b, offer_key: e.target.value || null })}>
           <option value="">Recommended for the lead</option>

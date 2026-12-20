@@ -196,7 +196,7 @@ describeDb('Lead Intelligence Engine', () => {
   let pitchVersionId: string;
   it('edits a versioned pitch while keeping the version actually used', async () => {
     const p = ok(await caller.get('/api/lie/pitches'));
-    expect(p.map((x: any) => x.key)).toEqual(['permission_first', 'customer_path', 'demand_growth']);
+    expect(p.map((x: any) => x.key)).toEqual(['permission_first', 'customer_path', 'demand_growth', 'mil_pitch']);
     const t = p[0];
     expect(t.body.roadmap).toHaveLength(6);
     const v = ok(await caller.post(`/api/lie/pitches/${t.id}/versions`, { body: { ...t.body, opener_line: "Hey, it's Christopher with Made by Marq. Cold call — thirty seconds?" }, expectedVersion: 1 }));
@@ -205,6 +205,26 @@ describeDb('Lead Intelligence Engine', () => {
     pitchVersionId = v.versionId;
     const variant = ok(await caller.post('/api/lie/pitches', { name: 'My short opener', fromTemplateId: t.id }));
     expect((await staff2.get('/api/lie/pitches')).body.some((x: any) => x.id === variant.id)).toBe(false);
+  });
+
+  it('lists the Mil pitch with its written script and keeps the script through an edit', async () => {
+    const mil = ok(await caller.get('/api/lie/pitches')).find((x: any) => x.key === 'mil_pitch');
+    expect(mil.name).toBe('Mil pitch');
+    expect(mil.body.opener_line).toMatch(/^Hey, what's up, man\? Is this \{company\}\?/);
+    expect(mil.body.script.map((s: any) => s.when)).toEqual(['If they say yes', 'If they agree', "Once they've received it", 'If they ask how much', "If they're fully booked"]);
+    expect(mil.body.script[3].say).toContain('$500 package');
+    expect(mil.body.notes).toEqual(["Only mention an existing mockup when you've actually created one."]);
+    expect(mil.body.roadmap).toHaveLength(6);
+    const script = mil.body.script.map((s: any, i: number) => (i === 1 ? { ...s, say: 'Perfect. Is this the best number to text it to?' } : s));
+    const v = ok(await caller.post(`/api/lie/pitches/${mil.id}/versions`, { body: { ...mil.body, script }, expectedVersion: mil.current_version }));
+    const after = ok(await caller.get('/api/lie/pitches')).find((x: any) => x.key === 'mil_pitch');
+    expect(after.current_version).toBe(v.version);
+    expect(after.body.script[1].say).toBe('Perfect. Is this the best number to text it to?');
+    expect(after.body.script).toHaveLength(5);
+    // The truthfulness check covers script lines too, and unknown keys are refused.
+    const claim = mil.body.script.map((s: any, i: number) => (i === 0 ? { ...s, say: 'We work with a lot of barbers in Mesa already.' } : s));
+    expect((await caller.post(`/api/lie/pitches/${mil.id}/versions`, { body: { ...after.body, script: claim }, expectedVersion: after.current_version })).status).toBe(400);
+    expect((await caller.post(`/api/lie/pitches/${mil.id}/versions`, { body: { ...after.body, extra: 1 }, expectedVersion: after.current_version })).status).toBe(400);
   });
 
   it('records outcomes atomically and advances on the displayed lead', async () => {
