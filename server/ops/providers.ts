@@ -4,6 +4,7 @@ import { browserAuditClient, fixtureLie, liveLie, offLie, type LieFixtureState, 
 import { hmacHex, safeEqual, sha256hex } from './crypto';
 import { GOOGLE_SCOPES, googleCalendar, type CalendarCredentials } from './google';
 import { liveGatewayFromEnv, type ModelGateway } from './model-gateway';
+import { reviewerFromEnv, type ReviewerModel } from './growth-engine/reviewers';
 
 // Provider adapters. Every external system sits behind one of these
 // interfaces. `fixtureProviders()` is the default (OPS_PROVIDER_MODE=fixture):
@@ -195,6 +196,8 @@ export interface Providers {
   /** Live model gateway (model-gateway.ts); set only when a live model is
    *  configured and switched on. Absent = the fixture agentModel. */
   modelGateway?: ModelGateway;
+  /** Optional independent reviewer (xAI Grok, growth-engine/reviewers.ts). Absent unless its flag, key, model and prices are set. */
+  secondReviewer?: ReviewerModel;
   /** LIE public-page research and domain lookups (lie-providers.ts). */
   lie: LieProviders;
 }
@@ -843,6 +846,7 @@ export function buildProviders(cfg: OpsConfig, fetchImpl: typeof fetch = globalT
     // model and its key are all configured (model-gateway.ts). Never in the
     // test environment, like every other live adapter.
     modelGateway: cfg.environment === 'test' ? undefined : liveGatewayFromEnv(process.env, env, fetchImpl) ?? undefined,
+    secondReviewer: cfg.environment === 'test' ? undefined : reviewerFromEnv(process.env, env, fetchImpl),
   };
 }
 

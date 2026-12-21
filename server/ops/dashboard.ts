@@ -47,7 +47,7 @@ export async function saveDashboardSettings(ctx: Ctx, s: { dailyCallGoal: number
 
 const APPROVAL_TITLE: Record<string, string> = {
   proposal: 'Review proposal', agreement_send: 'Approve agreement send', countersign: 'Countersign agreement', delivery_release: 'Approve release',
-  outreach_send: 'Approve outreach', plan: 'Approve plan', capability: 'Approve agent capability', import_apply: 'Approve import',
+  outreach_send: 'Approve outreach', growth_batch: 'Approve growth drafts', plan: 'Approve plan', capability: 'Approve agent capability', import_apply: 'Approve import',
   manual_onboarding: 'Authorize onboarding', access_grant: 'Approve access', questionnaire_send: 'Approve questionnaire send', document_send: 'Approve document send',
   diagnostic: 'Approve diagnostic', module_version: 'Approve module version', catalog_version: 'Approve catalog version',
   marketing_launch: 'Approve campaign launch request',

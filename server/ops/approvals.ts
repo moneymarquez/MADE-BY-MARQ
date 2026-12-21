@@ -17,6 +17,7 @@ import { applyRunDecision } from './taskdesk';
 import { checkOptionsApproval } from './proposals';
 
 import { applyConnectorActionDecision } from './connectors/authorizations';
+import { applyBatchDecision } from './growth-engine/pipeline';
 
 // One owner approval queue. Every decision is owner + fresh step-up, binds
 // the exact subject hash that was requested, and records actor and reason.
@@ -126,6 +127,13 @@ export async function decide(ctx: Ctx, approvalId: string, approve: boolean, rea
       case 'publish':
       case 'dns_change': {
         const why = await applyConnectorActionDecision(c, ctx, a, approve, owner.id);
+        if (why) return invalidate(why);
+        break;
+      }
+      // Growth engine: an exact batch of drafts (no future items). Re-checked
+      // against the drafts, the policy version and opt-outs at decision time.
+      case 'growth_batch': {
+        const why = await applyBatchDecision(c, ctx, a, approve, owner.id, reason);
         if (why) return invalidate(why);
         break;
       }
