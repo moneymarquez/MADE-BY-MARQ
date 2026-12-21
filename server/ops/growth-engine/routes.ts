@@ -106,7 +106,7 @@ export function registerGrowthRoutes(route: Route, _db: Db) {
   });
   route('POST', '/api/growth/runs', { body: z.object({ channel, capability: z.string().regex(/^[a-z_]+\.[a-z_]+$/), input: z.record(z.string().regex(/^[a-zA-Z_]{1,40}$/), z.union([z.string().max(120), z.number(), z.boolean(), z.null()])).optional(), idempotencyKey: z.string().min(8).max(120) }).strict() },
     async (ctx, { body }) => { const m = mgr(ctx); return startJob(ctx, m.organizationId, { channel: body.channel, capabilityKey: body.capability, trigger: 'manual', input: body.input ?? {}, idempotencyKey: `manual:${body.idempotencyKey}`, createdBy: m.id }); });
-  route('POST', '/api/growth/campaigns/:id/runs', { params: id, body: z.object({ idempotencyKey: z.string().min(8).max(120) }).strict() }, async (ctx, { params, body }) => {
+  route('POST', '/api/growth/searches/:id/runs', { params: id, body: z.object({ idempotencyKey: z.string().min(8).max(120) }).strict() }, async (ctx, { params, body }) => {
     const m = mgr(ctx);
     if (!(await one(ctx.db, `select 1 from ops.lie_campaigns where organization_id=$1 and id=$2`, [m.organizationId, params.id]))) throw notFound('saved search');
     return startJob(ctx, m.organizationId, { channel: 'business_prospecting', capabilityKey: 'prospecting.outreach_draft', trigger: 'manual', input: { campaignId: params.id }, idempotencyKey: `campaign:${params.id}:${body.idempotencyKey}`, createdBy: m.id });
