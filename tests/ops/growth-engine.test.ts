@@ -424,6 +424,17 @@ describeDb('growth engine', () => {
     expect((await owner.post(`/api/growth/decisions/${encodeURIComponent(crit[0].key)}/snooze`, { hours: 4 })).body.snoozed).toBe(false);
   });
 
+  it('a positive reply needs a person until someone marks it handled', async () => {
+    const [x] = await seedLeads(1);
+    const r = ok(await manager.post('/api/growth/replies', { businessId: x.biz, text: 'Sounds good, send it over', providerEventId: 'evt-positive-1' }));
+    expect(r.classification).toBe('positive');
+    const k = `reply:${r.id}`;
+    expect(ok(await owner.get('/api/growth/decisions')).find((d: any) => d.key === k)).toMatchObject({ urgency: 'high', recommendation: 'Call them or offer two times.' });
+    expect((await outsider.post(`/api/growth/replies/${r.id}/handled`, {})).status).toBe(404);
+    ok(await manager.post(`/api/growth/replies/${r.id}/handled`, { note: 'Called, booked Tuesday' }));
+    expect(ok(await owner.get('/api/growth/decisions')).find((d: any) => d.key === k)).toBeUndefined();
+  });
+
   it('global pause holds approved work, blocks new runs, and resuming needs the owner', async () => {
     const s = (await autonomy()).settings;
     expect((await manager.post('/api/growth/pause', { paused: true, expectedVersion: s.version })).status).toBe(400);
