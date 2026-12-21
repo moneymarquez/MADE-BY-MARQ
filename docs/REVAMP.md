@@ -101,7 +101,7 @@ The Services page adds "who it suits" and "what it can cover" for each offer (`s
 
 ## 7. Open content decisions for the owner
 
-1. **Contact email and domain.** The site uses `cristopher@madebymarq.com`. Confirm that it is the address to publish and that the domain is `madebymarq.com`.
+1. **Contact email and domain.** The site uses `business@madebymarquez.com` (owner request, issue #97). Confirm that the domain is `madebymarq.com`.
 2. **Legal or billing display name.** The public name is "Made by Marq", matching the wordmark. Is a different legal name needed on agreements, receipts or the payment page?
 3. **Portrait.** Supply an approved photo for About, or keep the brand panel.
 4. **Featured project.** Keep the Canyon Supply concept, or approve Diamond Valley (or another client) with written asset permission.

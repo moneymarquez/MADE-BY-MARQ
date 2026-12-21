@@ -53,7 +53,7 @@ This guide moves the site from Cloudflare Workers to a Docker container managed 
 | All pages, design, deep links | ✅ Works normally |
 | Audit questionnaire (all 23 questions) | ✅ Works. The question set is served from code. |
 | Autosave | Saved in the visitor's browser only. The page shows "Saved on this device." Reloading resumes from the local draft. |
-| Submit | The answers stay on the device and the page shows: *"Online audits aren't switched on for this site yet. Your answers are saved on this device — email cristopher@madebymarq.com and we'll take it from there."* |
+| Submit | The answers stay on the device and the page shows: *"Online audits aren't switched on for this site yet. Your answers are saved on this device — email business@madebymarquez.com and we'll take it from there."* |
 | Results, AI diagnosis, booking slots, confirmation emails | Off. The API returns `503 {"code":"backend_disabled"}`. Nothing crashes. |
 
 Two independent safeguards keep a disabled container away from production services:
