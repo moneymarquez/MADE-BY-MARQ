@@ -7,6 +7,7 @@ import { Icon } from './icons';
 import { NAV_GROUPS } from './nav';
 import { AiWorkspace } from './ai-workspace';
 import { Dashboard, DashboardSkeleton, type DashboardData } from './dashboard';
+import { CeoPanel } from '../growth/ceo';
 import wordmarkUrl from './assets/wordmark-charcoal.png';
 import { ApiError, put, useResource } from '../lib';
 
@@ -222,7 +223,7 @@ function SettingsDialog({ open, onClose, pref, setPref }: { open: boolean; onClo
 }
 
 /** The dashboard fed by GET /api/dashboard, refreshed when the tab returns to view. */
-export function DashboardLive({ firstName }: { firstName: string }) {
+export function DashboardLive({ firstName, ceo = false }: { firstName: string; ceo?: boolean }) {
   const [r, reload] = useResource<DashboardData>('/api/dashboard');
   useEffect(() => {
     const again = () => { if (document.visibilityState === 'visible') reload(); };
@@ -244,5 +245,5 @@ export function DashboardLive({ firstName }: { firstName: string }) {
       </div>
     );
   }
-  return <Dashboard data={r.data} firstName={firstName} />;
+  return <Dashboard data={r.data} firstName={firstName} ceo={ceo ? <CeoPanel /> : undefined} />;
 }

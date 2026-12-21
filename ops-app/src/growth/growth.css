@@ -1,0 +1,102 @@
+/* Growth engine screens. Only existing tokens (home.css --m-*, tokens.css)
+   and the approved card/row components; nothing here adds a new palette. */
+
+/* ── CEO home inside the approved dashboard ──────────────────────────── */
+.mbm-ceo { min-width: 0; }
+.ge-banner { display: flex; align-items: center; gap: 8px; margin: 14px 0 0; padding: 10px 14px; border-radius: var(--m-radius-sm); background: var(--m-warn-bg); color: var(--m-warn-ink); font: 500 14px/19px var(--m-font); }
+.ge-banner a { text-decoration: underline; margin-left: auto; }
+.ge-note { padding: 14px 16px; display: grid; gap: 10px; justify-items: start; margin-top: 17px; }
+.ge-note p { margin: 0; }
+
+.ge-ask-form { display: flex; gap: 8px; padding: 6px; align-items: center; }
+.ge-ask-form input { flex: 1; min-width: 0; min-height: 44px; border: 0; padding: 0 10px; font: 400 16px var(--m-font); background: transparent; color: var(--m-ink); }
+.ge-ask-form input:focus-visible { outline: none; box-shadow: var(--m-focus); border-radius: 10px; }
+.ge-ask-form .mbm-btn { flex: none; }
+.ge-ask-hint { margin: 6px 2px 0; font: 400 12.5px/16px var(--m-font); }
+.ge-answer { margin-top: 10px; padding: 12px 16px; font: 400 14.5px/20px var(--m-font); }
+.ge-answer p { margin: 0 0 4px; }
+.ge-answer.refused, .ge-answer.clarify { background: var(--m-warn-bg); }
+.ge-links { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 8px !important; }
+.mbm .ge-links a, .mbm .ge-more a, .mbm .ge-banner a { text-decoration: underline; }
+
+.ge-today { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 9px 10px; }
+.ge-today li > :is(a, div) { display: grid; gap: 2px; padding: 10px 14px; min-height: 64px; }
+.ge-t-label { font: 500 12.5px/16px var(--m-font); color: var(--m-muted); }
+.ge-t-value { font: 700 20px/24px var(--m-font-display); color: var(--m-ink); }
+.ge-t-value.bad { color: var(--err-fg); }
+.ge-t-note { font: 400 12px/15px var(--m-font); color: var(--m-muted); }
+.ge-fresh { margin: 8px 2px 0; font: 400 12.5px/16px var(--m-font); }
+
+.ge-needs .mbm-row > a { gap: 12px; min-height: 56px; padding-top: 8px; padding-bottom: 8px; }
+.ge-urg { flex: none; min-width: 64px; text-align: center; padding: 3px 6px; border-radius: 999px; font: 600 11px/1.2 var(--m-font); text-transform: capitalize; background: var(--m-idle-bg); color: var(--m-idle-ink); }
+.ge-urg.critical { background: var(--err-bg); color: var(--err-fg); }
+.ge-urg.high { background: var(--m-warn-bg); color: var(--m-warn-ink); }
+.ge-more { margin: 8px 2px 0; font: 400 13.5px/18px var(--m-font); }
+.ge-digest { padding: 12px 16px; font: 400 14px/19px var(--m-font); }
+.ge-digest p { margin: 0 0 6px; }
+.ge-fail { display: flex; align-items: center; gap: 6px; color: var(--err-fg); }
+.ge-recent { list-style: none; margin: 6px 0 0; padding: 0; display: grid; gap: 6px; }
+.ge-recent li { display: grid; gap: 1px; font-size: 13.5px; }
+.ge-recent li .mbm-muted { font-size: 12.5px; }
+.ge-cols { display: grid; gap: 0; }
+
+@container main (min-width: 640px) {
+  .ge-today { grid-template-columns: repeat(4, 1fr); gap: 12px; }
+}
+@container main (min-width: 960px) {
+  /* The CEO block takes the row under the metrics; the approved sections keep their order one row lower. */
+  .mbm-dash.has-ceo .mbm-ceo { grid-column: 1 / -1; grid-row: 3; }
+  .mbm-dash.has-ceo .mbm-attention { grid-row: 4; }
+  .mbm-dash.has-ceo .mbm-pair { grid-row: 4 / span 3; }
+  .mbm-dash.has-ceo > .mbm-section:nth-last-of-type(2) { grid-row: 5; }
+  .mbm-dash.has-ceo > .mbm-section:last-of-type { grid-row: 6; }
+  .ge-cols { grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); column-gap: 24px; align-items: start; }
+  .ge-cols > .mbm-section:last-child { margin-top: 30px; }
+}
+
+/* ── Ops pages: decisions, autonomy, channel work ────────────────────── */
+.ge { display: grid; gap: var(--s4); max-width: 860px; }
+.ge-stack { display: grid; gap: var(--s4); }
+.ge-seg { display: flex; flex-wrap: wrap; gap: 8px; }
+.ge-seg button { min-height: 40px; }
+.ge-card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--r); padding: var(--s4) var(--s5); display: grid; gap: var(--s3); }
+.ge-card h2, .ge-card h3 { margin: 0; }
+.ge-card-head { display: flex; align-items: center; justify-content: space-between; gap: var(--s3); flex-wrap: wrap; }
+.ge-card header { display: grid; gap: var(--s2); }
+.ge-card .eyebrow { margin: 0; }
+.ge-rec { margin: 0; padding: var(--s3); border-radius: var(--r); background: var(--cream); }
+.ge-facts { display: grid; gap: var(--s2); margin: 0; }
+.ge-facts > div { display: grid; grid-template-columns: 120px 1fr; gap: var(--s3); }
+.ge-facts dt { color: var(--ink-4); }
+.ge-facts dd { margin: 0; }
+.ge-actions { gap: var(--s2); }
+.ge-bad { color: var(--err-fg); }
+.ge-items { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--s3); }
+.ge-draft { border: 1px solid var(--line); border-radius: var(--r); padding: var(--s3) var(--s4); display: grid; gap: var(--s2); }
+.ge-draft-head { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--s2); }
+.ge-subject { margin: 0; font-weight: 600; }
+.ge-body { margin: 0; white-space: pre-wrap; word-break: break-word; font: inherit; background: var(--surface-raised); padding: var(--s3); border-radius: var(--r); }
+.ge-footer { margin: 0; font-size: 13px; }
+.ge-quote { margin: 0; padding: var(--s3) var(--s4); border-left: 3px solid var(--gold); background: var(--surface-raised); }
+.ge-list { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--s2); }
+.ge-item a { display: flex; gap: var(--s3); align-items: center; padding: var(--s3) var(--s4); border: 1px solid var(--line); border-radius: var(--r); color: inherit; text-decoration: none; }
+.ge-item a:hover { border-color: var(--ink-4); }
+.ge-item-t { display: grid; gap: 2px; min-width: 0; }
+.ge-caps { list-style: none; margin: 0; padding: 0; display: grid; }
+.ge-cap { display: grid; gap: var(--s2); padding: var(--s3) 0; border-top: 1px solid var(--line); }
+.ge-cap:first-child { border-top: 0; }
+.ge-cap-t { display: grid; gap: 2px; }
+.ge-hist { list-style: none; margin: 0; padding: 0; display: grid; }
+.ge-hist li { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px var(--s3); padding: var(--s2) 0; border-top: 1px solid var(--line); }
+.ge-hist li:first-child { border-top: 0; }
+.ge-views { margin-bottom: var(--s2); }
+.ge-views .button { min-height: 40px; }
+
+/* The first line of the Lead generation list on the Outreach home. */
+.ge-leadgen { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 16px; font-size: 14px; color: var(--ink-3); background: var(--surface-raised); }
+.ge-leadgen.paused { background: var(--warn-bg); color: var(--warn-fg); }
+.ge-leadgen a { font-weight: 600; color: var(--ink); text-decoration: underline; }
+
+@media (min-width: 720px) {
+  .ge-cap { grid-template-columns: 1fr auto; align-items: start; }
+}

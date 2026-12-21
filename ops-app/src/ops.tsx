@@ -14,6 +14,7 @@ import {
   type ApiFailure,
 } from './lib';
 import { DashboardLive, HomeShell, firstNameOf } from './ui/home';
+import { DecisionSheet, DecisionsPage } from './growth/decision';
 import { UpdateBar, clearOfflineCache, registerServiceWorker } from './ui/pwa';
 import { CommercialPanel, MeetingsPanel, PlanRevision, ProjectWork, ServicePanel, StartProject } from './panels';
 import { ConsentCard, ContactsCard, EditCompany, EngagementDetails, FollowUpsCard, NewCompany, OutboundPanel } from './record';
@@ -179,12 +180,13 @@ function AppShell({ me, route, go, refresh }: { me: Me; route: string; go: (r: s
   const dashboard = section === 'overview' && !rest[0];
   const navKey = section === 'overview' ? 'overview' : section;
   useEffect(() => { heading.current?.focus(); window.scrollTo(0, 0); }, [section, rest[0]]);
-  const title = section === 'overview' && rest[0] === 'inbox' ? 'Approvals and inbox' : section === 'overview' && rest[0] === 'calendar' ? 'Calendar' : current?.label ?? 'Not found';
-  const eyebrow = section === 'overview' && (rest[0] === 'inbox' || rest[0] === 'calendar') ? 'Overview' : current ? groupOf(current.key) : null;
+  const SUB: Record<string, string> = { inbox: 'Approvals and inbox', calendar: 'Calendar', decision: 'Decision', decisions: 'Decisions' };
+  const title = section === 'overview' && rest[0] && SUB[rest[0]] ? SUB[rest[0]] : current?.label ?? 'Not found';
+  const eyebrow = section === 'overview' && rest[0] && SUB[rest[0]] ? 'Overview' : current ? groupOf(current.key) : null;
   return (
     <HomeShell user={user} allowed={allowed} current={NAV_INDEX[navKey] ? navKey : ''} initialAgentId={agent && /^[0-9a-f-]{36}$/i.test(agent) ? agent : null}
       signOut={() => { clearOfflineCache(); void post('/api/auth/logout').finally(() => window.location.assign('/login')); }}>
-      {dashboard ? (role === 'staff' ? <StaffHome membershipId={me.membership!.id} /> : <DashboardLive firstName={firstNameOf(user)} />) : (
+      {dashboard ? (role === 'staff' ? <StaffHome membershipId={me.membership!.id} /> : <DashboardLive firstName={firstNameOf(user)} ceo />) : (
         <div className="mbm-page">
           <header className="mbm-page-head">
             {eyebrow ? <p className="eyebrow">{eyebrow}</p> : null}
@@ -238,7 +240,10 @@ function StepUp({ email }: { email: string }) {
 
 function Section({ name, rest, me, go, refresh }: { name: string; rest: string[]; me: Me; go: (r: string) => void; refresh: () => void }) {
   switch (name) {
-    case 'overview': return rest[0] === 'calendar' ? <CalendarPage /> : <Overview me={me} />;
+    case 'overview': return rest[0] === 'calendar' ? <CalendarPage />
+      : rest[0] === 'decision' && rest[1] && me.membership!.role !== 'staff' ? <DecisionSheet key={rest[1]} decisionKey={decodeURIComponent(rest[1])} owner={me.membership!.role === 'owner'} />
+        : rest[0] === 'decisions' && me.membership!.role !== 'staff' ? <DecisionsPage />
+          : <Overview me={me} />;
     case 'studio': return <StudioSection rest={rest} role={me.membership!.role as 'owner' | 'manager' | 'staff'} />;
     case 'scaling-map': return rest[0] === 'project' && rest[1] ? <ProjectMap key={rest[1]} id={rest[1]} view={rest[2]} owner={me.membership!.role === 'owner'} /> : <ScalingMap rest={rest} />;
     case 'outreach': return isOutreachRoute(rest) ? <OutreachSection rest={rest} role={me.membership!.role} /> : rest[0] === 'client' && rest[1] ? <ClientDetail id={rest[1]} me={me} go={go} /> : <Crm tab={rest[0] ?? 'pipeline'} me={me} go={go} />;
