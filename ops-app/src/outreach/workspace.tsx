@@ -7,6 +7,7 @@ import { ShowcaseSections } from './intel';
 import { Crumbs, GoalBar } from './ui';
 import { useDialing } from './perm';
 import { OwnerPanel, PHONE_STATUS } from './owner';
+import { HIcon } from '../ui/home-icons';
 
 // The calling workspace (master brief §5): one prospect at a time from a
 // call session (or one lead reopened from Follow-ups / the Lead Pool).
@@ -49,6 +50,7 @@ function Lead({ opp, session, sessionId, onAdvance, reloadSession }: { opp: stri
   const [prep, setPrep] = useState(false);
   const [copied, setCopied] = useState(false);
   const [dialedId, setDialedId] = useState<string | null>(null);
+  const [bookReq, setBookReq] = useState(0);
   const top = useRef<HTMLDivElement>(null);
   useEffect(() => { top.current?.scrollIntoView?.({ block: 'start' }); }, []);
   if (r.state !== 'ready') return <div className="or"><View r={r} retry={reload} loading="Loading the prospect">{() => null}</View></div>;
@@ -64,6 +66,9 @@ function Lead({ opp, session, sessionId, onAdvance, reloadSession }: { opp: stri
   const dialedPhone = (d.owner_phones as any[] ?? []).find((p) => p.id === dialedId && p.callable) ?? null;
   const county = d.header.county ? `${d.header.county} County` : 'County unknown';
   const tabs: Array<[typeof tab, string]> = [['showcase', 'Showcase'], ['roadmap', 'Roadmap'], ['pitch', 'Pitch']];
+  const initials = String(d.header.company ?? '').split(/\s+/).filter((w: string) => /^[A-Za-z0-9]/.test(w)).slice(0, 2).map((w: string) => w[0]).join('').toUpperCase() || '?';
+  const hot = Number(d.score.value) >= 85;
+  const phoneLabel = ['Business phone', d.owner?.known ? `${d.owner.label} (owner)` : null].filter(Boolean).join(' · ');
   return (
     <div className="or or-call" ref={top}>
       <Crumbs items={[['Call queue', '/app/outreach/calls'], [session ? county : `${county} · single lead`, null]]} />
@@ -72,8 +77,22 @@ function Lead({ opp, session, sessionId, onAdvance, reloadSession }: { opp: stri
           <p className="or-muted">{session ? `Prospect ${pos + 1} of ${session.total}` : 'Reopened lead'} · {d.opportunity.campaign_name}</p>
           <GoalBar goal={goal.state === 'ready' ? goal.data : null} compact />
         </div>
-        <h2 className="or-company">{d.header.company}</h2>
-        <p className="or-facts">{[d.header.town, county, d.header.state].filter(Boolean).join(', ')} · {label(d.business.industry ?? 'industry unknown')} · score {d.score.value} <span className="or-muted small">({d.score.findings} findings)</span> · their time {d.header.local_time}</p>
+        <div className="mbm-lead-hero">
+          <span className="mbm-mono is-hero" aria-hidden="true">{initials}</span>
+          <h2 className="or-company">{d.header.company}</h2>
+          <p className="or-facts">{[d.header.town, county, d.header.state].filter(Boolean).join(', ')} · {label(d.business.industry ?? 'industry unknown')} · their time {d.header.local_time}</p>
+          <p className="mbm-chips">
+            <span className={`mbm-score${hot ? ' is-hot' : ''}`} title={`${d.score.findings} findings`}>Score {d.score.value}</span>
+            <span className="mbm-tag">{d.score.findings} {d.score.findings === 1 ? 'finding' : 'findings'}</span>
+            {d.owner?.known ? <span className="mbm-tag">Owner known</span> : null}
+          </p>
+        </div>
+        {d.header.phone ? (
+          <a className="mbm-phonebar mbm-glass mbm-pressable" href={`tel:${d.header.phone}`} onClick={() => setDialedId(null)} aria-label={`Call business, ${d.header.phone_display || d.header.phone}`}>
+            <span className="mbm-phonebar-t"><span className="mbm-phonebar-l">{phoneLabel}</span><span className="mbm-phonebar-n">{d.header.phone_display || d.header.phone}</span></span>
+            <span className="mbm-phonebar-btn" aria-hidden="true"><HIcon name="phone" size={24} stroke={2} /></span>
+          </a>
+        ) : null}
         <dl className="or-contact">
           <div><dt>Owner</dt><dd>{d.owner?.known ? <>{d.owner.label}{d.owner.sourceLabel || d.owner.confidence ? <span className="or-muted small"> · {[d.owner.sourceLabel, d.owner.confidence ? `${d.owner.confidence} confidence` : null].filter(Boolean).join(' · ')}</span> : null}</> : 'Owner unknown'}</dd></div>
           <div><dt>Business phone</dt><dd>{d.header.phone_display || 'None on file'}</dd></div>
@@ -83,12 +102,8 @@ function Lead({ opp, session, sessionId, onAdvance, reloadSession }: { opp: stri
         {d.header.suppressed ? <p className="note err" role="alert">Do not contact: {d.header.suppressed.reason}</p> : null}
         {d.lease && !d.lease.mine ? <p className="note warn" role="status">Another caller is working this business right now.</p> : null}
         <div className="or-call-actions">
-          {d.header.phone ? <a className="button or-black" href={`tel:${d.header.phone}`} onClick={() => setDialedId(null)}><OIcon name="phone" size={18} /> Call business</a> : null}
           {d.header.phone ? <button type="button" className="secondary" onClick={copy}><OIcon name="copy" size={18} /> {copied ? 'Copied' : 'Copy phone'}</button> : null}
-          {session ? <>
-            <button type="button" className="secondary" disabled={pos <= 0} onClick={() => move(pos - 1)}>Previous</button>
-            <button type="button" className="secondary" disabled={pos >= session.total - 1} onClick={() => move(pos + 1)}>Skip</button>
-          </> : null}
+          {session ? <button type="button" className="secondary" disabled={pos <= 0} onClick={() => move(pos - 1)}>Previous</button> : null}
         </div>
       </header>
 
@@ -104,13 +119,19 @@ function Lead({ opp, session, sessionId, onAdvance, reloadSession }: { opp: stri
           </div>
         </div>
         <aside className="or-call-side" aria-label="Call outcome">
-          <OutcomePanel d={d} sessionId={sessionId} pitchVersionId={chosen?.version_id ?? null} offer={offer} ownerPhone={dialedPhone}
+          <OutcomePanel d={d} sessionId={sessionId} pitchVersionId={chosen?.version_id ?? null} offer={offer} ownerPhone={dialedPhone} bookRequest={bookReq}
             onSaved={() => { reloadGoal(); onAdvance(); }} />
           <button type="button" className="secondary or-prep-btn" aria-expanded={prep} onClick={() => setPrep(!prep)}>{prep ? 'Hide meeting prep' : 'Intake and meeting prep'}</button>
           {!dial.can('send_proposals') ? <p className="or-muted small">Questionnaires and proposals: {dial.why('send_proposals')}</p> : null}
           <OwnerPanel d={d} onChanged={reload} dialed={dialedId} onDial={setDialedId} />
         </aside>
       </div>
+      {/* Floating action dock (DESIGN-IOS26 §3): the Lead Card's actions that exist today. */}
+      <nav className="mbm-dock" aria-label="Lead actions">
+        <button type="button" className="mbm-dock-skip mbm-pressable" disabled={!session || pos >= session.total - 1} onClick={() => move(pos + 1)}><HIcon name="skip" size={20} stroke={1.9} /><span>Skip</span></button>
+        {d.header.phone ? <a className="mbm-dock-tint mbm-pressable" href={`tel:${d.header.phone}`} onClick={() => setDialedId(null)}><HIcon name="phone" size={18} stroke={2} /><span>Call</span></a> : <span className="mbm-dock-tint" aria-disabled="true">No phone</span>}
+        <button type="button" className="mbm-dock-primary mbm-pressable" disabled={!dial.can('book_appointments') || Boolean(d.header.suppressed)} onClick={() => setBookReq((n) => n + 1)}><HIcon name="calendar" size={18} stroke={2} /><span>Book meeting</span></button>
+      </nav>
       {prep ? <div className="or-prep"><InterestDrawer opp={opp} sessionId={sessionId} onClose={() => { setPrep(false); reloadGoal(); reloadSession(); }} /></div> : null}
     </div>
   );
@@ -151,7 +172,7 @@ const CALLBACK_REASONS = ['Not available', 'Spoke to receptionist', 'Bad timing'
 const SERVICES: Array<[string, string]> = [['revamp', 'Revamp'], ['basic_scale', 'Basic scale'], ['complete_full_scale', 'Complete full scale'], ['new_build', 'New build']];
 type Mode = null | 'not_interested' | 'callback' | 'interested' | 'meeting' | 'dnc';
 
-function OutcomePanel({ d, sessionId, pitchVersionId, offer, ownerPhone, onSaved }: { d: any; sessionId: string | null; pitchVersionId: string | null; offer: { key: string | null; usd: number | null }; ownerPhone: any; onSaved: () => void }) {
+function OutcomePanel({ d, sessionId, pitchVersionId, offer, ownerPhone, onSaved, bookRequest = 0 }: { d: any; sessionId: string | null; pitchVersionId: string | null; offer: { key: string | null; usd: number | null }; ownerPhone: any; onSaved: () => void; bookRequest?: number }) {
   const [phoneResult, setPhoneResult] = useState<string | null>(null);
   const [mode, setMode] = useState<Mode>(null);
   const a = useAction();
@@ -173,6 +194,9 @@ function OutcomePanel({ d, sessionId, pitchVersionId, offer, ownerPhone, onSaved
   const save = (body: Record<string, unknown>, ok: string) => void a.run(async () => { const x = await outcome(body); onSaved(); return x; }, ok);
   const loadSlots = () => void a.run(async () => { setSlots(await get(`/api/lie/opportunities/${d.opportunity.id}/slots`)); });
   useEffect(() => { if (mode === 'meeting' && !slots) loadSlots(); }, [mode]); // eslint-disable-line react-hooks/exhaustive-deps
+  // "Book meeting" in the dock opens the same Meeting booked form here.
+  const panel = useRef<HTMLElement>(null);
+  useEffect(() => { if (bookRequest > 0 && canBook) { setMode('meeting'); a.setMsg(null); panel.current?.scrollIntoView?.({ block: 'start', behavior: 'smooth' }); } }, [bookRequest]); // eslint-disable-line react-hooks/exhaustive-deps
   const book = () => void a.run(async () => {
     try {
       const x = await post(`/api/lie/opportunities/${d.opportunity.id}/meeting-booked`, {
@@ -189,7 +213,7 @@ function OutcomePanel({ d, sessionId, pitchVersionId, offer, ownerPhone, onSaved
   const pick = (m: Mode) => { setMode(mode === m ? null : m); a.setMsg(null); };
   const btn = (m: Mode, text: string, cls = 'secondary') => <button type="button" className={`${cls}${mode === m ? ' on' : ''}`} aria-pressed={mode === m} disabled={a.busy || blocked} onClick={() => pick(m)}>{text}</button>;
   return (
-    <section className="or-card or-outcome" aria-labelledby="oc-h">
+    <section ref={panel} className="or-card or-outcome" aria-labelledby="oc-h">
       <h3 id="oc-h">Call outcome</h3>
       {ownerPhone ? (
         <fieldset className="or-oc-number"><legend>Number you called: {ownerPhone.phone_display}</legend>

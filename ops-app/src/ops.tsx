@@ -40,6 +40,9 @@ import { LeadSpeed } from './lead-speed';
 import { PortalAuthoring } from './portal-authoring';
 import { ClientUpdates } from './project-updates';
 import { CalendarPage } from './ui/calendar';
+// iOS 26 Liquid Glass (issue #105) last, so the theme wins ties with section styles.
+import './ui/tokens-ios26.css';
+import './ui/glass.css';
 
 // Internal operations app. Seven sections; the nav and every screen are
 // filtered by role here for clarity, and enforced again by the server on

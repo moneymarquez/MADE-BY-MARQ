@@ -82,7 +82,7 @@ function Metric({ icon, label, value, extra, href, note }: { icon: HomeIconName;
   return href ? <a className="mbm-card mbm-metric" href={href}>{inner}</a> : <div className="mbm-card mbm-metric" aria-disabled="true">{inner}</div>;
 }
 
-export function Dashboard({ data, firstName, now = new Date() }: { data: DashboardData; firstName: string; now?: Date }) {
+export function Dashboard({ data, firstName, now = new Date(), today }: { data: DashboardData; firstName: string; now?: Date; today?: ReactNode }) {
   const m = data.metrics;
   const rev = m.revenueMtd;
   return (
@@ -91,6 +91,8 @@ export function Dashboard({ data, firstName, now = new Date() }: { data: Dashboa
         <h1 id="mbm-hello-h" tabIndex={-1}>{greeting(now)},{' '}<br />{firstName}.</h1>
         <p>Here’s what’s happening in your business.</p>
       </section>
+
+      {today}
 
       <section className="mbm-metrics" aria-label="Business metrics">
         <Metric icon="users" label="Active clients" value={m.activeClients.value ?? '—'} href={m.activeClients.href} note={m.activeClients.reason} />

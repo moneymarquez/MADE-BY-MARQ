@@ -288,13 +288,15 @@ const VIEWPORTS = [
     await shown(page.getByRole('button', { name: 'Show sidebar' }));
     await page.getByRole('button', { name: 'Show sidebar' }).click();
     await shown(page.locator('#mbm-side'));
-    // iPad portrait is the desktop layout too (not a rail, not the phone); the sidebar overlays rather than
-    // squeezing the page, and nothing scrolls sideways.
+    // iPad portrait (#105 §5): one centered column with the floating glass tab bar, no sidebar, and
+    // nothing scrolls sideways.
     await page.setViewportSize({ width: 820, height: 1180 });
     await page.goto(`${ORIGIN}/app/projects`);
     await page.waitForLoadState('networkidle');
-    expect(await page.locator('.mbm-app').getAttribute('data-layout')).toBe('desktop');
-    expect(await page.locator('#mbm-side').evaluate((e: any) => (globalThis as any).getComputedStyle(e).position)).toBe('fixed');
+    expect(await page.locator('.mbm-app').getAttribute('data-layout')).toBe('mobile');
+    expect(await page.locator('#mbm-side').count()).toBe(0);
+    expect(await page.locator('.mbm-tabbar').getByRole('link').allInnerTexts()).toEqual(['Home', 'Calls', 'Email', 'Leads']);
+    expect(await page.locator('#mbm-main').evaluate((m: any) => m.getBoundingClientRect().width)).toBeLessThanOrEqual(560);
     expect(await overflow()).toBeLessThanOrEqual(0);
     // Settings → Layout: Mobile forces the phone layout on this device; Automatic restores the desktop.
     await page.setViewportSize({ width: 1440, height: 900 });

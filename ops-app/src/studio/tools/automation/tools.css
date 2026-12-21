@@ -13,7 +13,7 @@
 .et-sentence b { font-weight: 650; }
 
 /* Canvas */
-.et-canvas-wrap { position: relative; border: 1px solid var(--ws-line); border-radius: 12px; background: #fafafb; overflow: hidden; }
+.et-canvas-wrap { position: relative; border: 1px solid var(--ws-line); border-radius: 12px; background: var(--mbm-fill-neutral); overflow: hidden; }
 .et-canvas { display: block; width: 100%; height: 360px; touch-action: none; cursor: grab; user-select: none; }
 .et-canvas.connecting { cursor: crosshair; }
 .et-canvas:focus-visible { outline: none; box-shadow: inset 0 0 0 2px #0b0b0b; }
@@ -27,8 +27,8 @@
 .et-node .bar { stroke: none; }
 .et-edge { fill: none; stroke: #8d8d93; stroke-width: 1.6; }
 .et-edge-label { font: 600 11px var(--m-font, system-ui); fill: #5c5c61; }
-.et-tools { display: flex; flex-wrap: wrap; gap: 6px; padding: 8px; border-bottom: 1px solid var(--ws-line); background: #fff; }
-.et-hint { margin: 0; padding: 8px 12px; font-size: 13px; color: var(--ws-muted); border-top: 1px solid var(--ws-line); background: #fff; }
+.et-tools { display: flex; flex-wrap: wrap; gap: 6px; padding: 8px; border-bottom: 1px solid var(--ws-line); background: var(--mbm-chip-bg); }
+.et-hint { margin: 0; padding: 8px 12px; font-size: 13px; color: var(--ws-muted); border-top: 1px solid var(--ws-line); background: var(--mbm-chip-bg); }
 
 /* Lists */
 .et-steps { list-style: none; margin: 0; padding: 0; }
@@ -40,8 +40,8 @@
 .et-badge-bad { background: #fde8e8 !important; color: #8a1c1c !important; }
 .et-transcript { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
 .et-transcript li { max-width: 92%; padding: 8px 12px; border-radius: 12px; font: 400 15px/21px var(--m-font); overflow-wrap: anywhere; }
-.et-transcript .agent { background: #f2f2f4; justify-self: start; }
-.et-transcript .caller { background: #fdf3df; justify-self: end; }
+.et-transcript .agent { background: var(--mbm-fill-neutral); justify-self: start; }
+.et-transcript .caller { background: var(--mbm-tag-amber-bg); justify-self: end; }
 .et-transcript .who { display: block; font: 600 12px/16px var(--m-font); color: var(--ws-muted); }
 .et-flow { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
 .et-flow li { display: inline-flex; align-items: center; gap: 6px; font: 500 13px/18px var(--m-font); }
@@ -53,13 +53,13 @@
 .et-inline > label { flex: 1 1 160px; }
 .et-switch-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 44px; }
 .et-switch { position: relative; flex: none; width: 51px; height: 31px; border-radius: 999px; border: 0; padding: 0; background: #b9b9be; cursor: pointer; }
-.et-switch::after { content: ''; position: absolute; top: 2px; left: 2px; width: 27px; height: 27px; border-radius: 50%; background: #fff; box-shadow: 0 2px 4px rgba(0, 0, 0, .2); transition: transform .15s; }
+.et-switch::after { content: ''; position: absolute; top: 2px; left: 2px; width: 27px; height: 27px; border-radius: 50%; background: var(--mbm-chip-bg); box-shadow: 0 2px 4px rgba(0, 0, 0, .2); transition: transform .15s; }
 .et-switch[aria-checked='true'] { background: #1f7a3a; }
 .et-switch[aria-checked='true']::after { transform: translateX(20px); }
 .et-switch:focus-visible { outline: none; box-shadow: var(--m-focus, 0 0 0 2px #fff, 0 0 0 4px #0b0b0b); }
 .et-switch[aria-disabled='true'] { opacity: .55; cursor: not-allowed; }
 @media (prefers-reduced-motion: reduce) { .et-switch::after { transition: none; } }
-.et-pre { margin: 0; padding: 8px; background: #f6f6f7; border-radius: 8px; font: 400 12.5px/18px ui-monospace, monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
+.et-pre { margin: 0; padding: 8px; background: var(--mbm-fill-neutral); border-radius: 8px; font: 400 12.5px/18px ui-monospace, monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
 .et details > summary { cursor: pointer; min-height: 32px; display: flex; align-items: center; font: 600 14px var(--m-font); }
 .et details > summary:focus-visible { outline: none; box-shadow: var(--m-focus, 0 0 0 2px #0b0b0b); border-radius: 6px; }
 .et button.ws-row { white-space: normal; height: auto; }

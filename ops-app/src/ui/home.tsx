@@ -2,11 +2,13 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import '@fontsource-variable/inter/index.css';
 import './home.css';
 import './home-layout.css';
-import { HIcon } from './home-icons';
+import { THEME_OPTIONS, useTheme, type ThemePref } from './theme';
+import { HIcon, type HomeIconName } from './home-icons';
 import { Icon } from './icons';
 import { NAV_GROUPS } from './nav';
 import { AiWorkspace } from './ai-workspace';
 import { Dashboard, DashboardSkeleton, type DashboardData } from './dashboard';
+import { Today } from './today';
 import wordmarkUrl from './assets/wordmark-charcoal.png';
 import { ApiError, put, useResource } from '../lib';
 
@@ -47,18 +49,20 @@ function useModal(open: boolean, onClose: () => void) {
 type Layout = 'mobile' | 'desktop';
 type LayoutPref = 'auto' | Layout;
 const LAYOUT_KEY = 'mbm.layout';
+const WIDE = '(min-width: 1100px)';
 const SIDEBAR_KEY = 'mbm.sidebar';
 const read = (k: string) => { try { return window.localStorage.getItem(k); } catch { return null; } };
 const write = (k: string, v: string) => { try { window.localStorage.setItem(k, v); } catch { /* private mode: keep the session value */ } };
 
-/** Automatic picks the desktop command center from 700px up (iPad included,
- *  also as a home-screen app) and the phone layout below. The person can
- *  force either one on this device from Settings. */
+/** Automatic picks the desktop command center (floating glass rail) from
+ *  1100px up and the phone layout, with the floating glass tab bar, below;
+ *  iPad gets the centered phone column (issue #105, DESIGN-IOS26 §5). The
+ *  person can force either one on this device from Settings. */
 export function useLayout(): { layout: Layout; pref: LayoutPref; setPref: (p: LayoutPref) => void } {
   const [pref, setPrefState] = useState<LayoutPref>(() => { const v = read(LAYOUT_KEY); return v === 'mobile' || v === 'desktop' ? v : 'auto'; });
-  const [wide, setWide] = useState(() => window.matchMedia('(min-width: 700px)').matches);
+  const [wide, setWide] = useState(() => window.matchMedia(WIDE).matches);
   useEffect(() => {
-    const m = window.matchMedia('(min-width: 700px)');
+    const m = window.matchMedia(WIDE);
     const on = () => setWide(m.matches);
     m.addEventListener('change', on);
     const sync = (e: StorageEvent) => { if (e.key === LAYOUT_KEY) setPrefState(e.newValue === 'mobile' || e.newValue === 'desktop' ? e.newValue : 'auto'); };
@@ -69,6 +73,58 @@ export function useLayout(): { layout: Layout; pref: LayoutPref; setPref: (p: La
   }, []);
   const setPref = (p: LayoutPref) => { write(LAYOUT_KEY, p); setPrefState(p); window.dispatchEvent(new Event('mbm:layout')); };
   return { layout: pref === 'auto' ? (wide ? 'desktop' : 'mobile') : pref, pref, setPref };
+}
+
+/** The four primary tabs (DESIGN-IOS26 §3): Home, Calls, Email, Leads. Every
+ *  other section stays in the menu and the sidebar. */
+export const TABS: Array<{ key: string; label: string; href: string; icon: HomeIconName; match: (p: string) => boolean }> = [
+  { key: 'home', label: 'Home', href: '/app/overview', icon: 'home', match: (p) => p === '/app/overview' || p === '/app/home' || p === '/app' },
+  { key: 'calls', label: 'Calls', href: '/app/outreach/calls', icon: 'phone', match: (p) => p.startsWith('/app/outreach/calls') },
+  { key: 'email', label: 'Email', href: '/app/outreach/channel/business_prospecting', icon: 'mail', match: (p) => p.startsWith('/app/outreach/channel/business_prospecting') },
+  { key: 'leads', label: 'Leads', href: '/app/outreach/pool', icon: 'leads', match: (p) => p.startsWith('/app/outreach/pool') || p.startsWith('/app/outreach/find') },
+];
+
+/** Detail screens (the Lead Card during a call) show the action dock instead of the tab bar. */
+export const isDetailPath = (p: string) => /^\/app\/outreach\/call\//.test(p);
+
+function TabBar({ path, className }: { path: string; className: string }) {
+  return (
+    <nav className={className} aria-label="Main">
+      {TABS.map((t) => {
+        const on = t.match(path);
+        return (
+          <a key={t.key} href={t.href} className="mbm-tab mbm-pressable" aria-current={on ? 'page' : undefined}>
+            <HIcon name={t.icon} size={24} stroke={1.9} /><span>{t.label}</span>
+          </a>
+        );
+      })}
+    </nav>
+  );
+}
+
+export function initialsOf(u: HomeUser) {
+  const base = (u.displayName ?? '').trim() || u.email.replace(/@.*/, '');
+  const parts = base.split(/[\s._-]+/).filter(Boolean);
+  return ((parts[0]?.[0] ?? '') + (parts.length > 1 ? parts[parts.length - 1][0] : parts[0]?.[1] ?? '')).toUpperCase() || 'Me';
+}
+
+/** Auto / Light / Dark (DESIGN-IOS26 §1.4): applies at once, saved on this device. */
+export function AppearanceControl({ id }: { id: string }) {
+  const { pref, setPref } = useTheme();
+  return (
+    <fieldset className="mbm-field mbm-seg-field mbm-appearance">
+      <legend id={`${id}-l`}>Appearance</legend>
+      <div className="mbm-theme-seg" role="radiogroup" aria-labelledby={`${id}-l`}>
+        {THEME_OPTIONS.map(([p, t]) => (
+          <label key={p} className={`mbm-filter${pref === p ? ' is-active' : ''}`}>
+            <input type="radio" name={`${id}-theme`} value={p} checked={pref === p} onChange={() => setPref(p as ThemePref)} />
+            <span>{t}</span>
+          </label>
+        ))}
+      </div>
+      <small className="mbm-muted">Auto follows your device’s light or dark setting. Saved on this device.</small>
+    </fieldset>
+  );
 }
 
 function NavList({ allowed, current, onPick }: { allowed: (key: string) => boolean; current: string; onPick?: () => void }) {
@@ -118,8 +174,10 @@ export function HomeShell({ user, allowed, signOut, children, initialAgentId = n
   const toggleSide = () => setSide((s) => { write(SIDEBAR_KEY, s ? 'closed' : 'open'); return !s; });
   const desktop = layout === 'desktop';
   useEffect(() => { if (desktop && panel === 'menu') setPanel(null); }, [desktop, panel]);
+  const path = window.location.pathname;
+  const detail = isDetailPath(path);
   return (
-    <div className="mbm mbm-app" data-layout={layout} data-side={desktop && side ? 'open' : 'closed'}>
+    <div className="mbm mbm-app" data-layout={layout} data-side={desktop && side ? 'open' : 'closed'} data-detail={detail ? 'true' : undefined}>
       <a className="mbm-skip" href="#mbm-main">Skip to content</a>
       <header className="mbm-header">
         <div className="mbm-header-in">
@@ -129,7 +187,7 @@ export function HomeShell({ user, allowed, signOut, children, initialAgentId = n
           <a className="mbm-logo" href="/app/overview" aria-label="Made by Marq, Overview"><img src={wordmarkUrl} width={640} height={148} alt="" /></a>
           <span className="mbm-header-right">
             <button type="button" className="mbm-icon-btn" aria-label="AI workspace" aria-haspopup="dialog" aria-expanded={panel === 'ai'} onClick={open('ai')}><HIcon name="bot" size={31} stroke={1.6} /></button>
-            <button type="button" className="mbm-icon-btn mbm-avatar" aria-label="Your profile" aria-haspopup="dialog" aria-expanded={panel === 'profile'} onClick={open('profile')}><HIcon name="user" size={30} stroke={1.5} /></button>
+            <button type="button" className="mbm-icon-btn mbm-avatar" aria-label="Your profile" aria-haspopup="dialog" aria-expanded={panel === 'profile'} onClick={open('profile')}><span aria-hidden="true">{initialsOf(user)}</span></button>
           </span>
         </div>
       </header>
@@ -137,12 +195,14 @@ export function HomeShell({ user, allowed, signOut, children, initialAgentId = n
       <div className="mbm-body">
         {desktop && side ? (
           <aside id="mbm-side" className="mbm-side">
+            <TabBar path={path} className="mbm-rail-tabs" />
             <nav aria-label="Sections"><NavList allowed={allowed} current={current} onPick={() => { if (window.innerWidth < 900) setSide(false); }} /></nav>
             <p className="mbm-side-foot mbm-muted">{user.mode === 'live' ? 'Live' : 'Test mode'} · {user.role.charAt(0).toUpperCase() + user.role.slice(1)}</p>
           </aside>
         ) : null}
         <main id="mbm-main" className="mbm-main" tabIndex={-1}>{children}</main>
       </div>
+      {!desktop && !detail ? <TabBar path={path} className="mbm-tabbar" /> : null}
 
       <dialog ref={menu} className="mbm mbm-drawer" aria-label="Menu">
         <div className="mbm-drawer-head">
@@ -155,6 +215,7 @@ export function HomeShell({ user, allowed, signOut, children, initialAgentId = n
       <dialog ref={profile} className="mbm mbm-popover" aria-labelledby="mbm-prof-h">
         <h2 id="mbm-prof-h">{user.displayName ?? user.email}</h2>
         <p className="mbm-muted">{user.role.charAt(0).toUpperCase() + user.role.slice(1)} · {user.mode === 'live' ? 'Live' : 'Test mode'}</p>
+        <AppearanceControl id="mbm-prof-theme" />
         <ul className="mbm-navlist">
           <li><button type="button" onClick={() => setPanel('settings')}><HIcon name="gear" size={22} /><span>Settings and layout</span></button></li>
           <li><a href="/app/team/integrations" onClick={() => setPanel(null)}><HIcon name="layers" size={22} /><span>Integrations</span></a></li>
@@ -212,7 +273,7 @@ function SettingsDialog({ open, onClose, pref, setPref }: { open: boolean; onClo
               </label>
             ))}
           </div>
-          <small className="mbm-muted">Automatic uses the desktop command center on iPad and larger screens. Saved on this device only.</small>
+          <small className="mbm-muted">Automatic uses the desktop command center on laptops and larger screens, and the phone layout on iPhone and iPad. Saved on this device only.</small>
         </fieldset>
         {msg ? <p className={msg.ok ? 'mbm-note ok' : 'mbm-note err'} role="status">{msg.text}</p> : null}
         <div className="mbm-actions"><button type="button" className="mbm-btn" onClick={onClose}>Close</button><button type="submit" className="mbm-btn primary">Save</button></div>
@@ -244,5 +305,5 @@ export function DashboardLive({ firstName }: { firstName: string }) {
       </div>
     );
   }
-  return <Dashboard data={r.data} firstName={firstName} />;
+  return <Dashboard data={r.data} firstName={firstName} today={<Today data={r.data} />} />;
 }
