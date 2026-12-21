@@ -10,6 +10,9 @@
 
 /* ── 1. Older tokens → --mbm-* ─────────────────────────────────────────── */
 html:root {
+  /* The token stack names "Inter"; the ops app self-hosts it as "Inter
+     Variable" (fontsource), so off Apple devices the same face is used. */
+  --mbm-font: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "Inter Variable", "Inter", system-ui, sans-serif;
   --surface: var(--mbm-chip-bg);
   --surface-raised: var(--mbm-chip-bg);
   --cream: var(--mbm-fill-neutral);
