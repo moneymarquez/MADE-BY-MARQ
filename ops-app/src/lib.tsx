@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { historyDepth } from './ui/back-route';
 
 // Shared client for the ops app and the client portal. Same-origin only:
 // the session is an HttpOnly cookie the browser sends automatically, and
@@ -269,7 +270,10 @@ function AskDialog({ o, finish }: { o: AskOptions; finish: (v: AskValues | null)
  *  server gates the same paths on a full load. */
 export function navigate(to: string, replace = false) {
   if (to === window.location.pathname + window.location.search + window.location.hash) return;
-  window.history[replace ? 'replaceState' : 'pushState'](null, '', to);
+  // Count in-app pages behind each entry so Back knows whether
+  // history.back() stays inside the app (see ui/back-route.ts).
+  const depth = historyDepth(window.history.state) + (replace ? 0 : 1);
+  window.history[replace ? 'replaceState' : 'pushState']({ mbmDepth: depth }, '', to);
   window.dispatchEvent(new PopStateEvent('popstate'));
 }
 
