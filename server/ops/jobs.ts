@@ -17,7 +17,7 @@ import { afterBooking, autoStart, giveUp, notifyOwner, onInbound, onTimer } from
 import { executeReminder, REMINDER_JOB } from './reminders';
 import { runStep as lieRunStep } from './lie-discovery';
 import { runPull as lieRunPull } from './lie-pulls';
-import { autopilotTick } from './lie-autopilot';
+import { autoApprove, autopilotTick } from './lie-autopilot';
 import { runGrowthChecks, CADENCES, type Cadence } from './growth';
 
 // Outbox job handlers. Each handler is idempotent: it re-reads state, does
@@ -55,6 +55,10 @@ export function handlers(cfg: OpsConfig, providers: Providers): Record<string, J
     // Lead autopilot: the daily refill check for one saved search.
     'lie.autopilot': async (job, { db }) => {
       await autopilotTick(systemCtx(db, cfg, providers, job), String(job.payload.campaignId), String(job.payload.day));
+    },
+    // Lead autopilot: approve new leads at or above the search's minimum score.
+    'lie.autopilot_approve': async (job, { db }) => {
+      await autoApprove(systemCtx(db, cfg, providers, job), String(job.payload.campaignId));
     },
     // #75/#76: pull a fresh extract (OSM or the maps scraper worker).
     'lie.extract_pull': async (job, { db }) => {
