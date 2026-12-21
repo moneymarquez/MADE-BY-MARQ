@@ -159,7 +159,7 @@ These choices block specific workflows. Everything independent of them is built 
 | `OPS_SUPABASE_JWKS_URL` | `https://<ref>.supabase.co/auth/v1/.well-known/jwks.json` (preferred, asymmetric keys) | no |
 | `OPS_SUPABASE_JWT_SECRET` | Only if the project still uses the legacy HS256 secret. Set this **or** the JWKS URL. | **yes** |
 | `OPS_PUBLIC_ORIGIN` | The ops app's https origin. Must be https on staging/production. | no |
-| `OPS_SESSION_IDLE_MINUTES`, `OPS_SESSION_MAX_HOURS`, `OPS_STEP_UP_MINUTES`, `OPS_INVITE_TTL_HOURS` | Optional. Defaults 120, 12, 10, 72. | no |
+| `OPS_SESSION_IDLE_MINUTES`, `OPS_SESSION_MAX_HOURS`, `OPS_STEP_UP_MINUTES`, `OPS_INVITE_TTL_HOURS` | Optional. Defaults 10080 (7-day sliding sign-in window, 1440–43200), 720 (30-day absolute cap, 24–2160), 10, 72. Sessions never end sooner than 24 hours after sign-in while in use (#84). | no |
 
 **Credential placement and privilege.** Only the anon key and the JWT verification material go to the ops app. The ops app never needs the Supabase **service role** key for auth. (Storage uses a separate key: see OT-STORAGE-01.)
 

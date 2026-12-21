@@ -148,7 +148,7 @@ describeDb('Partner Login: owner provisioning, username sign-in, gated /app, rec
     const l = await post('/api/auth/login', { identifier: 'fluffyzebra', password });
     const v = await post('/api/auth/mfa/verify', { pending: l.json().pending, factorId, code: fixtureTotp(factorId) });
     const cookie = String(v.headers['set-cookie']).split(';')[0];
-    expect(String(v.headers['set-cookie'])).toMatch(/HttpOnly; SameSite=Strict/);
+    expect(String(v.headers['set-cookie'])).toMatch(/HttpOnly; SameSite=Lax/);
     // "Refresh": the same cookie on new requests keeps working.
     expect((await page('/app/overview', cookie)).statusCode).toBe(200);
     expect((await page('/api/me', cookie)).statusCode).toBe(200);

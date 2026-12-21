@@ -355,8 +355,11 @@ export function loadOpsConfig(raw: RawEnv = process.env): OpsConfig {
     siteOrigin: origin(raw, 'OPS_SITE_ORIGIN', problems, 'https://madebymarquez.com'),
     auth,
     session: {
-      idleMinutes: int(raw, 'OPS_SESSION_IDLE_MINUTES', 120, problems, 5, 24 * 60),
-      maxHours: int(raw, 'OPS_SESSION_MAX_HOURS', 12, problems, 1, 72),
+      // Sliding window (default 7 days) and absolute cap (default 30 days).
+      // Both have a 24-hour floor so an active owner is never signed out
+      // sooner than a day after signing in (#84).
+      idleMinutes: int(raw, 'OPS_SESSION_IDLE_MINUTES', 7 * 24 * 60, problems, 24 * 60, 30 * 24 * 60),
+      maxHours: int(raw, 'OPS_SESSION_MAX_HOURS', 30 * 24, problems, 24, 90 * 24),
       stepUpMinutes: int(raw, 'OPS_STEP_UP_MINUTES', 10, problems, 1, 60),
     },
     inviteTtlHours: int(raw, 'OPS_INVITE_TTL_HOURS', 72, problems, 1, 24 * 14),
@@ -446,6 +449,13 @@ export function loadOpsConfig(raw: RawEnv = process.env): OpsConfig {
   if (cfg.whatsapp.verifyToken && cfg.whatsapp.verifyToken.length < 16) problems.push('OPS_WHATSAPP_VERIFY_TOKEN must be at least 16 characters');
   if (storageMode === 'supabase' && (!cfg.storage.bucket || !cfg.storage.serviceRoleKey || !cfg.storage.supabaseUrl)) {
     problems.push('OPS_STORAGE_MODE=supabase needs OPS_STORAGE_BUCKET, OPS_STORAGE_SERVICE_ROLE_KEY and OPS_SUPABASE_URL');
+  }
+  // The idle window can't outlast the absolute cap; together with the
+  // 24-hour floors above, an active session always lasts at least a day.
+  // A shorter cap with the default idle window just shortens the window.
+  if (cfg.session.idleMinutes > cfg.session.maxHours * 60) {
+    if (opt(raw, 'OPS_SESSION_IDLE_MINUTES') === undefined) cfg.session.idleMinutes = cfg.session.maxHours * 60;
+    else problems.push('OPS_SESSION_IDLE_MINUTES must not be longer than OPS_SESSION_MAX_HOURS');
   }
 
   if (problems.length) throw new OpsConfigError(`Invalid ops configuration:\n  - ${problems.join('\n  - ')}`);
