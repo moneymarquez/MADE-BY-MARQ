@@ -275,6 +275,9 @@ create table ge_replies (
   source text not null,
   provider_event_id text not null,
   received_at timestamptz not null default now(),
+  handled_at timestamptz,
+  handled_by uuid,
+  handled_note text check (handled_note is null or length(handled_note) <= 500),
   unique (organization_id, provider_event_id)
 );
 

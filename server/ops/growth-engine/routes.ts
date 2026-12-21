@@ -9,7 +9,7 @@ import { conflict, notFound } from '../errors';
 import { audit } from '../audit';
 import { spendSummary } from './budget';
 import { capabilityViews, policyHistory, setCapability, setChannel, setGlobalPause, setSettings } from './control';
-import { decisionDetail, decisions, funnel, overview, resolveArtifact, snooze } from './inbox';
+import { decisionDetail, decisions, funnel, handleReply, overview, resolveArtifact, snooze } from './inbox';
 import { command, EXAMPLES } from './chief';
 import { cancelJob, editAction, removeFromBatch, retryJob, startJob } from './pipeline';
 import { recordReply } from './channels';
@@ -136,6 +136,7 @@ export function registerGrowthRoutes(route: Route, _db: Db) {
   route('POST', '/api/growth/replies', { body: z.object({ actionId: uuid.optional(), businessId: uuid.optional(), text: z.string().trim().min(1).max(2000), providerEventId: z.string().min(8).max(120) }).strict() },
     async (ctx, { body }) => { const m = mgr(ctx); return recordReply(ctx, m.organizationId, { ...body, source: 'manual', providerEventId: `manual:${body.providerEventId}` }); });
 
+  route('POST', '/api/growth/replies/:id/handled', { params: id, body: z.object({ note: z.string().trim().max(500).nullish() }).strict() }, (ctx, { params, body }) => handleReply(ctx, params.id, body.note ?? null));
   route('POST', '/api/growth/command', { body: z.object({ text: z.string().max(1000) }).strict() }, (ctx, { body }) => command(ctx, body.text));
   route('GET', '/api/growth/command/examples', {}, async (ctx) => { mgr(ctx); return { examples: EXAMPLES }; });
   route('GET', '/api/growth/funnel', { query: z.object({ days: z.coerce.number().int().min(7).max(365).optional() }) }, (ctx, { query }) => funnel(ctx, query.days ?? 30));

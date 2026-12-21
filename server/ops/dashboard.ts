@@ -153,7 +153,8 @@ async function attentionRows(ctx: Ctx, m: ReturnType<typeof internal>, manager: 
     const appr = await pendingApprovals(ctx);
     const clientIds = [...new Set(appr.map((a: any) => a.recipient_scope?.client_id).filter(Boolean))];
     const names = new Map((await many<{ id: string; name: string }>(ctx.db, `select id, name from ops.clients where id = any($1::uuid[])`, [clientIds])).map((c) => [c.id, c.name]));
-    for (const a of appr as any[]) {
+    // Growth batches are decided under Needs you (the CEO block above), not listed twice.
+    for (const a of (appr as any[]).filter((x) => x.kind !== 'growth_batch')) {
       rows.push({ kind: `approval:${a.kind}`, icon: a.kind === 'proposal' || a.kind === 'document_send' ? 'document' : a.kind === 'plan' || a.kind === 'diagnostic' ? 'layers' : 'check',
         title: APPROVAL_TITLE[a.kind] ?? `Approve ${String(a.kind).replace(/_/g, ' ')}`, subject: names.get(a.recipient_scope?.client_id) ?? (a.requested_by_name ? `Requested by ${a.requested_by_name}` : 'Approval queue'),
         href: '/app/overview#ov-appr', at: a.requested_at });

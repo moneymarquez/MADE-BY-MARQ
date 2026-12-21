@@ -83,7 +83,7 @@ export async function decisions(ctx: Ctx, filter: 'awaiting' | 'critical' | 'sno
   for (const s of stuck) out.push({ key: `blocked:${(s.why ?? '').slice(0, 60)}`, kind: 'owner_task', urgency: 'normal', title: `${s.n} approved item${s.n === 1 ? '' : 's'} did not go out`, channel: s.channel, recommendation: s.why ?? 'See Activity', outcome: 'Fix the cause, then approve again', cost: 'No new spend', why_owner: 'A switch or connection only you control', policy: null, state: 'Blocked', href: '/app/outreach/autonomy', due_at: null, created_at: new Date(s.at).toISOString(), count: s.n });
   // 6. Replies a person should handle.
   const replies = await many<{ id: string; classification: string; excerpt: string; received_at: Date; name: string | null }>(ctx.db, `select r.id, r.classification, r.excerpt, r.received_at, b.name from ops.ge_replies r left join ops.lie_businesses b on b.id=r.business_id
-      where r.organization_id=$1 and r.classification in ('positive','question','objection','ambiguous') and r.received_at > now() - interval '14 days' order by r.received_at desc limit 20`, [org]);
+      where r.organization_id=$1 and r.handled_at is null and r.classification in ('positive','question','objection','ambiguous') and r.received_at > now() - interval '14 days' order by r.received_at desc limit 20`, [org]);
   for (const r of replies) out.push({ key: `reply:${r.id}`, kind: 'reply', urgency: r.classification === 'positive' ? 'high' : 'normal', title: `${r.name ?? 'A prospect'} replied (${r.classification})`, channel: 'business_prospecting', recommendation: r.classification === 'positive' ? 'Call them or offer two times.' : 'Read it and answer yourself.', outcome: 'A conversation', cost: 'No new spend', why_owner: 'Replies get a person', policy: null, state: 'Awaiting you', href: `/app/overview/decision/reply:${r.id}`, due_at: null, created_at: new Date(r.received_at).toISOString() });
   // 7. Critical: a capability stopped itself, or work is uncertain at a provider.
   const v = await capabilityViews(ctx, ctx.db, org);
@@ -140,6 +140,14 @@ export async function decisionDetail(ctx: Ctx, key: string) {
   throw notFound('decision');
 }
 
+/** A person dealt with a reply (called, answered, or decided to leave it). */
+export async function handleReply(ctx: Ctx, id: string, note: string | null) {
+  const m = requireRole(ctx, 'owner', 'manager');
+  const r = await one<{ id: string }>(ctx.db, `update ops.ge_replies set handled_at=coalesce(handled_at, now()), handled_by=coalesce(handled_by, $3), handled_note=coalesce(handled_note, $4) where organization_id=$1 and id=$2 returning id`, [m.organizationId, id, m.id, note]);
+  if (!r) throw notFound('reply');
+  return { handled: id };
+}
+
 /** Resolve an exception: drop it, or send it back for one more pass. */
 export async function resolveArtifact(ctx: Ctx, id: string, i: { decision: 'dismiss' | 'retry'; note?: string | null }) {
   const m = requireRole(ctx, 'owner', 'manager');
@@ -181,7 +189,7 @@ export async function overview(ctx: Ctx) {
       { key: 'pipeline', label: 'New pipeline (7 days)', value: pipe!.leads + pipe!.inquiries, detail: `${pipe!.leads} approved leads · ${pipe!.inquiries} inquiries`, href: '/app/outreach' },
       { key: 'revenue', label: 'Collected (month)', valueMinor: rev?.cur == null ? null : Number(rev.cur), note: live ? null : 'Test mode: test payments only', href: '/app/billing' },
       { key: 'spend', label: 'Growth spend today', valueMinor: spend.todayMinor, capMinor: spend.dailyCapMinor, note: spend.dailyCapMinor ? null : 'No ceiling set: no paid model calls', href: '/app/outreach/autonomy' },
-      { key: 'critical', label: 'Critical issues', value: critical, href: critical ? '/app/overview?filter=critical' : null },
+      { key: 'critical', label: 'Critical issues', value: critical, href: critical ? '/app/overview/decisions?filter=critical' : null },
     ],
     needsYou: decs.slice(0, 8), needsYouTotal: decs.length,
     handled: digest,
