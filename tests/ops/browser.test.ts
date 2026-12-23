@@ -107,7 +107,8 @@ const VIEWPORTS = [
       const ctx = await browser.newContext({ bypassCSP: true, viewport: { width: vp.width, height: vp.height } });
       const page = await ctx.newPage();
       await signIn(page, 'owner@ui.test');
-      await expect.poll(() => navNames(page)).toEqual(['Overview', 'Outreach', 'Onboarding', 'Studio', 'Projects', 'Scaling Map', 'Task Desk', 'Billing', 'Analytics', 'Team']);
+      // On desktop the rail's Home tab is Overview, so the section list leaves it out.
+      await expect.poll(() => navNames(page)).toEqual(['Overview', 'Outreach', 'Onboarding', 'Studio', 'Projects', 'Scaling Map', 'Task Desk', 'Billing', 'Analytics', 'Team'].filter((n) => vp.name !== 'desktop' || n !== 'Overview'));
       for (const s of ['overview', 'overview/inbox', 'overview/calendar', 'outreach/pipeline', 'outreach/leads', 'onboarding', 'studio', 'projects', 'scaling-map', 'taskdesk', 'billing', 'team', 'analytics']) {
         await page.goto(`${ORIGIN}/app/${s}`);
         await page.locator('main [role=status]').first().waitFor({ state: 'detached', timeout: 5000 }).catch(() => {});
@@ -123,7 +124,8 @@ const VIEWPORTS = [
       const ctx = await browser.newContext({ bypassCSP: true, viewport: { width: vp.width, height: vp.height } });
       const page = await ctx.newPage();
       await signIn(page, 'staff@ui.test');
-      await expect.poll(() => navNames(page)).toEqual(['Overview', 'Outreach', 'Onboarding', 'Studio', 'Projects', 'Scaling Map', 'Task Desk', 'Team']);
+      // On desktop the rail's Home tab is Overview, so the section list leaves it out.
+      await expect.poll(() => navNames(page)).toEqual(['Overview', 'Outreach', 'Onboarding', 'Studio', 'Projects', 'Scaling Map', 'Task Desk', 'Team'].filter((n) => vp.name !== 'desktop' || n !== 'Overview'));
       for (const s of ['analytics', 'billing']) {
         await page.goto(`${ORIGIN}/app/${s}`);
         await shown(page.getByText('You don’t have access to this'));

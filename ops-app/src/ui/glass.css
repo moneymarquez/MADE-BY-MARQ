@@ -254,6 +254,10 @@ td, th { border-bottom: 0.5px solid var(--mbm-hairline); }
   border-radius: var(--mbm-radius-card);
 }
 .mbm-rail-tabs { display: grid; gap: 4px; padding-bottom: 8px; border-bottom: 0.5px solid var(--mbm-hairline); }
+/* The older sidebar rule stretches every nav (flex: 1); the four tabs keep their own height. */
+.mbm-side nav.mbm-rail-tabs { flex: none; align-content: start; }
+.mbm-side .mbm-navlist :is(a, button) { font: 600 15px/1.2 var(--mbm-font); }
+.mbm-side .mbm-navlist.nested a { font-weight: 500; }
 .mbm-rail-tabs .mbm-tab { flex-direction: row; justify-content: flex-start; gap: 12px; height: 46px; padding: 0 14px; font: 650 15px/1 var(--mbm-font); }
 .mbm-navlist :is(a, button) { border-radius: var(--mbm-radius-pill); color: var(--mbm-text); }
 .mbm-navlist :is(a, button):hover, .mbm .mbm-navlist a[aria-current='page'] { background: var(--mbm-tab-active-bg); box-shadow: var(--mbm-tab-active-shadow); color: var(--mbm-text); }
@@ -380,7 +384,12 @@ td, th { border-bottom: 0.5px solid var(--mbm-hairline); }
   .mbm-dash:has(> .mbm-today) > .mbm-section:nth-last-of-type(2) { grid-row: 5; }
   .mbm-dash:has(> .mbm-today) > .mbm-section:last-of-type { grid-row: 6; }
   .mbm-today { grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); align-items: start; }
-  .mbm-today > .mbm-rings { grid-row: span 4; }
+  .mbm-today { grid-template-areas: 'rings status' 'rings cta' 'rings email' 'next next'; }
+  .mbm-today > .mbm-rings { grid-area: rings; align-self: stretch; }
+  .mbm-today > .mbm-statuspill { grid-area: status; }
+  .mbm-today > .mbm-cta { grid-area: cta; }
+  .mbm-today > .mbm-row-card { grid-area: email; }
+  .mbm-today > .mbm-next { grid-area: next; }
 }
 .mbm-seeall { font: 600 15px/1 var(--mbm-font); color: var(--mbm-link); }
 .mbm a.mbm-seeall { color: var(--mbm-link); min-height: 44px; display: inline-flex; align-items: center; }

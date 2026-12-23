@@ -232,4 +232,35 @@ const DARK = 'rgb(6, 7, 10)';
       }
     }
   }, 120_000);
+
+  it('iPad Pro landscape (1366): compact rail tabs, no duplicate Overview, Today block without gaps', async () => {
+    for (const theme of ['light', 'dark'] as const) {
+      const ctx = await browser.newContext({ bypassCSP: true, viewport: { width: 1366, height: 1024 }, colorScheme: theme, storageState: state, serviceWorkers: 'block' });
+      const page = await ctx.newPage();
+      await page.goto(`${ORIGIN}/app/overview`);
+      await page.locator('.mbm-today .mbm-row-card').first().waitFor();
+      await settle(page);
+      const side = page.locator('#mbm-side');
+      const tabs = side.locator('.mbm-rail-tabs .mbm-tab');
+      expect(await tabs.count()).toBe(4);
+      const boxes = await Promise.all((await tabs.all()).map((t: any) => t.boundingBox()));
+      for (let i = 1; i < boxes.length; i++) expect(boxes[i].y - boxes[i - 1].y).toBeLessThan(60);
+      // Home is the tab; the section list does not repeat it.
+      expect(await side.getByRole('link', { name: 'Overview', exact: true }).count()).toBe(0);
+      expect(await side.getByRole('link', { name: 'Outreach', exact: true }).count()).toBe(1);
+      // The rings card ends level with the right column (no empty gap), and Up next sits below both.
+      const rings = await page.locator('.mbm-today > .mbm-rings').boundingBox();
+      const email = await page.locator('.mbm-today > .mbm-row-card').boundingBox();
+      expect(Math.abs((rings.y + rings.height) - (email.y + email.height))).toBeLessThan(4);
+      const next = page.locator('.mbm-today > .mbm-next');
+      if (await next.count()) expect((await next.boundingBox()).y).toBeGreaterThan(rings.y + rings.height);
+      // No empty score badges.
+      for (const b of await page.locator('.mbm-today .mbm-score').all()) expect((await b.innerText()).trim()).not.toBe('');
+      expect(await sideways(page)).toBeLessThanOrEqual(0);
+      await axe(page, `home ${theme} 1366`);
+      await page.screenshot({ path: join(SHOTS, `home-${theme}-1366.png`) });
+      await ctx.close();
+    }
+  }, 120_000);
 });
+
