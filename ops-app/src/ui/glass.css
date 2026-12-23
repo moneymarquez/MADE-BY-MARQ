@@ -398,3 +398,11 @@ dialog, .mbm-drawer, .mbm-popover { background-color: color-mix(in srgb, var(--m
    the selected one uses the filter-on colours like .or-seg buttons. */
 .or-seg a.button[aria-current='page'] { background: var(--mbm-filter-on-bg); color: var(--mbm-filter-on-fg); border-color: var(--mbm-filter-on-bg); box-shadow: none; }
 .or-seg a.button.secondary { color: var(--mbm-filter-fg); }
+
+/* Lead Notes card (Lead Card §6). */
+.mbm-notes { padding: 14px 16px; border-radius: 24px; display: grid; gap: 8px; margin: 12px 0; }
+.mbm-notes-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.mbm-notes h3 { margin: 0; font: 700 16px/1.2 var(--mbm-font); }
+.mbm-notes-status { font-size: 13px; color: var(--ok-fg, light-dark(#1f7a45, #30D158)); }
+.mbm-notes-status.is-error { color: light-dark(#b3261e, #FF6961); }
+.mbm-notes textarea { width: 100%; min-height: 84px; resize: vertical; font: 400 15px/1.4 var(--mbm-font); color: var(--mbm-text); background: transparent; border: 1px solid var(--mbm-hairline); border-radius: 14px; padding: 10px 12px; }
