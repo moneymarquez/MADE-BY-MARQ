@@ -47,7 +47,7 @@ export async function saveDashboardSettings(ctx: Ctx, s: { dailyCallGoal: number
 
 const APPROVAL_TITLE: Record<string, string> = {
   proposal: 'Review proposal', agreement_send: 'Approve agreement send', countersign: 'Countersign agreement', delivery_release: 'Approve release',
-  outreach_send: 'Approve outreach', plan: 'Approve plan', capability: 'Approve agent capability', import_apply: 'Approve import',
+  outreach_send: 'Approve outreach', growth_batch: 'Approve growth drafts', plan: 'Approve plan', capability: 'Approve agent capability', import_apply: 'Approve import',
   manual_onboarding: 'Authorize onboarding', access_grant: 'Approve access', questionnaire_send: 'Approve questionnaire send', document_send: 'Approve document send',
   diagnostic: 'Approve diagnostic', module_version: 'Approve module version', catalog_version: 'Approve catalog version',
   marketing_launch: 'Approve campaign launch request',
@@ -153,7 +153,8 @@ async function attentionRows(ctx: Ctx, m: ReturnType<typeof internal>, manager: 
     const appr = await pendingApprovals(ctx);
     const clientIds = [...new Set(appr.map((a: any) => a.recipient_scope?.client_id).filter(Boolean))];
     const names = new Map((await many<{ id: string; name: string }>(ctx.db, `select id, name from ops.clients where id = any($1::uuid[])`, [clientIds])).map((c) => [c.id, c.name]));
-    for (const a of appr as any[]) {
+    // Growth batches are decided under Needs you (the CEO block above), not listed twice.
+    for (const a of (appr as any[]).filter((x) => x.kind !== 'growth_batch')) {
       rows.push({ kind: `approval:${a.kind}`, icon: a.kind === 'proposal' || a.kind === 'document_send' ? 'document' : a.kind === 'plan' || a.kind === 'diagnostic' ? 'layers' : 'check',
         title: APPROVAL_TITLE[a.kind] ?? `Approve ${String(a.kind).replace(/_/g, ' ')}`, subject: names.get(a.recipient_scope?.client_id) ?? (a.requested_by_name ? `Requested by ${a.requested_by_name}` : 'Approval queue'),
         href: '/app/overview#ov-appr', at: a.requested_at });

@@ -394,6 +394,11 @@ dialog, .mbm-drawer, .mbm-popover { background-color: color-mix(in srgb, var(--m
 .mbm-navlist :is(a, button) { justify-content: flex-start; box-shadow: none; }
 .mbm-navlist button { background: transparent; color: var(--mbm-text); }
 
+/* Segmented link pills (e.g. a channel's Overview / Work / Results views):
+   the selected one uses the filter-on colours like .or-seg buttons. */
+.or-seg a.button[aria-current='page'] { background: var(--mbm-filter-on-bg); color: var(--mbm-filter-on-fg); border-color: var(--mbm-filter-on-bg); box-shadow: none; }
+.or-seg a.button.secondary { color: var(--mbm-filter-fg); }
+
 /* Lead Notes card (Lead Card §6). */
 .mbm-notes { padding: 14px 16px; border-radius: 24px; display: grid; gap: 8px; margin: 12px 0; }
 .mbm-notes-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }

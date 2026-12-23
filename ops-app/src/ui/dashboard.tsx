@@ -82,11 +82,13 @@ function Metric({ icon, label, value, extra, href, note }: { icon: HomeIconName;
   return href ? <a className="mbm-card mbm-metric" href={href}>{inner}</a> : <div className="mbm-card mbm-metric" aria-disabled="true">{inner}</div>;
 }
 
-export function Dashboard({ data, firstName, now = new Date(), today }: { data: DashboardData; firstName: string; now?: Date; today?: ReactNode }) {
+/** `ceo` is the CEO home (growth engine) for owners and managers; it sits
+ *  under the approved metrics and moves the approved sections down one row. */
+export function Dashboard({ data, firstName, now = new Date(), ceo, today }: { data: DashboardData; firstName: string; now?: Date; ceo?: ReactNode; today?: ReactNode }) {
   const m = data.metrics;
   const rev = m.revenueMtd;
   return (
-    <div className="mbm-dash">
+    <div className={`mbm-dash${ceo ? ' has-ceo' : ''}`}>
       <section className="mbm-hello" aria-labelledby="mbm-hello-h">
         <h1 id="mbm-hello-h" tabIndex={-1}>{greeting(now)},{' '}<br />{firstName}.</h1>
         <p>Here’s what’s happening in your business.</p>
@@ -104,6 +106,8 @@ export function Dashboard({ data, firstName, now = new Date(), today }: { data: 
           note={rev.valueMinor == null ? 'Owner and managers' : rev.livemode === false && rev.valueMinor > 0 ? 'Test payments' : undefined}
           extra={rev.changePct != null ? <span className={`mbm-pill ${rev.changePct >= 0 ? 'ok' : 'down'} mbm-pill-under`}>{rev.changePct >= 0 ? '+' : ''}{rev.changePct}%</span> : null} />
       </section>
+
+      {ceo}
 
       <section className="mbm-section mbm-attention" aria-labelledby="mbm-att-h">
         <h2 id="mbm-att-h">Needs your attention</h2>

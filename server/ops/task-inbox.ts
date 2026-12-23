@@ -39,7 +39,7 @@ export function score(i: { kind: string; dueAt: Date | null; unlocks: number; wa
   let p = 0;
   const area: Record<string, [number, string]> = {
     proposal: [35, 'Revenue: proposal'], agreement_send: [35, 'Revenue: agreement'], countersign: [35, 'Revenue: countersign'],
-    document_send: [25, 'Revenue: document'], delivery_release: [30, 'Launch: delivery release'], outreach_send: [25, 'Customer acquisition: outreach'],
+    document_send: [25, 'Revenue: document'], delivery_release: [30, 'Launch: delivery release'], outreach_send: [25, 'Customer acquisition: outreach'], growth_batch: [25, 'Customer acquisition: growth drafts'],
     plan: [20, 'Launch: plan approval'], access_grant: [15, 'Operations: access'], capability: [15, 'Operations: agent capability'],
     task: [10, 'Delivery work'], client_item: [20, 'Onboarding: waiting on the client'],
   };
@@ -58,7 +58,7 @@ export function score(i: { kind: string; dueAt: Date | null; unlocks: number; wa
 
 const APPROVAL_TITLE: Record<string, string> = {
   proposal: 'Approve a proposal', agreement_send: 'Approve sending an agreement', countersign: 'Countersign an agreement', delivery_release: 'Release a delivery',
-  outreach_send: 'Approve an outreach message', plan: 'Approve a project plan', capability: 'Approve an agent capability', import_apply: 'Approve an import',
+  outreach_send: 'Approve an outreach message', growth_batch: 'Approve growth drafts', plan: 'Approve a project plan', capability: 'Approve an agent capability', import_apply: 'Approve an import',
   manual_onboarding: 'Authorize manual onboarding', access_grant: 'Approve an access grant', questionnaire_send: 'Approve sending a questionnaire', marketing_launch: 'Approve a campaign launch request (nothing launches)', document_send: 'Approve sending a document',
 };
 

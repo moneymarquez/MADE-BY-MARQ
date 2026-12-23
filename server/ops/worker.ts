@@ -8,6 +8,7 @@ import { enqueuePeriodic } from './scheduling';
 import { enqueueReconciliation } from './reconciliation';
 import { enqueueGrowthChecks } from './growth';
 import { enqueueAutopilot } from './lie-autopilot';
+import { enqueueOrchestrator } from './growth-engine/orchestrator';
 import { purgeExpired } from './voice-delegation';
 import { runScheduledMarketingMonitor } from './studio-tools/marketing/performance';
 import { runScheduledSeoMonitors } from './studio-tools/seo/monitors';
@@ -30,6 +31,8 @@ export function periodicJobs(db: Db, cfg: OpsConfig, providers: Providers): Peri
     { name: 'growth.checks', run: () => enqueueGrowthChecks(db) }, // Growth Manager checks (deterministic)
     // Lead autopilot: one refill check a day for each search that has it on.
     { name: 'lie.autopilot', run: (now) => enqueueAutopilot(db, now) },
+    // Growth Orchestrator: hourly, only for organizations whose owner switched autorun on.
+    { name: 'growth.orchestrate', run: (now) => enqueueOrchestrator(db, now) },
     // Voice notes past their retention period: audio deleted, transcript kept.
     { name: 'voice.retention', run: (now) => purgeExpired(db, providers, now) },
     // Marketing underperformance rules (drafts and attention items only).

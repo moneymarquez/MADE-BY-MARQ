@@ -1180,6 +1180,105 @@ To run the pilot:
 
 Request changes on the PR, or edit the file. A change becomes package v2 (see `ops/agents/lie/CLAUDE_MIGRATION.md`). **Evidence / date:** _none yet._
 
+## OT-GROWTH-01 — Approve migration 0053 (growth engine)
+
+- [ ] **Status:** decision needed
+- **Owner:** owner · **Environment:** staging first, then production · **Checkpoint:** backup taken
+
+**Action and reason.** `ops/db/migrations/0053_growth_engine.sql` adds the growth engine's tables and adds `growth_batch` to the approvals kind check. It has not been applied anywhere.
+1. Take a backup.
+2. Apply it to staging and open Overview: the CEO block should load with every capability in Prepare and scheduled runs off.
+3. Rollback: `0053_growth_engine.down.sql`. It refuses while any growth approval is pending; decide or reject those first.
+
+**Unlocks:** everything below. **Evidence / date:** _none yet._
+
+## OT-GROWTH-02 — Choose the rollout stage
+
+- [ ] **Status:** decision needed
+- **Owner:** owner
+
+The staged plan is in `docs/crm/run/2026-12-21-growth/README.md` (Rollout). Stage 1 is manual runs with nothing sent. Move to the next stage only after the previous one's check passes. **Evidence / date:** _none yet._
+
+## OT-GROWTH-03 — Set the sender details
+
+- [ ] **Status:** open
+- **Owner:** owner · **Where:** Outreach → Autonomy → Sender details
+
+Every email carries your business name, a physical postal address and an opt-out line. Until they are set, email drafts are held and show as one item under Needs you. Changing them later withdraws waiting email approvals so nothing goes out with old details. **Evidence / date:** _none yet._
+
+## OT-GROWTH-04 — Decide on sending
+
+- [ ] **Status:** decision needed
+- **Owner:** owner · **Environment:** staging, sandbox recipients first
+
+Approved emails stay blocked, with the reason shown, while `OPS_FLAG_OUTREACH` and `OPS_FLAG_EMAIL` are off. Turn them on only after OT-GROWTH-03 and OT-GROWTH-10, and on staging with the existing sandbox recipient allow-list first. First contact always needs your approval, whatever the setting. **Evidence / date:** _none yet._
+
+## OT-GROWTH-05 — Spend ceilings
+
+- [ ] **Status:** open (default: no spend)
+- **Owner:** owner · **Where:** Autonomy → Spend and second review
+
+The ceilings start at $0, so no paid model call is made; the specialists and the quality reviewer are rules-based. Set a daily and a monthly ceiling only if you switch on the second reviewer (OT-GROWTH-07). **Evidence / date:** _none yet._
+
+## OT-GROWTH-06 — Scheduled runs
+
+- [ ] **Status:** decision needed (default: off)
+- **Owner:** owner · **Where:** Autonomy → All growth work
+
+While off, agents run only when you or a manager starts them (Run now, or Ask Chief of Staff). When on, the existing worker starts at most: inquiries hourly, prospecting and recruitment daily, content and referrals weekly. They only prepare and review; nothing leaves without the approvals above. Suggested: turn on after one week of manual runs with no rejected batches. **Evidence / date:** _none yet._
+
+## OT-GROWTH-07 — Optional second reviewer (xAI)
+
+- [ ] **Status:** decision needed (default: off)
+- **Owner:** owner · **Environment:** Dokploy settings only, never chat
+
+Settings: `OPS_FLAG_SECOND_REVIEWER`, `OPS_XAI_API_KEY`, `OPS_XAI_MODEL`, `OPS_XAI_INPUT_PER_MTOK_MINOR`, `OPS_XAI_OUTPUT_PER_MTOK_MINOR`, optional `OPS_XAI_BASE_URL`.
+1. Check the model's current prices on the provider's pricing page and enter them in minor units per million tokens.
+2. Set spend ceilings (OT-GROWTH-05).
+3. Start in Shadow (records only) for two weeks, then decide whether to use On (must agree).
+
+The adapter was tested only with fixtures; no live call has been made. **Evidence / date:** _none yet._
+
+## OT-GROWTH-08 — Certify agents before any Auto
+
+- [ ] **Status:** open
+- **Owner:** owner · **Where:** Team → Academy
+
+A capability can be raised to Auto only when a certified agent holds the matching Academy capability, it has 20 unchanged audited approvals in a row, no recent rejection, and you switch it on. Twenty approvals make it a candidate; they never promote it on their own. Owner-only kinds (first contact, publishing, ads, hiring, referral asks) never get Auto. **Evidence / date:** _none yet._
+
+## OT-GROWTH-09 — Connections not built
+
+- [ ] **Status:** decision needed
+- **Owner:** owner
+
+No ad account, social publishing account or job board is connected. Approved posts, campaigns and job posts are handed to you to place by hand; an ad never launches from this app. Decide which, if any, to connect later (each is its own owner-approved change). **Evidence / date:** _none yet._
+
+## OT-GROWTH-10 — Counsel and policy review
+
+- [ ] **Status:** open
+- **Owner:** owner · counsel
+
+Before OT-GROWTH-04, have counsel review:
+- first-contact email to people who gave their address on a call (consent wording, opt-out handling, sender details);
+- referral asks and any incentive terms;
+- the recruiting rubric and job-post wording.
+
+See also OT-LEGAL-01. **Evidence / date:** _none yet._
+## OT-GROWTH-11 — A sending domain and mailboxes for 100 first emails a day
+
+- [ ] **Status:** open
+- **Owner:** owner · **Where:** your domain registrar, the email provider (Resend), then Outreach → Autonomy · **Cost:** a domain (about $10–20 a year); check the email provider's plan for the volume
+
+To send about 100 first emails a day without hurting madebymarquez.com:
+
+1. Buy a separate outreach domain that looks like yours (for example a close variant). Keep the main domain for clients.
+2. Verify it with the email provider: add the SPF, DKIM and DMARC records it gives you, and wait until it shows verified.
+3. Create five addresses on it (for example your first name and four variants). Point replies to an inbox you read, using the Reply-to field.
+4. Warm the mailboxes up for two to four weeks before full volume: start at about 5 a day each and raise slowly.
+5. In Outreach → Autonomy → Sender details, list the five addresses and keep 20 a day per mailbox. Under Business prospecting → First email to a prospect, set "Most a day" to 100.
+
+The app then sends each approved first email from the least-used mailbox, never more than 20 a mailbox or 100 in total in any 24 hours. Approved emails over the limit wait for the next free slot. Nothing sends until OT-GROWTH-04 is done. **Evidence / date:** _none yet._
+
 ## OT-NOTES-01 — Approve migration 0054 (lead notes)
 
 - [ ] **Status:** open
