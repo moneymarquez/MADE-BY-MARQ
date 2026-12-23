@@ -58,7 +58,7 @@ export function registerLieRoutes(route: Route, db: Db, guestGuard: (req: Fastif
   }).strict() }, async (ctx, { params, body }) => { await dialCampaign(ctx, 'create_lead_searches', { campaignId: params.id }); return disc.createRun(ctx, params.id, body); });
   // Lead autopilot: a saved search refills itself once a day (finds and scores only).
   route('GET', '/api/lie/autopilot', {}, async (ctx) => { await dial(ctx, 'create_lead_searches'); return auto.autopilotView(ctx); });
-  route('PUT', '/api/lie/searches/:id/autopilot', { params: id, body: z.object({ enabled: z.boolean(), batch: z.number().int().min(1).max(300).optional(), floor: z.number().int().min(1).max(500).optional() }).strict() },
+  route('PUT', '/api/lie/searches/:id/autopilot', { params: id, body: z.object({ enabled: z.boolean(), batch: z.number().int().min(1).max(300).optional(), floor: z.number().int().min(1).max(500).optional(), approveMin: z.number().int().min(1).max(100).nullable().optional() }).strict() },
     async (ctx, { params, body }) => { await dialCampaign(ctx, 'create_lead_searches', { campaignId: params.id }); return auto.setAutopilot(ctx, params.id, body); });
   route('GET', '/api/lie/runs/:id', { params: id }, async (ctx, { params }) => { await dialCampaign(ctx, 'create_lead_searches', { runId: params.id }); return disc.runView(ctx, params.id); });
   route('POST', '/api/lie/runs/:id/:action', { params: z.object({ id: uuid, action: z.enum(['pause', 'resume', 'cancel']) }), body: z.object({}).optional() }, async (ctx, { params }) => { await dialCampaign(ctx, 'create_lead_searches', { runId: params.id }); return disc.setRunStatus(ctx, params.id, params.action); });

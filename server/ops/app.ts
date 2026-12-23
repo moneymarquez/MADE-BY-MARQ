@@ -12,7 +12,7 @@ import { FIXTURE_DOCUSEAL_SECRET, FIXTURE_STRIPE_SECRET, signStripeLike, type Fi
 import { ApiError, fromPg, unauthenticated } from './errors';
 import { createVerifier, type VerifyAccessToken } from './auth/jwt';
 import { IdpError, type IdentityProvider } from './auth/idp';
-import { clearCookie, cookieName, createSession, markSteppedUp, membershipFor, resolveSession, revokeSession, revokeUserSessions, sessionCookie } from './auth/sessions';
+import { clearCookie, cookieMaxAge, cookieName, createSession, markSteppedUp, membershipFor, resolveSession, revokeSession, revokeUserSessions, sessionCookie } from './auth/sessions';
 import { audit } from './audit';
 import { RateLimiter } from '../../worker/lib/pay';
 import { createStaticHandler } from '../static';
@@ -201,11 +201,16 @@ export async function buildOpsApp(deps: OpsAppDeps): Promise<FastifyInstance> {
   });
 
   app.decorateRequest('ctx', null as unknown as Ctx);
-  app.addHook('preHandler', async (req) => {
+  app.addHook('preHandler', async (req, reply) => {
     let principal: Principal = { kind: 'guest', organizationId: '', scope: 'anonymous' };
     if (req.url.startsWith('/api/') && !req.url.startsWith('/api/webhooks/') && !req.url.startsWith('/api/pay/') && req.url !== '/api/intake/quiz') {
-      const p = await resolveSession(db, cfg, readCookie(req, cookieName(cfg)), req.headers['x-ops-org'] as string | undefined);
-      if (p) principal = p;
+      const token = readCookie(req, cookieName(cfg));
+      const r = await resolveSession(db, cfg, token, req.headers['x-ops-org'] as string | undefined);
+      if (r) {
+        principal = r.principal;
+        // Sliding renewal: logout and sign-in set their own cookie later and win.
+        if (r.renewMaxAgeSec !== null && token) reply.header('Set-Cookie', sessionCookie(cfg, token, r.renewMaxAgeSec));
+      }
     }
     req.ctx = { db, cfg, providers, principal, correlationId: String(req.id), now };
   });
@@ -428,7 +433,7 @@ export async function buildOpsApp(deps: OpsAppDeps): Promise<FastifyInstance> {
       return { ok: true, steppedUpUntil: new Date(now().getTime() + cfg.session.stepUpMinutes * 60_000).toISOString() };
     }
     const s = await createSession(db, cfg, { sub: claims.sub, email: claims.email, aal: 'aal2' }, now());
-    reply.header('Set-Cookie', sessionCookie(cfg, s.token, cfg.session.maxHours * 3600));
+    reply.header('Set-Cookie', sessionCookie(cfg, s.token, cookieMaxAge(cfg, cfg.session.maxHours * 3600)));
     const m = await membershipFor(db, claims.sub);
     await audit(db, { ...ctx, principal: { kind: 'user', userId: claims.sub, email: claims.email, sessionId: s.id, aal: 'aal2', steppedUpAt: now(), membership: m } }, { action: 'auth.session', outcome: 'succeeded', organizationId: m?.organizationId ?? null });
     return { ok: true, membership: m ? { role: m.role, status: m.status } : null };
@@ -1149,10 +1154,21 @@ export async function buildOpsApp(deps: OpsAppDeps): Promise<FastifyInstance> {
     for (const [k, v] of Object.entries(SECURITY_HEADERS)) reply.raw.setHeader(k, v);
     await statics.handle(req.raw, reply.raw);
   };
-  const pageSession = (req: FastifyRequest) => resolveSession(db, cfg, readCookie(req, cookieName(cfg)));
+  // Opening a page counts as activity, so it renews the cookie the same way
+  // an API request does (at most hourly; see sessions.ts).
+  const pageSession = async (req: FastifyRequest, reply: FastifyReply) => {
+    const token = readCookie(req, cookieName(cfg));
+    const r = await resolveSession(db, cfg, token);
+    if (r?.renewMaxAgeSec != null && token) {
+      const c = sessionCookie(cfg, token, r.renewMaxAgeSec);
+      reply.header('Set-Cookie', c);
+      reply.raw.setHeader('Set-Cookie', c);
+    }
+    return r?.principal ?? null;
+  };
   const appPage = async (req: FastifyRequest, reply: FastifyReply) => {
     const path = req.url.split('?')[0];
-    const p = await pageSession(req);
+    const p = await pageSession(req, reply);
     if (!p || p.kind !== 'user') return reply.redirect(`/login?next=${encodeURIComponent(/^\/app(\/[A-Za-z0-9/_-]*)?$/.test(path) ? path : '/app/overview')}`, 302);
     if (p.membership?.role === 'client' && p.membership.status === 'active') return reply.redirect('/portal.html', 302);
     return serveIndex(req, reply);
@@ -1160,7 +1176,7 @@ export async function buildOpsApp(deps: OpsAppDeps): Promise<FastifyInstance> {
   app.get('/app', appPage);
   app.get('/app/*', appPage);
   app.get('/login', async (req, reply) => {
-    const p = await pageSession(req);
+    const p = await pageSession(req, reply);
     if (p?.kind === 'user' && p.membership?.status === 'active' && p.membership.role !== 'client') return reply.redirect('/app/overview', 302);
     return serveIndex(req, reply);
   });

@@ -84,7 +84,7 @@ function Metric({ icon, label, value, extra, href, note }: { icon: HomeIconName;
 
 /** `ceo` is the CEO home (growth engine) for owners and managers; it sits
  *  under the approved metrics and moves the approved sections down one row. */
-export function Dashboard({ data, firstName, now = new Date(), ceo }: { data: DashboardData; firstName: string; now?: Date; ceo?: ReactNode }) {
+export function Dashboard({ data, firstName, now = new Date(), ceo, today }: { data: DashboardData; firstName: string; now?: Date; ceo?: ReactNode; today?: ReactNode }) {
   const m = data.metrics;
   const rev = m.revenueMtd;
   return (
@@ -93,6 +93,8 @@ export function Dashboard({ data, firstName, now = new Date(), ceo }: { data: Da
         <h1 id="mbm-hello-h" tabIndex={-1}>{greeting(now)},{' '}<br />{firstName}.</h1>
         <p>Here’s what’s happening in your business.</p>
       </section>
+
+      {today}
 
       <section className="mbm-metrics" aria-label="Business metrics">
         <Metric icon="users" label="Active clients" value={m.activeClients.value ?? '—'} href={m.activeClients.href} note={m.activeClients.reason} />

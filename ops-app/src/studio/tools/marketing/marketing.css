@@ -13,7 +13,7 @@
 .mk-funnel li { position: relative; padding: 12px 0 12px 36px; border-top: 1px solid var(--ws-line); }
 .mk-funnel li:first-child { border-top: 0; }
 .mk-funnel li::before { counter-increment: f; content: counter(f); position: absolute; left: 0; top: 12px; width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center;
-  font: 600 13px/1 var(--m-font); background: #f2f2f4; color: #48484d; }
+  font: 600 13px/1 var(--m-font); background: var(--mbm-fill-neutral); color: var(--mbm-text-tertiary); }
 .mk-funnel li.measured::before { background: var(--m-ok-bg, #e9f6ec); color: var(--ws-ok); }
 .mk-funnel .t { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; font: 600 15px/21px var(--m-font); }
 .mk-funnel .r { display: block; margin-top: 4px; font: 400 14px/20px var(--m-font); color: var(--ws-muted); overflow-wrap: anywhere; }
@@ -36,7 +36,7 @@
 .mk-form fieldset { border: 0; margin: 0; padding: 0; }
 .mk-form legend { font: 500 14px var(--m-font); margin-bottom: 6px; padding: 0; }
 .mk-chips { display: flex; flex-wrap: wrap; gap: 8px; }
-.mk-chips button[aria-pressed] { min-height: 40px; padding: 6px 12px; border-radius: 999px; border: 1px solid #d6d6da; background: #fff; color: var(--ws-ink); font: 500 14px var(--m-font); cursor: pointer; }
+.mk-chips button[aria-pressed] { min-height: 40px; padding: 6px 12px; border-radius: 999px; border: 1px solid var(--mbm-hairline); background: var(--mbm-chip-bg); color: var(--ws-ink); font: 500 14px var(--m-font); cursor: pointer; }
 .mk-chips button[aria-pressed='true'] { background: var(--ws-ink); color: #fff; border-color: var(--ws-ink); }
 .mk-chips button:focus-visible { outline: none; box-shadow: var(--m-focus, 0 0 0 2px #fff, 0 0 0 4px #0b0b0b); }
 .mk-day { padding: 12px 0; border-top: 1px solid var(--ws-line); }
@@ -46,7 +46,7 @@
 .mk-day ul { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 8px; }
 .mk-post { border: 1px solid var(--ws-line); border-radius: 10px; padding: 10px 12px; }
 .mk-post p { margin: 6px 0 0; font: 400 14px/20px var(--m-font); overflow-wrap: anywhere; white-space: pre-wrap; }
-.mk-quote { margin: 8px 0 0; padding: 10px 12px; border-left: 3px solid var(--ws-gold); background: #fbfaf6; font: 400 15px/21px var(--m-font); overflow-wrap: anywhere; white-space: pre-wrap; }
+.mk-quote { margin: 8px 0 0; padding: 10px 12px; border-left: 3px solid var(--ws-gold); background: var(--mbm-fill-neutral); font: 400 15px/21px var(--m-font); overflow-wrap: anywhere; white-space: pre-wrap; }
 .mk-preview { display: block; max-width: 100%; max-height: 260px; margin-top: 8px; border-radius: 8px; border: 1px solid var(--ws-line); object-fit: contain; }
 .mk-head { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between; }
 .mk-head h3 { margin: 0; font: 650 17px/23px var(--m-font); overflow-wrap: anywhere; }

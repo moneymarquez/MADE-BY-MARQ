@@ -19,12 +19,19 @@ import { stateCode } from './us-states';
 // anyone, approve a lead, change a score, or pull a fresh extract. New
 // leads wait for approval exactly as they do after a manual search.
 //
+// Optional, and separate: a search can also carry a minimum lead score.
+// A new lead at or above it, with a phone number and not on the
+// do-not-contact list, is approved in the name of the person who set it,
+// so it goes straight to the call queue. Each lead is looked at once, so
+// a person's later "back to pending" or rejection is never undone.
+//
 // It is off for every search until an owner or manager switches it on,
 // and runs are created in that person's name with their preferences. If
 // that person is no longer an active owner or manager, autopilot stops
 // and says so.
 
 export const AUTOPILOT_JOB = 'lie.autopilot';
+export const AUTO_APPROVE_JOB = 'lie.autopilot_approve';
 export type AutopilotAction = 'started' | 'already_ran' | 'enough' | 'running' | 'no_extract' | 'extract_used_up' | 'owner_inactive' | 'off';
 export interface AutopilotLast { at: string; day: string; action: AutopilotAction; waiting: number; run_id?: string; file?: string; detail?: string }
 
@@ -38,14 +45,14 @@ const WAITING_SQL = `(select count(*)::int from ops.lie_opportunities o where o.
 
 interface CampaignRow {
   id: string; organization_id: string; name: string; mode: string; state: string; industries: string[]; archived_at: Date | null;
-  autopilot_enabled: boolean; autopilot_batch: number; autopilot_floor: number; autopilot_by: string | null; autopilot_at: Date | null; autopilot_last: AutopilotLast | null; waiting: number;
+  autopilot_enabled: boolean; autopilot_batch: number; autopilot_floor: number; autopilot_by: string | null; autopilot_at: Date | null; autopilot_last: AutopilotLast | null; autopilot_approve_min: number | null; waiting: number;
 }
 
 /** Every saved search with its autopilot settings, for the Find leads card. */
 export async function autopilotView(ctx: Ctx) {
   const m = requireRole(ctx, 'owner', 'manager', 'staff');
   const rows = await many<CampaignRow>(ctx.db,
-    `select c.id, c.organization_id, c.name, c.mode, c.state, c.industries, c.archived_at, c.autopilot_enabled, c.autopilot_batch, c.autopilot_floor, c.autopilot_by, c.autopilot_at, c.autopilot_last,
+    `select c.id, c.organization_id, c.name, c.mode, c.state, c.industries, c.archived_at, c.autopilot_enabled, c.autopilot_batch, c.autopilot_floor, c.autopilot_by, c.autopilot_at, c.autopilot_last, c.autopilot_approve_min,
             ${WAITING_SQL} as waiting
        from ops.lie_campaigns c where c.organization_id=$1 and c.archived_at is null
       order by c.autopilot_enabled desc, c.created_at desc limit 50`, [m.organizationId]);
@@ -53,35 +60,42 @@ export async function autopilotView(ctx: Ctx) {
     canChange: m.role === 'owner' || m.role === 'manager',
     searches: rows.map((r) => ({
       id: r.id, name: r.name, mode: r.mode, state: r.state, industries: r.industries,
-      enabled: r.autopilot_enabled, batch: r.autopilot_batch, floor: r.autopilot_floor, since: r.autopilot_at, waiting: r.waiting, last: r.autopilot_last,
+      enabled: r.autopilot_enabled, batch: r.autopilot_batch, floor: r.autopilot_floor, approveMin: r.autopilot_approve_min, since: r.autopilot_at, waiting: r.waiting, last: r.autopilot_last,
     })),
   };
 }
 
-export interface AutopilotInput { enabled: boolean; batch?: number; floor?: number }
+/** `approveMin`: a lead score 1-100 turns automatic approval on; null turns it off; undefined leaves it. */
+export interface AutopilotInput { enabled: boolean; batch?: number; floor?: number; approveMin?: number | null }
 /** Owner or manager switches a search's autopilot on or off. Switching it
  *  on queues today's check right away. */
 export async function setAutopilot(ctx: Ctx, campaignId: string, i: AutopilotInput) {
   const m = requireRole(ctx, 'owner', 'manager');
   if (i.batch !== undefined && (!Number.isInteger(i.batch) || i.batch < 1 || i.batch > 300)) throw invalid('Leads per day is 1 to 300.');
   if (i.floor !== undefined && (!Number.isInteger(i.floor) || i.floor < 1 || i.floor > 500)) throw invalid('Refill below is 1 to 500.');
+  if (i.approveMin !== undefined && i.approveMin !== null && (!Number.isInteger(i.approveMin) || i.approveMin < 1 || i.approveMin > 100)) throw invalid('The approval score is 1 to 100.');
   return tx(ctx.db, async (c) => {
-    const cur = await one<{ id: string; autopilot_batch: number; autopilot_floor: number }>(c,
-      `select id, autopilot_batch, autopilot_floor from ops.lie_campaigns where organization_id=$1 and id=$2 and archived_at is null for update`, [m.organizationId, campaignId]);
+    const cur = await one<{ id: string; autopilot_batch: number; autopilot_floor: number; autopilot_approve_min: number | null }>(c,
+      `select id, autopilot_batch, autopilot_floor, autopilot_approve_min from ops.lie_campaigns where organization_id=$1 and id=$2 and archived_at is null for update`, [m.organizationId, campaignId]);
     if (!cur) throw notFound('campaign');
     const batch = i.batch ?? cur.autopilot_batch, floor = i.floor ?? cur.autopilot_floor;
+    const approveMin = i.approveMin === undefined ? cur.autopilot_approve_min : i.approveMin;
     await c.query(
-      `update ops.lie_campaigns set autopilot_enabled=$2, autopilot_batch=$3, autopilot_floor=$4,
+      `update ops.lie_campaigns set autopilot_enabled=$2, autopilot_batch=$3, autopilot_floor=$4, autopilot_approve_min=$6,
               autopilot_by=case when $2 then $5::uuid else autopilot_by end, autopilot_at=case when $2 then now() else autopilot_at end
-        where id=$1`, [campaignId, i.enabled, batch, floor, m.id]);
-    await audit(c, ctx, { action: 'lie.autopilot_set', subjectType: 'lie_campaign', subjectId: campaignId, outcome: 'succeeded', metadata: { enabled: i.enabled, batch, floor } });
+        where id=$1`, [campaignId, i.enabled, batch, floor, m.id, approveMin]);
+    // The approval rule applies to leads found from now on. Leads already
+    // waiting were found under the old rule and stay with a person.
+    if (approveMin !== cur.autopilot_approve_min)
+      await c.query(`update ops.lie_opportunities set auto_approve_checked_at=now() where organization_id=$1 and campaign_id=$2 and approval_status='pending_approval' and auto_approve_checked_at is null`, [m.organizationId, campaignId]);
+    await audit(c, ctx, { action: 'lie.autopilot_set', subjectType: 'lie_campaign', subjectId: campaignId, outcome: 'succeeded', metadata: { enabled: i.enabled, batch, floor, approveMin } });
     if (i.enabled) {
       const day = dayOf(ctx.now());
       // Its own key, so switching on again the same day checks again; the
       // run's per-day idempotency key still allows one run a day.
       await enqueue(c, { organizationId: m.organizationId, kind: AUTOPILOT_JOB, dedupeKey: `${dedupe(campaignId, day)}:set:${ctx.now().getTime()}`, payload: { campaignId, day }, correlationId: ctx.correlationId, maxAttempts: 3 });
     }
-    return { enabled: i.enabled, batch, floor };
+    return { enabled: i.enabled, batch, floor, approveMin };
   });
 }
 
@@ -93,7 +107,52 @@ export async function enqueueAutopilot(db: Db, now = new Date()) {
   for (const r of rows) {
     await enqueue(db, { organizationId: r.organization_id, kind: AUTOPILOT_JOB, dedupeKey: dedupe(r.id, day), payload: { campaignId: r.id, day }, correlationId: `autopilot:${r.id}:${day}`, maxAttempts: 3 });
   }
-  return { enqueued: rows.length };
+  // Automatic approval: a pass for each search that has new, unchecked
+  // leads waiting. One pass per search per ten minutes.
+  const pending = await many<{ id: string; organization_id: string }>(db,
+    `select c.id, c.organization_id from ops.lie_campaigns c where c.autopilot_enabled and c.autopilot_approve_min is not null and c.archived_at is null
+        and exists (select 1 from ops.lie_opportunities o where o.organization_id=c.organization_id and o.campaign_id=c.id and o.approval_status='pending_approval' and o.auto_approve_checked_at is null)`);
+  const bucket = Math.floor(now.getTime() / 600_000);
+  for (const r of pending) {
+    await enqueue(db, { organizationId: r.organization_id, kind: AUTO_APPROVE_JOB, dedupeKey: `${AUTO_APPROVE_JOB}:${r.id}:${bucket}`, payload: { campaignId: r.id }, correlationId: `autopilot-approve:${r.id}:${bucket}`, maxAttempts: 3 });
+  }
+  return { enqueued: rows.length, approvals: pending.length };
+}
+
+/** Looks once at each new lead of a search and approves the ones at or
+ *  above its minimum lead score that have a phone number and are not on
+ *  the do-not-contact list. Everything else stays with a person. */
+export async function autoApprove(ctx: Ctx, campaignId: string): Promise<{ checked: number; approved: number }> {
+  return tx(ctx.db, async (c) => {
+    const camp = await one<{ organization_id: string; autopilot_enabled: boolean; autopilot_approve_min: number | null; autopilot_by: string | null; archived_at: Date | null }>(c,
+      `select organization_id, autopilot_enabled, autopilot_approve_min, autopilot_by, archived_at from ops.lie_campaigns where id=$1 for update`, [campaignId]);
+    if (!camp || camp.archived_at || !camp.autopilot_enabled || camp.autopilot_approve_min == null || !camp.autopilot_by) return { checked: 0, approved: 0 };
+    const by = await one<{ id: string }>(c, `select id from ops.memberships where organization_id=$1 and id=$2 and status='active' and role in ('owner','manager')`, [camp.organization_id, camp.autopilot_by]);
+    if (!by) return { checked: 0, approved: 0 };
+    const min = camp.autopilot_approve_min;
+    const rows = await many<{ id: string; score: number | null; ok: boolean }>(c,
+      `select o.id, (o.qualification->'lead_score'->>'score')::int as score,
+              (o.status='qualified' and b.phone_e164 is not null and coalesce((o.qualification->'lead_score'->>'score')::int, 0) >= $3
+               and not exists (select 1 from ops.lie_suppressions s where s.organization_id=o.organization_id and s.lifted_at is null
+                     and (s.business_id=o.business_id or (s.phone_e164 is not null and s.phone_e164=b.phone_e164) or (s.website_domain is not null and s.website_domain=b.website_domain)))) as ok
+         from ops.lie_opportunities o join ops.lie_businesses b on b.id=o.business_id
+        where o.organization_id=$1 and o.campaign_id=$2 and o.approval_status='pending_approval' and o.auto_approve_checked_at is null
+        order by o.created_at limit 200 for update of o`, [camp.organization_id, campaignId, min]);
+    let approved = 0;
+    for (const r of rows) {
+      if (r.ok) {
+        await c.query(
+          `update ops.lie_opportunities set approval_status='approved', approval_auto=true, approval_by=$2, approval_at=$3, approval_reason=null, approval_note=$4,
+                  auto_approve_checked_at=$3, updated_at=now(), version=version+1 where id=$1`,
+          [r.id, by.id, ctx.now(), `Approved by autopilot: lead score ${r.score} (minimum ${min}).`]);
+        await audit(c, ctx, { organizationId: camp.organization_id, action: 'lie.lead_auto_approve', subjectType: 'lie_opportunity', subjectId: r.id, outcome: 'succeeded', metadata: { score: r.score, min, onBehalfOf: by.id } });
+        approved++;
+      } else {
+        await c.query(`update ops.lie_opportunities set auto_approve_checked_at=$2 where id=$1`, [r.id, ctx.now()]);
+      }
+    }
+    return { checked: rows.length, approved };
+  });
 }
 
 /** Extracts that hold records for this state: Google Maps first (the
@@ -114,7 +173,7 @@ export function extractsForState(state: string): Array<{ file: string; records: 
  *  is saved on the search so the Find leads card can show it. */
 export async function autopilotTick(ctx: Ctx, campaignId: string, day: string): Promise<AutopilotLast> {
   const camp = await one<CampaignRow>(ctx.db,
-    `select c.id, c.organization_id, c.name, c.mode, c.state, c.industries, c.archived_at, c.autopilot_enabled, c.autopilot_batch, c.autopilot_floor, c.autopilot_by, c.autopilot_at, c.autopilot_last,
+    `select c.id, c.organization_id, c.name, c.mode, c.state, c.industries, c.archived_at, c.autopilot_enabled, c.autopilot_batch, c.autopilot_floor, c.autopilot_by, c.autopilot_at, c.autopilot_last, c.autopilot_approve_min,
             ${WAITING_SQL} as waiting
        from ops.lie_campaigns c where c.id=$1`, [campaignId]);
   const at = ctx.now().toISOString();

@@ -46,7 +46,7 @@ dialog.lie-call[open] { display: flex; flex-direction: column; }
 .lie-scroll { flex: 1; min-height: 0; overflow: auto; padding: .6rem .75rem; overscroll-behavior: contain; }
 .lie-one { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: .5rem; padding: .5rem .75rem; }
 .lie-one > .lie-panel { flex: 1; }
-.lie-frame { width: 100%; height: 26rem; border: 1px solid var(--line); border-radius: 8px; background: #fff; }
+.lie-frame { width: 100%; height: 26rem; border: 1px solid var(--line); border-radius: 8px; background: var(--mbm-chip-bg); }
 .lie-preview { border: 1px dashed var(--line); border-radius: 8px; padding: .6rem; }
 .lie-finding { border: 1px solid var(--line); border-radius: 8px; padding: 0 .6rem .4rem; }
 .lie-finding[open] { border-color: var(--accent); }

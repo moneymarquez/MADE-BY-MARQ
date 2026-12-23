@@ -7,6 +7,7 @@ import './ui/ops.css';
 import { AccountSetup, ResetPassword, SignIn } from './signin';
 import { AuthBrand } from './ui/brand';
 import { NAV_INDEX, groupOf } from './ui/nav';
+import { BackButton } from './ui/back';
 import { Wordmark } from './ui/shell';
 import { Icon } from './ui/icons';
 import {
@@ -41,6 +42,9 @@ import { LeadSpeed } from './lead-speed';
 import { PortalAuthoring } from './portal-authoring';
 import { ClientUpdates } from './project-updates';
 import { CalendarPage } from './ui/calendar';
+// iOS 26 Liquid Glass (issue #105) last, so the theme wins ties with section styles.
+import './ui/tokens-ios26.css';
+import './ui/glass.css';
 
 // Internal operations app. Seven sections; the nav and every screen are
 // filtered by role here for clarity, and enforced again by the server on
@@ -189,6 +193,7 @@ function AppShell({ me, route, go, refresh }: { me: Me; route: string; go: (r: s
       {dashboard ? (role === 'staff' ? <StaffHome membershipId={me.membership!.id} /> : <DashboardLive firstName={firstNameOf(user)} ceo />) : (
         <div className="mbm-page">
           <header className="mbm-page-head">
+            <BackButton path={`/app${route}`} />
             {eyebrow ? <p className="eyebrow">{eyebrow}</p> : null}
             <h1 ref={heading} tabIndex={-1}>{title}</h1>
           </header>

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type TouchEvent } from 'react';
 import { ApiError, Field, View, get, label, navigate, post, useAction, useAsk, useResource } from '../lib';
 import { InterestDrawer, PitchPanel, fill } from '../lie-call';
 import { lieStore, SESSION_KEY } from '../lie';
@@ -7,6 +7,7 @@ import { ShowcaseSections } from './intel';
 import { Crumbs, GoalBar } from './ui';
 import { useDialing } from './perm';
 import { OwnerPanel, PHONE_STATUS } from './owner';
+import { HIcon } from '../ui/home-icons';
 
 // The calling workspace (master brief §5): one prospect at a time from a
 // call session (or one lead reopened from Follow-ups / the Lead Pool).
@@ -49,6 +50,10 @@ function Lead({ opp, session, sessionId, onAdvance, reloadSession }: { opp: stri
   const [prep, setPrep] = useState(false);
   const [copied, setCopied] = useState(false);
   const [dialedId, setDialedId] = useState<string | null>(null);
+  const [dockReq, setDockReq] = useState<DockRequest>({ kind: null, n: 0 });
+  const dock = (kind: DockKind) => setDockReq((x) => ({ kind, n: x.n + 1 }));
+  const profileAct = useAction();
+  const swipe = useRef<{ x: number; y: number } | null>(null);
   const top = useRef<HTMLDivElement>(null);
   useEffect(() => { top.current?.scrollIntoView?.({ block: 'start' }); }, []);
   if (r.state !== 'ready') return <div className="or"><View r={r} retry={reload} loading="Loading the prospect">{() => null}</View></div>;
@@ -64,16 +69,58 @@ function Lead({ opp, session, sessionId, onAdvance, reloadSession }: { opp: stri
   const dialedPhone = (d.owner_phones as any[] ?? []).find((p) => p.id === dialedId && p.callable) ?? null;
   const county = d.header.county ? `${d.header.county} County` : 'County unknown';
   const tabs: Array<[typeof tab, string]> = [['showcase', 'Showcase'], ['roadmap', 'Roadmap'], ['pitch', 'Pitch']];
+  const initials = String(d.header.company ?? '').split(/\s+/).filter((w: string) => /^[A-Za-z0-9]/.test(w)).slice(0, 2).map((w: string) => w[0]).join('').toUpperCase() || '?';
+  const hot = Number(d.score.value) >= 85;
+  const phoneLabel = ['Business phone', d.owner?.known ? `${d.owner.label} (owner)` : null].filter(Boolean).join(' · ');
+  const locked = Boolean(d.header.suppressed) || Boolean(d.lease && !d.lease.mine);
+  const canProfile = dial.role === 'owner' || dial.role === 'manager';
+  // Create client profile: an Onboarding profile from this lead (origin
+  // cold call). It never contacts anyone or starts a project, and a second
+  // tap on the same business opens the same profile (deduped by phone or site).
+  const createProfile = () => void profileAct.run(async () => {
+    const b = d.business ?? {};
+    const note = [`From a cold call (score ${d.score.value}, ${d.score.findings} findings).`, [d.header.town, d.header.state].filter(Boolean).join(', '),
+      b.industry ? `Industry: ${label(b.industry)}.` : null, b.website ? `Website: ${b.website}` : null].filter(Boolean).join(' ');
+    const x = await post<{ engagementId: string }>('/api/onboarding/profiles', {
+      businessName: String(d.header.company ?? '').slice(0, 200), contactName: d.owner?.known ? String(d.owner.label).slice(0, 200) : null, contactEmail: null,
+      contactPhone: d.header.phone ?? null, domain: b.website_domain ?? null, origin: 'cold_call', note,
+    });
+    navigate(`/app/onboarding/${x.engagementId}`);
+  });
+  // Swipe the lead header left to skip, right to go back (phones).
+  const onTouchStart = (e: TouchEvent) => { const t = e.touches[0]; swipe.current = t ? { x: t.clientX, y: t.clientY } : null; };
+  const onTouchEnd = (e: TouchEvent) => {
+    const s0 = swipe.current; swipe.current = null; const t = e.changedTouches[0];
+    if (!s0 || !t || !session) return;
+    const dx = t.clientX - s0.x; const dy = t.clientY - s0.y;
+    if (Math.abs(dx) < 80 || Math.abs(dy) > 50) return;
+    if (dx < 0 && pos < session.total - 1) move(pos + 1);
+    else if (dx > 0 && pos > 0) move(pos - 1);
+  };
   return (
     <div className="or or-call" ref={top}>
       <Crumbs items={[['Call queue', '/app/outreach/calls'], [session ? county : `${county} · single lead`, null]]} />
-      <header className="or-call-head">
+      <header className="or-call-head" onTouchStart={onTouchStart} onTouchEnd={onTouchEnd}>
         <div className="or-call-meta">
           <p className="or-muted">{session ? `Prospect ${pos + 1} of ${session.total}` : 'Reopened lead'} · {d.opportunity.campaign_name}</p>
           <GoalBar goal={goal.state === 'ready' ? goal.data : null} compact />
         </div>
-        <h2 className="or-company">{d.header.company}</h2>
-        <p className="or-facts">{[d.header.town, county, d.header.state].filter(Boolean).join(', ')} · {label(d.business.industry ?? 'industry unknown')} · score {d.score.value} <span className="or-muted small">({d.score.findings} findings)</span> · their time {d.header.local_time}</p>
+        <div className="mbm-lead-hero">
+          <span className="mbm-mono is-hero" aria-hidden="true">{initials}</span>
+          <h2 className="or-company">{d.header.company}</h2>
+          <p className="or-facts">{[d.header.town, county, d.header.state].filter(Boolean).join(', ')} · {label(d.business.industry ?? 'industry unknown')} · their time {d.header.local_time}</p>
+          <p className="mbm-chips">
+            <span className={`mbm-score${hot ? ' is-hot' : ''}`} title={`${d.score.findings} findings`}>Score {d.score.value}</span>
+            <span className="mbm-tag">{d.score.findings} {d.score.findings === 1 ? 'finding' : 'findings'}</span>
+            {d.owner?.known ? <span className="mbm-tag">Owner known</span> : null}
+          </p>
+        </div>
+        {d.header.phone ? (
+          <a className="mbm-phonebar mbm-glass mbm-pressable" href={`tel:${d.header.phone}`} onClick={() => setDialedId(null)} aria-label={`Call business, ${d.header.phone_display || d.header.phone}`}>
+            <span className="mbm-phonebar-t"><span className="mbm-phonebar-l">{phoneLabel}</span><span className="mbm-phonebar-n">{d.header.phone_display || d.header.phone}</span></span>
+            <span className="mbm-phonebar-btn" aria-hidden="true"><HIcon name="phone" size={24} stroke={2} /></span>
+          </a>
+        ) : null}
         <dl className="or-contact">
           <div><dt>Owner</dt><dd>{d.owner?.known ? <>{d.owner.label}{d.owner.sourceLabel || d.owner.confidence ? <span className="or-muted small"> · {[d.owner.sourceLabel, d.owner.confidence ? `${d.owner.confidence} confidence` : null].filter(Boolean).join(' · ')}</span> : null}</> : 'Owner unknown'}</dd></div>
           <div><dt>Business phone</dt><dd>{d.header.phone_display || 'None on file'}</dd></div>
@@ -83,12 +130,9 @@ function Lead({ opp, session, sessionId, onAdvance, reloadSession }: { opp: stri
         {d.header.suppressed ? <p className="note err" role="alert">Do not contact: {d.header.suppressed.reason}</p> : null}
         {d.lease && !d.lease.mine ? <p className="note warn" role="status">Another caller is working this business right now.</p> : null}
         <div className="or-call-actions">
-          {d.header.phone ? <a className="button or-black" href={`tel:${d.header.phone}`} onClick={() => setDialedId(null)}><OIcon name="phone" size={18} /> Call business</a> : null}
           {d.header.phone ? <button type="button" className="secondary" onClick={copy}><OIcon name="copy" size={18} /> {copied ? 'Copied' : 'Copy phone'}</button> : null}
-          {session ? <>
-            <button type="button" className="secondary" disabled={pos <= 0} onClick={() => move(pos - 1)}>Previous</button>
-            <button type="button" className="secondary" disabled={pos >= session.total - 1} onClick={() => move(pos + 1)}>Skip</button>
-          </> : null}
+          {session ? <button type="button" className="secondary" disabled={pos <= 0} onClick={() => move(pos - 1)}>Previous</button> : null}
+          {session ? <button type="button" className="secondary" disabled={pos >= session.total - 1} onClick={() => move(pos + 1)}><HIcon name="skip" size={18} stroke={1.9} /> Skip</button> : null}
         </div>
       </header>
 
@@ -104,13 +148,22 @@ function Lead({ opp, session, sessionId, onAdvance, reloadSession }: { opp: stri
           </div>
         </div>
         <aside className="or-call-side" aria-label="Call outcome">
-          <OutcomePanel d={d} sessionId={sessionId} pitchVersionId={chosen?.version_id ?? null} offer={offer} ownerPhone={dialedPhone}
+          <OutcomePanel d={d} sessionId={sessionId} pitchVersionId={chosen?.version_id ?? null} offer={offer} ownerPhone={dialedPhone} dockRequest={dockReq}
             onSaved={() => { reloadGoal(); onAdvance(); }} />
           <button type="button" className="secondary or-prep-btn" aria-expanded={prep} onClick={() => setPrep(!prep)}>{prep ? 'Hide meeting prep' : 'Intake and meeting prep'}</button>
           {!dial.can('send_proposals') ? <p className="or-muted small">Questionnaires and proposals: {dial.why('send_proposals')}</p> : null}
           <OwnerPanel d={d} onChanged={reload} dialed={dialedId} onDial={setDialedId} />
         </aside>
       </div>
+      {/* Floating action dock (DESIGN-IOS26 §3): one tap per call result. */}
+      <nav className="mbm-dock mbm-dock-5" aria-label="Call results">
+        <button type="button" className="mbm-dock-item mbm-pressable" disabled={locked || !dial.can('log_follow_ups')} onClick={() => dock('no_answer')}><HIcon name="phone" size={18} stroke={2} /><span>No answer</span></button>
+        <button type="button" className="mbm-dock-item mbm-pressable" disabled={locked || !dial.can('log_follow_ups')} onClick={() => dock('not_interested')}><HIcon name="skip" size={18} stroke={2} /><span>Not interested</span></button>
+        <button type="button" className="mbm-dock-item is-danger mbm-pressable" disabled={locked} onClick={() => dock('dnc')}><HIcon name="shield" size={18} stroke={2} /><span>Do not call</span></button>
+        <button type="button" className="mbm-dock-item mbm-pressable" disabled={locked || !dial.can('book_appointments')} onClick={() => dock('meeting')}><HIcon name="calendar" size={18} stroke={2} /><span>Book meeting</span></button>
+        <button type="button" className="mbm-dock-item is-primary mbm-pressable" disabled={profileAct.busy || !canProfile} title={canProfile ? undefined : 'Only an owner or manager creates a client profile.'} onClick={createProfile}><HIcon name="star" size={18} stroke={2} /><span>Client profile</span></button>
+      </nav>
+      {profileAct.node}
       {prep ? <div className="or-prep"><InterestDrawer opp={opp} sessionId={sessionId} onClose={() => { setPrep(false); reloadGoal(); reloadSession(); }} /></div> : null}
     </div>
   );
@@ -150,8 +203,10 @@ function Roadmap({ d, pitch }: { d: any; pitch: any }) {
 const CALLBACK_REASONS = ['Not available', 'Spoke to receptionist', 'Bad timing'];
 const SERVICES: Array<[string, string]> = [['revamp', 'Revamp'], ['basic_scale', 'Basic scale'], ['complete_full_scale', 'Complete full scale'], ['new_build', 'New build']];
 type Mode = null | 'not_interested' | 'callback' | 'interested' | 'meeting' | 'dnc';
+type DockKind = null | 'no_answer' | 'not_interested' | 'dnc' | 'meeting';
+type DockRequest = { kind: DockKind; n: number };
 
-function OutcomePanel({ d, sessionId, pitchVersionId, offer, ownerPhone, onSaved }: { d: any; sessionId: string | null; pitchVersionId: string | null; offer: { key: string | null; usd: number | null }; ownerPhone: any; onSaved: () => void }) {
+function OutcomePanel({ d, sessionId, pitchVersionId, offer, ownerPhone, onSaved, dockRequest = { kind: null, n: 0 } }: { d: any; sessionId: string | null; pitchVersionId: string | null; offer: { key: string | null; usd: number | null }; ownerPhone: any; onSaved: () => void; dockRequest?: DockRequest }) {
   const [phoneResult, setPhoneResult] = useState<string | null>(null);
   const [mode, setMode] = useState<Mode>(null);
   const a = useAction();
@@ -173,6 +228,24 @@ function OutcomePanel({ d, sessionId, pitchVersionId, offer, ownerPhone, onSaved
   const save = (body: Record<string, unknown>, ok: string) => void a.run(async () => { const x = await outcome(body); onSaved(); return x; }, ok);
   const loadSlots = () => void a.run(async () => { setSlots(await get(`/api/lie/opportunities/${d.opportunity.id}/slots`)); });
   useEffect(() => { if (mode === 'meeting' && !slots) loadSlots(); }, [mode]); // eslint-disable-line react-hooks/exhaustive-deps
+  // The dock's call results run here so they share the outcome rules
+  // (idempotency key, session, dialed number). No answer saves at once and
+  // the lead comes back for a retry; the others confirm first.
+  const panel = useRef<HTMLElement>(null);
+  useEffect(() => {
+    const k = dockRequest.kind;
+    if (!dockRequest.n || !k || blocked) return;
+    a.setMsg(null);
+    if (k === 'no_answer') { save({ outcome: 'no_answer' }, 'Saved: no answer. It comes back for a retry.'); return; }
+    if (k === 'meeting') { if (canBook) { setMode('meeting'); panel.current?.scrollIntoView?.({ block: 'start', behavior: 'smooth' }); } return; }
+    void (async () => {
+      if (k === 'not_interested') {
+        if (await ask({ title: 'Not interested', body: <p>Close {d.header.company} as not interested? It leaves the queue.</p>, confirmLabel: 'Close lead' })) save({ outcome: 'not_interested' }, 'Closed as not interested.');
+      } else if (k === 'dnc') {
+        if (await ask({ title: 'Do not contact', body: <p>This stops every future call, email and invitation to this business, across all searches and callers.</p>, confirmLabel: 'Record do not contact', danger: true })) save({ outcome: 'do_not_contact' }, 'Recorded. The business is suppressed everywhere.');
+      }
+    })();
+  }, [dockRequest.n]); // eslint-disable-line react-hooks/exhaustive-deps
   const book = () => void a.run(async () => {
     try {
       const x = await post(`/api/lie/opportunities/${d.opportunity.id}/meeting-booked`, {
@@ -189,7 +262,7 @@ function OutcomePanel({ d, sessionId, pitchVersionId, offer, ownerPhone, onSaved
   const pick = (m: Mode) => { setMode(mode === m ? null : m); a.setMsg(null); };
   const btn = (m: Mode, text: string, cls = 'secondary') => <button type="button" className={`${cls}${mode === m ? ' on' : ''}`} aria-pressed={mode === m} disabled={a.busy || blocked} onClick={() => pick(m)}>{text}</button>;
   return (
-    <section className="or-card or-outcome" aria-labelledby="oc-h">
+    <section ref={panel} className="or-card or-outcome" aria-labelledby="oc-h">
       <h3 id="oc-h">Call outcome</h3>
       {ownerPhone ? (
         <fieldset className="or-oc-number"><legend>Number you called: {ownerPhone.phone_display}</legend>
