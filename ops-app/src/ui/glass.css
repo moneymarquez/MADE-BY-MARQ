@@ -415,3 +415,19 @@ dialog, .mbm-drawer, .mbm-popover { background-color: color-mix(in srgb, var(--m
 .mbm-notes-status { font-size: 13px; color: var(--ok-fg, light-dark(#1f7a45, #30D158)); }
 .mbm-notes-status.is-error { color: light-dark(#b3261e, #FF6961); }
 .mbm-notes textarea { width: 100%; min-height: 84px; resize: vertical; font: 400 15px/1.4 var(--mbm-font); color: var(--mbm-text); background: transparent; border: 1px solid var(--mbm-hairline); border-radius: 14px; padding: 10px 12px; }
+
+/* Section menu (desktop rail and the ☰ drawer): one clean list that matches
+   the tabs: same row height, text colour, icon size and active pill; groups
+   split by a hairline; sub-items indented under the label, no dots. */
+.mbm .mbm-navgroup { margin: 0; }
+.mbm .mbm-navgroup + .mbm-navgroup { margin-top: 8px; padding-top: 8px; border-top: 0.5px solid var(--mbm-hairline); }
+.mbm .mbm-navgroup h2 { margin: 4px 14px 4px; font: 600 11px/16px var(--mbm-font); letter-spacing: .06em; text-transform: uppercase; color: var(--mbm-text-tertiary); }
+.mbm .mbm-navlist { display: grid; gap: 2px; margin: 0; }
+.mbm .mbm-navlist li { margin: 0; }
+.mbm .mbm-navlist :is(a, button) { min-height: 44px; padding: 0 14px; gap: 12px; border-radius: var(--mbm-radius-pill); font: 600 15px/1.2 var(--mbm-font); color: var(--mbm-tab-fg); }
+.mbm .mbm-navlist svg { width: 20px; height: 20px; flex: none; color: inherit; }
+.mbm .mbm-navlist :is(a, button):hover { background: var(--mbm-fill-neutral); box-shadow: none; color: var(--mbm-text); }
+.mbm .mbm-navlist a[aria-current='page'] { background: var(--mbm-tab-active-bg); box-shadow: var(--mbm-tab-active-shadow); color: var(--mbm-tab-active-fg); }
+.mbm .mbm-navlist.nested { margin: 0 0 2px 32px; gap: 0; }
+.mbm .mbm-navlist.nested a { min-height: 38px; font: 500 14px/1.2 var(--mbm-font); }
+.mbm .mbm-navlist .dot { display: none; }
