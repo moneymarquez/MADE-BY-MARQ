@@ -1,4 +1,4 @@
-import { useContext, useEffect, useState, type FormEvent, type ReactNode } from 'react';
+import { cloneElement, useContext, useEffect, useId, useState, type FormEvent, type ReactElement, type ReactNode } from 'react';
 import { Field, get, navigate, post, useAction } from './lib';
 import { AuthBrand } from './ui/brand';
 
@@ -11,17 +11,73 @@ import { AuthBrand } from './ui/brand';
 
 type Enroll = { pending: string; factorId: string; uri: string; qrSvg: string | null };
 
-function AuthPage({ title, eyebrow = 'Made by Marq', children }: { title: string; eyebrow?: string; children: ReactNode }) {
+// #89: the ops sign-in pages use the Partner Login mockup
+// (docs/design/mockups/partner-login-mobile.html): wordmark, large title,
+// grey subtitle, one white field group (label left, input right), a dark
+// Continue button and blue text links. The client portal passes no brand
+// and keeps its own look (DESIGN.md 4.5). Inputs keep their autocomplete,
+// names and form submit, so password managers and iOS autofill still work.
+const useIos = () => useContext(AuthBrand) != null;
+// The iOS classes come from ui/ios.css, which only the ops app loads (via
+// ops.css); this file is shared with the portal, so it doesn't import it.
+const FieldGroup = ({ children }: { children: ReactNode }) => <div className="ios-fields">{children}</div>;
+const FieldRow = ({ label, htmlFor, children }: { label: string; htmlFor: string; children: ReactNode }) => <div className="ios-field"><label htmlFor={htmlFor}>{label}</label>{children}</div>;
+const KvRow = ({ k, v }: { k: string; v: ReactNode }) => <li className="ios-row"><span className="ios-tx"><span className="ios-tx-a">{k}</span></span><span className="ios-val">{v}</span></li>;
+
+function AuthPage({ title, sub, eyebrow = 'Made by Marq', foot, children }: { title: string; sub?: ReactNode; eyebrow?: string; foot?: ReactNode; children: ReactNode }) {
   const brand = useContext(AuthBrand);
+  if (brand) {
+    return (
+      <div className="ios ios-auth">
+        <main id="main" className="ios-auth-col">
+          <div className="ios-auth-brand">{brand}</div>
+          <h1 className="ios-auth-title">{title}</h1>
+          {sub ? <p className="ios-auth-sub">{sub}</p> : null}
+          {children}
+          {foot ? <p className="ios-auth-foot">{foot}</p> : null}
+        </main>
+      </div>
+    );
+  }
   return (
     <div className="auth">
       <main id="main" className="auth-card">
-        {brand ?? <p className="brand">{eyebrow}</p>}
+        <p className="brand">{eyebrow}</p>
         <h1>{title}</h1>
+        {sub ? <p>{sub}</p> : null}
         {children}
+        {foot ? <p className="auth-foot">{foot}</p> : null}
       </main>
     </div>
   );
+}
+
+/** Fields: one grouped list on ops (hints as a footnote under it), plain stacked fields on the portal. */
+function Fields({ children, hint }: { children: ReactNode; hint?: ReactNode }) {
+  if (!useIos()) return <>{children}</>;
+  return <><FieldGroup>{children}</FieldGroup>{hint ? <p className="ios-auth-hint">{hint}</p> : null}</>;
+}
+/** One field. On ops the row shows a short label (`short`) and the input keeps the full name as its accessible name. */
+function In({ label, short, hint, placeholder, children }: { label: string; short?: string; hint?: string; placeholder?: string; children: ReactElement<Record<string, unknown>> }) {
+  const id = useId();
+  if (!useIos()) return <Field label={label} hint={hint}>{children}</Field>;
+  const shown = short ?? label;
+  return <FieldRow label={shown} htmlFor={id}>{cloneElement(children, { id, placeholder, ...(shown !== label ? { 'aria-label': label } : {}) })}</FieldRow>;
+}
+function Go({ busy, children, onClick, type = 'submit' }: { busy?: boolean; children: ReactNode; onClick?: () => void; type?: 'submit' | 'button' }) {
+  return <button type={type} className={useIos() ? 'ios-go' : undefined} disabled={busy} onClick={onClick}>{children}</button>;
+}
+function TextLink({ onClick, children }: { onClick: () => void; children: ReactNode }) {
+  return <button type="button" className={useIos() ? 'ios-auth-link' : 'link'} onClick={onClick}>{children}</button>;
+}
+function GoLink({ href, children }: { href: string; children: ReactNode }) {
+  return <a className={useIos() ? 'ios-go' : 'button'} href={href}>{children}</a>;
+}
+function Form({ onSubmit, children }: { onSubmit: (e: FormEvent) => void; children: ReactNode }) {
+  return <form onSubmit={onSubmit} className={useIos() ? 'ios-auth-form' : 'stack'}>{children}</form>;
+}
+function Box({ children }: { children: ReactNode }) {
+  return <div className={useIos() ? 'ios-auth-box' : 'stack'}>{children}</div>;
 }
 
 /** The sign-in mode ('fixture' or the IdP's), or 'loading' until the server
@@ -35,7 +91,8 @@ function useAuthMode(): string | null | 'loading' {
 }
 
 function FixtureNote({ mode }: { mode: string | null | 'loading' }) {
-  return mode === 'fixture' ? <p className="note warn">Fixture sign-in: local test accounts only.</p> : null;
+  const ios = useIos();
+  return mode === 'fixture' ? <p className={`note warn${ios ? ' ios-auth-note' : ''}`}>Fixture sign-in: local test accounts only.</p> : null;
 }
 
 /** The setup key, the part of the otpauth URI an authenticator app asks for. */
@@ -52,22 +109,25 @@ function CodeStep({ enroll, factorId, pending, onDone, onRestart }: { enroll?: E
     });
   };
   const key = enroll ? setupKey(enroll.uri) : null;
+  const ios = useIos();
   return (
-    <form onSubmit={submit} className="stack">
+    <Form onSubmit={submit}>
       {enroll ? (
-        <>
+        <div className={ios ? 'ios-auth-text' : 'stack'}>
           <p>Set up two-step sign-in. In your authenticator app, add an account {enroll.qrSvg?.startsWith('data:image/svg+xml') ? 'by scanning this code or ' : ''}with the setup key below, then enter the 6-digit code it shows.</p>
           {enroll.qrSvg?.startsWith('data:image/svg+xml') ? <img className="qr" src={enroll.qrSvg} alt="Authenticator QR code" /> : null}
           {key ? <p className="mono small break">Setup key: {key}</p> : <p className="mono small break">{enroll.uri}</p>}
-        </>
-      ) : <p>Enter the 6-digit code from your authenticator app.</p>}
-      <Field label="Authenticator code">
-        <input inputMode="numeric" autoComplete="one-time-code" pattern="\d{6}" maxLength={6} required value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, ''))} />
-      </Field>
-      <button type="submit" disabled={a.busy}>{a.busy ? 'Verifying…' : 'Verify and sign in'}</button>
-      <button type="button" className="link" onClick={onRestart}>Start over</button>
-      {a.node}
-    </form>
+        </div>
+      ) : <p className={ios ? 'ios-auth-text' : undefined}>Enter the 6-digit code from your authenticator app.</p>}
+      <Fields>
+        <In label="Authenticator code" short="Code" placeholder={ios ? '6 digits' : undefined}>
+          <input inputMode="numeric" autoComplete="one-time-code" pattern="\d{6}" maxLength={6} required value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, ''))} />
+        </In>
+      </Fields>
+      <Go busy={a.busy}>{a.busy ? 'Verifying…' : 'Verify and sign in'}</Go>
+      <TextLink onClick={onRestart}>Start over</TextLink>
+      {ios && a.node ? <div className="ios-auth-msg">{a.node}</div> : a.node}
+    </Form>
   );
 }
 
@@ -99,35 +159,46 @@ export function SignIn({ onDone, title = 'Partner Login', identifierLabel = 'Use
   };
   const restart = () => { setStep({ k: 'password' }); setSent(null); a.setMsg(null); };
 
-  if (authMode === 'loading') return <AuthPage title={title}><p role="status">Loading…</p></AuthPage>;
+  const ios = useIos();
+  if (authMode === 'loading') return <AuthPage title={title}><p role="status" className={ios ? 'ios-auth-text' : undefined}>Loading…</p></AuthPage>;
+  const recover = step.k === 'recover';
   return (
-    <AuthPage title={step.k === 'recover' ? 'Reset your password' : title}>
+    <AuthPage title={recover ? 'Reset your password' : title} sub={ios && step.k === 'password' ? 'Sign in to Made by Marq ops' : undefined} foot="Access is by invitation only.">
       <FixtureNote mode={authMode} />
       {step.k === 'password' ? (
-        <form onSubmit={submitPassword} className="stack">
-          <Field label={identifierLabel}><input name="username" autoComplete="username" autoCapitalize="none" spellCheck={false} required value={identifier} onChange={(e) => setIdentifier(e.target.value)} /></Field>
-          <Field label="Password"><input type="password" autoComplete="current-password" required value={password} onChange={(e) => setPassword(e.target.value)} /></Field>
-          <button type="submit" disabled={a.busy}>{a.busy ? 'Checking…' : 'Continue'}</button>
-          <button type="button" className="link" onClick={() => { setStep({ k: 'recover' }); a.setMsg(null); }}>Forgot your password?</button>
-        </form>
-      ) : step.k === 'recover' ? (
+        <Form onSubmit={submitPassword}>
+          <Fields>
+            <In label={identifierLabel} short={ios ? 'Username' : undefined} placeholder={ios ? identifierLabel : undefined}>
+              <input name="username" autoComplete="username" autoCapitalize="none" spellCheck={false} required value={identifier} onChange={(e) => setIdentifier(e.target.value)} />
+            </In>
+            <In label="Password" placeholder={ios ? 'Required' : undefined}>
+              <input type="password" autoComplete="current-password" required value={password} onChange={(e) => setPassword(e.target.value)} />
+            </In>
+          </Fields>
+          <Go busy={a.busy}>{a.busy ? 'Checking…' : 'Continue'}</Go>
+          <TextLink onClick={() => { setStep({ k: 'recover' }); a.setMsg(null); }}>{ios ? 'Forgot password?' : 'Forgot your password?'}</TextLink>
+        </Form>
+      ) : recover ? (
         sent ? (
-          <div className="stack"><p className="note ok" role="status">{sent}</p><button type="button" className="link" onClick={restart}>Back to sign in</button></div>
+          <Box><p className={`note ok${ios ? ' ios-auth-note' : ''}`} role="status">{sent}</p><TextLink onClick={restart}>Back to sign in</TextLink></Box>
         ) : (
-          <form onSubmit={submitRecover} className="stack">
-            <p>Enter your {identifierLabel.toLowerCase()}. If the account exists, we email a reset link to the address on file.</p>
-            <Field label={identifierLabel}><input name="username" autoComplete="username" autoCapitalize="none" spellCheck={false} required value={identifier} onChange={(e) => setIdentifier(e.target.value)} /></Field>
-            <button type="submit" disabled={a.busy}>{a.busy ? 'Sending…' : 'Send reset link'}</button>
-            <button type="button" className="link" onClick={restart}>Back to sign in</button>
-          </form>
+          <Form onSubmit={submitRecover}>
+            <p className={ios ? 'ios-auth-text' : undefined}>Enter your {identifierLabel.toLowerCase()}. If the account exists, we email a reset link to the address on file.</p>
+            <Fields>
+              <In label={identifierLabel} short={ios ? 'Username' : undefined} placeholder={ios ? identifierLabel : undefined}>
+                <input name="username" autoComplete="username" autoCapitalize="none" spellCheck={false} required value={identifier} onChange={(e) => setIdentifier(e.target.value)} />
+              </In>
+            </Fields>
+            <Go busy={a.busy}>{a.busy ? 'Sending…' : 'Send reset link'}</Go>
+            <TextLink onClick={restart}>Back to sign in</TextLink>
+          </Form>
         )
       ) : step.k === 'verify' ? (
         <CodeStep factorId={step.factorId} pending={step.pending} onDone={onDone} onRestart={restart} />
       ) : (
         <CodeStep enroll={step.e} factorId={step.e.factorId} pending={step.e.pending} onDone={onDone} onRestart={restart} />
       )}
-      {step.k === 'password' || step.k === 'recover' ? a.node : null}
-      <p className="auth-foot">Access is by invitation only.</p>
+      {step.k === 'password' || recover ? (ios && a.node ? <div className="ios-auth-msg">{a.node}</div> : a.node) : null}
     </AuthPage>
   );
 }
@@ -145,17 +216,18 @@ export function AccountSetup({ token, onDone }: { token: string; onDone: () => v
   const [step, setStep] = useState<{ k: 'password' } | { k: 'confirm_email' } | { k: 'enroll'; e: Enroll }>({ k: 'password' });
   const a = useAction();
   const authMode = useAuthMode();
+  const ios = useIos();
   useEffect(() => {
     post<{ email: string; username: string | null; role: string }>('/api/auth/invitation', { token }).then(setInv, (e: Error) => setInv({ error: e.message }));
   }, [token]);
 
   if (mode === 'signin') return <SignIn onDone={onDone} title="Sign in to accept your invitation" />;
-  if (inv === 'loading' || authMode === 'loading') return <AuthPage title="Set up your account"><p role="status">Checking your link…</p></AuthPage>;
+  if (inv === 'loading' || authMode === 'loading') return <AuthPage title="Set up your account"><p role="status" className={ios ? 'ios-auth-text' : undefined}>Checking your link…</p></AuthPage>;
   if ('error' in inv) {
     return (
       <AuthPage title="Set up your account">
-        <p className="note err" role="alert">{inv.error}</p>
-        <button type="button" className="link" onClick={() => setMode('signin')}>I already have an account: sign in</button>
+        <p className={`note err${ios ? ' ios-auth-note' : ''}`} role="alert">{inv.error}</p>
+        <TextLink onClick={() => setMode('signin')}>I already have an account: sign in</TextLink>
       </AuthPage>
     );
   }
@@ -176,35 +248,48 @@ export function AccountSetup({ token, onDone }: { token: string; onDone: () => v
     });
   };
 
+  const access = inv.role === 'owner' ? 'Owner' : inv.role;
   return (
     <AuthPage title="Set up your account">
       <FixtureNote mode={authMode} />
-      <ul className="kv small">
-        {inv.username ? <li><span className="muted">Username</span><strong className="mono">{inv.username}</strong></li> : null}
-        <li><span className="muted">Email on file</span><span>{inv.email}</span></li>
-        <li><span className="muted">Access</span><span>{inv.role === 'owner' ? 'Owner' : inv.role}</span></li>
-      </ul>
+      {ios ? (
+        <div className="ios-auth-kv">
+          <ul className="ios-list" aria-label="Invitation">
+            {inv.username ? <KvRow k="Username" v={<span className="mono">{inv.username}</span>} /> : null}
+            <KvRow k="Email on file" v={inv.email} />
+            <KvRow k="Access" v={access} />
+          </ul>
+        </div>
+      ) : (
+        <ul className="kv small">
+          {inv.username ? <li><span className="muted">Username</span><strong className="mono">{inv.username}</strong></li> : null}
+          <li><span className="muted">Email on file</span><span>{inv.email}</span></li>
+          <li><span className="muted">Access</span><span>{access}</span></li>
+        </ul>
+      )}
       {step.k === 'password' ? (
-        <form onSubmit={submit} className="stack">
-          <p>Confirm your email, then choose a password only you know. The password is sent once to the sign-in service and never shown or stored by this app. This link creates one account only.</p>
+        <Form onSubmit={submit}>
+          <p className={ios ? 'ios-auth-text' : undefined}>Confirm your email, then choose a password only you know. The password is sent once to the sign-in service and never shown or stored by this app. This link creates one account only.</p>
           {/* Hidden username field so password managers save the pair. */}
           <input type="text" name="username" autoComplete="username" value={inv.username ?? ''} readOnly hidden />
-          <Field label="Email address" hint="The address this invitation was sent to."><input type="email" autoComplete="email" autoCapitalize="none" spellCheck={false} required value={email} onChange={(e) => setEmail(e.target.value)} /></Field>
-          <Field label="New password" hint="At least 12 characters. A passphrase works well."><input type="password" autoComplete="new-password" minLength={12} required value={password} onChange={(e) => setPassword(e.target.value)} /></Field>
-          <Field label="Confirm new password"><input type="password" autoComplete="new-password" minLength={12} required value={confirm} onChange={(e) => setConfirm(e.target.value)} /></Field>
-          <button type="submit" disabled={a.busy}>{a.busy ? 'Creating…' : 'Create account'}</button>
-          <button type="button" className="link" onClick={() => setMode('signin')}>I already have an account: sign in</button>
-        </form>
+          <Fields hint="Use the address this invitation was sent to. Passwords need at least 12 characters; a passphrase works well.">
+            <In label="Email address" short="Email" hint="The address this invitation was sent to." placeholder={ios ? 'Invitation email' : undefined}><input type="email" autoComplete="email" autoCapitalize="none" spellCheck={false} required value={email} onChange={(e) => setEmail(e.target.value)} /></In>
+            <In label="New password" short="Password" hint="At least 12 characters. A passphrase works well." placeholder={ios ? 'At least 12 characters' : undefined}><input type="password" autoComplete="new-password" minLength={12} required value={password} onChange={(e) => setPassword(e.target.value)} /></In>
+            <In label="Confirm new password" short="Confirm" placeholder={ios ? 'Required' : undefined}><input type="password" autoComplete="new-password" minLength={12} required value={confirm} onChange={(e) => setConfirm(e.target.value)} /></In>
+          </Fields>
+          <Go busy={a.busy}>{a.busy ? 'Creating…' : 'Create account'}</Go>
+          <TextLink onClick={() => setMode('signin')}>I already have an account: sign in</TextLink>
+        </Form>
       ) : step.k === 'confirm_email' ? (
-        <div className="stack">
-          <p className="note ok" role="status">Account created. Confirm the email we just sent to {inv.email}, then come back to this same link and sign in.</p>
-          <button type="button" onClick={() => setMode('signin')}>Sign in</button>
-        </div>
+        <Box>
+          <p className={`note ok${ios ? ' ios-auth-note' : ''}`} role="status">Account created. Confirm the email we just sent to {inv.email}, then come back to this same link and sign in.</p>
+          <Go type="button" onClick={() => setMode('signin')}>Sign in</Go>
+        </Box>
       ) : (
         <CodeStep enroll={step.e} factorId={step.e.factorId} pending={step.e.pending} onRestart={() => setMode('signin')}
           onDone={async () => { await post('/api/team/claim', { token }); navigate('/app/overview', true); onDone(); }} />
       )}
-      {step.k === 'password' ? a.node : null}
+      {step.k === 'password' ? (ios && a.node ? <div className="ios-auth-msg">{a.node}</div> : a.node) : null}
     </AuthPage>
   );
 }
@@ -222,20 +307,21 @@ export function ResetPassword() {
   const [code, setCode] = useState('');
   const [done, setDone] = useState(false);
   const a = useAction();
+  const ios = useIos();
 
   if (!recovery.token) {
     return (
       <AuthPage title="Reset your password">
-        <p className="note err" role="alert">{recovery.error ?? 'This reset link is not valid or has already been used.'} Request a new one from the sign-in page.</p>
-        <a className="button" href="/login">Go to sign in</a>
+        <p className={`note err${ios ? ' ios-auth-note' : ''}`} role="alert">{recovery.error ?? 'This reset link is not valid or has already been used.'} Request a new one from the sign-in page.</p>
+        <GoLink href="/login">Go to sign in</GoLink>
       </AuthPage>
     );
   }
   if (done) {
     return (
       <AuthPage title="Password updated">
-        <p className="note ok" role="status">Your password was changed and every existing session was signed out.</p>
-        <a className="button" href="/login">Sign in</a>
+        <p className={`note ok${ios ? ' ios-auth-note' : ''}`} role="status">Your password was changed and every existing session was signed out.</p>
+        <GoLink href="/login">Sign in</GoLink>
       </AuthPage>
     );
   }
@@ -252,15 +338,17 @@ export function ResetPassword() {
   };
   return (
     <AuthPage title="Choose a new password">
-      <form onSubmit={submit} className="stack">
-        <Field label="New password" hint="At least 12 characters."><input type="password" autoComplete="new-password" minLength={12} required value={password} onChange={(e) => setPassword(e.target.value)} /></Field>
-        <Field label="Confirm new password"><input type="password" autoComplete="new-password" minLength={12} required value={confirm} onChange={(e) => setConfirm(e.target.value)} /></Field>
-        <Field label="Authenticator code" hint="Required if two-step sign-in is set up on this account.">
-          <input inputMode="numeric" autoComplete="one-time-code" pattern="\d{6}" maxLength={6} value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, ''))} />
-        </Field>
-        <button type="submit" disabled={a.busy}>{a.busy ? 'Saving…' : 'Save new password'}</button>
-      </form>
-      {a.node}
+      <Form onSubmit={submit}>
+        <Fields hint="Passwords need at least 12 characters. The authenticator code is required if two-step sign-in is set up on this account.">
+          <In label="New password" short="Password" hint="At least 12 characters." placeholder={ios ? 'At least 12 characters' : undefined}><input type="password" autoComplete="new-password" minLength={12} required value={password} onChange={(e) => setPassword(e.target.value)} /></In>
+          <In label="Confirm new password" short="Confirm" placeholder={ios ? 'Required' : undefined}><input type="password" autoComplete="new-password" minLength={12} required value={confirm} onChange={(e) => setConfirm(e.target.value)} /></In>
+          <In label="Authenticator code" short="Code" hint="Required if two-step sign-in is set up on this account." placeholder={ios ? 'If set up' : undefined}>
+            <input inputMode="numeric" autoComplete="one-time-code" pattern="\d{6}" maxLength={6} value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, ''))} />
+          </In>
+        </Fields>
+        <Go busy={a.busy}>{a.busy ? 'Saving…' : 'Save new password'}</Go>
+      </Form>
+      {ios && a.node ? <div className="ios-auth-msg">{a.node}</div> : a.node}
     </AuthPage>
   );
 }
