@@ -1,0 +1,531 @@
+/* ==========================================================================
+   Made by Marq ops (ops.madebymarquez.com) — iOS 26 Liquid Glass tokens
+   Approved by Cristopher, Dec 20, 2026:
+     Light Mode = Direction A (iOS 26 Liquid Glass, Light)
+     Dark Mode  = Direction B (iOS 26 Liquid Glass, Obsidian Dark)
+     Theme follows iOS automatically, with an Auto / Light / Dark override.
+   Every value below is taken from the approved mockups in this folder
+   (direction-a-liquid-glass.png, direction-b-obsidian-dark.png).
+   Values marked "(added)" were not in the mockups and are standard iOS system
+   colors, provided so states the mockups didn't show still match.
+   ========================================================================== */
+
+/* ---------- Theme-independent tokens ---------- */
+:root {
+  /* Type */
+  --mbm-font: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "Inter", system-ui, sans-serif;
+  --mbm-numeric: tabular-nums;                 /* font-variant-numeric on everything with numbers */
+
+  --mbm-hero-title-size: 36px;    --mbm-hero-title-weight: 760; --mbm-hero-title-tracking: -1.2px; --mbm-hero-title-lh: 1.05; /* Home "Made by Marq" */
+  --mbm-large-title-size: 32px;   --mbm-large-title-weight: 760; --mbm-large-title-tracking: -1px;  --mbm-large-title-lh: 1.1;  /* "Call Queue" */
+  --mbm-lead-name-size: 30px;     --mbm-lead-name-weight: 760;   --mbm-lead-name-tracking: -0.9px;                             /* Lead Card hero name */
+  --mbm-phone-number-size: 24px;  --mbm-phone-number-weight: 740; --mbm-phone-number-tracking: -0.4px;
+  --mbm-metric-size: 19px;        --mbm-metric-weight: 750;     --mbm-metric-tracking: -0.5px;                                /* 18 / 50, $1,500 */
+  --mbm-cta-size: 18px;           --mbm-cta-weight: 700;        --mbm-cta-tracking: -0.3px;
+  --mbm-approve-size: 17.5px;     --mbm-approve-weight: 720;
+  --mbm-nav-size: 17px;           --mbm-brand-size: 17px;       --mbm-brand-weight: 700;
+  --mbm-row-title-size: 17px;     --mbm-row-title-weight: 700;  --mbm-row-title-tracking: -0.35px;
+  --mbm-card-title-size: 16px;    --mbm-card-title-weight: 650;
+  --mbm-body-size: 14.5px;        --mbm-body-lh: 1.42;          /* pitch text */
+  --mbm-email-body-size: 14px;    --mbm-email-body-lh: 1.45;
+  --mbm-sub-size: 13.5px;         --mbm-caption-size: 12.5px;   --mbm-label-size: 12px;
+  --mbm-tab-label-size: 10.5px;   --mbm-tab-label-weight: 600;
+  --mbm-eyebrow-size: 13px;       --mbm-eyebrow-weight: 650;    --mbm-eyebrow-tracking: 0.2px; /* uppercase */
+
+  /* Radii */
+  --mbm-radius-card: 28px;
+  --mbm-radius-card-md: 26px;     /* batch card, lead rows, phone bar, pitch */
+  --mbm-radius-card-sm: 24px;     /* next-up row, notes */
+  --mbm-radius-pill: 999px;       /* all pills/buttons: radius = half the height */
+  --mbm-radius-icon-tile: 15px;   /* 46px icon tiles */
+  --mbm-radius-mono: 14px;        /* 44px initials tiles */
+  --mbm-radius-hero-icon: 22px;   /* 68px Lead Card initials tile */
+  --mbm-radius-app-icon: 12px;    /* 40px M logo */
+
+  /* Sizes & spacing */
+  --mbm-gutter: 16px;             /* cards, pills, CTA, dock, approve button inset from screen edge */
+  --mbm-text-gutter: 20px;        /* top nav row, hero */
+  --mbm-title-gutter: 22px;       /* large titles, section rows */
+  --mbm-card-gap: 10px;           /* between stacked lead cards */
+  --mbm-tap-min: 44px;            /* minimum touch target */
+  --mbm-nav-pill-size: 44px;
+  --mbm-cta-height: 62px;
+  --mbm-approve-height: 60px;
+  --mbm-status-pill-height: 46px;
+  --mbm-filter-height: 36px;
+  --mbm-call-pill-height: 34px;
+  --mbm-call-button-size: 52px;   /* round tap-to-call button on Lead Card */
+  --mbm-tabbar-height: 66px;
+  --mbm-tabbar-inset-x: 22px;
+  --mbm-tabbar-item-height: 56px;
+  --mbm-dock-height: 72px;
+  --mbm-dock-item-height: 58px;
+  --mbm-ring-size: 62px;
+  --mbm-ring-stroke: 7px;
+
+  /* Safe areas (iPhone notch / Dynamic Island / home indicator) */
+  --mbm-safe-top: env(safe-area-inset-top, 0px);
+  --mbm-safe-bottom: env(safe-area-inset-bottom, 0px);
+  --mbm-safe-left: env(safe-area-inset-left, 0px);
+  --mbm-safe-right: env(safe-area-inset-right, 0px);
+  /* Floating bars sit 24px above the physical bottom in the mockup (home indicator included).
+     On devices with a home indicator, keep at least 12px above the safe-area line. */
+  --mbm-float-bottom: max(24px, calc(var(--mbm-safe-bottom) + 12px));
+  /* Bottom padding scrollable content needs so the last item clears the floating bar */
+  --mbm-content-bottom-tabbar: calc(var(--mbm-float-bottom) + var(--mbm-tabbar-height) + 14px);
+  --mbm-content-bottom-dock: calc(var(--mbm-float-bottom) + var(--mbm-dock-height) + 14px);
+
+  /* Motion */
+  --mbm-press-scale: 0.97;
+  --mbm-transition: 180ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+/* ---------- LIGHT — Direction A (default) ---------- */
+:root,
+:root[data-theme="light"] {
+  color-scheme: light;
+
+  /* Canvas: ambient mesh over pearl/alabaster base */
+  --mbm-canvas-base: #F3F4F6;
+  --mbm-canvas:
+    radial-gradient(120% 70% at 8% 0%, #DCEBFF 0%, rgba(220,235,255,0) 55%),
+    radial-gradient(90% 60% at 100% 18%, #FFEBD9 0%, rgba(255,235,217,0) 55%),
+    radial-gradient(100% 60% at 0% 75%, #E3F6EC 0%, rgba(227,246,236,0) 60%),
+    radial-gradient(90% 60% at 100% 100%, #E8E2FF 0%, rgba(232,226,255,0) 60%),
+    linear-gradient(180deg, #F6F4EF 0%, #F1F3F8 100%);
+  --mbm-theme-color: #E6EEF9;      /* <meta name="theme-color"> — top of the light canvas */
+
+  /* Text */
+  --mbm-text: #0B0C10;
+  --mbm-text-strong: #1C1D22;
+  --mbm-text-secondary: rgba(60,60,67,0.62);
+  --mbm-text-tertiary: rgba(60,60,67,0.70);
+  --mbm-text-faint: rgba(60,60,67,0.38);
+
+  /* Glass card */
+  --mbm-glass-bg: linear-gradient(160deg, rgba(255,255,255,0.78), rgba(255,255,255,0.58));
+  --mbm-glass-blur: blur(28px) saturate(180%);
+  --mbm-glass-border: 1px solid rgba(255,255,255,0.75);
+  --mbm-glass-border-top: rgba(255,255,255,0.75);
+  --mbm-glass-shadow: inset 0 1px 0 rgba(255,255,255,0.95), inset 0 -0.5px 0 rgba(255,255,255,0.35),
+                      0 10px 30px -12px rgba(40,50,80,0.22), 0 1px 2px rgba(40,50,80,0.06);
+
+  /* Top glass nav pills (back, search, filter, overflow, avatar) */
+  --mbm-navpill-bg: linear-gradient(160deg, rgba(255,255,255,0.80), rgba(255,255,255,0.55));
+  --mbm-navpill-blur: blur(24px) saturate(180%);
+  --mbm-navpill-border: 1px solid rgba(255,255,255,0.80);
+  --mbm-navpill-shadow: inset 0 1px 0 #fff, 0 6px 18px -8px rgba(40,50,80,0.25);
+
+  /* Floating tab bar + action dock */
+  --mbm-bar-bg: linear-gradient(160deg, rgba(255,255,255,0.74), rgba(255,255,255,0.52));
+  --mbm-bar-blur: blur(30px) saturate(190%);
+  --mbm-bar-border: 1px solid rgba(255,255,255,0.80);
+  --mbm-bar-shadow: inset 0 1px 0 #fff, 0 16px 36px -12px rgba(30,40,70,0.32), 0 2px 6px rgba(30,40,70,0.08);
+  --mbm-tab-fg: rgba(60,60,67,0.72);
+  --mbm-tab-active-fg: #007AFF;
+  --mbm-tab-active-bg: linear-gradient(180deg, rgba(255,255,255,0.98), rgba(255,255,255,0.78));
+  --mbm-tab-active-shadow: inset 0 1px 0 #fff, 0 4px 12px -4px rgba(0,80,200,0.25), 0 0 0 0.5px rgba(0,0,0,0.04);
+
+  /* Primary CTA (Start Calling Queue, Approve & Queue Batch, Book Mockup) */
+  --mbm-primary: #007AFF;
+  --mbm-primary-bg: linear-gradient(180deg, #2E8BFF 0%, #007AFF 100%);
+  --mbm-primary-fg: #FFFFFF;
+  --mbm-primary-shadow: inset 0 1px 0 rgba(255,255,255,0.45), inset 0 -1px 0 rgba(0,0,0,0.08),
+                        0 14px 30px -10px rgba(0,122,255,0.55), 0 0 0 1px rgba(0,100,220,0.25);
+  --mbm-primary-tint-bg: rgba(0,122,255,0.12);
+  --mbm-primary-tint-fg: #007AFF;
+  --mbm-primary-icon-bg: linear-gradient(180deg, rgba(0,122,255,0.16), rgba(0,122,255,0.10));
+  --mbm-link: #007AFF;
+
+  /* Call (emerald) */
+  --mbm-call-bg: linear-gradient(180deg, #3DDC6A, #28C352);
+  --mbm-call-fg: #FFFFFF;
+  --mbm-call-shadow: inset 0 1px 0 rgba(255,255,255,0.45), 0 6px 14px -6px rgba(40,195,82,0.70);
+  --mbm-success: #1F9D4B;          /* "Saved", "+12 new" */
+  --mbm-live: #30D158;             /* live / autopilot dot */
+  --mbm-live-halo: rgba(48,209,88,0.22);
+
+  /* Score / priority (amber) */
+  --mbm-score-bg: rgba(120,120,128,0.12);
+  --mbm-score-fg: #1C1D22;
+  --mbm-score-hot-bg: linear-gradient(180deg, #FFF1DC, #FFE3BE);
+  --mbm-score-hot-fg: #B8610A;
+  --mbm-score-hot-ring: none;
+  --mbm-ring-amber: #FF9500;
+  --mbm-tag-bg: rgba(120,120,128,0.11);
+  --mbm-tag-fg: rgba(40,40,46,0.85);
+  --mbm-tag-amber-bg: rgba(255,149,0,0.14);
+  --mbm-tag-amber-fg: #B8610A;
+  --mbm-highlight-bg: rgba(255,196,110,0.26);   /* personalized first line in email preview */
+
+  /* Chips, filters, neutral fills */
+  --mbm-fill-neutral: rgba(120,120,128,0.12);
+  --mbm-filter-bg: rgba(255,255,255,0.62);
+  --mbm-filter-border: 1px solid rgba(255,255,255,0.80);
+  --mbm-filter-fg: #1C1D22;
+  --mbm-filter-shadow: inset 0 1px 0 #fff, 0 3px 10px -6px rgba(40,50,80,0.25);
+  --mbm-filter-on-bg: #0B0C10;
+  --mbm-filter-on-fg: #FFFFFF;
+  --mbm-chip-bg: rgba(255,255,255,0.65);
+  --mbm-chip-border: 1px solid rgba(255,255,255,0.85);
+  --mbm-chip-fg: #1C1D22;
+  --mbm-mono-bg: linear-gradient(160deg, #FFFFFF, #EEF1F6);
+  --mbm-mono-fg: #1C1D22;
+  --mbm-mono-ring: inset 0 0 0 1px rgba(60,60,67,0.08);
+  --mbm-hero-icon-bg: linear-gradient(160deg, #FFFFFF, rgba(255,255,255,0.70));
+  --mbm-hero-icon-fg: #0B0C10;
+  --mbm-hero-icon-shadow: inset 0 1px 0 #fff, 0 10px 24px -10px rgba(40,50,80,0.35), 0 0 0 1px rgba(255,255,255,0.80);
+  --mbm-hairline: rgba(60,60,67,0.12);
+  --mbm-ring-track: rgba(60,60,67,0.10);
+  --mbm-ring-green: #30B956;
+  --mbm-ring-blue: #007AFF;
+  --mbm-logo-shadow: 0 4px 12px -4px rgba(0,0,0,0.35);
+
+  /* Dock secondary actions */
+  --mbm-dock-skip-bg: rgba(120,120,128,0.12);
+  --mbm-dock-skip-fg: rgba(60,60,67,0.85);
+  --mbm-badge-on-primary: rgba(255,255,255,0.24);
+
+  /* (added) standard iOS system colors for states not shown in the mockups */
+  --mbm-danger: #FF3B30;
+  --mbm-danger-tint-bg: rgba(255,59,48,0.12);
+  --mbm-muted: rgba(60,60,67,0.30);
+
+  /* Component-specific extras (exact mockup values) */
+  --mbm-why-tag-bg: rgba(255,255,255,0.66);
+  --mbm-why-tag-amber-bg: rgba(255,149,0,0.16);
+  --mbm-why-tag-amber-border: rgba(255,200,130,0.60);
+  --mbm-dock-book-shadow: inset 0 1px 0 rgba(255,255,255,0.40), 0 8px 18px -8px rgba(0,122,255,0.60);
+
+  --mbm-navpill-border-top: rgba(255,255,255,0.80);
+  --mbm-bar-border-top: rgba(255,255,255,0.80);
+  --mbm-dock-bg: linear-gradient(160deg, rgba(255,255,255,0.78), rgba(255,255,255,0.56));
+  --mbm-dock-link-ring: none;
+  --mbm-dock-book-bg: linear-gradient(180deg, #2E8BFF, #007AFF);
+  --mbm-icon-accent: #007AFF;
+  --mbm-icon-accent-ring: none;
+  --mbm-email-body-fg: #1C1D22;
+}
+
+/* ---------- DARK — Direction B, automatic via iOS setting ---------- */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+
+    --mbm-canvas-base: #06070A;
+    --mbm-canvas:
+      radial-gradient(110% 60% at 15% -5%, rgba(58,78,190,0.42) 0%, rgba(58,78,190,0) 60%),
+      radial-gradient(90% 55% at 105% 30%, rgba(80,50,170,0.30) 0%, rgba(80,50,170,0) 60%),
+      radial-gradient(100% 60% at -10% 95%, rgba(20,90,150,0.30) 0%, rgba(20,90,150,0) 60%),
+      radial-gradient(80% 50% at 100% 100%, rgba(48,209,88,0.10) 0%, rgba(48,209,88,0) 60%),
+      #06070A;
+    --mbm-theme-color: #06070A;
+
+    --mbm-text: #F5F6FA;
+    --mbm-text-strong: #F5F6FA;
+    --mbm-text-secondary: rgba(235,235,245,0.58);
+    --mbm-text-tertiary: rgba(235,235,245,0.62);
+    --mbm-text-faint: rgba(235,235,245,0.38);
+
+    --mbm-glass-bg: linear-gradient(160deg, rgba(44,47,58,0.70), rgba(24,26,33,0.62));
+    --mbm-glass-blur: blur(28px) saturate(180%);
+    --mbm-glass-border: 1px solid rgba(255,255,255,0.10);
+    --mbm-glass-border-top: rgba(255,255,255,0.22);
+    --mbm-glass-shadow: inset 0 1px 0 rgba(255,255,255,0.14), 0 18px 40px -18px rgba(0,0,0,0.80);
+
+    --mbm-navpill-bg: linear-gradient(160deg, rgba(60,63,76,0.62), rgba(28,30,38,0.55));
+    --mbm-navpill-blur: blur(24px) saturate(180%);
+    --mbm-navpill-border: 1px solid rgba(255,255,255,0.12);
+    --mbm-navpill-shadow: inset 0 1px 0 rgba(255,255,255,0.14), 0 8px 20px -10px rgba(0,0,0,0.80);
+
+    --mbm-bar-bg: linear-gradient(160deg, rgba(52,55,68,0.66), rgba(20,22,28,0.62));
+    --mbm-bar-blur: blur(30px) saturate(190%);
+    --mbm-bar-border: 1px solid rgba(255,255,255,0.12);
+    --mbm-bar-shadow: inset 0 1px 0 rgba(255,255,255,0.16), 0 18px 40px -12px rgba(0,0,0,0.85);
+    --mbm-tab-fg: rgba(235,235,245,0.62);
+    --mbm-tab-active-fg: #FFFFFF;
+    --mbm-tab-active-bg: linear-gradient(180deg, rgba(255,255,255,0.22), rgba(255,255,255,0.10));
+    --mbm-tab-active-shadow: inset 0 1px 0 rgba(255,255,255,0.35), 0 0 18px -4px rgba(120,150,255,0.45), 0 0 0 0.5px rgba(255,255,255,0.12);
+
+    --mbm-primary: #3D7BFF;
+    --mbm-primary-bg: linear-gradient(180deg, #3D8BFF 0%, #2F6BFF 55%, #4B5BFF 100%);
+    --mbm-primary-fg: #FFFFFF;
+    --mbm-primary-shadow: inset 0 1px 0 rgba(255,255,255,0.40), 0 0 0 1px rgba(120,150,255,0.35),
+                          0 16px 36px -10px rgba(60,100,255,0.75), 0 0 40px -6px rgba(70,110,255,0.45);
+    --mbm-primary-tint-bg: rgba(100,140,255,0.18);
+    --mbm-primary-tint-fg: #9DB8FF;
+    --mbm-primary-icon-bg: linear-gradient(180deg, rgba(90,130,255,0.28), rgba(90,130,255,0.14));
+    --mbm-link: #7FA6FF;
+
+    --mbm-call-bg: linear-gradient(180deg, #3BE06A, #27C554);
+    --mbm-call-fg: #04140A;
+    --mbm-call-shadow: inset 0 1px 0 rgba(255,255,255,0.50), 0 6px 18px -6px rgba(48,209,88,0.75);
+    --mbm-success: #30D158;
+    --mbm-live: #30D158;
+    --mbm-live-halo: rgba(48,209,88,0.20);
+
+    --mbm-score-bg: rgba(255,255,255,0.10);
+    --mbm-score-fg: #F5F6FA;
+    --mbm-score-hot-bg: linear-gradient(180deg, rgba(255,179,64,0.30), rgba(255,159,10,0.20));
+    --mbm-score-hot-fg: #FFC56B;
+    --mbm-score-hot-ring: inset 0 0 0 1px rgba(255,179,64,0.25);
+    --mbm-ring-amber: #FFB340;
+    --mbm-tag-bg: rgba(255,255,255,0.09);
+    --mbm-tag-fg: rgba(235,235,245,0.85);
+    --mbm-tag-amber-bg: rgba(255,179,64,0.16);
+    --mbm-tag-amber-fg: #FFC56B;
+    --mbm-highlight-bg: rgba(255,179,64,0.16);
+
+    --mbm-fill-neutral: rgba(255,255,255,0.09);
+    --mbm-filter-bg: rgba(40,43,54,0.60);
+    --mbm-filter-border: 1px solid rgba(255,255,255,0.12);
+    --mbm-filter-fg: #F5F6FA;
+    --mbm-filter-shadow: none;
+    --mbm-filter-on-bg: #F5F6FA;
+    --mbm-filter-on-fg: #0A0B0F;
+    --mbm-chip-bg: rgba(255,255,255,0.08);
+    --mbm-chip-border: 1px solid rgba(255,255,255,0.12);
+    --mbm-chip-fg: #F5F6FA;
+    --mbm-mono-bg: linear-gradient(160deg, rgba(255,255,255,0.14), rgba(255,255,255,0.06));
+    --mbm-mono-fg: #F5F6FA;
+    --mbm-mono-ring: inset 0 0 0 1px rgba(255,255,255,0.10);
+    --mbm-hero-icon-bg: linear-gradient(160deg, rgba(255,255,255,0.16), rgba(255,255,255,0.05));
+    --mbm-hero-icon-fg: #FFFFFF;
+    --mbm-hero-icon-shadow: inset 0 1px 0 rgba(255,255,255,0.25), 0 0 0 1px rgba(255,255,255,0.12), 0 14px 30px -12px rgba(0,0,0,0.90);
+    --mbm-hairline: rgba(255,255,255,0.10);
+    --mbm-ring-track: rgba(255,255,255,0.10);
+    --mbm-ring-green: #30D158;
+    --mbm-ring-blue: #4C8DFF;
+    --mbm-logo-shadow: 0 0 0 1px rgba(255,255,255,0.12), 0 4px 14px -4px rgba(0,0,0,0.80);
+
+    --mbm-dock-skip-bg: rgba(255,255,255,0.09);
+    --mbm-dock-skip-fg: rgba(235,235,245,0.85);
+    --mbm-badge-on-primary: rgba(255,255,255,0.22);
+
+    --mbm-danger: #FF453A;
+    --mbm-danger-tint-bg: rgba(255,69,58,0.16);
+    --mbm-muted: rgba(235,235,245,0.30);
+
+  /* Component-specific extras (exact mockup values) */
+  --mbm-navpill-border-top: rgba(255,255,255,0.24);
+  --mbm-bar-border-top: rgba(255,255,255,0.26);
+  --mbm-dock-bg: linear-gradient(160deg, rgba(52,55,68,0.70), rgba(20,22,28,0.66));
+  --mbm-dock-link-ring: inset 0 0 0 1px rgba(130,160,255,0.18);
+  --mbm-dock-book-bg: linear-gradient(180deg, #3D8BFF, #3A62FF);
+  --mbm-dock-book-shadow: inset 0 1px 0 rgba(255,255,255,0.40), 0 8px 20px -8px rgba(60,100,255,0.80);
+  --mbm-icon-accent: #8FB0FF;          /* batch mail icon, email "Next" */
+  --mbm-icon-accent-ring: inset 0 0 0 1px rgba(140,170,255,0.20);
+  --mbm-email-body-fg: rgba(245,246,250,0.92);
+  --mbm-why-tag-bg: rgba(255,255,255,0.08);
+  --mbm-why-tag-amber-bg: rgba(255,179,64,0.16);
+  --mbm-why-tag-amber-border: rgba(255,179,64,0.25);
+
+  }
+}
+
+/* ---------- DARK — Direction B, manual override ---------- */
+:root[data-theme="dark"] {
+  color-scheme: dark;
+
+  --mbm-canvas-base: #06070A;
+  --mbm-canvas:
+    radial-gradient(110% 60% at 15% -5%, rgba(58,78,190,0.42) 0%, rgba(58,78,190,0) 60%),
+    radial-gradient(90% 55% at 105% 30%, rgba(80,50,170,0.30) 0%, rgba(80,50,170,0) 60%),
+    radial-gradient(100% 60% at -10% 95%, rgba(20,90,150,0.30) 0%, rgba(20,90,150,0) 60%),
+    radial-gradient(80% 50% at 100% 100%, rgba(48,209,88,0.10) 0%, rgba(48,209,88,0) 60%),
+    #06070A;
+  --mbm-theme-color: #06070A;
+
+  --mbm-text: #F5F6FA;
+  --mbm-text-strong: #F5F6FA;
+  --mbm-text-secondary: rgba(235,235,245,0.58);
+  --mbm-text-tertiary: rgba(235,235,245,0.62);
+  --mbm-text-faint: rgba(235,235,245,0.38);
+
+  --mbm-glass-bg: linear-gradient(160deg, rgba(44,47,58,0.70), rgba(24,26,33,0.62));
+  --mbm-glass-blur: blur(28px) saturate(180%);
+  --mbm-glass-border: 1px solid rgba(255,255,255,0.10);
+  --mbm-glass-border-top: rgba(255,255,255,0.22);
+  --mbm-glass-shadow: inset 0 1px 0 rgba(255,255,255,0.14), 0 18px 40px -18px rgba(0,0,0,0.80);
+
+  --mbm-navpill-bg: linear-gradient(160deg, rgba(60,63,76,0.62), rgba(28,30,38,0.55));
+  --mbm-navpill-blur: blur(24px) saturate(180%);
+  --mbm-navpill-border: 1px solid rgba(255,255,255,0.12);
+  --mbm-navpill-shadow: inset 0 1px 0 rgba(255,255,255,0.14), 0 8px 20px -10px rgba(0,0,0,0.80);
+
+  --mbm-bar-bg: linear-gradient(160deg, rgba(52,55,68,0.66), rgba(20,22,28,0.62));
+  --mbm-bar-blur: blur(30px) saturate(190%);
+  --mbm-bar-border: 1px solid rgba(255,255,255,0.12);
+  --mbm-bar-shadow: inset 0 1px 0 rgba(255,255,255,0.16), 0 18px 40px -12px rgba(0,0,0,0.85);
+  --mbm-tab-fg: rgba(235,235,245,0.62);
+  --mbm-tab-active-fg: #FFFFFF;
+  --mbm-tab-active-bg: linear-gradient(180deg, rgba(255,255,255,0.22), rgba(255,255,255,0.10));
+  --mbm-tab-active-shadow: inset 0 1px 0 rgba(255,255,255,0.35), 0 0 18px -4px rgba(120,150,255,0.45), 0 0 0 0.5px rgba(255,255,255,0.12);
+
+  --mbm-primary: #3D7BFF;
+  --mbm-primary-bg: linear-gradient(180deg, #3D8BFF 0%, #2F6BFF 55%, #4B5BFF 100%);
+  --mbm-primary-fg: #FFFFFF;
+  --mbm-primary-shadow: inset 0 1px 0 rgba(255,255,255,0.40), 0 0 0 1px rgba(120,150,255,0.35),
+                        0 16px 36px -10px rgba(60,100,255,0.75), 0 0 40px -6px rgba(70,110,255,0.45);
+  --mbm-primary-tint-bg: rgba(100,140,255,0.18);
+  --mbm-primary-tint-fg: #9DB8FF;
+  --mbm-primary-icon-bg: linear-gradient(180deg, rgba(90,130,255,0.28), rgba(90,130,255,0.14));
+  --mbm-link: #7FA6FF;
+
+  --mbm-call-bg: linear-gradient(180deg, #3BE06A, #27C554);
+  --mbm-call-fg: #04140A;
+  --mbm-call-shadow: inset 0 1px 0 rgba(255,255,255,0.50), 0 6px 18px -6px rgba(48,209,88,0.75);
+  --mbm-success: #30D158;
+  --mbm-live: #30D158;
+  --mbm-live-halo: rgba(48,209,88,0.20);
+
+  --mbm-score-bg: rgba(255,255,255,0.10);
+  --mbm-score-fg: #F5F6FA;
+  --mbm-score-hot-bg: linear-gradient(180deg, rgba(255,179,64,0.30), rgba(255,159,10,0.20));
+  --mbm-score-hot-fg: #FFC56B;
+  --mbm-score-hot-ring: inset 0 0 0 1px rgba(255,179,64,0.25);
+  --mbm-ring-amber: #FFB340;
+  --mbm-tag-bg: rgba(255,255,255,0.09);
+  --mbm-tag-fg: rgba(235,235,245,0.85);
+  --mbm-tag-amber-bg: rgba(255,179,64,0.16);
+  --mbm-tag-amber-fg: #FFC56B;
+  --mbm-highlight-bg: rgba(255,179,64,0.16);
+
+  --mbm-fill-neutral: rgba(255,255,255,0.09);
+  --mbm-filter-bg: rgba(40,43,54,0.60);
+  --mbm-filter-border: 1px solid rgba(255,255,255,0.12);
+  --mbm-filter-fg: #F5F6FA;
+  --mbm-filter-shadow: none;
+  --mbm-filter-on-bg: #F5F6FA;
+  --mbm-filter-on-fg: #0A0B0F;
+  --mbm-chip-bg: rgba(255,255,255,0.08);
+  --mbm-chip-border: 1px solid rgba(255,255,255,0.12);
+  --mbm-chip-fg: #F5F6FA;
+  --mbm-mono-bg: linear-gradient(160deg, rgba(255,255,255,0.14), rgba(255,255,255,0.06));
+  --mbm-mono-fg: #F5F6FA;
+  --mbm-mono-ring: inset 0 0 0 1px rgba(255,255,255,0.10);
+  --mbm-hero-icon-bg: linear-gradient(160deg, rgba(255,255,255,0.16), rgba(255,255,255,0.05));
+  --mbm-hero-icon-fg: #FFFFFF;
+  --mbm-hero-icon-shadow: inset 0 1px 0 rgba(255,255,255,0.25), 0 0 0 1px rgba(255,255,255,0.12), 0 14px 30px -12px rgba(0,0,0,0.90);
+  --mbm-hairline: rgba(255,255,255,0.10);
+  --mbm-ring-track: rgba(255,255,255,0.10);
+  --mbm-ring-green: #30D158;
+  --mbm-ring-blue: #4C8DFF;
+  --mbm-logo-shadow: 0 0 0 1px rgba(255,255,255,0.12), 0 4px 14px -4px rgba(0,0,0,0.80);
+
+  --mbm-dock-skip-bg: rgba(255,255,255,0.09);
+  --mbm-dock-skip-fg: rgba(235,235,245,0.85);
+  --mbm-badge-on-primary: rgba(255,255,255,0.22);
+
+  --mbm-danger: #FF453A;
+  --mbm-danger-tint-bg: rgba(255,69,58,0.16);
+  --mbm-muted: rgba(235,235,245,0.30);
+
+  /* Component-specific extras (exact mockup values) */
+  --mbm-navpill-border-top: rgba(255,255,255,0.24);
+  --mbm-bar-border-top: rgba(255,255,255,0.26);
+  --mbm-dock-bg: linear-gradient(160deg, rgba(52,55,68,0.70), rgba(20,22,28,0.66));
+  --mbm-dock-link-ring: inset 0 0 0 1px rgba(130,160,255,0.18);
+  --mbm-dock-book-bg: linear-gradient(180deg, #3D8BFF, #3A62FF);
+  --mbm-dock-book-shadow: inset 0 1px 0 rgba(255,255,255,0.40), 0 8px 20px -8px rgba(60,100,255,0.80);
+  --mbm-icon-accent: #8FB0FF;          /* batch mail icon, email "Next" */
+  --mbm-icon-accent-ring: inset 0 0 0 1px rgba(140,170,255,0.20);
+  --mbm-email-body-fg: rgba(245,246,250,0.92);
+  --mbm-why-tag-bg: rgba(255,255,255,0.08);
+  --mbm-why-tag-amber-bg: rgba(255,179,64,0.16);
+  --mbm-why-tag-amber-border: rgba(255,179,64,0.25);
+
+}
+
+/* ---------- Base application ---------- */
+html, body {
+  font-family: var(--mbm-font);
+  font-variant-numeric: var(--mbm-numeric);
+  -webkit-font-smoothing: antialiased;
+  color: var(--mbm-text);
+  background-color: var(--mbm-canvas-base);
+}
+body {
+  background: var(--mbm-canvas);
+  background-attachment: fixed;   /* mesh stays put while content scrolls */
+  min-height: 100dvh;
+}
+
+.mbm-glass {
+  background: var(--mbm-glass-bg);
+  -webkit-backdrop-filter: var(--mbm-glass-blur);
+  backdrop-filter: var(--mbm-glass-blur);
+  border: var(--mbm-glass-border);
+  border-top-color: var(--mbm-glass-border-top);
+  box-shadow: var(--mbm-glass-shadow);
+  border-radius: var(--mbm-radius-card);
+}
+
+.mbm-nav-pill {
+  height: var(--mbm-nav-pill-size);
+  min-width: var(--mbm-nav-pill-size);
+  border-radius: var(--mbm-radius-pill);
+  background: var(--mbm-navpill-bg);
+  -webkit-backdrop-filter: var(--mbm-navpill-blur);
+  backdrop-filter: var(--mbm-navpill-blur);
+  border: var(--mbm-navpill-border);
+  box-shadow: var(--mbm-navpill-shadow);
+  color: var(--mbm-text);
+}
+
+.mbm-tabbar,
+.mbm-dock {
+  position: fixed;
+  left: calc(var(--mbm-tabbar-inset-x) + var(--mbm-safe-left));
+  right: calc(var(--mbm-tabbar-inset-x) + var(--mbm-safe-right));
+  bottom: var(--mbm-float-bottom);
+  background: var(--mbm-bar-bg);
+  -webkit-backdrop-filter: var(--mbm-bar-blur);
+  backdrop-filter: var(--mbm-bar-blur);
+  border: var(--mbm-bar-border);
+  box-shadow: var(--mbm-bar-shadow);
+  z-index: 30;
+}
+.mbm-tabbar { height: var(--mbm-tabbar-height); border-radius: calc(var(--mbm-tabbar-height) / 2); padding: 5px; display: flex; }
+.mbm-dock   { left: calc(var(--mbm-gutter) + var(--mbm-safe-left)); right: calc(var(--mbm-gutter) + var(--mbm-safe-right));
+              height: var(--mbm-dock-height); border-radius: calc(var(--mbm-dock-height) / 2); padding: 7px; display: flex; gap: 8px; }
+.mbm-tab { flex: 1; height: var(--mbm-tabbar-item-height); border-radius: var(--mbm-radius-pill); color: var(--mbm-tab-fg);
+           display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px;
+           font-size: var(--mbm-tab-label-size); font-weight: var(--mbm-tab-label-weight); transition: background var(--mbm-transition), color var(--mbm-transition); }
+.mbm-tab[aria-current="page"], .mbm-tab.is-active { color: var(--mbm-tab-active-fg); background: var(--mbm-tab-active-bg); box-shadow: var(--mbm-tab-active-shadow); }
+
+.mbm-cta, .mbm-approve {
+  border-radius: var(--mbm-radius-pill);
+  background: var(--mbm-primary-bg);
+  color: var(--mbm-primary-fg);
+  box-shadow: var(--mbm-primary-shadow);
+  font-weight: 700;
+}
+.mbm-cta { height: var(--mbm-cta-height); font-size: var(--mbm-cta-size); }
+.mbm-approve { height: var(--mbm-approve-height); font-size: var(--mbm-approve-size); }
+
+.mbm-call { background: var(--mbm-call-bg); color: var(--mbm-call-fg); box-shadow: var(--mbm-call-shadow); border-radius: var(--mbm-radius-pill); }
+.mbm-score { min-width: 40px; height: 30px; padding: 0 9px; border-radius: 15px; background: var(--mbm-score-bg); color: var(--mbm-score-fg); font-size: 15px; font-weight: 750; display: inline-flex; align-items: center; justify-content: center; }
+.mbm-score.is-hot { background: var(--mbm-score-hot-bg); color: var(--mbm-score-hot-fg); box-shadow: var(--mbm-score-hot-ring); } /* hot = score 85+ */
+.mbm-tag { height: 26px; padding: 0 9px; border-radius: 13px; background: var(--mbm-tag-bg); color: var(--mbm-tag-fg); font-size: 12px; font-weight: 620; display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
+.mbm-tag.is-amber { background: var(--mbm-tag-amber-bg); color: var(--mbm-tag-amber-fg); }
+.mbm-filter { height: var(--mbm-filter-height); padding: 0 14px; border-radius: 18px; background: var(--mbm-filter-bg); border: var(--mbm-filter-border); color: var(--mbm-filter-fg); box-shadow: var(--mbm-filter-shadow); font-size: 14px; font-weight: 600; }
+.mbm-filter[aria-pressed="true"], .mbm-filter.is-active { background: var(--mbm-filter-on-bg); color: var(--mbm-filter-on-fg); border-color: var(--mbm-filter-on-bg); }
+
+button, a, [role="button"] { -webkit-tap-highlight-color: transparent; }
+.mbm-pressable:active { transform: scale(var(--mbm-press-scale)); transition: transform var(--mbm-transition); }
+
+/* Fallback when backdrop-filter is unavailable */
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .mbm-glass { background: rgba(255,255,255,0.92); }
+  :root[data-theme="dark"] .mbm-glass { background: rgba(28,30,38,0.96); }
+}
+@media (prefers-color-scheme: dark) {
+  @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+    :root:not([data-theme="light"]) .mbm-glass { background: rgba(28,30,38,0.96); }
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * { transition-duration: 0.01ms !important; animation-duration: 0.01ms !important; }
+}

@@ -4,7 +4,8 @@ import type { ReactElement } from 'react';
 
 export type HomeIconName =
   | 'menu' | 'bot' | 'user' | 'users' | 'userPlus' | 'phone' | 'trend' | 'document' | 'layers' | 'calendar' | 'chevron'
-  | 'sparkle' | 'headset' | 'gear' | 'bars' | 'checkCircle' | 'alert' | 'close' | 'check' | 'home';
+  | 'sparkle' | 'headset' | 'gear' | 'bars' | 'checkCircle' | 'alert' | 'close' | 'check' | 'home'
+  | 'mail' | 'leads' | 'search' | 'sliders' | 'skip' | 'star' | 'arrowRight' | 'back' | 'more' | 'shield' | 'down' | 'inbox';
 
 const P: Record<HomeIconName, ReactElement> = {
   menu: <><path d="M3.5 6.5h17M3.5 12h17M3.5 17.5h17" /></>,
@@ -27,6 +28,18 @@ const P: Record<HomeIconName, ReactElement> = {
   close: <><path d="M6 6l12 12M18 6L6 18" /></>,
   check: <><path d="M5 12.5l4.5 4.5L19 7.5" /></>,
   home: <><path d="M4 10.5L12 4l8 6.5V20h-5.5v-5.5h-5V20H4z" /></>,
+  mail: <><rect x="3" y="5.5" width="18" height="13" rx="2.5" /><path d="M3.8 7l8.2 6 8.2-6" /></>,
+  leads: <><rect x="4" y="3.5" width="16" height="17" rx="2.5" /><circle cx="12" cy="10" r="2.6" /><path d="M7.6 17c.8-2 2.4-3 4.4-3s3.6 1 4.4 3" /></>,
+  search: <><circle cx="11" cy="11" r="6.5" /><path d="M16 16l4.5 4.5" /></>,
+  sliders: <><path d="M4 7h9M17 7h3M4 17h3M11 17h9" /><circle cx="15" cy="7" r="2" /><circle cx="9" cy="17" r="2" /></>,
+  skip: <><path d="M6 6l8 6-8 6z" /><path d="M18 6v12" /></>,
+  star: <><path d="M12 3.8l2.5 5.1 5.6.8-4.1 4 1 5.6-5-2.6-5 2.6 1-5.6-4.1-4 5.6-.8z" /></>,
+  arrowRight: <><path d="M5 12h14M13 6l6 6-6 6" /></>,
+  back: <><path d="M14.5 5.5L8 12l6.5 6.5" /></>,
+  more: <><circle cx="6" cy="12" r="1.3" fill="currentColor" /><circle cx="12" cy="12" r="1.3" fill="currentColor" /><circle cx="18" cy="12" r="1.3" fill="currentColor" /></>,
+  shield: <><path d="M12 3l7 2.8v5.4c0 4.4-3 8-7 9.8-4-1.8-7-5.4-7-9.8V5.8z" /><path d="M9 12l2.2 2.2L15.5 10" /></>,
+  down: <><path d="M6 9.5l6 6 6-6" /></>,
+  inbox: <><path d="M3.5 13.5l2.6-7.2A2 2 0 0 1 8 5h8a2 2 0 0 1 1.9 1.3l2.6 7.2V18a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z" /><path d="M3.5 13.5H8l1.5 2.5h5l1.5-2.5h4.5" /></>,
 };
 
 export function HIcon({ name, size = 24, stroke = 1.6, className }: { name: HomeIconName; size?: number; stroke?: number; className?: string }) {

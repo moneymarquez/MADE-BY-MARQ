@@ -9,7 +9,7 @@ import { harness, key, TEST_DB, type Harness } from './harness';
 // (phones, iPad portrait/landscape, laptop, large desktop): no sideways
 // scroll, no failed screen, axe wcag2a/aa/21aa, the right layout (drawer on
 // phones, sidebar from iPad up), and a real screenshot of each for the
-// visual comparison. Data is synthetic and created through the API: two
+// visual comparison (tab bar below 1100px since #105). Data is synthetic and created through the API: two
 // onboarding profiles named "(synthetic)". Skips without a built dist-ops,
 // Playwright or TEST_DATABASE_URL.
 
@@ -88,9 +88,9 @@ const SHOT_AT = new Set([390, 820, 1440]);
         if (await page.locator('main .state.failure').count()) problems.push(`${s}: failure state`);
         const over = await page.evaluate(() => { const g = globalThis as any; return g.document.documentElement.scrollWidth - g.innerWidth; });
         if (over > 0) problems.push(`${s}: ${over}px sideways scroll`);
-        // Phones get the drawer button; iPad and up get the sidebar.
+        // Phones and iPad get the floating tab bar; 1100px and up get the glass rail (#105 §5).
         const layout = await page.locator('.mbm-app').getAttribute('data-layout');
-        if (layout !== (w < 700 ? 'mobile' : 'desktop')) problems.push(`${s}: layout ${layout}`);
+        if (layout !== (w < 1100 ? 'mobile' : 'desktop')) problems.push(`${s}: layout ${layout}`);
         for (const v of await axe(page)) problems.push(`${s}: axe ${v.id} ×${v.n} at ${v.at}`);
         if (SHOT_AT.has(w)) await page.screenshot({ path: join(SHOTS, `${s.replace('/', '-')}-${w}.png`), fullPage: true });
       }
