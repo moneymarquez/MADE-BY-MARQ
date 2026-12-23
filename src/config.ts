@@ -1,7 +1,7 @@
 // Everything that changes when the domain, contact details, or proof
 // situation change — kept in one file so none of it is buried in a page.
 
-export const CONTACT_EMAIL = 'cristopher@madebymarq.com';
+export const CONTACT_EMAIL = 'business@madebymarquez.com';
 
 /** Left empty on purpose. The design mocked up (801) 555-0134, which is a
  *  reserved fake-number range — publishing it on a live site is worse than
