@@ -13,6 +13,7 @@ import * as dem from './lie-demand';
 import * as appr from './lie-approvals';
 import * as pulls from './lie-pulls';
 import * as owner from './lie-owner';
+import * as notes from './lie-notes';
 import * as auto from './lie-autopilot';
 import { lie } from './lie-model';
 import { withRadiusCounties } from './places';
@@ -77,6 +78,10 @@ export function registerLieRoutes(route: Route, db: Db, guestGuard: (req: Fastif
     async (ctx, { query }) => { await dial(ctx, 'create_lead_searches'); return appr.listApprovals(ctx, query); });
   route('POST', '/api/lie/approvals/:id', { params: id, body: z.object({ decision: z.enum(['approve', 'reject', 'reset']), reason: z.enum(appr.REJECT_REASONS).nullish(), note: opt(500) }).strict() },
     async (ctx, { params, body }) => { await dialLead(ctx, 'create_lead_searches', params.id); return appr.decide(ctx, params.id, body); });
+  // #87: one note per lead, shared by the review card and the Lead Card.
+  route('GET', '/api/lie/opportunities/:id/note', { params: id }, async (ctx, { params }) => { await notes.canUseNote(ctx, params.id); return notes.getNote(ctx, params.id); });
+  route('PUT', '/api/lie/opportunities/:id/note', { params: id, body: z.object({ body: z.string().max(4000) }).strict() },
+    async (ctx, { params, body }) => { await notes.canUseNote(ctx, params.id); return notes.saveNote(ctx, params.id, body.body); });
   route('GET', '/api/lie/approvals/feedback', {}, async (ctx) => { await dial(ctx, 'business_intelligence'); return appr.feedback(ctx); });
   route('GET', '/api/lie/approved/folders', {}, async (ctx) => { await dial(ctx, 'log_follow_ups', { scope: 'assigned_leads' as const }); return appr.folders(ctx); });
   route('POST', '/api/lie/approved/queue', { body: z.object({

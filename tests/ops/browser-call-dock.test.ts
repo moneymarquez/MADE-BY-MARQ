@@ -232,4 +232,17 @@ const ok = (r: { status: number; body: any }, what: string) => { if (r.status !=
       await ctx.close();
     }
   }, 120_000);
+
+  it('Notes on the Lead Card autosave, survive a reload and pass axe', async () => {
+    const { ctx, page } = await lead('dark');
+    const box = page.getByRole('textbox', { name: 'Notes' });
+    await box.fill('Ask for Dana after 3pm. Wants online booking.');
+    await page.getByText('✓ Saved just now').waitFor();
+    await axe(page, 'lead card with notes');
+    await page.screenshot({ path: join(SHOTS, 'lead-notes-dark-390.png') });
+    await page.reload();
+    await expect.poll(() => page.getByRole('textbox', { name: 'Notes' }).inputValue()).toBe('Ask for Dana after 3pm. Wants online booking.');
+    await ctx.close();
+  }, 60_000);
 });
+

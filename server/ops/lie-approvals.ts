@@ -5,7 +5,8 @@ import { internal } from './authz';
 import { audit } from './audit';
 import { conflict, invalid, notFound } from './errors';
 import { eligible, startSession, suppressTx } from './lie-calls';
-import { LEAD_SCORE_SQL, lie, timezoneFor, type LeadScore } from './lie-model';
+import { LEAD_SCORE_SQL, formatPhone, lie, timezoneFor, type LeadScore } from './lie-model';
+import { notesFor } from './lie-notes';
 import { US_STATES } from './us-states';
 
 // Lead approvals and the queue builder (issue #76 §1, §5).
@@ -57,11 +58,12 @@ export async function listApprovals(ctx: Ctx, f: { status?: Status; limit?: numb
       where business_id = any($1::uuid[]) and kind='check' order by business_id, check_key, checked_at desc`, [ids]) : [];
   const audits = ids.length ? await many<{ business_id: string; kind: string; detail: Record<string, unknown>; checked_at: Date }>(ctx.db,
     `select distinct on (business_id, kind) business_id, kind, detail, checked_at from ops.lie_evidence where business_id = any($1::uuid[]) and kind in ('lighthouse','screenshot') order by business_id, kind, checked_at desc`, [ids]) : [];
+  const leadNotes = await notesFor(ctx, ids);
   return {
     status, total, reasons: REJECT_REASONS.map((k) => ({ key: k, label: REJECT_LABEL[k] })),
     cards: rows.map((r) => ({
       id: r.id, businessId: r.business_id, name: r.name, industry: r.industry, industryLabel: r.industry ? lie().industries[r.industry]?.label ?? r.industry : null,
-      city: r.hq_city, county: r.hq_county, state: r.state, phone: r.phone_e164, website: r.website, timezone: r.timezone ?? timezoneFor(r.state),
+      city: r.hq_city, county: r.hq_county, state: r.state, phone: r.phone_e164, phoneDisplay: formatPhone(r.phone_e164) || null, website: r.website, timezone: r.timezone ?? timezoneFor(r.state),
       campaign: r.campaign, campaignId: r.campaign_id, mode: r.mode, rule: r.qualification?.rule ?? null, leadScore: r.qualification?.lead_score ?? null, status: r.status,
       whyCall: r.why_call, openingOffer: r.opening_offer, bestQuestion: r.best_question,
       approval: { status: r.approval_status, reason: r.approval_reason, note: r.approval_note, at: r.approval_at },
@@ -70,6 +72,7 @@ export async function listApprovals(ctx: Ctx, f: { status?: Status; limit?: numb
       audit: Object.fromEntries(audits.filter((x) => x.business_id === r.business_id).map((x) => [x.kind, { ...x.detail, checked_at: x.checked_at }])),
       owner: ownerView(r.owner_contact, r.hq_city, r.state),
       foundAt: r.created_at,
+      note: leadNotes.get(r.business_id) ?? { body: '', version: 0, updatedAt: null },
     })),
   };
 }

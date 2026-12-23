@@ -1179,3 +1179,10 @@ To run the pilot:
 - the 19 trade profiles.
 
 Request changes on the PR, or edit the file. A change becomes package v2 (see `ops/agents/lie/CLAUDE_MIGRATION.md`). **Evidence / date:** _none yet._
+
+## OT-NOTES-01 — Approve migration 0054 (lead notes)
+
+- [ ] **Status:** open
+- **Owner:** owner · **Environment:** staging first, then production, each after a backup
+
+Adds `ops.lie_lead_notes` (one note per lead, up to 4,000 characters). Until it is applied, the Lead Card shows "Notes are not available right now" and everything else works. Apply with `npm run ops:migrate` after a backup; `npm run ops:status` shows what is pending. The rollback (`0054_lead_notes.down.sql`) refuses while any note has text. **Evidence / date:** _none yet._

@@ -8,6 +8,7 @@ import { Crumbs, GoalBar } from './ui';
 import { useDialing } from './perm';
 import { OwnerPanel, PHONE_STATUS } from './owner';
 import { HIcon } from '../ui/home-icons';
+import { LeadNotes } from './lead-note';
 
 // The calling workspace (master brief §5): one prospect at a time from a
 // call session (or one lead reopened from Follow-ups / the Lead Pool).
@@ -41,6 +42,7 @@ export function CallingWorkspace({ sessionId, single }: { sessionId?: string; si
 
 function Lead({ opp, session, sessionId, onAdvance, reloadSession }: { opp: string; session: any; sessionId: string | null; onAdvance: () => void; reloadSession: () => void }) {
   const [r, reload] = useResource<any>(`/api/lie/opportunities/${opp}`);
+  const [note] = useResource<any>(`/api/lie/opportunities/${opp}/note`);
   const [goal, reloadGoal] = useResource<any>('/api/lie/outreach/goal');
   const dial = useDialing();
   const [pitches] = useResource<any[]>(dial.can('approved_pitches') ? '/api/lie/pitches' : null);
@@ -121,6 +123,7 @@ function Lead({ opp, session, sessionId, onAdvance, reloadSession }: { opp: stri
             <span className="mbm-phonebar-btn" aria-hidden="true"><HIcon name="phone" size={24} stroke={2} /></span>
           </a>
         ) : null}
+        {note.state === 'ready' ? <LeadNotes key={opp} opportunityId={opp} initial={note.data} /> : note.state === 'error' ? <p className="or-muted small">Notes are not available right now.</p> : null}
         <dl className="or-contact">
           <div><dt>Owner</dt><dd>{d.owner?.known ? <>{d.owner.label}{d.owner.sourceLabel || d.owner.confidence ? <span className="or-muted small"> · {[d.owner.sourceLabel, d.owner.confidence ? `${d.owner.confidence} confidence` : null].filter(Boolean).join(' · ')}</span> : null}</> : 'Owner unknown'}</dd></div>
           <div><dt>Business phone</dt><dd>{d.header.phone_display || 'None on file'}</dd></div>
