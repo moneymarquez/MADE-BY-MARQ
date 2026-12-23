@@ -254,6 +254,10 @@ td, th { border-bottom: 0.5px solid var(--mbm-hairline); }
   border-radius: var(--mbm-radius-card);
 }
 .mbm-rail-tabs { display: grid; gap: 4px; padding-bottom: 8px; border-bottom: 0.5px solid var(--mbm-hairline); }
+/* The older sidebar rule stretches every nav (flex: 1); the four tabs keep their own height. */
+.mbm-side nav.mbm-rail-tabs { flex: none; align-content: start; }
+.mbm-side .mbm-navlist :is(a, button) { font: 600 15px/1.2 var(--mbm-font); }
+.mbm-side .mbm-navlist.nested a { font-weight: 500; }
 .mbm-rail-tabs .mbm-tab { flex-direction: row; justify-content: flex-start; gap: 12px; height: 46px; padding: 0 14px; font: 650 15px/1 var(--mbm-font); }
 .mbm-navlist :is(a, button) { border-radius: var(--mbm-radius-pill); color: var(--mbm-text); }
 .mbm-navlist :is(a, button):hover, .mbm .mbm-navlist a[aria-current='page'] { background: var(--mbm-tab-active-bg); box-shadow: var(--mbm-tab-active-shadow); color: var(--mbm-text); }
@@ -380,7 +384,12 @@ td, th { border-bottom: 0.5px solid var(--mbm-hairline); }
   .mbm-dash:has(> .mbm-today) > .mbm-section:nth-last-of-type(2) { grid-row: 5; }
   .mbm-dash:has(> .mbm-today) > .mbm-section:last-of-type { grid-row: 6; }
   .mbm-today { grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); align-items: start; }
-  .mbm-today > .mbm-rings { grid-row: span 4; }
+  .mbm-today { grid-template-areas: 'rings status' 'rings cta' 'rings email' 'next next'; }
+  .mbm-today > .mbm-rings { grid-area: rings; align-self: stretch; }
+  .mbm-today > .mbm-statuspill { grid-area: status; }
+  .mbm-today > .mbm-cta { grid-area: cta; }
+  .mbm-today > .mbm-row-card { grid-area: email; }
+  .mbm-today > .mbm-next { grid-area: next; }
 }
 .mbm-seeall { font: 600 15px/1 var(--mbm-font); color: var(--mbm-link); }
 .mbm a.mbm-seeall { color: var(--mbm-link); min-height: 44px; display: inline-flex; align-items: center; }
@@ -406,3 +415,19 @@ dialog, .mbm-drawer, .mbm-popover { background-color: color-mix(in srgb, var(--m
 .mbm-notes-status { font-size: 13px; color: var(--ok-fg, light-dark(#1f7a45, #30D158)); }
 .mbm-notes-status.is-error { color: light-dark(#b3261e, #FF6961); }
 .mbm-notes textarea { width: 100%; min-height: 84px; resize: vertical; font: 400 15px/1.4 var(--mbm-font); color: var(--mbm-text); background: transparent; border: 1px solid var(--mbm-hairline); border-radius: 14px; padding: 10px 12px; }
+
+/* Section menu (desktop rail and the ☰ drawer): one clean list that matches
+   the tabs: same row height, text colour, icon size and active pill; groups
+   split by a hairline; sub-items indented under the label, no dots. */
+.mbm .mbm-navgroup { margin: 0; }
+.mbm .mbm-navgroup + .mbm-navgroup { margin-top: 8px; padding-top: 8px; border-top: 0.5px solid var(--mbm-hairline); }
+.mbm .mbm-navgroup h2 { margin: 4px 14px 4px; font: 600 11px/16px var(--mbm-font); letter-spacing: .06em; text-transform: uppercase; color: var(--mbm-text-tertiary); }
+.mbm .mbm-navlist { display: grid; gap: 2px; margin: 0; }
+.mbm .mbm-navlist li { margin: 0; }
+.mbm .mbm-navlist :is(a, button) { min-height: 44px; padding: 0 14px; gap: 12px; border-radius: var(--mbm-radius-pill); font: 600 15px/1.2 var(--mbm-font); color: var(--mbm-tab-fg); }
+.mbm .mbm-navlist svg { width: 20px; height: 20px; flex: none; color: inherit; }
+.mbm .mbm-navlist :is(a, button):hover { background: var(--mbm-fill-neutral); box-shadow: none; color: var(--mbm-text); }
+.mbm .mbm-navlist a[aria-current='page'] { background: var(--mbm-tab-active-bg); box-shadow: var(--mbm-tab-active-shadow); color: var(--mbm-tab-active-fg); }
+.mbm .mbm-navlist.nested { margin: 0 0 2px 32px; gap: 0; }
+.mbm .mbm-navlist.nested a { min-height: 38px; font: 500 14px/1.2 var(--mbm-font); }
+.mbm .mbm-navlist .dot { display: none; }

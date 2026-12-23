@@ -75,7 +75,7 @@ export function Today({ data }: { data: DashboardData }) {
           <a className="mbm-glass mbm-row-card mbm-pressable" href={`/app/outreach/call/lead/${next.id}`}>
             <span className="mbm-mono" aria-hidden="true">{String(next.name).split(/\s+/).slice(0, 2).map((w: string) => w[0]).join('').toUpperCase()}</span>
             <span className="t"><strong>{next.name}</strong><span>{[label(next.industry ?? ''), next.hq_city].filter(Boolean).join(' · ')}</span></span>
-            <span className={`mbm-score${Number(next.lead_score) >= 85 ? ' is-hot' : ''}`} aria-label={`Score ${next.lead_score}`}>{next.lead_score}</span>
+            {next.lead_score != null ? <span className={`mbm-score${Number(next.lead_score) >= 85 ? ' is-hot' : ''}`} aria-label={`Score ${Math.round(Number(next.lead_score))}`}>{Math.round(Number(next.lead_score))}</span> : null}
           </a>
         </section>
       ) : null}

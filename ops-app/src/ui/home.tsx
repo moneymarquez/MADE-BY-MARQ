@@ -128,14 +128,14 @@ export function AppearanceControl({ id }: { id: string }) {
   );
 }
 
-function NavList({ allowed, current, onPick }: { allowed: (key: string) => boolean; current: string; onPick?: () => void }) {
+function NavList({ allowed, current, onPick, hide = [] }: { allowed: (key: string) => boolean; current: string; onPick?: () => void; hide?: string[] }) {
   const link = (key: string, label: string, icon: ReactNode, sub = false) => (
     <a href={`/app/${key}`} className={sub ? 'sub' : undefined} aria-current={key === current ? 'page' : undefined} onClick={onPick}>{icon}<span>{label}</span></a>
   );
   return (
     <>
       {NAV_GROUPS.map((g, gi) => {
-        const items = g.items.filter((i) => allowed(i.key) || (i.children ?? []).some((c) => allowed(c.key)));
+        const items = g.items.filter((i) => !hide.includes(i.key) && (allowed(i.key) || (i.children ?? []).some((c) => allowed(c.key))));
         if (!items.length) return null;
         return (
           <div key={gi} className={g.title ? 'mbm-navgroup' : 'mbm-navgroup plain'}>
@@ -197,7 +197,7 @@ export function HomeShell({ user, allowed, signOut, children, initialAgentId = n
         {desktop && side ? (
           <aside id="mbm-side" className="mbm-side">
             <TabBar path={path} className="mbm-rail-tabs" />
-            <nav aria-label="Sections"><NavList allowed={allowed} current={current} onPick={() => { if (window.innerWidth < 900) setSide(false); }} /></nav>
+            <nav aria-label="Sections"><NavList allowed={allowed} current={current} hide={['overview']} onPick={() => { if (window.innerWidth < 900) setSide(false); }} /></nav>
             <p className="mbm-side-foot mbm-muted">{user.mode === 'live' ? 'Live' : 'Test mode'} · {user.role.charAt(0).toUpperCase() + user.role.slice(1)}</p>
           </aside>
         ) : null}
