@@ -1,5 +1,6 @@
-import { View, label, useResource } from '../lib';
-import { CallQueue, FollowUps, Pitches, PresalesBoard, Scoreboard } from '../lie';
+import { useState } from 'react';
+import { View, label, navigate, post, useAction, useResource } from '../lib';
+import { CallQueue, FollowUps, Pitches, PresalesBoard, Scoreboard, lieStore, SESSION_KEY } from '../lie';
 import { OIcon } from './icons';
 import { Crumbs } from './ui';
 import { Locked, useDialing } from './perm';
@@ -16,6 +17,7 @@ export function CallQueuePage() {
   return (
     <div className="or">
       <Crumbs items={[['Outreach', '/app/outreach'], ['Call queue', null]]} />
+      {dial.can('log_follow_ups') ? <RankedQueue /> : null}
       {/* Desktop/iPad command centre: session controls beside Approved Leads, then Approvals full width (about four cards per row). */}
       <div className="or-cmd">
         <div className="or-cmd-side">{dial.can('log_follow_ups') ? <SessionControls /> : <Locked need="log_follow_ups" what="Calling and logging outcomes" />}</div>
@@ -178,6 +180,71 @@ function PitchStats() {
                 </ul>
               ) : <p className="or-muted">No pitch versions yet.</p>}
               {d.callsWithoutPitch ? <p className="or-muted small">{d.callsWithoutPitch} {d.callsWithoutPitch === 1 ? 'call was' : 'calls were'} logged without a pitch open and {d.callsWithoutPitch === 1 ? 'is' : 'are'} not counted here.</p> : null}
+            </>
+          );
+        }}
+      </View>
+    </section>
+  );
+}
+
+// Ranked call queue (DESIGN-IOS26 Call Queue): every callable lead in the
+// server's order, filter pills with real counts, and "Call these" starts a
+// session with the filtered leads (up to 30). Tap a card to open its Lead
+// Card; the Call pill dials from the phone.
+const key = () => (globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(36).slice(2)}`);
+type QFilter = 'all' | 'no_site' | 'score75';
+export function RankedQueue() {
+  const [r, reload] = useResource<any[]>('/api/lie/queue');
+  const [f, setF] = useState<QFilter>('all');
+  const a = useAction();
+  return (
+    <section className="or-card mbm-rq" aria-labelledby="rq-h">
+      <h2 id="rq-h" className="or-h2">Call Queue</h2>
+      <View r={r} retry={reload}>
+        {(rows) => {
+          const score = (x: any) => (x.lead_score == null ? null : Math.round(Number(x.lead_score)));
+          const tests: Record<QFilter, (x: any) => boolean> = { all: () => true, no_site: (x) => Boolean(x.no_website), score75: (x) => (score(x) ?? 0) >= 75 };
+          const shown = rows.filter(tests[f]);
+          const pills: Array<[QFilter, string]> = [['all', 'All'], ['no_site', 'No website'], ['score75', 'Score 75+']];
+          const start = () => void a.run(async () => {
+            const s = await post<{ id: string }>('/api/lie/sessions', { opportunityIds: shown.slice(0, 30).map((x) => x.id), idempotencyKey: key() });
+            lieStore.set(SESSION_KEY, s.id);
+            navigate(`/app/outreach/call/${s.id}`);
+          });
+          return (
+            <>
+              <p className="or-muted">Qualified leads first, then ones not called yet, then by can-pay score.</p>
+              <div className="mbm-filters" role="group" aria-label="Filter the queue">
+                {pills.map(([k, t]) => <button key={k} type="button" className="mbm-filter" aria-pressed={f === k} onClick={() => setF(k)}>{t} <strong>{rows.filter(tests[k]).length}</strong></button>)}
+              </div>
+              {a.node}
+              {shown.length ? (
+                <>
+                  <button type="button" className="or-black mbm-rq-start" disabled={a.busy} onClick={start}>{`Call these ${Math.min(shown.length, 30)}`}</button>
+                  <ol className="mbm-rq-list">
+                    {shown.slice(0, 50).map((x, i) => {
+                      const sc = score(x);
+                      return (
+                        <li key={x.id} className="mbm-qcard mbm-glass">
+                          <span className="rank" aria-hidden="true">{i + 1}</span>
+                          <a className="mbm-rq-open" href={`/app/outreach/call/lead/${x.id}`}>
+                            <span className="nm">{x.name}</span>
+                            <span className="sub">{[label(x.industry ?? 'industry unknown'), [x.hq_city, x.state].filter(Boolean).join(', ')].filter(Boolean).join(' · ')}</span>
+                          </a>
+                          {sc != null ? <span className={`mbm-score${sc >= 85 ? ' is-hot' : ''}`}>{sc}</span> : <span className="mbm-tag">No score</span>}
+                          <span className="tags">
+                            {x.no_website ? <span className="mbm-tag">No website</span> : null}
+                            {x.findings ? <span className="mbm-tag">{x.findings} {x.findings === 1 ? 'finding' : 'findings'}</span> : null}
+                            {x.phone_e164 ? <a className="mbm-call mbm-pressable" href={`tel:${x.phone_e164}`} aria-label={`Call ${x.name}`}>Call</a> : null}
+                          </span>
+                        </li>
+                      );
+                    })}
+                  </ol>
+                  {shown.length > 50 ? <p className="or-muted small">Showing the first 50 of {shown.length}.</p> : null}
+                </>
+              ) : <p className="or-muted">{rows.length ? 'No leads match this filter.' : 'No one to call right now. Run Find Leads, or check Follow-ups for callbacks that are due.'}</p>}
             </>
           );
         }}

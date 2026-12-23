@@ -134,7 +134,7 @@ const ok = (r: { status: number; body: any }, what: string) => { if (r.status !=
     await axe(page, 'calling workspace (desktop)');
     await shot(page, 'call-workspace-desktop');
     // A saved outcome advances to a clean card.
-    await page.getByRole('button', { name: 'No answer' }).click();
+    await page.getByRole('complementary', { name: 'Call outcome' }).getByRole('button', { name: 'No answer' }).click();
     await page.getByText(/Prospect 2 of 5/).waitFor();
     expect(await page.locator('.or-company').innerText()).not.toBe(first);
     // Intake and meeting prep (the Interested drawer, inline) with booking.

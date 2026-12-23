@@ -184,7 +184,7 @@ const DARK = 'rgb(6, 7, 10)';
             if (await page.locator('.mbm-tabbar').count()) problems.push('tab bar shown on the Lead Card');
             const dock = page.locator('.mbm-dock');
             expect(await dock.count(), 'dock on the Lead Card').toBe(1);
-            expect((await dock.innerText()).replace(/\s+/g, ' ')).toMatch(/Skip.*Call.*Book meeting/);
+            expect((await dock.innerText()).replace(/\s+/g, ' ')).toMatch(/No answer.*Not interested.*Do not call.*Book meeting.*Client profile/);
           } else {
             expect(await bar.getByRole('link').allInnerTexts()).toEqual(['Home', 'Calls', 'Email', 'Leads']);
             const current = await bar.locator('[aria-current="page"]').allInnerTexts();

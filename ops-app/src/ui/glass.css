@@ -278,6 +278,14 @@ td, th { border-bottom: 0.5px solid var(--mbm-hairline); }
 .mbm-dock .mbm-dock-skip { flex: 0 0 84px; flex-direction: column; gap: 3px; background: var(--mbm-dock-skip-bg); color: var(--mbm-dock-skip-fg); box-shadow: none; font-size: 12px; }
 .mbm-dock .mbm-dock-tint { background: var(--mbm-primary-tint-bg); color: var(--mbm-primary-tint-fg); box-shadow: var(--mbm-dock-link-ring); }
 .mbm-dock .mbm-dock-primary { background: var(--mbm-dock-book-bg); color: var(--mbm-primary-fg); box-shadow: var(--mbm-dock-book-shadow); }
+/* Five call results: icon over a short label, like a tab bar. */
+.mbm-dock.mbm-dock-5 { gap: 4px; padding: 6px; max-width: 520px; }
+.mbm-dock-5 > .mbm-dock-item { flex-direction: column; gap: 2px; padding: 0 2px; font-size: 11px; font-weight: 600; line-height: 1.1; text-align: center;
+  background: var(--mbm-dock-skip-bg); color: var(--mbm-dock-skip-fg); box-shadow: none; }
+.mbm-dock-5 > .mbm-dock-item span { white-space: normal; overflow-wrap: anywhere; }
+.mbm-dock-5 > .mbm-dock-item.is-danger { color: light-dark(#b3261e, #FF6961); }
+.mbm-dock-5 > .mbm-dock-item.is-primary { background: var(--mbm-dock-book-bg); color: var(--mbm-primary-fg); box-shadow: var(--mbm-dock-book-shadow); }
+.mbm-dock-5 > .mbm-dock-item:disabled { opacity: .5; }
 @media (min-width: 1100px) { .mbm-app[data-layout='desktop'] .mbm-dock { left: calc(248px + 48px); right: 32px; } }
 
 /* Appearance control: three filter pills in one row. */
@@ -355,6 +363,11 @@ td, th { border-bottom: 0.5px solid var(--mbm-hairline); }
 .mbm-qcard .rank { font: 700 15px/1 var(--mbm-font); color: var(--mbm-text-faint); width: 18px; text-align: center; }
 .mbm-qcard .nm { font: var(--mbm-row-title-weight) var(--mbm-row-title-size)/1.25 var(--mbm-font); letter-spacing: var(--mbm-row-title-tracking); overflow-wrap: anywhere; }
 .mbm-qcard .sub { font-size: var(--mbm-sub-size); color: var(--mbm-text-tertiary); }
+.mbm-rq-list { list-style: none; margin: 12px 0 0; padding: 0; display: grid; gap: 10px; }
+.mbm-rq-open { display: grid; gap: 2px; min-width: 0; color: inherit; text-decoration: none; min-height: var(--mbm-tap-min); align-content: center; }
+.mbm-rq-start { margin-top: 12px; }
+.mbm-rq .mbm-filters { margin-top: 8px; }
+.mbm-qcard .mbm-call { margin-left: auto; min-height: var(--mbm-tap-min); display: inline-flex; align-items: center; }
 .mbm-qcard .tags { grid-column: 2 / -1; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
 .mbm-qcard .tags .mbm-call { margin-left: auto; }
 
