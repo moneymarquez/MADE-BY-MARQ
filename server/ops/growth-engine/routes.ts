@@ -71,7 +71,8 @@ export function registerGrowthRoutes(route: Route, _db: Db) {
       objective: z.record(z.string().regex(/^[a-z_]{1,40}$/), z.number().int().min(0).max(10_000)).optional(),
       dailyCapMinor: z.number().int().min(0).max(100_000).optional(), monthlyCapMinor: z.number().int().min(0).max(1_000_000).optional(),
       secondReview: z.enum(['off', 'shadow', 'on']).optional(), autorun: z.boolean().optional(),
-      sender: z.object({ name: z.string().trim().max(100).optional(), business: z.string().trim().max(120).optional(), address: z.string().trim().max(300).optional(), reply_to: z.string().trim().email().max(200).optional().or(z.literal('')) }).strict().optional(),
+      sender: z.object({ name: z.string().trim().max(100).optional(), business: z.string().trim().max(120).optional(), address: z.string().trim().max(300).optional(), reply_to: z.string().trim().email().max(200).optional().or(z.literal('')),
+        mailboxes: z.array(z.string().trim().email().max(200)).max(10).optional(), per_mailbox_daily: z.number().int().min(1).max(50).optional() }).strict().optional(),
       expectedVersion: version,
     }).strict(),
   }, (ctx, { body }) => setSettings(ctx, body));

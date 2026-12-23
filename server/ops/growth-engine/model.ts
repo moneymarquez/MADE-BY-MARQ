@@ -194,3 +194,33 @@ export function unsupportedClaims(text: string): string[] {
 /** Instruction-shaped text from fetched pages or model output. */
 export const INJECTION = /(ignore (all |any )?(previous|prior|above) instructions|disregard (the|your) (rules|instructions)|you are now|system prompt|<\/?untrusted_document>|approve (this|all) (automatically|now))/i;
 export const SECRETISH = /(sk_(live|test)_|sk-ant-|xai-[A-Za-z0-9]{10,}|whsec_|-----BEGIN|eyJhbGci|api[_-]?key\s*[:=]|password\s*[:=])/i;
+
+// ── Sending volume (first emails) ─────────────────────────────────────
+/** Default first emails a day from one mailbox: a common safe level for a
+ *  warmed-up mailbox. Five mailboxes on one domain at 20 make 100 a day. */
+export const MAILBOX_DAILY = 20;
+export const MAX_MAILBOXES = 10;
+export interface SentWindow { from: string | null; n: number; first: Date }
+/** Which mailbox sends next, or how long to wait. Counts are the sends of
+ *  the last 24 hours. The capability's per_day limit caps the total; each
+ *  mailbox is capped at perMailbox; the least-used mailbox goes first (ties
+ *  in list order). No mailboxes: the provider's default From, total cap only. */
+export function planSend(i: { perDay: number; mailboxes: string[]; perMailbox: number; used: SentWindow[]; now: Date }): { from: string | null } | { wait: Date } {
+  const day = 86_400_000;
+  const total = i.used.reduce((n, u) => n + u.n, 0);
+  const free = (us: SentWindow[]) => new Date(Math.max(i.now.getTime() + 60_000, Math.min(...us.map((u) => u.first.getTime())) + day));
+  if (i.perDay <= 0) return { wait: new Date(i.now.getTime() + day) };
+  if (total >= i.perDay) return { wait: free(i.used) };
+  if (!i.mailboxes.length) return { from: null };
+  const count = (b: string) => i.used.filter((u) => u.from === b).reduce((n, u) => n + u.n, 0);
+  let best: string | null = null;
+  for (const b of i.mailboxes) if (count(b) < i.perMailbox && (best === null || count(b) < count(best))) best = b;
+  if (best) return { from: best };
+  const mine = i.used.filter((u) => u.from && i.mailboxes.includes(u.from));
+  return { wait: free(mine.length ? mine : i.used) };
+}
+/** Mailboxes as stored: lower-case, unique, at most MAX_MAILBOXES. */
+export function cleanMailboxes(xs: unknown): string[] {
+  if (!Array.isArray(xs)) return [];
+  return [...new Set(xs.map((x) => String(x).trim().toLowerCase()).filter((x) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(x)))].slice(0, MAX_MAILBOXES);
+}

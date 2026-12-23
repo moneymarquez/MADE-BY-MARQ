@@ -199,6 +199,7 @@ create table ge_actions (
   authorized_at timestamptz,
   expires_at timestamptz,
   provider_ref text,
+  sent_from text,                -- the mailbox a first email went out from (rotation)
   idempotency_key text not null,
   dispatched_at timestamptz,
   confirmed_at timestamptz,

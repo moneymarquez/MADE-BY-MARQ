@@ -66,8 +66,18 @@ function Global({ d, owner, reload }: { d: any; owner: boolean; reload: () => vo
 function Sender({ d, owner, reload }: { d: any; owner: boolean; reload: () => void }) {
   const s = d.settings;
   const [v, setV] = useState({ name: s.sender?.name ?? '', business: s.sender?.business ?? '', address: s.sender?.address ?? '', reply_to: s.sender?.reply_to ?? '' });
+  const [boxes, setBoxes] = useState<string>((s.sender?.mailboxes ?? []).join('\n'));
+  const [perBox, setPerBox] = useState<string>(String(s.sender?.per_mailbox_daily ?? 20));
   const a = useAction();
-  const submit = async (e: FormEvent) => { e.preventDefault(); await a.run(() => put('/api/growth/settings', { sender: v, expectedVersion: s.version }), 'Saved. Drafts waiting on these details are prepared again on the next run.'); reload(); };
+  const list = boxes.split(/[\s,;]+/).map((x) => x.trim().toLowerCase()).filter(Boolean);
+  const firstCap = (d.capabilities ?? []).find((c: any) => c.key === 'prospecting.first_contact');
+  const perDay = Number(firstCap?.limits?.per_day ?? 20);
+  const room = list.length ? list.length * (Number(perBox) || 0) : perDay;
+  const submit = async (e: FormEvent) => {
+    e.preventDefault();
+    await a.run(() => put('/api/growth/settings', { sender: { ...v, mailboxes: list, per_mailbox_daily: Math.max(1, Math.min(50, Math.round(Number(perBox) || 20))) }, expectedVersion: s.version }), 'Saved. Drafts waiting on these details are prepared again on the next run.');
+    reload();
+  };
   const missing = !s.sender?.business || !s.sender?.address;
   return (
     <section className="ge-card" aria-labelledby="ge-s-h">
@@ -78,6 +88,14 @@ function Sender({ d, owner, reload }: { d: any; owner: boolean; reload: () => vo
         <Field label="Business name"><input value={v.business} disabled={!owner} maxLength={120} required onChange={(e) => setV({ ...v, business: e.target.value })} /></Field>
         <Field label="Postal address" hint="A valid physical postal address."><textarea value={v.address} disabled={!owner} maxLength={300} rows={2} required onChange={(e) => setV({ ...v, address: e.target.value })} /></Field>
         <Field label="Reply-to email (optional)"><input type="email" value={v.reply_to} disabled={!owner} maxLength={200} onChange={(e) => setV({ ...v, reply_to: e.target.value })} /></Field>
+        <Field label="Sending mailboxes (optional)" hint="One per line, up to 10, on a domain verified with the email provider (for example a separate outreach domain). First emails rotate across them, least used first.">
+          <textarea value={boxes} disabled={!owner} rows={4} maxLength={2100} onChange={(e) => setBoxes(e.target.value)} />
+        </Field>
+        <Field label="First emails a day per mailbox" hint="20 is a common safe level for a warmed-up mailbox."><input type="number" min={1} max={50} value={perBox} disabled={!owner} onChange={(e) => setPerBox(e.target.value)} /></Field>
+        <p className="muted small" role="status">
+          {list.length ? `${list.length} ${list.length === 1 ? 'mailbox' : 'mailboxes'} × ${Number(perBox) || 0} a day = room for ${room} a day. ` : 'No mailboxes listed: first emails go from the default sender. '}
+          The daily limit for first emails is {perDay}{list.length && perDay > room ? `, so ${room} go out a day` : ''}. Over the limit, approved emails wait for the next free slot.
+        </p>
         {owner ? <div className="row"><button type="submit" disabled={a.busy}>Save sender details</button></div> : <p className="muted small">Only the owner changes these.</p>}
       </form>
       {a.node}
@@ -158,6 +176,16 @@ function Capability({ cap, owner, reload }: { cap: any; owner: boolean; reload: 
   };
   const clear = async () => { await a.run(() => put(`/api/growth/capabilities/${cap.key}/policy`, { clearCritical: true, reason: 'Cleared by the owner', expectedVersion: cap.version }), 'Cleared.'); reload(); };
   const modes = cap.owner_always ? ['off', 'prepare'] : ['off', 'prepare', 'auto'];
+  const [perDay, setPerDay] = useState<string>(cap.limits?.per_day != null ? String(cap.limits.per_day) : '');
+  const saveLimit = async (e: FormEvent) => {
+    e.preventDefault();
+    const n = Math.round(Number(perDay));
+    const lowering = n < Number(cap.limits?.per_day ?? 0);
+    const v = await ask({ title: `${cap.title}: ${n} a day`, fields: [{ name: 'reason', label: lowering ? 'Reason' : 'Reason (optional)', required: lowering }], confirmLabel: 'Save limit' });
+    if (!v) return;
+    await a.run(() => put(`/api/growth/capabilities/${cap.key}/policy`, { limits: { per_day: n }, reason: String(v.reason) || null, expectedVersion: cap.version }), 'Saved. Waiting approvals made under the old policy were withdrawn.');
+    reload();
+  };
   return (
     <li className="ge-cap">
       <div className="ge-cap-t">
@@ -172,6 +200,12 @@ function Capability({ cap, owner, reload }: { cap: any; owner: boolean; reload: 
         {modes.map((m) => <button key={m} type="button" className={cap.desired_mode === m ? '' : 'secondary'} aria-pressed={cap.desired_mode === m} disabled={a.busy || cap.desired_mode === m} onClick={() => void set(m)}>{MODE_TEXT[m]}</button>)}
         {cap.critical_at && owner ? <button type="button" className="secondary" disabled={a.busy} onClick={() => void clear()}>Clear stop</button> : null}
       </div>
+      {cap.limits?.per_day != null ? (
+        <form className="ge-limit row" onSubmit={(e) => void saveLimit(e)}>
+          <Field label="Most a day"><input type="number" min={0} max={500} value={perDay} disabled={!owner || a.busy} onChange={(e) => setPerDay(e.target.value)} /></Field>
+          {owner ? <button type="submit" className="secondary" disabled={a.busy || perDay === '' || Number(perDay) === Number(cap.limits.per_day)}>Save limit</button> : null}
+        </form>
+      ) : null}
       {a.node}{node}
     </li>
   );

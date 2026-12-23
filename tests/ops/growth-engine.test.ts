@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { describeDb, harness, key, type Harness, type Session } from './harness';
-import { applyOutcome, classifyReply, effectiveMode, promotionBlockers, sortDecisions, PROMOTION_STREAK, type CapState } from '../../server/ops/growth-engine/model';
+import { applyOutcome, classifyReply, cleanMailboxes, effectiveMode, planSend, promotionBlockers, sortDecisions, PROMOTION_STREAK, type CapState } from '../../server/ops/growth-engine/model';
 import { parseCommand } from '../../server/ops/growth-engine/chief';
 import { parseReviewerOutput, qaReview, type ReviewerModel } from '../../server/ops/growth-engine/reviewers';
 import { applyCorrections } from '../../server/ops/growth-engine/pipeline';
@@ -19,6 +19,28 @@ const cap = (over: Partial<CapState> = {}): CapState => ({ key: 'inquiries.ack',
 const gate = { globalPaused: false, channelPaused: false, certified: true, connected: true };
 
 describe('growth engine rules', () => {
+  it('plans first-email volume: total per_day cap, per-mailbox cap, least-used mailbox first, wait for the next free slot', () => {
+    const now = new Date('2026-12-23T18:00:00Z');
+    const at = (h: number) => new Date(now.getTime() - h * 3_600_000);
+    const boxes = ['a@out.example', 'b@out.example', 'c@out.example'];
+    // Nothing sent: the first mailbox.
+    expect(planSend({ perDay: 100, mailboxes: boxes, perMailbox: 20, used: [], now })).toEqual({ from: 'a@out.example' });
+    // Least used goes next.
+    expect(planSend({ perDay: 100, mailboxes: boxes, perMailbox: 20, used: [{ from: 'a@out.example', n: 5, first: at(3) }, { from: 'b@out.example', n: 2, first: at(2) }], now })).toEqual({ from: 'c@out.example' });
+    // A full mailbox is skipped.
+    expect(planSend({ perDay: 100, mailboxes: boxes, perMailbox: 20, used: [{ from: 'a@out.example', n: 20, first: at(3) }, { from: 'b@out.example', n: 20, first: at(2) }, { from: 'c@out.example', n: 4, first: at(1) }], now })).toEqual({ from: 'c@out.example' });
+    // Every mailbox full: wait until the oldest send is 24 hours old.
+    expect(planSend({ perDay: 100, mailboxes: boxes, perMailbox: 1, used: boxes.map((b, i) => ({ from: b, n: 1, first: at(10 - i) })), now })).toEqual({ wait: new Date(at(10).getTime() + 86_400_000) });
+    // The total cap wins over room in the mailboxes: 5 × 20 = 100 a day, capped at 60.
+    const five = [...boxes, 'd@out.example', 'e@out.example'];
+    expect(planSend({ perDay: 60, mailboxes: five, perMailbox: 20, used: [{ from: 'a@out.example', n: 30, first: at(20) }, { from: 'b@out.example', n: 30, first: at(5) }], now })).toEqual({ wait: new Date(at(20).getTime() + 86_400_000) });
+    // No mailboxes: the default sender, total cap only; a zero limit sends nothing.
+    expect(planSend({ perDay: 20, mailboxes: [], perMailbox: 20, used: [{ from: null, n: 19, first: at(1) }], now })).toEqual({ from: null });
+    expect('wait' in planSend({ perDay: 0, mailboxes: boxes, perMailbox: 20, used: [], now })).toBe(true);
+    expect(cleanMailboxes([' A@Out.example ', 'a@out.example', 'not-an-email', 'b@out.example'])).toEqual(['a@out.example', 'b@out.example']);
+    expect(cleanMailboxes(Array.from({ length: 12 }, (_, i) => `m${i}@out.example`))).toHaveLength(10);
+  });
+
   it('pauses, critical stops and missing trust override the chosen mode', () => {
     expect(effectiveMode(cap(), gate)).toEqual({ mode: 'auto', reason: null });
     expect(effectiveMode(cap(), { ...gate, globalPaused: true, globalReason: 'holiday' }).mode).toBe('off');
@@ -503,6 +525,39 @@ describeDb('growth engine with sending switched on (fixture email)', () => {
     await drain();
     expect(h.providers.state.sentEmails).toHaveLength(2);
     expect((await h.db.query(`select state from ops.ge_actions where id=$1`, [b.action_ids[0]])).rows[0].state).toBe('confirmed');
+  });
+
+  it('rotates first emails across the sending mailboxes and holds the rest at the per-mailbox limit', async () => {
+    // Mailboxes only: the footer is unchanged, so nothing waiting is re-prepared.
+    await up();
+    const v = (await h.db.query(`select version from ops.ge_settings where organization_id=$1`, [h.orgId])).rows[0].version;
+    ok(await owner.put('/api/growth/settings', { sender: { name: 'Christopher', business: 'Made by Marq', address: '1 Test Ave, Mesa, AZ', mailboxes: ['A@out.example', 'b@out.example'], per_mailbox_daily: 1 }, expectedVersion: v }));
+    const st = (await h.db.query(`select sender from ops.ge_settings where organization_id=$1`, [h.orgId])).rows[0].sender;
+    expect(st.mailboxes).toEqual(['a@out.example', 'b@out.example']);
+    for (let i = 1; i <= 3; i++) {
+      const camp = (await h.db.query(`select id from ops.lie_campaigns limit 1`)).rows[0].id;
+      const b = (await h.db.query(`insert into ops.lie_businesses (organization_id, dedupe_key, name, normalized_name, industry) values ($1,$2,$3,$3,'roofing') returning id`, [h.orgId, `mb${i}`, `Mailbox Roofing ${i}`])).rows[0].id;
+      await h.db.query(`insert into ops.lie_findings (organization_id, business_id, recipe, recipe_version, finding_key, customer_task, observed, hypothesis, discovery_line, simple_service, technical_scope, checked_at, strength) values ($1,$2,'t',1,'k','Book online','No booking form.','h','d','s','t',now(),4)`, [h.orgId, b]);
+      const o = (await h.db.query(`insert into ops.lie_opportunities (organization_id, business_id, campaign_id, qualification, approval_status, status) values ($1,$2,$3,'{}','approved','interested') returning id`, [h.orgId, b, camp])).rows[0].id;
+      await h.db.query(`insert into ops.lie_interest (opportunity_id, organization_id, email) values ($1,$2,$3)`, [o, h.orgId, `mb${i}@x.example`]);
+    }
+    const before = h.providers.state.sentEmails.length;
+    ok(await owner.post('/api/growth/runs', { channel: 'business_prospecting', capability: 'prospecting.outreach_draft', idempotencyKey: key() }));
+    await drain();
+    const b = (await h.db.query(`select a.id, a.subject_hash, b.action_ids from ops.approvals a join ops.ge_batches b on b.id=a.subject_id where a.kind='growth_batch' and a.status='pending' and cardinality(b.action_ids)=3 limit 1`)).rows[0];
+    expect(b.action_ids).toHaveLength(3);
+    await up();
+    ok(await owner.post(`/api/approvals/${b.id}/decide`, { approve: true, subjectHash: b.subject_hash }));
+    await drain();
+    // One from each mailbox; the third waits for a free slot (not blocked, not lost).
+    const sent = h.providers.state.sentEmails.slice(before);
+    expect(sent.map((m) => m.from).sort()).toEqual(['a@out.example', 'b@out.example']);
+    const rows = (await h.db.query(`select state, sent_from, blocked_reason from ops.ge_actions where id=any($1::uuid[]) order by sent_from nulls last`, [b.action_ids])).rows;
+    expect(rows.map((r: any) => [r.state, r.sent_from])).toEqual([['confirmed', 'a@out.example'], ['confirmed', 'b@out.example'], ['queued', null]]);
+    expect(rows[2].blocked_reason).toMatch(/^Daily sending limit reached; waits until /);
+    const later = (await h.db.query(`select run_after from ops.outbox_jobs where kind='ge.dispatch' and status='pending' and payload->>'actionId'=(select id::text from ops.ge_actions where id=any($1::uuid[]) and state='queued')`, [b.action_ids])).rows;
+    expect(later).toHaveLength(1);
+    expect(new Date(later[0].run_after).getTime()).toBeGreaterThan(Date.now() + 23 * 3_600_000);
   });
 
   it('a second reviewer (fixture) runs on external drafts: shadow records only; on + disagreement escalates; budget is reserved and settled', async () => {

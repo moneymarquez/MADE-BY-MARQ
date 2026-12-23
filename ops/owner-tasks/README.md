@@ -1264,3 +1264,18 @@ Before OT-GROWTH-04, have counsel review:
 - the recruiting rubric and job-post wording.
 
 See also OT-LEGAL-01. **Evidence / date:** _none yet._
+## OT-GROWTH-11 — A sending domain and mailboxes for 100 first emails a day
+
+- [ ] **Status:** open
+- **Owner:** owner · **Where:** your domain registrar, the email provider (Resend), then Outreach → Autonomy · **Cost:** a domain (about $10–20 a year); check the email provider's plan for the volume
+
+To send about 100 first emails a day without hurting madebymarquez.com:
+
+1. Buy a separate outreach domain that looks like yours (for example a close variant). Keep the main domain for clients.
+2. Verify it with the email provider: add the SPF, DKIM and DMARC records it gives you, and wait until it shows verified.
+3. Create five addresses on it (for example your first name and four variants). Point replies to an inbox you read, using the Reply-to field.
+4. Warm the mailboxes up for two to four weeks before full volume: start at about 5 a day each and raise slowly.
+5. In Outreach → Autonomy → Sender details, list the five addresses and keep 20 a day per mailbox. Under Business prospecting → First email to a prospect, set "Most a day" to 100.
+
+The app then sends each approved first email from the least-used mailbox, never more than 20 a mailbox or 100 in total in any 24 hours. Approved emails over the limit wait for the next free slot. Nothing sends until OT-GROWTH-04 is done. **Evidence / date:** _none yet._
+

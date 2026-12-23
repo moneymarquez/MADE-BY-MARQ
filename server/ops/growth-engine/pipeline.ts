@@ -6,8 +6,8 @@ import { conflict, notFound } from '../errors';
 import { enqueue } from '../outbox';
 import { ProviderError } from '../providers';
 import { BudgetExhausted, release, reserve, settle } from './budget';
-import { connection, ensureSeeded, policyFor, recordOutcome, settings, type SettingsRow } from './control';
-import { CAPABILITY, MAX_REVISIONS, hashOf, type Channel } from './model';
+import { connection, ensureSeeded, policyFor, recordOutcome, settings, type Sender, type SettingsRow } from './control';
+import { CAPABILITY, MAILBOX_DAILY, MAX_REVISIONS, cleanMailboxes, hashOf, planSend, type Channel } from './model';
 import { qaReview, wantsSecondReview, RUBRIC_VERSION, type Correction, type EvidenceRef, type ReviewInput, type ReviewOutput } from './reviewers';
 
 // Growth engine pipeline (brief §2 flow, §7 durable execution):
@@ -401,7 +401,7 @@ export async function rebatch(c: Queryable, ctx: Ctx, orgId: string, batchId: st
 }
 
 // ── Dispatch ───────────────────────────────────────────────────────────
-interface ActionRow { id: string; organization_id: string; channel: Channel; capability_key: string; kind: ActionKind; state: string; payload: Record<string, unknown>; recipient: Record<string, unknown>; policy_version: number; expires_at: Date | null; idempotency_key: string; artifact_id: string; synthetic: boolean }
+interface ActionRow { sent_from?: string | null; id: string; organization_id: string; channel: Channel; capability_key: string; kind: ActionKind; state: string; payload: Record<string, unknown>; recipient: Record<string, unknown>; policy_version: number; expires_at: Date | null; idempotency_key: string; artifact_id: string; synthetic: boolean }
 
 /** The outbox handler for 'ge.dispatch'. Every check runs again right before
  *  the provider call. A timeout after the call is "uncertain", retried with
@@ -427,8 +427,26 @@ export async function dispatch(ctx: Ctx, actionId: string) {
       const con = connection(ctx, x.capability_key);
       if (!con.connected) return block(con.reason ?? 'Not connected');
       if (x.synthetic) return block('Sandbox example: never sent');
+      if (EMAIL_KINDS.has(x.kind)) {
+        // Daily volume: the capability's per_day limit, spread across the
+        // sending mailboxes. Over the limit, the email waits for a free slot.
+        await c.query(`select pg_advisory_xact_lock(hashtext($1))`, [`ge.send:${x.organization_id}:${x.capability_key}`]);
+        const sender = (pol.settings.sender ?? {}) as Sender;
+        const mailboxes = x.kind === 'send_email' ? cleanMailboxes(sender.mailboxes) : [];
+        const used = (await many<{ sent_from: string | null; n: number; first: Date }>(c, `select sent_from, count(*)::int n, min(dispatched_at) first from ops.ge_actions
+            where organization_id=$1 and capability_key=$2 and id<>$3 and dispatched_at > $4 and state in ('executing','confirmed','uncertain') group by sent_from`,
+          [x.organization_id, x.capability_key, x.id, new Date(ctx.now().getTime() - 86_400_000)])).map((u) => ({ from: u.sent_from, n: u.n, first: new Date(u.first) }));
+        const perDay = Number(pol.cap.limits?.per_day ?? CAPABILITY[x.capability_key]?.defaultLimits?.per_day ?? 0);
+        const plan = planSend({ perDay, mailboxes, perMailbox: sender.per_mailbox_daily ?? MAILBOX_DAILY, used, now: ctx.now() });
+        if ('wait' in plan) {
+          await c.query(`update ops.ge_actions set state='queued', blocked_reason=$2, updated_at=now() where id=$1`, [x.id, `Daily sending limit reached; waits until ${plan.wait.toISOString()}`]);
+          await enqueue(c, { organizationId: x.organization_id, kind: 'ge.dispatch', dedupeKey: `ge.dispatch:${x.id}:${plan.wait.getTime()}`, payload: { actionId: x.id }, correlationId: ctx.correlationId, maxAttempts: 6, runAfter: plan.wait });
+          return null;
+        }
+        x.sent_from = plan.from;
+      }
     }
-    await c.query(`update ops.ge_actions set state='executing', dispatched_at=coalesce(dispatched_at, now()), updated_at=now() where id=$1`, [x.id]);
+    await c.query(`update ops.ge_actions set state='executing', blocked_reason=null, sent_from=coalesce(sent_from, $2), dispatched_at=coalesce(dispatched_at, now()), updated_at=now() where id=$1`, [x.id, x.sent_from ?? null]);
     return x;
   });
   if (!a) return;
@@ -440,7 +458,7 @@ export async function dispatch(ctx: Ctx, actionId: string) {
     const p = a.payload as { subject?: string; body?: string; footer?: Record<string, string> };
     const f = p.footer ?? {};
     const text = [p.body ?? '', '', '—', [f.name, f.business].filter(Boolean).join(', '), f.address ?? '', f.opt_out ?? ''].filter((l, i, arr) => l !== '' || (i > 0 && arr[i - 1] !== '')).join('\n');
-    const r = await ctx.providers.email.send({ to: String(a.recipient.email), subject: String(p.subject ?? ''), text, idempotencyKey: a.idempotency_key, replyTo: f.reply_to || undefined });
+    const r = await ctx.providers.email.send({ ...(a.sent_from ? { from: a.sent_from } : {}), to: String(a.recipient.email), subject: String(p.subject ?? ''), text, idempotencyKey: a.idempotency_key, replyTo: f.reply_to || undefined });
     await tx(ctx.db, async (c) => {
       await c.query(`update ops.ge_actions set state='confirmed', provider_ref=$2, confirmed_at=now(), updated_at=now() where id=$1`, [a.id, r.messageId]);
       await audit(c, ctx, { organizationId: a.organization_id, action: 'growth.dispatched', subjectType: 'ge_action', subjectId: a.id, outcome: 'succeeded', metadata: { kind: a.kind, provider_ref: r.messageId } });

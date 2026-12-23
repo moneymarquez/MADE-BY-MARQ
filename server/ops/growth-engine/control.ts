@@ -6,8 +6,7 @@ import { audit } from '../audit';
 import { conflict, invalid, notFound } from '../errors';
 import {
   CAPABILITIES, CAPABILITY, CHANNELS, applyOutcome, effectiveMode, promotionBlockers,
-  type AuditOutcome, type CapState, type Channel, type Gate, type Mode,
-} from './model';
+  type AuditOutcome, type CapState, type Channel, type Gate, type Mode, MAILBOX_DAILY, cleanMailboxes } from './model';
 
 // Growth engine control plane: the global pause, channel pauses and goals,
 // capability modes and limits, and the trust record. Policy order (brief
@@ -175,7 +174,7 @@ export async function setCapability(ctx: Ctx, key: string, i: { mode?: Mode; lim
 }
 
 /** Settings the owner approves: objective, spend ceilings, the second reviewer. */
-export interface Sender { name?: string; business?: string; address?: string; reply_to?: string }
+export interface Sender { name?: string; business?: string; address?: string; reply_to?: string; /** First emails rotate across these (same verified domain). */ mailboxes?: string[]; per_mailbox_daily?: number }
 export async function setSettings(ctx: Ctx, i: { objective?: Record<string, number>; dailyCapMinor?: number; monthlyCapMinor?: number; secondReview?: 'off' | 'shadow' | 'on'; sender?: Sender; autorun?: boolean; expectedVersion: number }) {
   return tx(ctx.db, async (c) => {
     const who = await requireOwnerStepUp(ctx, c, 'growth.settings');
@@ -183,12 +182,14 @@ export async function setSettings(ctx: Ctx, i: { objective?: Record<string, numb
     const s = (await one<SettingsRow>(c, `select * from ops.ge_settings where organization_id=$1 for update`, [who.organizationId]))!;
     if (s.version !== i.expectedVersion) throw conflict('stale', 'Someone changed this a moment ago. Reload and try again.');
     if (i.secondReview && i.secondReview !== 'off' && !ctx.providers.secondReviewer) throw conflict('not_connected', 'The second reviewer is not connected. See owner task OT-GROWTH-07.');
-    const next = { objective: i.objective ?? s.objective, daily_cap_minor: i.dailyCapMinor ?? Number(s.daily_cap_minor), monthly_cap_minor: i.monthlyCapMinor ?? Number(s.monthly_cap_minor), second_review: i.secondReview ?? s.second_review, sender: i.sender ?? s.sender, autorun: i.autorun ?? s.autorun };
+    const next = { objective: i.objective ?? s.objective, daily_cap_minor: i.dailyCapMinor ?? Number(s.daily_cap_minor), monthly_cap_minor: i.monthlyCapMinor ?? Number(s.monthly_cap_minor), second_review: i.secondReview ?? s.second_review, sender: i.sender ? { ...i.sender, mailboxes: cleanMailboxes(i.sender.mailboxes), per_mailbox_daily: Math.min(50, Math.max(1, Math.round(i.sender.per_mailbox_daily ?? MAILBOX_DAILY))) } : s.sender, autorun: i.autorun ?? s.autorun };
     if (next.daily_cap_minor > next.monthly_cap_minor && next.monthly_cap_minor > 0) throw invalid('The daily ceiling cannot be above the monthly ceiling.');
     await c.query(`update ops.ge_settings set objective=$2, daily_cap_minor=$3, monthly_cap_minor=$4, second_review=$5, sender=$6, autorun=$7, version=version+1, updated_by=$8, updated_at=now() where organization_id=$1`,
       [who.organizationId, JSON.stringify(next.objective), next.daily_cap_minor, next.monthly_cap_minor, next.second_review, JSON.stringify(next.sender), next.autorun, who.id]);
     // A changed sender changes every draft's footer: waiting first emails are re-prepared.
-    if (i.sender) {
+    // Mailboxes are not in the footer, so changing only them keeps the drafts.
+    const footer = (x: Sender | null | undefined) => JSON.stringify([x?.name ?? '', x?.business ?? '', x?.address ?? '', x?.reply_to ?? '']);
+    if (i.sender && footer(i.sender) !== footer(s.sender)) {
       await invalidatePending(c, who.organizationId, 'prospecting.first_contact', 'The sender details changed after this was prepared');
       await invalidatePending(c, who.organizationId, 'referrals.ask', 'The sender details changed after this was prepared');
       // Drafts held only for missing sender details are released, so the next run prepares them again.
