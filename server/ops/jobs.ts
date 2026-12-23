@@ -19,6 +19,9 @@ import { runStep as lieRunStep } from './lie-discovery';
 import { runPull as lieRunPull } from './lie-pulls';
 import { autoApprove, autopilotTick } from './lie-autopilot';
 import { runGrowthChecks, CADENCES, type Cadence } from './growth';
+import { dispatch as geDispatch, runJob as geRunJob } from './growth-engine/pipeline';
+import { orchestrate as geOrchestrate } from './growth-engine/orchestrator';
+import './growth-engine/channels';
 
 // Outbox job handlers. Each handler is idempotent: it re-reads state, does
 // nothing if the effect already happened, and passes a stable idempotency
@@ -52,6 +55,10 @@ export function handlers(cfg: OpsConfig, providers: Providers): Record<string, J
     'lie.run_step': async (job, { db }) => {
       await lieRunStep(systemCtx(db, cfg, providers, job), String(job.payload.runId));
     },
+    // Growth engine: one bounded job, one authorized dispatch, the hourly orchestrator.
+    'ge.job': async (job, { db }) => { await geRunJob(systemCtx(db, cfg, providers, job), String(job.payload.jobId)); },
+    'ge.dispatch': async (job, { db }) => { await geDispatch(systemCtx(db, cfg, providers, job), String(job.payload.actionId)); },
+    'ge.orchestrate': async (job, { db }) => { await geOrchestrate(systemCtx(db, cfg, providers, job), job.organization_id, new Date(String(job.payload.at))); },
     // Lead autopilot: the daily refill check for one saved search.
     'lie.autopilot': async (job, { db }) => {
       await autopilotTick(systemCtx(db, cfg, providers, job), String(job.payload.campaignId), String(job.payload.day));

@@ -8,6 +8,8 @@ import { CallingWorkspace } from './workspace';
 import { LeadPool } from './pool';
 import { CallQueuePage, FollowUpsPage, OutreachAnalytics, PitchLibrary } from './pages';
 import { DialingProvider, useDialing } from './perm';
+import { AutonomyPage } from '../growth/autonomy';
+import { LeadGenStatus } from '../growth/channel';
 
 // Outreach (master brief §4–§5): the home with the daily call goal and the
 // two grouped lists, the six channel dashboards, Find leads with the map,
@@ -17,7 +19,7 @@ import { DialingProvider, useDialing } from './perm';
 /* eslint-disable @typescript-eslint/no-explicit-any */
 const FindLeadsPage = lazy(() => import('./find'));
 
-const OWN = new Set(['find', 'pool', 'calls', 'call', 'follow-ups', 'analytics', 'scoreboard', 'pitches', 'channel']);
+const OWN = new Set(['find', 'pool', 'calls', 'call', 'follow-ups', 'analytics', 'scoreboard', 'pitches', 'channel', 'autonomy']);
 /** Routes this module renders; everything else under /app/outreach stays with the CRM screens. */
 export const isOutreachRoute = (rest: string[]) => rest.length === 0 || rest[0] === '' || OWN.has(rest[0]);
 
@@ -27,8 +29,9 @@ export function OutreachSection({ rest, role }: { rest: string[]; role: string }
 
 function OutreachPage({ rest, role }: { rest: string[]; role: string }) {
   const [a, b, c] = rest;
-  if (!a) return <OutreachHome />;
-  if (a === 'channel' && b && b in CHANNEL_META) return <ChannelDashboard key={b} channel={b} role={role} />;
+  if (!a) return <OutreachHome senior={role === 'owner' || role === 'manager'} />;
+  if (a === 'autonomy') return role === 'owner' || role === 'manager' ? <AutonomyPage owner={role === 'owner'} /> : <p className="note warn">Autonomy is for the owner and managers. <a href="/app/outreach">Back to Outreach</a></p>;
+  if (a === 'channel' && b && b in CHANNEL_META) return <ChannelDashboard key={b} channel={b} role={role} view={c} />;
   if (a === 'find') return <Suspense fallback={<Loading label="Loading Find leads" />}><FindLeadsPage /></Suspense>;
   if (a === 'pool') return <LeadPool />;
   if (a === 'calls') return <CallQueuePage />;
@@ -42,7 +45,7 @@ function OutreachPage({ rest, role }: { rest: string[]; role: string }) {
 
 const n = (v: number | null | undefined, unit: string) => (v ? `${v.toLocaleString()} ${unit}` : null);
 
-function OutreachHome() {
+function OutreachHome({ senior }: { senior: boolean }) {
   const [r, reload] = useResource<any>('/api/lie/outreach');
   const dial = useDialing();
   return (
@@ -66,6 +69,7 @@ function OutreachHome() {
                 <GroupRow href="/app/outreach/pitches" icon="folder" title="Pitches" sub="Openers, scripts and objections" badge={n(d.workspace.pitches, d.workspace.pitches === 1 ? 'script' : 'scripts')} />
               </GroupList>
               <GroupList title="Lead generation channels" id="or-ch">
+                {senior ? <LeadGenStatus /> : null}
                 {Object.entries(CHANNEL_META).map(([k, m]) => {
                   const ch = d.channels[k];
                   return <GroupRow key={k} href={`/app/outreach/channel/${k}`} icon={m.icon} title={m.title} sub={m.sub} badge={ch?.count ? `${ch.count.toLocaleString()} ${ch.unit}` : null} />;

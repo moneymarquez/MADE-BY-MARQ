@@ -393,3 +393,8 @@ td, th { border-bottom: 0.5px solid var(--mbm-hairline); }
 dialog, .mbm-drawer, .mbm-popover { background-color: color-mix(in srgb, var(--mbm-canvas-base) 82%, transparent); }
 .mbm-navlist :is(a, button) { justify-content: flex-start; box-shadow: none; }
 .mbm-navlist button { background: transparent; color: var(--mbm-text); }
+
+/* Segmented link pills (e.g. a channel's Overview / Work / Results views):
+   the selected one uses the filter-on colours like .or-seg buttons. */
+.or-seg a.button[aria-current='page'] { background: var(--mbm-filter-on-bg); color: var(--mbm-filter-on-fg); border-color: var(--mbm-filter-on-bg); box-shadow: none; }
+.or-seg a.button.secondary { color: var(--mbm-filter-fg); }

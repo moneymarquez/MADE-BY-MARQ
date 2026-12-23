@@ -4,6 +4,7 @@ import type { OIconName } from './icons';
 import { OIcon } from './icons';
 import { Crumbs } from './ui';
 import { RecruitmentPanel, ReferralsPanel } from './people-money';
+import { CHANNEL_VIEWS, ChannelGrowth } from '../growth/channel';
 
 // One full dashboard per lead generation channel (not a dropdown).
 // Performance first: the period filter, then what the channel produced,
@@ -30,7 +31,8 @@ const STATE_TEXT: Record<string, string> = {
 // server refuses the rest anyway.
 const OPEN_TO_STAFF = new Set(['paid_advertising', 'organic_marketing']);
 
-export function ChannelDashboard({ channel, role }: { channel: string; role: string }) {
+export function ChannelDashboard({ channel, role, view: rawView }: { channel: string; role: string; view?: string }) {
+  const view = CHANNEL_VIEWS.some(([k]) => k === rawView) ? rawView! : 'overview';
   const meta = CHANNEL_META[channel];
   const allowed = role === 'owner' || role === 'manager' || OPEN_TO_STAFF.has(channel);
   const [days, setDays] = useState<7 | 30 | 90>(30);
@@ -54,6 +56,12 @@ export function ChannelDashboard({ channel, role }: { channel: string; role: str
         <span className="or-ico lg"><OIcon name={meta.icon} size={26} /></span>
         <div><h2 className="or-title">{meta.title}</h2><p className="or-muted">{meta.sub}</p></div>
       </header>
+      {role === 'owner' || role === 'manager' ? (
+        <nav className="or-seg ge-views" aria-label={`${meta.title} views`}>
+          {CHANNEL_VIEWS.map(([k, t]) => <a key={k} href={k === 'overview' ? `/app/outreach/channel/${channel}` : `/app/outreach/channel/${channel}/${k}`} className={`button${view === k ? '' : ' secondary'}`} aria-current={view === k ? 'page' : undefined}>{t}</a>)}
+        </nav>
+      ) : null}
+      {view !== 'overview' ? <ChannelGrowth channel={channel} view={view} /> : <>
       <div className="or-seg" role="group" aria-label="Period">
         {([7, 30, 90] as const).map((d) => <button key={d} type="button" className={days === d ? '' : 'secondary'} aria-pressed={days === d} onClick={() => setDays(d)}>Last {d} days</button>)}
       </div>
@@ -114,6 +122,7 @@ export function ChannelDashboard({ channel, role }: { channel: string; role: str
         )}
       </View>
       {channel === 'recruitment' ? <RecruitmentPanel /> : channel === 'referrals' ? <ReferralsPanel owner={role === 'owner'} /> : null}
+      </>}
     </div>
   );
 }
