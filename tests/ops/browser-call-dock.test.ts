@@ -37,14 +37,12 @@ const NAMES = ['MVP Plumbing', 'Farnsworth Heating & Cooling', 'Discount Locksmi
 const IND = ['plumbing', 'hvac', 'locksmith', 'personal_care', 'painting', 'handyman'];
 const rec = (n: number) => ({
   source: 'gmaps', release: '2026-12-20', source_id: `gmaps:${7000 + n}`, region: 'Mesa, AZ', name: NAMES[n], industry: IND[n], categories: [],
-  websites: [`https://ios${n}.example/`], phones: [`+1480555${String(1900 + n)}`], socials: [], rating: 4.8, review_count: 142 - n,
+  websites: n === 5 ? [] : [`https://ios${n}.example/`], phones: [`+1480555${String(1900 + n)}`], socials: [], rating: 4.8, review_count: 142 - n,
   address: { freeform: `${n + 1} Main St`, locality: 'Mesa', postcode: '85201', region: 'AZ', country: 'US' }, lat: 33.41, lon: -111.83,
   attribution: [{ dataset: 'Synthetic test listing', license: 'n/a', property: '', update_time: null }],
 });
 const PAGE = (n: number) => `<html><head><title>${NAMES[n]}</title></head><body><h1>${NAMES[n]}</h1><p>Call 480-555-${1900 + n}.</p></body></html>`;
 const ok = (r: { status: number; body: any }, what: string) => { if (r.status !== 200) throw new Error(`${what} → ${r.status} ${JSON.stringify(r.body)}`); return r.body; };
-const LIGHT = 'rgb(243, 244, 246)';
-const DARK = 'rgb(6, 7, 10)';
 
 (ready ? describe : describe.skip)('Lead Card call-result dock', () => {
   let h: Harness;
@@ -52,6 +50,7 @@ const DARK = 'rgb(6, 7, 10)';
   let dir: string;
   let state: any;
   let sessionId = '';
+  let owner: Session;
 
   beforeAll(async () => {
     mkdirSync(SHOTS, { recursive: true });
@@ -61,7 +60,7 @@ const DARK = 'rgb(6, 7, 10)';
     h = await harness({ OPS_PUBLIC_ORIGIN: ORIGIN, OPS_STATIC_DIR: DIST, OPS_FLAG_EMAIL: '0', OPS_FLAG_OUTREACH: '0', OPS_FLAG_PAYMENTS: '0', OPS_FLAG_CALENDAR: '0', OPS_FLAG_AGENT_ACTIONS: '0', OPS_FLAG_WHATSAPP: '0' });
     for (let n = 0; n < NAMES.length; n++) h.providers.state.lie.pages.set(`https://ios${n}.example/`, { finalUrl: `https://ios${n}.example/`, outcome: 'ok', status: 200, html: PAGE(n), frameAllowed: false });
     await h.app.listen({ port: PORT, host: '127.0.0.1' });
-    const owner: Session = await h.user('owner@ios26.test', 'owner');
+    owner = await h.user('owner@ios26.test', 'owner');
     const c = ok(await owner.post('/api/lie/searches', { name: 'East Valley trades', mode: 'quick_wins', territoryMode: 'user_selected', state: 'AZ', counties: ['Maricopa'], cities: [], industries: [...new Set(IND)], problemFilters: [] }), 'search');
     ok(await owner.post(`/api/lie/searches/${c.id}/runs`, { file: 'az-mesa-gmaps-202612200000.ndjson', target: 20, idempotencyKey: key(), limits: { pages: 50, pages_per_business: 1 } }), 'run');
     for (let i = 0; i < 40; i++) { const r = await h.work(); if (!r.done && !r.retried) break; }
@@ -199,4 +198,38 @@ const DARK = 'rgb(6, 7, 10)';
     expect(n.rows[0].n).toBe(1);
     await ctx.close();
   }, 90_000);
+
+  it('Call Queue: ranked list with real filter counts; Call these starts a session with the filtered leads', async () => {
+    const api = ok(await owner.get('/api/lie/queue'), 'queue') as any[];
+    for (const theme of ['light', 'dark'] as const) {
+      const ctx = await browser.newContext({ bypassCSP: true, viewport: { width: 390, height: 844 }, colorScheme: theme, storageState: state, serviceWorkers: 'block' });
+      const page = await ctx.newPage();
+      await page.goto(`${ORIGIN}/app/outreach/calls`);
+      const q = page.getByRole('region', { name: 'Call Queue' });
+      await q.locator('.mbm-qcard').first().waitFor();
+      const pills = q.getByRole('group', { name: 'Filter the queue' });
+      const count = async (name: RegExp) => Number((await pills.getByRole('button', { name }).locator('strong').innerText()).trim());
+      expect(await count(/^All/)).toBe(api.length);
+      expect(await count(/^No website/)).toBe(api.filter((x) => x.no_website).length);
+      expect(await count(/^Score 75\+/)).toBe(api.filter((x) => Number(x.lead_score ?? 0) >= 75).length);
+      expect(await q.locator('.mbm-qcard').count()).toBe(api.length);
+      expect(await q.locator('.mbm-qcard .nm').first().innerText()).toBe(api[0].name);
+      expect(await page.evaluate(() => { const g = globalThis as any; return g.document.documentElement.scrollWidth - g.innerWidth; })).toBeLessThanOrEqual(0);
+      await axe(page, `call queue ${theme}`);
+      await page.screenshot({ path: join(SHOTS, `call-queue-${theme}-390.png`) });
+      if (theme === 'dark') {
+        await pills.getByRole('button', { name: /^No website/ }).click();
+        expect(await pills.getByRole('button', { name: /^No website/ }).getAttribute('aria-pressed')).toBe('true');
+        const n = api.filter((x) => x.no_website).length;
+        expect(await q.locator('.mbm-qcard').count()).toBe(n);
+        if (n) {
+          await q.getByRole('button', { name: `Call these ${n}` }).click();
+          await page.waitForURL(/\/app\/outreach\/call\/[0-9a-f-]{36}$/);
+          await page.locator('.or-company').waitFor();
+          expect(api.filter((x) => x.no_website).map((x) => x.name)).toContain(await page.locator('.or-company').innerText());
+        }
+      }
+      await ctx.close();
+    }
+  }, 120_000);
 });

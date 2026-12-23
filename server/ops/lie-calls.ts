@@ -98,7 +98,8 @@ const SUPPRESSED_SQL = `exists (select 1 from ops.lie_suppressions s where s.org
 export async function eligible(ctx: Ctx, f: { campaignId?: string; limit?: number; ids?: string[] }) {
   const m = internal(ctx);
   return many(ctx.db,
-    `select o.id, o.status, o.why_call, o.recommended_offer, o.campaign_id, ${LEAD_SCORE_SQL} as lead_score, b.name, b.hq_city, b.hq_county, b.industry, b.phone_e164, b.timezone,
+    `select o.id, o.status, o.why_call, o.recommended_offer, o.campaign_id, ${LEAD_SCORE_SQL} as lead_score, b.name, b.hq_city, b.hq_county, b.state, b.industry, b.phone_e164, b.timezone,
+            (b.website is null and b.website_domain is null) as no_website,
             (select count(*)::int from ops.lie_findings f where f.business_id=b.id and f.status not in ('dismissed')) as findings
        from ops.lie_opportunities o join ops.lie_businesses b on b.id=o.business_id
       where o.organization_id=$1 and o.status = any($2) and ($3::uuid is null or o.campaign_id=$3) and b.phone_e164 is not null and o.approval_status='approved'
