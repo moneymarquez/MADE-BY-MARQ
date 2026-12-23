@@ -31,7 +31,7 @@ function SeoProject({ projectId }: { projectId: string }) {
   const [tab, setTab] = useState<Tab>(TABS.some(([k]) => k === initial) ? initial : 'overview');
   const go = (t: string) => {
     setTab(t as Tab);
-    if (typeof history !== 'undefined') history.replaceState(null, '', `#${t}`);
+    if (typeof history !== 'undefined') history.replaceState(history.state, '', `#${t}`);
   };
   return (
     <section className="seo" aria-labelledby="seo-tools-h">

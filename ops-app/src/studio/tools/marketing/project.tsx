@@ -18,7 +18,7 @@ export function ProjectMarketing({ projectId }: { projectId: string }) {
   const initial = (typeof window !== 'undefined' ? window.location.hash.replace('#marketing-', '') : '') as Tab;
   const [tab, setTab] = useState<Tab>(TABS.some(([k]) => k === initial) ? initial : 'overview');
   const [r, reload] = useResource<Any>(`/api/studio-tools/marketing/projects/${projectId}`);
-  const pick = (k: Tab) => { setTab(k); window.history.replaceState(null, '', `#marketing-${k}`); };
+  const pick = (k: Tab) => { setTab(k); window.history.replaceState(window.history.state, '', `#marketing-${k}`); };
   return (
     <section className="ws-section mk" aria-labelledby="mk-title">
       <h2 id="mk-title">Marketing workspace</h2>

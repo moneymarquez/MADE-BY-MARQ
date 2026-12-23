@@ -7,6 +7,7 @@ import './ui/ops.css';
 import { AccountSetup, ResetPassword, SignIn } from './signin';
 import { AuthBrand } from './ui/brand';
 import { NAV_INDEX, groupOf } from './ui/nav';
+import { BackButton } from './ui/back';
 import { Wordmark } from './ui/shell';
 import { Icon } from './ui/icons';
 import {
@@ -190,6 +191,7 @@ function AppShell({ me, route, go, refresh }: { me: Me; route: string; go: (r: s
       {dashboard ? (role === 'staff' ? <StaffHome membershipId={me.membership!.id} /> : <DashboardLive firstName={firstNameOf(user)} />) : (
         <div className="mbm-page">
           <header className="mbm-page-head">
+            <BackButton path={`/app${route}`} />
             {eyebrow ? <p className="eyebrow">{eyebrow}</p> : null}
             <h1 ref={heading} tabIndex={-1}>{title}</h1>
           </header>

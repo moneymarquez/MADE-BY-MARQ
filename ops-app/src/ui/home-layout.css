@@ -232,6 +232,12 @@ a.mbm-metric:hover { border-color: rgba(0, 0, 0, .09); }
 .mbm-page { padding: 20px var(--m-pad, 20px) 48px; max-width: 1240px; margin: 0 auto; font-family: var(--m-font); color: var(--m-ink); }
 @container main (min-width: 640px) { .mbm-page { --m-pad: 32px; padding-top: 28px; } }
 .mbm-page-head { margin-bottom: 24px; }
+/* Back (issue #81): a 44px tap target, pulled left so the chevron lines up
+   with the page margin. */
+.mbm-back { display: inline-flex; align-items: center; gap: 2px; min-height: 44px; min-width: 44px; margin: -10px 0 4px -10px; padding: 0 12px 0 4px; border-radius: var(--m-radius-sm); color: var(--m-ink); font: 600 16px/1 var(--m-font); text-decoration: none; -webkit-tap-highlight-color: transparent; }
+@media (hover: hover) { .mbm-back:hover { background: var(--m-idle-bg); } }
+.mbm-back:focus-visible { outline: none; box-shadow: var(--m-focus); }
+.mbm-back-chev { transform: scaleX(-1); }
 .mbm-page-head .eyebrow { margin: 0 0 4px; font: 600 12.5px/16px var(--m-font); letter-spacing: .04em; text-transform: uppercase; color: var(--m-muted); }
 .mbm-page-head h1 { margin: 0; font: 700 30px/1.15 var(--m-font); letter-spacing: -.01em; outline: none; }
 .mbm-page-head p.sub { margin: 8px 0 0; color: var(--m-muted); font-size: 15px; }
