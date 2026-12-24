@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import '@fontsource-variable/inter/index.css';
 import './home.css';
 import './home-layout.css';
 import { THEME_OPTIONS, useTheme, type ThemePref } from './theme';
-import { HIcon, type HomeIconName } from './home-icons';
+import { HIcon } from './home-icons';
 import { Icon } from './icons';
-import { NAV_GROUPS } from './nav';
+import { MENU, activeIn, menuFor, type MenuTab } from './nav';
 import { AiWorkspace } from './ai-workspace';
 import { Dashboard, DashboardSkeleton, type DashboardData } from './dashboard';
 import { CeoPanel } from '../growth/ceo';
@@ -76,29 +77,80 @@ export function useLayout(): { layout: Layout; pref: LayoutPref; setPref: (p: La
   return { layout: pref === 'auto' ? (wide ? 'desktop' : 'mobile') : pref, pref, setPref };
 }
 
-/** The four primary tabs (DESIGN-IOS26 §3): Home, Calls, Email, Leads. Every
- *  other section stays in the menu and the sidebar. */
-export const TABS: Array<{ key: string; label: string; href: string; icon: HomeIconName; match: (p: string) => boolean }> = [
-  { key: 'home', label: 'Home', href: '/app/overview', icon: 'home', match: (p) => p === '/app/overview' || p === '/app/home' || p === '/app' },
-  { key: 'calls', label: 'Calls', href: '/app/outreach/calls', icon: 'phone', match: (p) => p.startsWith('/app/outreach/calls') },
-  { key: 'email', label: 'Email', href: '/app/outreach/channel/business_prospecting', icon: 'mail', match: (p) => p.startsWith('/app/outreach/channel/business_prospecting') },
-  { key: 'leads', label: 'Leads', href: '/app/outreach/pool', icon: 'leads', match: (p) => p.startsWith('/app/outreach/pool') || p.startsWith('/app/outreach/find') },
-];
+/** The five tabs (owner, Dec 24): Home, Leads, Clients, Marketing, Admin. */
+export const TABS = MENU;
 
 /** Detail screens (the Lead Card during a call) show the action dock instead of the tab bar. */
 export const isDetailPath = (p: string) => /^\/app\/outreach\/call\//.test(p);
 
-function TabBar({ path, className }: { path: string; className: string }) {
+/** Phone tab bar: the five tabs. */
+function TabBar({ menu, on }: { menu: MenuTab[]; on: MenuTab | null }) {
   return (
-    <nav className={className} aria-label="Main">
-      {TABS.map((t) => {
-        const on = t.match(path);
-        return (
-          <a key={t.key} href={t.href} className="mbm-tab mbm-pressable" aria-current={on ? 'page' : undefined}>
-            <HIcon name={t.icon} size={24} stroke={1.9} /><span>{t.label}</span>
-          </a>
-        );
-      })}
+    <nav className="mbm-tabbar" aria-label="Main">
+      {menu.map((t) => (
+        <a key={t.key} href={t.href} className="mbm-tab mbm-pressable" aria-current={on?.key === t.key ? 'page' : undefined}>
+          <HIcon name={t.icon} size={24} stroke={1.9} /><span>{t.label}</span>
+        </a>
+      ))}
+    </nav>
+  );
+}
+
+/** Desktop rail: the open tab lists its pages under it; pointing at another
+ *  tab with a mouse or trackpad shows its pages in a flyout beside the rail.
+ *  A finger tap simply opens the tab (no hover step on iPad). */
+function Rail({ menu, on, link, onPick }: { menu: MenuTab[]; on: MenuTab | null; link: string | null; onPick: () => void }) {
+  const [fly, setFly] = useState<{ key: string; top: number; left: number } | null>(null);
+  const timer = useRef<number | undefined>(undefined);
+  const hold = () => window.clearTimeout(timer.current);
+  const later = () => { hold(); timer.current = window.setTimeout(() => setFly(null), 160); };
+  useEffect(() => () => hold(), []);
+  const tab = fly ? menu.find((t) => t.key === fly.key) : null;
+  return (
+    <>
+      <nav className="mbm-rail-tabs" aria-label="Sections">
+        <ul>
+          {menu.map((t) => {
+            const open = on?.key === t.key;
+            return (
+              <li key={t.key}
+                onPointerEnter={(e) => {
+                  if (e.pointerType !== 'mouse' || open) { setFly(null); return; }
+                  hold();
+                  const r = e.currentTarget.getBoundingClientRect();
+                  setFly({ key: t.key, top: r.top, left: r.right + 8 });
+                }}
+                onPointerLeave={(e) => { if (e.pointerType === 'mouse') later(); }}>
+                <a href={t.href} className="mbm-tab mbm-pressable" aria-current={open ? 'true' : undefined} onClick={onPick}>
+                  <HIcon name={t.icon} size={22} stroke={1.9} /><span>{t.label}</span>
+                </a>
+                {open && t.items.length > 1 ? (
+                  <ul className="mbm-rail-sub" aria-label={`${t.label} pages`}>
+                    {t.items.map((i) => <li key={i.key}><a href={i.href} aria-current={link === i.key ? 'page' : undefined} onClick={onPick}>{i.label}</a></li>)}
+                  </ul>
+                ) : null}
+              </li>
+            );
+          })}
+        </ul>
+      </nav>
+      {tab && fly ? createPortal(
+        <div className="mbm-flyout" style={{ top: fly.top, left: fly.left }} onPointerEnter={hold} onPointerLeave={later}>
+          <p className="mbm-flyout-h">{tab.label}</p>
+          <ul>{tab.items.map((i) => <li key={i.key}><a href={i.href} tabIndex={-1} onClick={() => { setFly(null); onPick(); }}>{i.label}</a></li>)}</ul>
+        </div>,
+        document.querySelector('.mbm-app') ?? document.body,
+      ) : null}
+    </>
+  );
+}
+
+/** The open tab's pages as pills along the top of the page (phone, and desktop with the rail hidden). */
+function SubNav({ tab, link }: { tab: MenuTab | null; link: string | null }) {
+  if (!tab || tab.items.length < 2) return null;
+  return (
+    <nav className="mbm-subnav" aria-label={`${tab.label} pages`}>
+      {tab.items.map((i) => <a key={i.key} href={i.href} className={`mbm-filter${link === i.key ? ' is-active' : ''}`} aria-current={link === i.key ? 'page' : undefined}>{i.label}</a>)}
     </nav>
   );
 }
@@ -128,33 +180,18 @@ export function AppearanceControl({ id }: { id: string }) {
   );
 }
 
-function NavList({ allowed, current, onPick, hide = [] }: { allowed: (key: string) => boolean; current: string; onPick?: () => void; hide?: string[] }) {
-  const link = (key: string, label: string, icon: ReactNode, sub = false) => (
-    <a href={`/app/${key}`} className={sub ? 'sub' : undefined} aria-current={key === current ? 'page' : undefined} onClick={onPick}>{icon}<span>{label}</span></a>
-  );
+/** The ☰ menu: the five tabs as groups; the open tab's group starts open. */
+function NavList({ menu, on, link, onPick }: { menu: MenuTab[]; on: MenuTab | null; link: string | null; onPick?: () => void }) {
   return (
     <>
-      {NAV_GROUPS.map((g, gi) => {
-        const items = g.items.filter((i) => !hide.includes(i.key) && (allowed(i.key) || (i.children ?? []).some((c) => allowed(c.key))));
-        if (!items.length) return null;
-        return (
-          <div key={gi} className={g.title ? 'mbm-navgroup' : 'mbm-navgroup plain'}>
-            {g.title ? <h2>{g.title}</h2> : null}
-            <ul className="mbm-navlist">
-              {items.map((i) => (
-                <li key={i.key}>
-                  {link(i.key, i.label, <Icon name={i.icon} />)}
-                  {i.children?.length ? (
-                    <ul className="mbm-navlist nested">
-                      {i.children.filter((c) => allowed(c.key)).map((c) => <li key={c.key}>{link(c.key, c.label, <span className="dot" aria-hidden="true" />, true)}</li>)}
-                    </ul>
-                  ) : null}
-                </li>
-              ))}
-            </ul>
-          </div>
-        );
-      })}
+      {menu.map((t) => (
+        <details key={t.key} className="mbm-navgroup" open={on?.key === t.key || undefined}>
+          <summary><HIcon name={t.icon} size={20} stroke={1.9} /><span>{t.label}</span><HIcon name="down" size={16} className="mbm-navgroup-chev" /></summary>
+          <ul className="mbm-navlist">
+            {t.items.map((i) => <li key={i.key}><a href={i.href} aria-current={link === i.key ? 'page' : undefined} onClick={onPick}><span>{i.label}</span></a></li>)}
+          </ul>
+        </details>
+      ))}
     </>
   );
 }
@@ -170,13 +207,16 @@ export function HomeShell({ user, allowed, signOut, children, initialAgentId = n
   const opener = useRef<HTMLElement | null>(null);
   const open = (p: 'menu' | 'ai' | 'profile' | 'settings') => (e?: { currentTarget: HTMLElement }) => { opener.current = e?.currentTarget ?? null; setPanel(p); };
   const close = useCallback(() => { setPanel(null); requestAnimationFrame(() => opener.current?.focus()); }, []);
-  const menu = useModal(panel === 'menu' && layout === 'mobile', close);
+  const drawer = useModal(panel === 'menu' && layout === 'mobile', close);
   const profile = useModal(panel === 'profile', close);
   const toggleSide = () => setSide((s) => { write(SIDEBAR_KEY, s ? 'closed' : 'open'); return !s; });
   const desktop = layout === 'desktop';
   useEffect(() => { if (desktop && panel === 'menu') setPanel(null); }, [desktop, panel]);
   const path = window.location.pathname;
   const detail = isDetailPath(path);
+  const menu = menuFor(allowed, user.role === 'owner' || user.role === 'manager');
+  const here = activeIn(menu, path);
+  void current;
   return (
     <div className="mbm mbm-app" data-layout={layout} data-side={desktop && side ? 'open' : 'closed'} data-detail={detail ? 'true' : undefined}>
       <a className="mbm-skip" href="#mbm-main">Skip to content</a>
@@ -196,21 +236,20 @@ export function HomeShell({ user, allowed, signOut, children, initialAgentId = n
       <div className="mbm-body">
         {desktop && side ? (
           <aside id="mbm-side" className="mbm-side">
-            <TabBar path={path} className="mbm-rail-tabs" />
-            <nav aria-label="Sections"><NavList allowed={allowed} current={current} hide={['overview']} onPick={() => { if (window.innerWidth < 900) setSide(false); }} /></nav>
+            <Rail menu={menu} on={here.tab} link={here.link?.key ?? null} onPick={() => { if (window.innerWidth < 900) setSide(false); }} />
             <p className="mbm-side-foot mbm-muted">{user.mode === 'live' ? 'Live' : 'Test mode'} · {user.role.charAt(0).toUpperCase() + user.role.slice(1)}</p>
           </aside>
         ) : null}
-        <main id="mbm-main" className="mbm-main" tabIndex={-1}>{children}</main>
+        <main id="mbm-main" className="mbm-main" tabIndex={-1}>{(!desktop || !side) && !detail ? <SubNav tab={here.tab} link={here.link?.key ?? null} /> : null}{children}</main>
       </div>
-      {!desktop && !detail ? <TabBar path={path} className="mbm-tabbar" /> : null}
+      {!desktop && !detail ? <TabBar menu={menu} on={here.tab} /> : null}
 
-      <dialog ref={menu} className="mbm mbm-drawer" aria-label="Menu">
+      <dialog ref={drawer} className="mbm mbm-drawer" aria-label="Menu">
         <div className="mbm-drawer-head">
           <img src={wordmarkUrl} width={640} height={148} alt="Made by Marq" />
           <button type="button" className="mbm-icon-btn" aria-label="Close menu" onClick={close}><HIcon name="close" size={22} /></button>
         </div>
-        <nav aria-label="Sections"><NavList allowed={allowed} current={current} onPick={() => setPanel(null)} /></nav>
+        <nav aria-label="Sections"><NavList menu={menu} on={here.tab} link={here.link?.key ?? null} onPick={() => setPanel(null)} /></nav>
       </dialog>
 
       <dialog ref={profile} className="mbm mbm-popover" aria-labelledby="mbm-prof-h">

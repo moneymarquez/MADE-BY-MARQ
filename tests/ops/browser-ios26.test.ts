@@ -152,16 +152,17 @@ const DARK = 'rgb(6, 7, 10)';
   }, 120_000);
 
   const SCREENS: Array<[string, string, string]> = [
-    ['home', '/app/overview', 'home'],
-    ['calls', '/app/outreach/calls', 'calls'],
+    ['home', '/app/overview', 'Home'],
+    ['calls', '/app/outreach/calls', 'Leads'],
     ['leadcard', '', 'detail'],
-    ['email', '/app/outreach/channel/business_prospecting', 'email'],
-    ['leads', '/app/outreach/pool', 'leads'],
-    ['outreach', '/app/outreach', ''],
-    ['billing', '/app/billing', ''],
-    ['team', '/app/team', ''],
-    ['analytics', '/app/analytics', ''],
-    ['studio', '/app/studio', ''],
+    ['email', '/app/outreach/channel/business_prospecting', 'Leads'],
+    ['leads', '/app/outreach/pool', 'Leads'],
+    ['outreach', '/app/outreach', 'Leads'],
+    ['billing', '/app/billing', 'Clients'],
+    ['team', '/app/team', 'Admin'],
+    ['analytics', '/app/analytics', 'Admin'],
+    ['studio', '/app/studio', 'Clients'],
+    ['inquiries', '/app/outreach/channel/website_inquiries', 'Marketing'],
   ];
   for (const scheme of ['light', 'dark'] as const) {
     for (const w of [390, 1440] as const) {
@@ -186,9 +187,9 @@ const DARK = 'rgb(6, 7, 10)';
             expect(await dock.count(), 'dock on the Lead Card').toBe(1);
             expect((await dock.innerText()).replace(/\s+/g, ' ')).toMatch(/No answer.*Not interested.*Do not call.*Book meeting.*Client profile/);
           } else {
-            expect(await bar.getByRole('link').allInnerTexts()).toEqual(['Home', 'Calls', 'Email', 'Leads']);
-            const current = await bar.locator('[aria-current="page"]').allInnerTexts();
-            expect(current, `${name} active tab`).toEqual(tab ? [tab.charAt(0).toUpperCase() + tab.slice(1)] : []);
+            expect(await bar.locator('.mbm-tab').allInnerTexts()).toEqual(['Home', 'Leads', 'Clients', 'Marketing', 'Admin']);
+            const current = await bar.locator('.mbm-tab[aria-current]').allInnerTexts();
+            expect(current, `${name} active tab`).toEqual([tab]);
           }
           if (w < 1100) {
             // The last item clears the floating bar: the main column's bottom padding is at least the bar.
@@ -242,12 +243,27 @@ const DARK = 'rgb(6, 7, 10)';
       await settle(page);
       const side = page.locator('#mbm-side');
       const tabs = side.locator('.mbm-rail-tabs .mbm-tab');
-      expect(await tabs.count()).toBe(4);
+      expect(await tabs.count()).toBe(5);
       const boxes = await Promise.all((await tabs.all()).map((t: any) => t.boundingBox()));
-      for (let i = 1; i < boxes.length; i++) expect(boxes[i].y - boxes[i - 1].y).toBeLessThan(60);
-      // Home is the tab; the section list does not repeat it.
+      // Home is open: its three pages sit under it, then the other tabs follow closely.
+      expect(await side.locator('.mbm-rail-sub a').allInnerTexts()).toEqual(['Today', 'Approvals & inbox', 'Calendar']);
+      for (let i = 2; i < boxes.length; i++) expect(boxes[i].y - boxes[i - 1].y).toBeLessThan(60);
       expect(await side.getByRole('link', { name: 'Overview', exact: true }).count()).toBe(0);
-      expect(await side.getByRole('link', { name: 'Outreach', exact: true }).count()).toBe(1);
+      // Pointing at Leads with a mouse shows its pages beside the rail.
+      await side.getByRole('link', { name: 'Leads', exact: true }).hover();
+      const fly = page.locator('.mbm-flyout');
+      await fly.waitFor();
+      expect(await fly.locator('a').allInnerTexts()).toEqual(['Call queue', 'Approve new leads', 'Follow-ups', 'Cold email', 'Find leads', 'Lead pool', 'Pipeline', 'Pitches']);
+      await page.waitForTimeout(250);
+      await page.screenshot({ path: join(SHOTS, `menu-flyout-${theme}-1366.png`) });
+      await fly.getByRole('link', { name: 'Approve new leads' }).click();
+      await page.waitForURL(/\/app\/outreach\/approve$/);
+      await page.locator('#ap-h').waitFor();
+      expect(await side.locator('.mbm-rail-sub a[aria-current=page]').innerText()).toBe('Approve new leads');
+      await axe(page, `approve ${theme} 1366`);
+      await page.goto(`${ORIGIN}/app/overview`);
+      await page.locator('.mbm-today .mbm-row-card').first().waitFor();
+      await settle(page);
       // The rings card ends level with the right column (no empty gap), and Up next sits below both.
       const rings = await page.locator('.mbm-today > .mbm-rings').boundingBox();
       const email = await page.locator('.mbm-today > .mbm-row-card').boundingBox();
@@ -258,6 +274,25 @@ const DARK = 'rgb(6, 7, 10)';
       for (const b of await page.locator('.mbm-today .mbm-score').all()) expect((await b.innerText()).trim()).not.toBe('');
       expect(await sideways(page)).toBeLessThanOrEqual(0);
       await axe(page, `home ${theme} 1366`);
+      // Phone: five tabs in the bar, the open tab's pages as pills, the ☰ menu as five groups.
+      await page.setViewportSize({ width: 390, height: 844 });
+      await page.goto(`${ORIGIN}/app/outreach/calls`);
+      await settle(page);
+      expect(await page.locator('.mbm-subnav a').allInnerTexts()).toEqual(['Call queue', 'Approve new leads', 'Follow-ups', 'Cold email', 'Find leads', 'Lead pool', 'Pipeline', 'Pitches']);
+      expect(await page.locator('.mbm-subnav a[aria-current=page]').innerText()).toBe('Call queue');
+      await page.screenshot({ path: join(SHOTS, `menu-phone-${theme}-390.png`) });
+      await page.getByRole('button', { name: 'Menu', exact: true }).click();
+      const drawer = page.locator('dialog.mbm-drawer[open]');
+      expect(await drawer.locator('summary').allInnerTexts()).toEqual(['Home', 'Leads', 'Clients', 'Marketing', 'Admin']);
+      expect(await drawer.locator('details[open] summary').innerText()).toBe('Leads');
+      await page.waitForTimeout(200);
+      await axe(page, `menu ${theme} 390`);
+      await page.screenshot({ path: join(SHOTS, `menu-drawer-${theme}-390.png`) });
+      await page.keyboard.press('Escape');
+      await page.setViewportSize({ width: 1366, height: 1024 });
+      await page.goto(`${ORIGIN}/app/overview`);
+      await page.locator('.mbm-today .mbm-row-card').first().waitFor();
+      await settle(page);
       await page.screenshot({ path: join(SHOTS, `home-${theme}-1366.png`) });
       await ctx.close();
     }

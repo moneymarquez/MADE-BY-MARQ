@@ -94,12 +94,44 @@ const VIEWPORTS = [
     expect(res, `axe violations on ${where}`).toEqual([]);
   }
 
-  async function navNames(page: Page) {
-    const menu = page.getByRole('button', { name: 'Menu' });
+  // The five-tab menu: Home, Leads, Clients, Marketing, Admin (owner, Dec 24).
+  const TAB_NAMES = ['Home', 'Leads', 'Clients', 'Marketing', 'Admin'];
+  const OWNER_PAGES = ['Today', 'Approvals & inbox', 'Calendar', 'Call queue', 'Approve new leads', 'Follow-ups', 'Cold email', 'Find leads', 'Lead pool', 'Pipeline', 'Pitches',
+    'Client profiles', 'Studio', 'Projects', 'Scaling Map', 'Task Desk', 'Billing & plans', 'Website inquiries', 'Social & content', 'Paid ads', 'Referrals',
+    'Analytics', 'Call scoreboard', 'Team', 'Integrations', 'Agent settings', 'Recruiting'];
+  const STAFF_PAGES = OWNER_PAGES.filter((n) => !['Billing & plans', 'Analytics', 'Integrations', 'Agent settings'].includes(n));
+  const drawerOpen = (page: Page) => page.locator('dialog.mbm-drawer[open]');
+  async function openMenu(page: Page) {
+    if (await drawerOpen(page).count()) return;
+    const menu = page.getByRole('button', { name: 'Menu', exact: true });
     const side = page.getByRole('button', { name: 'Show sidebar' });
     if (await menu.isVisible()) await menu.click();
     else if (await side.isVisible()) await side.click();
-    return page.getByRole('navigation', { name: 'Sections' }).first().getByRole('link').allInnerTexts();
+  }
+  /** Tab names: the ☰ menu's groups on the phone layout, the rail's tabs on desktop. */
+  async function navNames(page: Page) {
+    await openMenu(page);
+    if (await drawerOpen(page).count()) return drawerOpen(page).locator('summary').allInnerTexts();
+    return page.locator('#mbm-side .mbm-rail-tabs .mbm-tab').allInnerTexts();
+  }
+  /** Every page the ☰ menu lists, open groups or not. */
+  async function pageNames(page: Page) {
+    await openMenu(page);
+    return drawerOpen(page).getByRole('navigation', { name: 'Sections' }).locator('a').evaluateAll((els: any[]) => els.map((e) => (e.textContent || '').trim()));
+  }
+  /** Opens a page through the menu: ☰ group then link on the phone, rail tab then its page on desktop. */
+  async function goTo(page: Page, tab: string, name: string) {
+    await openMenu(page);
+    const d = drawerOpen(page);
+    if (await d.count()) {
+      const g = d.locator('details', { has: page.locator('summary', { hasText: tab }) });
+      if (!(await g.evaluate((e: any) => e.open))) await g.locator('summary').click();
+      await g.getByRole('link', { name, exact: true }).click();
+      return;
+    }
+    const rail = page.locator('#mbm-side .mbm-rail-tabs');
+    await rail.getByRole('link', { name: tab, exact: true }).click();
+    await rail.getByRole('link', { name, exact: true }).click();
   }
 
   for (const vp of VIEWPORTS) {
@@ -107,8 +139,8 @@ const VIEWPORTS = [
       const ctx = await browser.newContext({ bypassCSP: true, viewport: { width: vp.width, height: vp.height } });
       const page = await ctx.newPage();
       await signIn(page, 'owner@ui.test');
-      // On desktop the rail's Home tab is Overview, so the section list leaves it out.
-      await expect.poll(() => navNames(page)).toEqual(['Overview', 'Outreach', 'Onboarding', 'Studio', 'Projects', 'Scaling Map', 'Task Desk', 'Billing', 'Analytics', 'Team'].filter((n) => vp.name !== 'desktop' || n !== 'Overview'));
+      await expect.poll(() => navNames(page)).toEqual(TAB_NAMES);
+      if (vp.name !== 'desktop') expect(await pageNames(page)).toEqual(OWNER_PAGES);
       for (const s of ['overview', 'overview/inbox', 'overview/calendar', 'outreach/pipeline', 'outreach/leads', 'onboarding', 'studio', 'projects', 'scaling-map', 'taskdesk', 'billing', 'team', 'analytics']) {
         await page.goto(`${ORIGIN}/app/${s}`);
         await page.locator('main [role=status]').first().waitFor({ state: 'detached', timeout: 5000 }).catch(() => {});
@@ -124,8 +156,8 @@ const VIEWPORTS = [
       const ctx = await browser.newContext({ bypassCSP: true, viewport: { width: vp.width, height: vp.height } });
       const page = await ctx.newPage();
       await signIn(page, 'staff@ui.test');
-      // On desktop the rail's Home tab is Overview, so the section list leaves it out.
-      await expect.poll(() => navNames(page)).toEqual(['Overview', 'Outreach', 'Onboarding', 'Studio', 'Projects', 'Scaling Map', 'Task Desk', 'Team'].filter((n) => vp.name !== 'desktop' || n !== 'Overview'));
+      await expect.poll(() => navNames(page)).toEqual(TAB_NAMES);
+      if (vp.name !== 'desktop') expect(await pageNames(page)).toEqual(STAFF_PAGES);
       for (const s of ['analytics', 'billing']) {
         await page.goto(`${ORIGIN}/app/${s}`);
         await shown(page.getByText('You don’t have access to this'));
@@ -248,9 +280,8 @@ const VIEWPORTS = [
       // The current section is marked; every section the role may open is listed (Studio holds Projects,
       // Scaling Map and Task Desk; Billing sits under Clients; Analytics is owner and manager only).
       expect(await drawer.locator('a[aria-current=page]').innerText()).toBe('Projects');
-      expect(await drawer.getByRole('navigation', { name: 'Sections' }).getByRole('link').allInnerTexts()).toEqual(role === 'owner'
-        ? ['Overview', 'Outreach', 'Onboarding', 'Studio', 'Projects', 'Scaling Map', 'Task Desk', 'Billing', 'Analytics', 'Team']
-        : ['Overview', 'Outreach', 'Onboarding', 'Studio', 'Projects', 'Scaling Map', 'Task Desk', 'Team']);
+      expect(await drawer.locator('summary').allInnerTexts()).toEqual(TAB_NAMES);
+      expect(await drawer.getByRole('navigation', { name: 'Sections' }).locator('a').evaluateAll((els: any[]) => els.map((e) => (e.textContent || '').trim()))).toEqual(role === 'owner' ? OWNER_PAGES : STAFF_PAGES);
       if (process.env.OPS_UI_SHOTS) await page.screenshot({ path: join(process.env.OPS_UI_SHOTS, `menu-${role}.png`) });
       await page.keyboard.press('Escape');
       // Sign out lives behind the profile icon and nothing covers it.
@@ -281,7 +312,7 @@ const VIEWPORTS = [
       expect(await page.locator('.bottombar').count()).toBe(0);
       expect(await overflow(), `horizontal overflow on ${s}`).toBeLessThanOrEqual(0);
     }
-    expect(await page.locator('#mbm-side a[aria-current=page]').innerText()).toBe('Outreach');
+    expect(await page.locator('#mbm-side a[aria-current=page]').innerText()).toBe('Pipeline');
     await axe(page, 'desktop sidebar (1440)');
     // Collapsing the sidebar is remembered on this device.
     await page.getByRole('button', { name: 'Hide sidebar' }).click();
@@ -297,7 +328,7 @@ const VIEWPORTS = [
     await page.waitForLoadState('networkidle');
     expect(await page.locator('.mbm-app').getAttribute('data-layout')).toBe('mobile');
     expect(await page.locator('#mbm-side').count()).toBe(0);
-    expect(await page.locator('.mbm-tabbar').getByRole('link').allInnerTexts()).toEqual(['Home', 'Calls', 'Email', 'Leads']);
+    expect(await page.locator('.mbm-tabbar').getByRole('link').allInnerTexts()).toEqual(TAB_NAMES);
     expect(await page.locator('#mbm-main').evaluate((m: any) => m.getBoundingClientRect().width)).toBeLessThanOrEqual(560);
     expect(await overflow()).toBeLessThanOrEqual(0);
     // Settings → Layout: Mobile forces the phone layout on this device; Automatic restores the desktop.
@@ -734,7 +765,8 @@ const VIEWPORTS = [
       const ctx = await browser.newContext({ bypassCSP: true, viewport: { width: vp.width, height: vp.height } });
       const page = await ctx.newPage();
       await signIn(page, 'manager-td@ui.test');
-      await expect.poll(() => navNames(page)).toContain('Task Desk');
+      await expect.poll(() => navNames(page)).toContain('Clients');
+      if (await drawerOpen(page).count()) { expect(await pageNames(page)).toContain('Task Desk'); await page.keyboard.press('Escape'); }
       await page.goto(`${ORIGIN}/app/taskdesk`);
       await shown(page.getByRole('heading', { name: 'Task Desk', level: 1 }));
       // The inbox opens first (brief §9); the workflow library is the second tab.
@@ -1146,17 +1178,15 @@ const VIEWPORTS = [
     await page.waitForURL(`${ORIGIN}/app/overview`);
     await shown(page.getByRole('heading', { name: /^Good (morning|afternoon|evening), / , level: 1 }));
     // Every section through the phone menu drawer, with the active one marked.
-    for (const [name, path] of [['Outreach', 'outreach'], ['Onboarding', 'onboarding'], ['Studio', 'studio'], ['Projects', 'projects'], ['Billing', 'billing'], ['Team', 'team'], ['Analytics', 'analytics']]) {
-      await page.getByRole('button', { name: 'Menu' }).click();
-      await page.locator('dialog.mbm-drawer[open]').getByRole('navigation', { name: 'Sections' }).getByRole('link', { name, exact: true }).click();
+    for (const [tab, name, path, heading] of [['Leads', 'Pipeline', 'outreach/pipeline', 'Outreach'], ['Clients', 'Client profiles', 'onboarding', 'Onboarding'], ['Clients', 'Studio', 'studio', 'Studio'], ['Clients', 'Projects', 'projects', 'Projects'], ['Clients', 'Billing & plans', 'billing', 'Billing'], ['Admin', 'Team', 'team', 'Team'], ['Admin', 'Analytics', 'analytics', 'Analytics']]) {
+      await goTo(page, tab, name);
       await page.waitForURL(`${ORIGIN}/app/${path}`);
-      await shown(page.getByRole('heading', { name, level: 1 }));
-      await page.getByRole('button', { name: 'Menu' }).click();
-      expect(await page.locator('dialog.mbm-drawer[open]').getByRole('navigation', { name: 'Sections' }).getByRole('link', { name, exact: true }).getAttribute('aria-current')).toBe('page');
+      await shown(page.getByRole('heading', { name: heading, level: 1 }));
+      await openMenu(page);
+      expect(await drawerOpen(page).getByRole('navigation', { name: 'Sections' }).getByRole('link', { name, exact: true }).getAttribute('aria-current')).toBe('page');
       await page.keyboard.press('Escape');
     }
-    await page.getByRole('button', { name: 'Menu' }).click();
-    await page.locator('dialog.mbm-drawer[open]').getByRole('link', { name: 'Overview', exact: true }).click();
+    await goTo(page, 'Home', 'Today');
     await page.waitForURL(`${ORIGIN}/app/overview`);
     // A reload keeps the session.
     await page.reload();
@@ -1234,8 +1264,8 @@ const VIEWPORTS = [
     let ctx = await browser.newContext({ bypassCSP: true, viewport: { width: 1366, height: 900 } });
     let page = await ctx.newPage();
     await signIn(page, 'billing-owner@ui.test');
-    await expect.poll(() => navNames(page)).toContain('Billing');
-    await page.getByRole('navigation', { name: 'Sections' }).getByRole('link', { name: 'Billing' }).click();
+    await expect.poll(() => navNames(page)).toContain('Clients');
+    await goTo(page, 'Clients', 'Billing & plans');
     await page.waitForURL(`${ORIGIN}/app/billing`);
     await shown(page.getByRole('heading', { name: 'Billing', level: 1 }));
     const main = page.locator('main');
@@ -1280,8 +1310,8 @@ const VIEWPORTS = [
     ctx = await browser.newContext({ bypassCSP: true, viewport: { width: 390, height: 844 } });
     page = await ctx.newPage();
     await signIn(page, 'billing-owner@ui.test');
-    await expect.poll(() => navNames(page)).toContain('Billing');
-    await page.getByRole('navigation', { name: 'Sections' }).getByRole('link', { name: 'Billing' }).click();
+    await expect.poll(() => navNames(page)).toContain('Clients');
+    await goTo(page, 'Clients', 'Billing & plans');
     await page.waitForURL(`${ORIGIN}/app/billing`);
     await expect.poll(() => page.locator('main').innerText()).toContain('Payments off');
     await page.goto(`${ORIGIN}/app/billing/clients`);

@@ -31,9 +31,33 @@ export function CallQueuePage() {
           ) : null}
         </div>
       </div>
-      {dial.can('create_lead_searches') ? <Approvals /> : null}
+      {dial.can('create_lead_searches') ? <ApproveLink /> : null}
       {dial.can('client_showcase') ? <PresalesBoard /> : null}
     </div>
+  );
+}
+
+/** Approve new leads (Leads → Approve new leads): found leads wait here
+ *  until someone approves or rejects them; only approved leads are called. */
+export function ApprovePage() {
+  const dial = useDialing();
+  return (
+    <div className="or">
+      <Crumbs items={[['Leads', '/app/outreach/calls'], ['Approve new leads', null]]} />
+      {dial.can('create_lead_searches') ? <Approvals /> : <Locked need="create_lead_searches" what="Approving new leads" />}
+    </div>
+  );
+}
+
+/** On the Call queue: how many found leads still wait for approval. */
+function ApproveLink() {
+  const [r] = useResource<any>('/api/lie/approvals?limit=1');
+  const n = r.state === 'ready' ? Number(r.data.total) : null;
+  return (
+    <a className="or-card mbm-row-card or-approve-link" href="/app/outreach/approve">
+      <span><strong>Approve new leads</strong><br /><span className="or-muted small">{n == null ? 'Found leads wait here before they reach the queue' : n ? `${n.toLocaleString()} waiting for approval` : 'Nothing waiting'}</span></span>
+      <OIcon name="chevron" size={18} />
+    </a>
   );
 }
 

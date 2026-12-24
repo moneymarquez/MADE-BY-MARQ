@@ -116,12 +116,12 @@ const PAGE = (n: number) => `<html><head><meta name="viewport" content="width=de
     await ctx.close();
   });
 
-  it('Calls: approve and reject on cards, Review Mode with the keyboard, then build a queue from Approved Leads', async () => {
+  it('Approve new leads: approve and reject on cards, Review Mode with the keyboard, then build a queue from Approved Leads', async () => {
     const ctx = await browser.newContext({ bypassCSP: true, viewport: { width: 1440, height: 900 } });
     const page = await ctx.newPage();
     const errors: string[] = [];
     page.on('pageerror', (e: Error) => errors.push(e.message));
-    await signIn(page, 'owner@la-ui.test', '/app/outreach/calls');
+    await signIn(page, 'owner@la-ui.test', '/app/outreach/approve');
     const grid = page.locator('.or-ap-grid');
     await grid.waitFor();
     const before = await page.locator('.or-ap-card').count();
@@ -168,8 +168,9 @@ const PAGE = (n: number) => `<html><head><meta name="viewport" content="width=de
     expect(st).toEqual([{ approval_status: 'approved', n: 3 }, { approval_status: 'pending_approval', n: 6 }, { approval_status: 'rejected', n: 1 }]);
     expect((await h.db.query(`select count(*)::int as n from ops.lie_call_sessions`)).rows[0].n).toBe(0); // approving never dials
 
-    // Approved Leads: Maricopa folder, choose groups, start dialing.
-    await page.reload();
+    // Approved Leads on the Call queue: it points to the approvals left, then Maricopa folder, choose groups, start dialing.
+    await page.goto(page.url().replace(/\/approve$/, '/calls'));
+    await page.getByRole('link', { name: /Approve new leads.*6 waiting for approval/ }).waitFor();
     const folder = page.locator('.or-folders');
     await folder.getByText('Maricopa County, AZ').waitFor();
     const boxes = folder.locator('.or-groups input[type="checkbox"]:not([disabled])');
