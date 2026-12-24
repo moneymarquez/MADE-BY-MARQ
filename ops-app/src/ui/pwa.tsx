@@ -18,6 +18,7 @@ export function registerServiceWorker() {
   if (!import.meta.env.PROD || !('serviceWorker' in navigator)) return;
   window.addEventListener('load', () => {
     navigator.serviceWorker.register('/sw.js', { scope: '/' }).then((reg) => {
+      if (!reg) return; // the browser refused a worker (private mode, policy)
       const track = (w: ServiceWorker | null) => {
         if (!w) return;
         w.addEventListener('statechange', () => { if (w.state === 'installed' && navigator.serviceWorker.controller) { waiting = w; announce(); } });
