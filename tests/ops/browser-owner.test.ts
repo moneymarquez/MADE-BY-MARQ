@@ -88,7 +88,7 @@ const rec = (n: number) => ({
     const page = await ctx.newPage();
     const errors: string[] = [];
     page.on('pageerror', (e: Error) => errors.push(e.message));
-    await signIn(page, 'owner@own-ui.test', '/app/outreach/calls');
+    await signIn(page, 'owner@own-ui.test', '/app/outreach/approve');
     const fadeCard = page.locator('.or-ap-card').filter({ hasText: 'Desert Fade Barbers' });
     await fadeCard.getByText('Maria Lopez, owner').waitFor();
     expect(await fadeCard.getByRole('link', { name: /Business website/ }).getAttribute('href')).toBe('https://own0.example/about');

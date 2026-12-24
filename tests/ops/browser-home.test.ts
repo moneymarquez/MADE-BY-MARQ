@@ -78,7 +78,7 @@ const SHOTS = process.env.HOME_SHOTS ?? join(process.cwd(), 'test-results');
     expect(top).toBe(0);
 
     await page.getByRole('button', { name: 'Menu' }).click();
-    await page.getByRole('navigation', { name: 'Sections' }).getByRole('link', { name: 'Outreach' }).waitFor();
+    await page.getByRole('navigation', { name: 'Sections' }).locator('summary', { hasText: 'Leads' }).waitFor();
     await axe(page, 'menu');
     await page.keyboard.press('Escape');
 

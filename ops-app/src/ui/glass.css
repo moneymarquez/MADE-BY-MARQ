@@ -431,3 +431,51 @@ dialog, .mbm-drawer, .mbm-popover { background-color: color-mix(in srgb, var(--m
 .mbm .mbm-navlist.nested { margin: 0 0 2px 32px; gap: 0; }
 .mbm .mbm-navlist.nested a { min-height: 38px; font: 500 14px/1.2 var(--mbm-font); }
 .mbm .mbm-navlist .dot { display: none; }
+
+/* Five-tab menu (Dec 24). Rail: tab rows; the open tab lists its pages
+   under it with a thin guide line. Flyout: the same pages beside the rail
+   for a mouse or trackpad. Phone: tab bar plus a pill row of the open tab's
+   pages at the top of the page. */
+.mbm-side nav.mbm-rail-tabs { border-bottom: 0; padding-bottom: 0; flex: 1; overflow-y: auto; }
+.mbm-rail-tabs > ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+.mbm-rail-tabs > ul > li { margin: 0; }
+.mbm-rail-tabs .mbm-tab[aria-current] { background: var(--mbm-tab-active-bg); box-shadow: var(--mbm-tab-active-shadow); color: var(--mbm-tab-active-fg); }
+.mbm-rail-sub { list-style: none; margin: 4px 0 8px 25px; padding: 0 0 0 12px; border-left: 1.5px solid var(--mbm-hairline); display: grid; gap: 1px; }
+.mbm-rail-sub a, .mbm-flyout a {
+  display: flex; align-items: center; min-height: 36px; padding: 0 12px; border-radius: var(--mbm-radius-pill);
+  font: 500 14px/1.2 var(--mbm-font); color: var(--mbm-tab-fg); text-decoration: none;
+}
+.mbm-rail-sub a:hover, .mbm-flyout a:hover { background: var(--mbm-fill-neutral); color: var(--mbm-text); }
+.mbm-rail-sub a[aria-current='page'] { color: var(--mbm-tab-active-fg); font-weight: 650; background: var(--mbm-fill-neutral); }
+.mbm-flyout {
+  position: fixed; z-index: 40; min-width: 210px; padding: 8px; border-radius: 20px;
+  background: var(--mbm-bar-bg); -webkit-backdrop-filter: var(--mbm-bar-blur); backdrop-filter: var(--mbm-bar-blur);
+  border: 0.5px solid var(--mbm-hairline); box-shadow: 0 12px 40px rgba(0, 0, 0, .16);
+  animation: mbm-fly .14s ease-out;
+}
+.mbm-flyout ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 1px; }
+.mbm-flyout-h { margin: 2px 12px 6px; font: 600 11px/16px var(--mbm-font); letter-spacing: .06em; text-transform: uppercase; color: var(--mbm-text-tertiary); }
+@keyframes mbm-fly { from { opacity: 0; transform: translateX(-4px); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .mbm-flyout { animation: none; } }
+.mbm-subnav { display: flex; gap: 8px; overflow-x: auto; padding: 2px 2px 10px; margin: 0 0 6px; scrollbar-width: none; }
+.mbm-subnav::-webkit-scrollbar { display: none; }
+.mbm-subnav .mbm-filter { flex: none; text-decoration: none; white-space: nowrap; }
+.mbm .mbm-drawer .mbm-navgroup h2 { display: flex; align-items: center; gap: 8px; }
+.mbm .mbm-drawer .mbm-navlist { margin-left: 24px; }
+.mbm .mbm-drawer .mbm-navlist a { min-height: 40px; font-weight: 500; }
+.or-approve-link { display: flex; align-items: center; justify-content: space-between; gap: 12px; color: inherit; text-decoration: none; margin-top: 16px; }
+.mbm .mbm-drawer details.mbm-navgroup { margin: 0; padding: 0; border-top: 0; }
+.mbm .mbm-drawer details.mbm-navgroup + details.mbm-navgroup { border-top: 0.5px solid var(--mbm-hairline); }
+.mbm .mbm-drawer details.mbm-navgroup > summary {
+  list-style: none; display: flex; align-items: center; gap: 12px; min-height: 48px; padding: 0 14px; cursor: pointer;
+  border-radius: var(--mbm-radius-pill); font: 650 16px/1.2 var(--mbm-font); color: var(--mbm-text);
+}
+.mbm .mbm-drawer details.mbm-navgroup > summary::-webkit-details-marker { display: none; }
+.mbm .mbm-drawer details.mbm-navgroup > summary:hover { background: var(--mbm-fill-neutral); }
+.mbm-navgroup-chev { margin-left: auto; color: var(--mbm-text-tertiary); transition: transform var(--mbm-transition); }
+.mbm-drawer details[open] > summary .mbm-navgroup-chev { transform: rotate(180deg); }
+.mbm .mbm-drawer details.mbm-navgroup .mbm-navlist { margin: 0 0 8px 32px; }
+.mbm .mbm-subnav a.mbm-filter { color: var(--mbm-filter-fg); }
+.mbm .mbm-subnav a.mbm-filter.is-active { color: var(--mbm-filter-on-fg); }
+.mbm .mbm-drawer details.mbm-navgroup .mbm-navlist a { color: var(--mbm-text); }
+.mbm .mbm-drawer details.mbm-navgroup .mbm-navlist a[aria-current='page'] { color: var(--mbm-tab-active-fg); }

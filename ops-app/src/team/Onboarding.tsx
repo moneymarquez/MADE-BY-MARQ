@@ -306,7 +306,7 @@ function Training({ d, reload }: { d: any; reload: () => void }) {
 
 const WELCOME: Record<string, { title: string; body: string }> = {
   install: { title: 'Add Made by Marq to your home screen', body: 'On iPhone: Safari → Share → Add to Home Screen. On a computer: the install icon in the address bar.' },
-  walkthrough: { title: 'A one-minute tour', body: 'The menu opens Overview, Outreach, Clients, Analytics and Team. The black bot icon opens the AI workspace. Your profile holds settings and integrations.' },
+  walkthrough: { title: 'A one-minute tour', body: 'The menu has five tabs: Home, Leads, Clients, Marketing and Admin. The black bot icon opens the AI workspace. Your profile holds settings and integrations.' },
   how_it_works: { title: 'How Made by Marq works', body: 'Clients only ever see Made by Marq. Anything a client will see goes to the owner first. Keep notes and messages inside the app.' },
   start_here: { title: 'Start here', body: 'Read your role SOP in the Academy, then open your assigned work from the Overview.' },
 };

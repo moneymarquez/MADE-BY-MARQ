@@ -6,7 +6,7 @@ import { GoalBar, GroupList, GroupRow } from './ui';
 import { ChannelDashboard, CHANNEL_META } from './channels';
 import { CallingWorkspace } from './workspace';
 import { LeadPool } from './pool';
-import { CallQueuePage, FollowUpsPage, OutreachAnalytics, PitchLibrary } from './pages';
+import { ApprovePage, CallQueuePage, FollowUpsPage, OutreachAnalytics, PitchLibrary } from './pages';
 import { DialingProvider, useDialing } from './perm';
 import { AutonomyPage } from '../growth/autonomy';
 import { LeadGenStatus } from '../growth/channel';
@@ -19,7 +19,7 @@ import { LeadGenStatus } from '../growth/channel';
 /* eslint-disable @typescript-eslint/no-explicit-any */
 const FindLeadsPage = lazy(() => import('./find'));
 
-const OWN = new Set(['find', 'pool', 'calls', 'call', 'follow-ups', 'analytics', 'scoreboard', 'pitches', 'channel', 'autonomy']);
+const OWN = new Set(['find', 'pool', 'calls', 'approve', 'call', 'follow-ups', 'analytics', 'scoreboard', 'pitches', 'channel', 'autonomy']);
 /** Routes this module renders; everything else under /app/outreach stays with the CRM screens. */
 export const isOutreachRoute = (rest: string[]) => rest.length === 0 || rest[0] === '' || OWN.has(rest[0]);
 
@@ -35,6 +35,7 @@ function OutreachPage({ rest, role }: { rest: string[]; role: string }) {
   if (a === 'find') return <Suspense fallback={<Loading label="Loading Find leads" />}><FindLeadsPage /></Suspense>;
   if (a === 'pool') return <LeadPool />;
   if (a === 'calls') return <CallQueuePage />;
+  if (a === 'approve') return <ApprovePage />;
   if (a === 'call' && b === 'lead' && c) return <CallingWorkspace key={`lead:${c}`} single={c} />;
   if (a === 'call' && b) return <CallingWorkspace key={b} sessionId={b} />;
   if (a === 'follow-ups') return <FollowUpsPage role={role} />;
