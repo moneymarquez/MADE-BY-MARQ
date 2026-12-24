@@ -218,7 +218,7 @@ export function HomeShell({ user, allowed, signOut, children, initialAgentId = n
   const here = activeIn(menu, path);
   void current;
   return (
-    <div className="mbm mbm-app" data-layout={layout} data-side={desktop && side ? 'open' : 'closed'} data-detail={detail ? 'true' : undefined}>
+    <div className="mbm mbm-app" data-layout={layout} data-side={desktop && side ? 'open' : 'closed'} data-detail={detail ? 'true' : undefined} data-menu-page={here.link ? 'true' : undefined}>
       <a className="mbm-skip" href="#mbm-main">Skip to content</a>
       <header className="mbm-header">
         <div className="mbm-header-in">

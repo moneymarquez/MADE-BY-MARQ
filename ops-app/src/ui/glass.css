@@ -479,3 +479,18 @@ dialog, .mbm-drawer, .mbm-popover { background-color: color-mix(in srgb, var(--m
 .mbm .mbm-subnav a.mbm-filter.is-active { color: var(--mbm-filter-on-fg); }
 .mbm .mbm-drawer details.mbm-navgroup .mbm-navlist a { color: var(--mbm-text); }
 .mbm .mbm-drawer details.mbm-navgroup .mbm-navlist a[aria-current='page'] { color: var(--mbm-tab-active-fg); }
+
+/* Polish (Dec 24): the page pills are a light, compact row inside the
+   page margins, the selected one matches the tab bar's selected tab. */
+.mbm .mbm-subnav { gap: 6px; padding: 6px 16px 4px; margin: 0; scroll-padding-inline: 16px; }
+.mbm .mbm-subnav a.mbm-filter { height: 32px; padding: 0 12px; border-radius: 16px; font: 600 13px/1 var(--mbm-font); }
+.mbm .mbm-subnav a.mbm-filter.is-active { background: var(--mbm-tab-active-bg); box-shadow: var(--mbm-tab-active-shadow); color: var(--mbm-tab-active-fg); border-color: transparent; }
+.mbm-tab, .mbm-subnav a, .mbm-rail-sub a, .mbm-drawer summary { -webkit-tap-highlight-color: transparent; }
+@media (hover: none) {
+  .mbm-rail-sub a:not([aria-current]):hover, .mbm .mbm-navlist :is(a:not([aria-current]), button):hover, .mbm .mbm-drawer details.mbm-navgroup > summary:hover { background: transparent; }
+}
+/* Phone: on a menu page the pills already say where you are, so the
+   breadcrumb goes and the title is a little smaller. */
+.mbm-app[data-layout='mobile'][data-menu-page] .or-crumbs { display: none; }
+.mbm-app[data-layout='mobile'] .mbm-page-head h1 { font-size: 30px; line-height: 1.1; }
+.mbm-app[data-layout='mobile'] .mbm-page-head { padding-top: 6px; }
