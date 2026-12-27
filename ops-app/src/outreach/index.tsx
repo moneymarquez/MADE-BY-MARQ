@@ -17,7 +17,11 @@ import { LeadGenStatus } from '../growth/channel';
 // inbox, Companies and client records stay where they were (ops.tsx).
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
-const FindLeadsPage = lazy(() => import('./find'));
+const loadFind = () => import('./find');
+const FindLeadsPage = lazy(loadFind);
+// Fetch the map page's code in the background once the app is idle, so the
+// first tap on Find leads does not wait for it.
+if (typeof window !== 'undefined') window.setTimeout(() => { void loadFind().catch(() => undefined); }, 2500);
 
 const OWN = new Set(['find', 'pool', 'calls', 'approve', 'call', 'follow-ups', 'analytics', 'scoreboard', 'pitches', 'channel', 'autonomy']);
 /** Routes this module renders; everything else under /app/outreach stays with the CRM screens. */

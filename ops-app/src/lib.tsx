@@ -34,7 +34,20 @@ export function onSignedOut(fn: () => void) {
   return () => { authListeners.delete(fn); };
 }
 
+/** Recent GET results, so a page opened before shows at once while it
+ *  refreshes. Any change (POST, PUT, PATCH, DELETE) or sign-out clears it,
+ *  so nothing stale survives an action. Memory only, never stored. */
+const RECENT = new Map<string, unknown>();
+const RECENT_MAX = 120;
+export const recentClear = () => RECENT.clear();
+function remember(path: string, data: unknown) {
+  RECENT.delete(path);
+  RECENT.set(path, data);
+  if (RECENT.size > RECENT_MAX) RECENT.delete(RECENT.keys().next().value as string);
+}
+
 export async function api<T = any>(method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE', path: string, body?: unknown, retried = false): Promise<T> {
+  if (method !== 'GET') RECENT.clear();
   let res: Response;
   try {
     res = await fetch(path, {
@@ -61,6 +74,7 @@ export async function api<T = any>(method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'D
   }
   if (res.status === 401 && code === 'step_up_required') throw new ApiError({ kind: 'step_up', message });
   if (res.status === 401) {
+    RECENT.clear();
     authListeners.forEach((f) => f());
     throw new ApiError({ kind: 'unauthenticated', message });
   }
@@ -81,15 +95,15 @@ export type Resource<T> = { state: 'loading' } | { state: 'ready'; data: T } | {
 
 /** Loads a GET resource with explicit loading / error states and reload. */
 export function useResource<T = any>(path: string | null): [Resource<T>, () => void] {
-  const [r, setR] = useState<Resource<T>>({ state: 'loading' });
+  const [r, setR] = useState<Resource<T>>(() => (path && RECENT.has(path) ? { state: 'ready', data: RECENT.get(path) as T } : { state: 'loading' }));
   const [n, setN] = useState(0);
   const reload = useCallback(() => setN((x) => x + 1), []);
   useEffect(() => {
     if (!path) return;
     let live = true;
-    setR((prev) => (prev.state === 'ready' ? prev : { state: 'loading' }));
+    setR((prev) => (RECENT.has(path) && n === 0 ? { state: 'ready', data: RECENT.get(path) as T } : prev.state === 'ready' ? prev : { state: 'loading' }));
     get<T>(path).then(
-      (data) => live && setR({ state: 'ready', data }),
+      (data) => { remember(path, data); if (live) setR({ state: 'ready', data }); },
       (e: unknown) => live && setR({ state: 'error', failure: e instanceof ApiError ? e.failure : { kind: 'unavailable', message: String(e) } }),
     );
     return () => {
