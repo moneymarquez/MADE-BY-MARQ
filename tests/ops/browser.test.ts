@@ -565,11 +565,26 @@ const VIEWPORTS = [
     await page.getByRole('button', { name: 'Save profile' }).click();
     await shown(page.getByText('Profile saved as a new version.'));
     await page.getByText('Proposal, agreement and payment').click();
-    await page.getByLabel('Scope (client-visible)').fill('Local SEO and booking funnel.');
-    await page.getByLabel('Line items').fill('Website rebuild | 1 | 2400\nMonthly SEO | 3 | 500');
-    await page.getByRole('button', { name: 'Save proposal draft' }).click();
-    await shown(page.getByText('Proposal draft saved.'));
-    await shown(page.getByRole('cell', { name: '$3,900.00' }));
+    // The free-form line form is retired: with no catalog yet, larger work is
+    // proposed as custom lines (one-time and recurring), confirmed by the owner.
+    expect(await page.getByLabel('Line items').count()).toBe(0);
+    const custom = async (name: string, price: string, fee: string) => {
+      // The custom-line form stays open after adding a line.
+      if (!(await page.locator('details.custom-line').first().evaluate((x: any) => x.open))) await page.getByText('Add a custom line to option 1').click();
+      await page.getByLabel('Custom service name (option 1)').fill(name);
+      await page.getByLabel('Price (option 1)').fill(price);
+      await page.getByLabel('Fee type (option 1)').selectOption(fee);
+      await page.getByLabel(/Why it isn.t a catalog service \(option 1/).fill('Not in the catalog yet');
+      await page.getByRole('button', { name: 'Add custom line' }).click();
+    };
+    await custom('Website rebuild', '2400', 'one_time');
+    await custom('Monthly SEO', '500', 'recurring');
+    await page.getByLabel('What the client gets across all options').fill('Local SEO and booking funnel.');
+    await page.getByRole('button', { name: 'Reprice on the server' }).click();
+    await shown(page.getByText(/\$2,400\.00 up front, then \$500\.00 per month \(billed separately\)/));
+    await page.getByRole('button', { name: 'Save proposal with options' }).click();
+    await shown(page.getByText('Proposal with options saved as a draft.'));
+    await shown(page.getByRole('cell', { name: '1 option, from $2,400.00' }));
     await page.getByRole('button', { name: 'Submit for approval' }).click();
     await shown(page.getByText('Sent to the owner for approval.'));
     await page.getByText('Meetings').first().click();
@@ -1020,6 +1035,84 @@ const VIEWPORTS = [
     expect(row).toMatchObject({ status: 'accepted', accepted_option: 'option-2' });
     expect(Number(row.total_minor)).toBe(390_000);
   }, 90_000);
+
+  it('one proposal builder: package terms, a price adjustment and a custom line; the client sees what is included (390 and 1440, light and dark)', async () => {
+    const o = await h.user('owner-builder@ui.test', 'owner');
+    await o.stepUp();
+    const decide = async (kind: string, subjectId: string, extra: Record<string, unknown> = {}) => {
+      const a = (await o.get('/api/approvals')).body.find((x: any) => x.kind === kind && x.subject_id === subjectId);
+      return (await o.post(`/api/approvals/${a.id}/decide`, { approve: true, subjectHash: a.subject_hash, ...extra })).body;
+    };
+    await o.post('/api/catalog/families', { key: 'synthetic_builder', title: 'Synthetic builder services' });
+    const r = (await o.post('/api/catalog/items', { code: 'UB-START', name: 'Starter website', familyKey: 'synthetic_builder', phase: 'synthetic', complexity: 'basic', unit: 'flat',
+      content: { description: 'Synthetic', priceMinMinor: 50_000, priceMaxMinor: 50_000, terms: { summary: 'A one-page site', deliverables: ['One page', 'Contact form'], exclusions: ['Logo design'], turnaroundMinDays: 5, turnaroundMaxDays: 7, revisionRounds: 2, feeType: 'one_time' } } })).body;
+    await o.post(`/api/catalog/versions/${r.versionId}/submit`, {});
+    expect((await decide('catalog_version', r.versionId)).status).toBe('approved');
+    const cid = (await o.post('/api/clients', { name: 'Builder Bakery' })).body.id;
+    await o.post(`/api/clients/${cid}/contacts`, { fullName: 'Bea', email: 'bea@bakery.example', isPrimary: true });
+    await h.user('bea@bakery.example', 'client', { clientId: cid });
+    await o.post(`/api/clients/${cid}/engagements`, { title: 'Quick Win' });
+    const shot = async (page: Page, name: string, width: number) => {
+      for (const scheme of ['light', 'dark'] as const) {
+        await page.emulateMedia({ colorScheme: scheme });
+        expect(await page.evaluate(() => { const d = (globalThis as any).document.documentElement; return d.scrollWidth - d.clientWidth; }), `${name} ${width} ${scheme}`).toBeLessThanOrEqual(0);
+        await axe(page, `${name} ${width} ${scheme}`);
+        await page.screenshot({ path: join(process.cwd(), 'test-results', `${name}-${width}-${scheme}.png`), fullPage: true }).catch(() => {});
+      }
+      await page.emulateMedia({ colorScheme: 'light' });
+    };
+    let proposalId = '';
+    for (const width of [390, 1440]) {
+      const ctx = await browser.newContext({ bypassCSP: true, viewport: { width, height: 900 } });
+      const page = await ctx.newPage();
+      const errors: string[] = [];
+      page.on('pageerror', (e: Error) => errors.push(e.message));
+      await signIn(page, 'owner-builder@ui.test');
+      await page.goto(`${ORIGIN}/app/outreach/client/${cid}`);
+      await page.getByText('Proposal, agreement and payment').click();
+      await page.getByLabel('Add a catalog service to option 1').selectOption({ label: 'Starter website (UB-START) · $500.00 per flat' });
+      await page.getByRole('button', { name: 'Add line' }).click();
+      await page.getByRole('button', { name: 'Adjust price: Starter website (UB-START)' }).click();
+      const dlg = page.getByRole('dialog', { name: 'Adjust the price: Starter website (UB-START)' });
+      await dlg.getByLabel('Discount (%)').fill('10');
+      await dlg.getByLabel('Reason (team only; recorded)').fill('Launch week');
+      await dlg.getByRole('button', { name: 'Apply' }).click();
+      await shown(page.getByText('discount 10%: needs owner confirmation'));
+      await page.getByText('Add a custom line to option 1').click();
+      await page.getByLabel('Custom service name (option 1)').fill('Care plan');
+      await page.getByLabel('Price (option 1)').fill('150');
+      await page.getByLabel('Fee type (option 1)').selectOption('recurring');
+      await page.getByLabel(/Why it isn.t a catalog service \(option 1/).fill('Retainer for this client');
+      await page.getByRole('button', { name: 'Add custom line' }).click();
+      await page.getByLabel('What the client gets across all options').fill('A starter site, then monthly care.');
+      await page.getByRole('button', { name: 'Reprice on the server' }).click();
+      await shown(page.getByText(/\$450\.00 up front, then \$150\.00 per month \(billed separately\)/));
+      await shot(page, 'proposal-builder', width);
+      if (width === 1440) {
+        await page.getByRole('button', { name: 'Save proposal with options' }).click();
+        await shown(page.getByText('Proposal with options saved as a draft.'));
+        proposalId = (await h.db.query(`select p.id from ops.proposal_versions p join ops.engagements e on e.id=p.engagement_id where e.client_id=$1`, [cid])).rows[0].id;
+      }
+      expect(errors, `page errors (${width})`).toEqual([]);
+      await ctx.close();
+    }
+    expect((await o.post(`/api/proposals/${proposalId}/submit`, {})).status).toBe(200);
+    expect((await decide('proposal', proposalId, { confirmPriceLines: ['option-1/line-1', 'option-1/line-2'] })).status).toBe('approved');
+    for (const width of [390, 1440]) {
+      const ctx = await browser.newContext({ bypassCSP: true, viewport: { width, height: 900 } });
+      const page = await ctx.newPage();
+      await signIn(page, 'bea@bakery.example', '/portal.html');
+      await shown(page.getByRole('heading', { name: 'Essential — $450.00' }));
+      await shown(page.getByText('Then $150.00 a month, billed separately once your project is live.'));
+      await shown(page.getByText('(includes a $50.00 discount)'));
+      await page.getByText('What’s included').first().click();
+      await shown(page.getByText('Turnaround: 5–7 days'));
+      await shown(page.getByText('Revisions: 2 rounds'));
+      expect(await page.locator('main').innerText()).not.toMatch(/Launch week|Retainer for this client/);
+      await shot(page, 'portal-proposal-terms', width);
+      await ctx.close();
+    }
+  }, 120_000);
 
   it('project page: "Generate draft plan", then the dependency list and the blocked reason (desktop)', async () => {
     // DEV-140/141 (after the Task Desk test, which counts catalog items). Setup through the API with a new owner (sign-ins are rate limited per user).

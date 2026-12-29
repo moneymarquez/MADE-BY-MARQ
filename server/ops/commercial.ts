@@ -31,6 +31,9 @@ export interface PlanStep { label: string; percent: number; dueDays: number }
  *  here comes from the browser except the quantity and the price point. */
 export interface OptionLine {
   key: string;
+  /** Absent on lines saved before custom lines existed: a catalog line. */
+  kind?: 'catalog' | 'custom';
+  /** Null for a custom line (no catalog version behind it). */
   catalogItemId: string;
   catalogVersionId: string;
   catalogVersion: number;
@@ -44,21 +47,46 @@ export interface OptionLine {
   amountMinor: number;
   requires: string[];
   recommendationId: string | null;
+  /** The approved catalog price per unit (null for a custom line). */
+  listUnitMinor?: number | null;
+  /** An owner-authorized price instead of the catalog price, with why. */
+  override?: { unitMinor: number; reason: string } | null;
+  /** A discount on this line, with why; discountMinor is what it takes off. */
+  discount?: { percent: number | null; amountMinor: number | null; reason: string } | null;
+  discountMinor?: number;
+  /** Why a custom line isn't a catalog service (custom lines only). */
+  customReason?: string | null;
+  /** One-time and setup fees are paid through the installments; a recurring
+   *  fee is listed and billed separately (recurring billing is its own step). */
+  feeType?: 'one_time' | 'setup' | 'recurring';
+  interval?: 'month' | 'year' | null;
+  /** What the client gets, copied from the approved package (or the custom line). */
+  terms?: { summary: string | null; deliverables: string[]; exclusions: string[]; turnaroundMinDays: number | null; turnaroundMaxDays: number | null; revisionRounds: number | null } | null;
 }
+/** A line needs the owner's explicit confirmation at approval when it isn't
+ *  plainly the approved catalog price. */
+export const needsOwnerConfirmation = (l: OptionLine) => l.kind === 'custom' || !!l.override || !!l.discount;
+export const isRecurring = (l: OptionLine) => l.feeType === 'recurring';
 export interface ProposalOption {
   key: string;
   name: string;
   summary: string | null;
   lines: OptionLine[];
+  /** One-time and setup fees: what the installments split. */
   totalMinor: number;
   installments: Array<{ sequence: number; label: string; amountMinor: number; dueDays: number }>;
+  /** Recurring fees per interval (not part of totalMinor or the installments). */
+  recurring?: Array<{ interval: 'month' | 'year'; amountMinor: number }>;
 }
 
 /** The accepted hash of an options version covers the whole version (its
  *  content hash) plus the picked option. */
 export const optionAcceptedHash = (versionHash: string, option: ProposalOption) => contentHash({ proposal: versionHash, option });
 
-export const optionLineItems = (o: ProposalOption): LineItem[] => o.lines.map((l) => ({ description: `${l.name} (${l.code})`, quantity: l.quantity, unitMinor: l.unitMinor }));
+/** The one-time lines the installments are built from. A discounted line is
+ *  one line at its discounted amount; recurring lines are billed separately. */
+export const optionLineItems = (o: ProposalOption): LineItem[] => o.lines.filter((l) => !isRecurring(l)).map((l) =>
+  l.discountMinor ? { description: `${l.name} (${l.code}), ${l.quantity} after discount`, quantity: 1, unitMinor: l.amountMinor } : { description: `${l.name} (${l.code})`, quantity: l.quantity, unitMinor: l.unitMinor });
 
 export function priceProposal(lineItems: LineItem[], plan: PlanStep[]) {
   if (!lineItems.length) throw invalid('Add at least one line item.');

@@ -36,7 +36,8 @@ export async function purchasedScope(q: Queryable, orgId: string, engagementId: 
   const accepted = await one<{ options: Array<{ key: string; lines: Array<{ catalogVersionId: string }> }> | null; accepted_option: string | null; scope: string }>(q,
     `select options, accepted_option, scope from ops.proposal_versions where organization_id=$1 and engagement_id=$2 and status='accepted' order by version desc limit 1`, [orgId, engagementId]);
   const opt = accepted?.options?.find((o) => o.key === accepted.accepted_option);
-  const ids = opt?.lines.map((l) => l.catalogVersionId) ?? [];
+  // Custom lines have no catalog version (catalogVersionId is empty).
+  const ids = opt?.lines.map((l) => l.catalogVersionId).filter(Boolean) ?? [];
   const services = ids.length ? await many<{ code: string; name: string; family_key: string | null }>(q,
     `select i.code, i.name, f.key family_key from ops.catalog_item_versions v join ops.catalog_items i on i.id=v.item_id left join ops.service_families f on f.id=i.family_id where v.organization_id=$1 and v.id = any($2::uuid[])`, [orgId, ids]) : [];
   const modules = await many<{ code: string; name: string; family_key: string | null; required_connectors: string[] }>(q,

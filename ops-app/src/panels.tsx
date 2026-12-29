@@ -18,27 +18,52 @@ const PLANS: Record<string, Array<{ label: string; percent: number; dueDays: num
   thirds: [{ label: 'First payment', percent: 34, dueDays: 0 }, { label: 'Second payment', percent: 33, dueDays: 30 }, { label: 'Third payment', percent: 33, dueDays: 60 }],
 };
 
-/** "Description | quantity | unit price" per line → line items in minor units. */
-function parseItems(text: string) {
-  return lines(text).map((l) => {
-    const [d, q, u] = l.split('|').map((x) => x.trim());
-    const unit = Math.round(Number((u ?? '').replace(/[^0-9.]/g, '')) * 100);
-    if (!d || !Number.isFinite(unit)) throw new Error(`Line “${l}” needs: description | quantity | unit price`);
-    return { description: d, quantity: Math.max(1, Number(q) || 1), unitMinor: unit };
-  });
-}
-
 // ── Proposal options builder (DEV-132) ─────────────────────────────────
 // The browser sends only catalog version (or recommendation) ids, quantities
 // and a price point. Prices, totals and installments come from the server
 // (Reprice and Save both price on the server); any edit clears the shown
 // totals until the next reprice.
-type BLine = { catalogVersionId?: string; recommendationId?: string; quantity: number; pricePoint: 'min' | 'max'; label: string; range: boolean };
+type Fee = 'one_time' | 'setup' | 'recurring';
+type BCustom = { name: string; description: string; unitMinor: number; feeType: Fee; interval: 'month' | 'year' | null; reason: string; deliverables: string[] };
+type BLine = {
+  catalogVersionId?: string; recommendationId?: string; custom?: BCustom; quantity: number; pricePoint: 'min' | 'max'; label: string; range: boolean;
+  override?: { unitMinor: number; reason: string } | null;
+  discount?: { percent: number | null; amountMinor: number | null; reason: string } | null;
+};
+const FEE_LABEL: Record<Fee, string> = { one_time: 'one-time', setup: 'setup fee', recurring: 'recurring' };
+const cents = (v: unknown) => { const n = Number(String(v ?? '').replace(/[^0-9.]/g, '')); return String(v ?? '').trim() === '' || !Number.isFinite(n) ? null : Math.round(n * 100); };
+const adjusted = (l: BLine) => [l.override ? `price ${money(l.override.unitMinor)}` : '', l.discount ? `discount ${l.discount.percent != null ? `${l.discount.percent}%` : money(l.discount.amountMinor ?? 0)}` : ''].filter(Boolean).join(', ');
+
+/** The custom-line form: a service the catalog doesn't have, priced by hand,
+ *  with a reason. The owner confirms it line by line at approval. */
+function CustomLineForm({ n, onAdd }: { n: number; onAdd: (c: BCustom) => void }) {
+  const empty = { name: '', description: '', price: '', feeType: 'one_time' as Fee, interval: 'month' as 'month' | 'year', reason: '', deliverables: '' };
+  const [f, setF] = useState(empty);
+  const unit = cents(f.price);
+  const ok = f.name.trim() && f.reason.trim() && unit != null;
+  return (
+    <details className="custom-line">
+      <summary>Add a custom line to option {n}</summary>
+      <p className="muted small">For larger engagements: a service the catalog doesn’t have. The owner confirms every custom line before the proposal is approved.</p>
+      <div className="row wrap">
+        <Field label={`Custom service name (option ${n})`}><input maxLength={200} value={f.name} onChange={(x) => setF({ ...f, name: x.target.value })} /></Field>
+        <Field label={`Price (option ${n})`} hint="In dollars"><input inputMode="decimal" value={f.price} onChange={(x) => setF({ ...f, price: x.target.value })} /></Field>
+        <Field label={`Fee type (option ${n})`}><select value={f.feeType} onChange={(x) => setF({ ...f, feeType: x.target.value as Fee })}><option value="one_time">One-time</option><option value="setup">Setup fee</option><option value="recurring">Recurring (retainer)</option></select></Field>
+        {f.feeType === 'recurring' ? <Field label={`Billed every (option ${n})`}><select value={f.interval} onChange={(x) => setF({ ...f, interval: x.target.value as 'month' | 'year' })}><option value="month">Month</option><option value="year">Year</option></select></Field> : null}
+      </div>
+      <Field label={`What the client gets (option ${n}, client-visible)`}><input maxLength={2000} value={f.description} onChange={(x) => setF({ ...f, description: x.target.value })} /></Field>
+      <Field label={`Deliverables (option ${n})`} hint="One per line; the client sees these"><textarea rows={2} value={f.deliverables} onChange={(x) => setF({ ...f, deliverables: x.target.value })} /></Field>
+      <Field label={`Why it isn’t a catalog service (option ${n}, team only)`}><input maxLength={500} value={f.reason} onChange={(x) => setF({ ...f, reason: x.target.value })} /></Field>
+      <button type="button" className="secondary" disabled={!ok} onClick={() => { onAdd({ name: f.name.trim(), description: f.description.trim(), unitMinor: unit!, feeType: f.feeType, interval: f.feeType === 'recurring' ? f.interval : null, reason: f.reason.trim(), deliverables: lines(f.deliverables) }); setF(empty); }}>Add custom line</button>
+    </details>
+  );
+}
 type BOption = { name: string; summary: string; lines: BLine[] };
 
 function OptionsBuilder({ e, onSaved }: { e: any; onSaved: () => void }) {
   const [src, reloadSrc] = useResource<any>(`/api/engagements/${e.id}/proposal-builder`);
   const a = useAction();
+  const q = useAsk();
   const [scope, setScope] = useState('');
   const [plan, setPlan] = useState('half');
   const [notes, setNotes] = useState('');
@@ -50,8 +75,34 @@ function OptionsBuilder({ e, onSaved }: { e: any; onSaved: () => void }) {
   const setLine = (i: number, k: number, l: Partial<BLine>) => setOpt(i, { lines: opts[i].lines.map((x, j) => (j === k ? { ...x, ...l } : x)) });
   const payload = () => ({
     currency: 'usd', scope, internalNotes: notes || undefined, paymentPlan: PLANS[plan],
-    options: opts.map((o) => ({ name: o.name, summary: o.summary || undefined, lines: o.lines.map((l) => ({ ...(l.recommendationId ? { recommendationId: l.recommendationId } : { catalogVersionId: l.catalogVersionId }), quantity: l.quantity, pricePoint: l.pricePoint })) })),
+    options: opts.map((o) => ({ name: o.name, summary: o.summary || undefined, lines: o.lines.map((l) => ({
+      ...(l.custom ? { custom: { ...l.custom, description: l.custom.description || null } } : l.recommendationId ? { recommendationId: l.recommendationId } : { catalogVersionId: l.catalogVersionId }),
+      quantity: l.quantity, ...(l.custom ? {} : { pricePoint: l.pricePoint }), ...(l.override ? { override: l.override } : {}), ...(l.discount ? { discount: l.discount } : {}),
+    })) })),
   });
+  // A price override and a discount, each with a reason the owner sees when
+  // confirming the line at approval.
+  const adjustLine = async (i: number, k: number) => {
+    const l = opts[i].lines[k];
+    const v = await q.ask({
+      title: `Adjust the price: ${l.label}`,
+      body: 'Leave a field empty for none. The owner confirms every override and discount, line by line, before the proposal is approved.',
+      fields: [
+        ...(l.custom ? [] : [{ name: 'price', label: 'Price per unit instead of the catalog price ($)', type: 'text' as const, initial: l.override ? (l.override.unitMinor / 100).toFixed(2) : '' }]),
+        { name: 'percent', label: 'Discount (%)', type: 'text', initial: l.discount?.percent ?? '' },
+        { name: 'amount', label: 'Or a discount amount ($)', type: 'text', initial: l.discount?.amountMinor != null ? (l.discount.amountMinor / 100).toFixed(2) : '' },
+        { name: 'reason', label: 'Reason (team only; recorded)', type: 'textarea', initial: l.override?.reason ?? l.discount?.reason ?? '' },
+      ],
+      confirmLabel: 'Apply',
+    });
+    if (!v) return;
+    const price = cents(v.price), amount = cents(v.amount);
+    const pct = String(v.percent ?? '').trim() === '' ? null : Math.round(Number(v.percent));
+    const reason = String(v.reason ?? '').trim();
+    if ((price != null || pct != null || amount != null) && !reason) { a.setMsg({ ok: false, text: 'An override or a discount needs a reason.' }); return; }
+    if (pct != null && amount != null) { a.setMsg({ ok: false, text: 'Give a discount percent or an amount, not both.' }); return; }
+    setLine(i, k, { override: price != null ? { unitMinor: price, reason } : null, discount: pct != null || amount != null ? { percent: pct, amountMinor: amount, reason } : null });
+  };
   const reprice = () => void a.run(async () => setPriced(await post(`/api/engagements/${e.id}/proposal-options/preview`, payload())), 'Repriced on the server.');
   const save = (ev: FormEvent) => {
     ev.preventDefault();
@@ -61,7 +112,10 @@ function OptionsBuilder({ e, onSaved }: { e: any; onSaved: () => void }) {
       onSaved();
     }, 'Proposal with options saved as a draft. Submit it for owner approval when ready.');
   };
+  // The price dialog renders outside this form: its own form's submit must
+  // not bubble (through React) into "Save proposal".
   return (
+    <>
     <form className="stack" onSubmit={save} aria-label="Proposal with options">
       <h4>New proposal from the catalog (up to 3 options)</h4>
       <View r={src} retry={reloadSrc}>
@@ -96,12 +150,18 @@ function OptionsBuilder({ e, onSaved }: { e: any; onSaved: () => void }) {
                           const sp = priced?.options?.[i]?.lines?.[k];
                           return (
                             <li key={k}>
-                              <span>{l.label}{l.recommendationId ? <span className="muted small"> (from the diagnostic)</span> : null}{sp ? ` · ${money(sp.unitMinor)} each · ${money(sp.amountMinor)}` : ''}</span>
+                              <span>
+                                {l.label}{l.recommendationId ? <span className="muted small"> (from the diagnostic)</span> : null}
+                                {l.custom ? <span className="muted small"> (custom, {FEE_LABEL[l.custom.feeType]}{l.custom.interval ? ` per ${l.custom.interval}` : ''})</span> : null}
+                                {adjusted(l) ? <span className="muted small"> · {adjusted(l)}: needs owner confirmation</span> : null}
+                                {sp ? ` · ${money(sp.unitMinor)} each${sp.discountMinor ? `, ${money(sp.discountMinor)} off` : ''} · ${money(sp.amountMinor)}${sp.feeType === 'recurring' ? ` per ${sp.interval}` : ''}` : ''}
+                              </span>
                               <span className="row">
                                 <Field label={`Quantity: ${l.label}`}><input type="number" min={1} max={1000} value={l.quantity} onChange={(x) => setLine(i, k, { quantity: Math.max(1, Math.min(1000, Number(x.target.value) || 1)) })} /></Field>
                                 {l.range || l.recommendationId ? (
                                   <Field label={`Approved price point: ${l.label}`}><select value={l.pricePoint} onChange={(x) => setLine(i, k, { pricePoint: x.target.value as 'min' | 'max' })}><option value="min">Low end of the approved range</option><option value="max">High end of the approved range</option></select></Field>
                                 ) : null}
+                                <button type="button" className="secondary" onClick={() => void adjustLine(i, k)}>Adjust price: {l.label}</button>
                                 <button type="button" className="secondary" onClick={() => setOpt(i, { lines: o.lines.filter((_, j) => j !== k) })}>Remove {l.label}</button>
                               </span>
                             </li>
@@ -123,7 +183,8 @@ function OptionsBuilder({ e, onSaved }: { e: any; onSaved: () => void }) {
                       ))}
                       {opts.length > 1 ? <button type="button" className="secondary" onClick={() => change(opts.filter((_, j) => j !== i))}>Remove option {i + 1}</button> : null}
                     </div>
-                    <p className="small"><strong>Server total:</strong> {priced?.options?.[i] ? money(priced.options[i].totalMinor) : 'reprice to see it'}</p>
+                    <CustomLineForm n={i + 1} onAdd={(c) => setOpt(i, { lines: [...o.lines, { custom: c, quantity: 1, pricePoint: 'min', label: `${c.name} (custom)`, range: false }] })} />
+                    <p className="small"><strong>Server total:</strong> {priced?.options?.[i] ? <>{money(priced.options[i].totalMinor)} up front{priced.options[i].recurring?.length ? <>, then {priced.options[i].recurring.map((r: any) => `${money(r.amountMinor)} per ${r.interval}`).join(' and ')} (billed separately)</> : null}</> : 'reprice to see it'}</p>
                   </fieldset>
                 ))}
               </div>
@@ -148,6 +209,8 @@ function OptionsBuilder({ e, onSaved }: { e: any; onSaved: () => void }) {
       </div>
       {a.node}
     </form>
+    {q.node}
+    </>
   );
 }
 
@@ -160,12 +223,19 @@ function OptionsView({ p, owner }: { p: any; owner: boolean }) {
       <summary>Version {p.version}: {p.options.length} option{p.options.length === 1 ? '' : 's'}{p.accepted_option ? ` (accepted: ${p.options.find((o: any) => o.key === p.accepted_option)?.name})` : ''}</summary>
       {p.options.map((o: any) => (
         <section key={o.key} aria-label={`Option ${o.name}`}>
-          <h5>{o.name} · {money(o.totalMinor, p.currency)}{p.accepted_option === o.key ? <> <Badge v="accepted" /></> : null}</h5>
+          <h5>{o.name} · {money(o.totalMinor, p.currency)}{o.recurring?.length ? `, then ${o.recurring.map((r: any) => `${money(r.amountMinor, p.currency)} per ${r.interval}`).join(' and ')}` : ''}{p.accepted_option === o.key ? <> <Badge v="accepted" /></> : null}</h5>
           {o.summary ? <p className="small">{o.summary}</p> : null}
           <ul>
             {o.lines.map((l: any) => {
               const f = flag(o.key, l.key);
-              return <li key={l.key}>{l.name} ({l.code} v{l.catalogVersion}) × {l.quantity} at {money(l.unitMinor, p.currency)} = {money(l.amountMinor, p.currency)}{f?.status === 'unapproved' ? <> <Badge v="unapproved" /> <span className="muted small">{f.reason}</span></> : null}</li>;
+              const what = l.kind === 'custom' ? 'custom' : `${l.code} v${l.catalogVersion}`;
+              return (
+                <li key={l.key}>
+                  {l.name} ({what}) × {l.quantity} at {money(l.unitMinor, p.currency)}{l.override && l.listUnitMinor != null ? ` (catalog ${money(l.listUnitMinor, p.currency)})` : ''}{l.discountMinor ? `, less ${money(l.discountMinor, p.currency)}` : ''} = {money(l.amountMinor, p.currency)}{l.feeType === 'recurring' ? ` per ${l.interval}` : l.feeType === 'setup' ? ' (setup fee)' : ''}
+                  {f?.status === 'unapproved' ? <> <Badge v="unapproved" /> <span className="muted small">{f.reason}</span></> : null}
+                  {f?.status === 'confirm' ? <> <Badge v={p.status === 'draft' ? 'needs_owner' : 'owner_confirmed'} /> <span className="muted small">{f.reason?.replace(/^needs your confirmation: /, '')}</span></> : null}
+                </li>
+              );
             })}
           </ul>
         </section>
@@ -200,22 +270,11 @@ export function CommercialPanel({ e, contacts, role, onChange }: { e: any; conta
   const [payLink, setPayLink] = useState<{ id: string; url: string; expiresAt: string } | null>(null);
   const a = useAction();
   const q = useAsk();
-  const [draft, setDraft] = useState({ currency: 'usd', scope: '', items: '', plan: 'half', notes: '' });
   const [agr, setAgr] = useState({ templateRef: '', templateVersion: '1', agencySignerName: '', agencySignerEmail: '' });
   const primary = contacts.find((c) => c.id === e.primary_contact_id);
   const done = () => { reload(); onChange(); };
   // New Project links here (#proposal-, #agreement-, #payment-<engagement>).
   useHashTarget([`proposal-${e.id}`, `agreement-${e.id}`, `payment-${e.id}`], r.state === 'ready');
-  const create = (ev: FormEvent) => {
-    ev.preventDefault();
-    let lineItems: ReturnType<typeof parseItems>;
-    try { lineItems = parseItems(draft.items); } catch (err) { a.setMsg({ ok: false, text: (err as Error).message }); return; }
-    void a.run(async () => {
-      await post(`/api/engagements/${e.id}/proposals`, { currency: draft.currency, scope: draft.scope, internalNotes: draft.notes || undefined, lineItems, paymentPlan: PLANS[draft.plan] });
-      setDraft({ ...draft, scope: '', items: '', notes: '' });
-      reload();
-    }, 'Proposal draft saved. Submit it for owner approval when ready.');
-  };
   return (
     <details className="panel" aria-label="Proposal, agreement and payment">
       <summary>Proposal, agreement and payment</summary>
@@ -311,17 +370,9 @@ export function CommercialPanel({ e, contacts, role, onChange }: { e: any; conta
         )}
       </View>
       {d0Accepted(r) ? null : <OptionsBuilder e={e} onSaved={done} />}
-      <form className="stack" onSubmit={create}>
-        <h4>New proposal version (free-form lines)</h4>
-        <Field label="Scope (client-visible)"><textarea required rows={3} value={draft.scope} onChange={(x) => setDraft({ ...draft, scope: x.target.value })} /></Field>
-        <Field label="Line items" hint="One per line: description | quantity | unit price"><textarea required rows={3} value={draft.items} onChange={(x) => setDraft({ ...draft, items: x.target.value })} /></Field>
-        <div className="row wrap">
-          <Field label="Currency"><select value={draft.currency} onChange={(x) => setDraft({ ...draft, currency: x.target.value })}><option value="usd">USD</option></select></Field>
-          <Field label="Payment plan"><select value={draft.plan} onChange={(x) => setDraft({ ...draft, plan: x.target.value })}><option value="full">In full</option><option value="half">50% / 50% (30 days)</option><option value="thirds">Three monthly</option></select></Field>
-        </div>
-        <Field label="Internal notes (never shown to the client)"><textarea rows={2} value={draft.notes} onChange={(x) => setDraft({ ...draft, notes: x.target.value })} /></Field>
-        <button type="submit" disabled={a.busy}>Save proposal draft</button>
-      </form>
+{/* The free-form line builder is retired: every proposal is built from the
+          catalog (with owner-confirmed overrides, discounts and custom lines).
+          Earlier free-form versions still show above, unchanged. */}
       {a.node}
       {q.node}
     </details>

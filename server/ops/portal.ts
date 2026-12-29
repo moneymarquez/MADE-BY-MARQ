@@ -46,8 +46,15 @@ export async function portalHome(ctx: Ctx) {
     // never catalog ids, hashes or internal notes.
     const options = Array.isArray(rawOptions) ? (rawOptions as ProposalOption[]).map((o) => ({
       key: o.key, name: o.name, summary: o.summary, totalMinor: o.totalMinor,
-      lines: o.lines.map((l) => ({ name: l.name, unit: l.unit, quantity: l.quantity, unitMinor: l.unitMinor, amountMinor: l.amountMinor })),
+      // Package terms, the discount and the fee type are client-facing; override
+      // and custom-line reasons, list prices and catalog ids stay internal.
+      lines: o.lines.map((l) => ({
+        name: l.name, unit: l.unit, quantity: l.quantity, unitMinor: l.unitMinor, amountMinor: l.amountMinor,
+        discountMinor: l.discountMinor ?? 0, feeType: l.feeType ?? 'one_time', interval: l.interval ?? null,
+        terms: l.terms ? { summary: l.terms.summary, deliverables: l.terms.deliverables, exclusions: l.terms.exclusions, turnaroundMinDays: l.terms.turnaroundMinDays, turnaroundMaxDays: l.terms.turnaroundMaxDays, revisionRounds: l.terms.revisionRounds } : null,
+      })),
       installments: o.installments.map((s) => ({ sequence: s.sequence, label: s.label, amountMinor: s.amountMinor, dueDays: s.dueDays })),
+      recurring: o.recurring ?? [],
     })) : null;
     return { ...rest, options, lineItems: lineItems.map((li) => ({ description: li.description, quantity: li.quantity, unitMinor: li.unitMinor })), paymentPlan: paymentPlan.map((s) => ({ label: s.label, percent: s.percent, dueDays: s.dueDays })) };
   });

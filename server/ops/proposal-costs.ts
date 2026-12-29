@@ -51,7 +51,8 @@ async function loadProposal(q: Queryable, orgId: string, id: string, lock = fals
 
 async function view(q: Queryable, p: ProposalRow) {
   const opts = optionsOf(p);
-  const versionIds = [...new Set(opts.flatMap((o) => o.lines.map((l) => l.catalogVersionId)))];
+  // Custom lines have no catalog version: their cost is unknown until the owner sets the option's cost.
+  const versionIds = [...new Set(opts.flatMap((o) => o.lines.map((l) => l.catalogVersionId).filter(Boolean)))];
   const est = versionIds.length ? await many<{ id: string; cost: string | null; parts: CostPart[] }>(q,
     `select id, cost_estimate_minor::text cost, cost_breakdown parts from ops.catalog_item_versions where organization_id=$1 and id = any($2::uuid[])`, [p.organization_id, versionIds]) : [];
   const estOf = new Map(est.map((e) => [e.id, e.cost === null ? null : Number(e.cost)]));
@@ -65,7 +66,7 @@ async function view(q: Queryable, p: ProposalRow) {
     proposalId: p.id, version: p.version, status: p.status, currency: p.currency,
     note: 'Internal estimate for the owner only. Never shown to the client, managers or staff, and not part of the proposal the client accepts.',
     options: opts.map((o) => {
-      const missing = o.lines.filter((l) => estOf.get(l.catalogVersionId) == null).map((l) => l.code);
+      const missing = o.lines.filter((l) => estOf.get(l.catalogVersionId) == null).map((l) => (l.kind === 'custom' ? `${l.name} (custom)` : l.code));
       const catalogEstimateMinor = o.lines.length && !missing.length ? o.lines.reduce((s, l) => s + (estOf.get(l.catalogVersionId) as number) * l.quantity, 0) : null;
       const s = stored.find((x) => x.option_key === o.key);
       const costMinor = s ? Number(s.cost_minor) : catalogEstimateMinor;
@@ -73,7 +74,7 @@ async function view(q: Queryable, p: ProposalRow) {
         key: o.key, name: o.name, priceMinor: o.priceMinor,
         costMinor, costSource: s ? 'owner' : catalogEstimateMinor !== null ? 'catalog_estimate' : null,
         catalogEstimateMinor, estimateMissing: missing,
-        unknownCosts: o.lines.flatMap((l) => (unknownOf.get(l.catalogVersionId) ?? []).map((label) => ({ code: l.code, label }))),
+        unknownCosts: o.lines.flatMap((l) => l.kind === 'custom' ? [{ code: l.name, label: 'custom line: no catalog cost' }] : (unknownOf.get(l.catalogVersionId) ?? []).map((label) => ({ code: l.code, label }))),
         ...marginOf(o.priceMinor, costMinor),
         costVersion: s?.version ?? 0, costNote: s?.note ?? null, costUpdatedAt: s?.updated_at ?? null, costSetBy: s?.set_by_name ?? null,
       };
