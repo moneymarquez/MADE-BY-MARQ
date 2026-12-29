@@ -10,14 +10,25 @@ import { enqueue } from './outbox';
 import { createRunFor, extractDir, listExtracts, readExtract } from './lie-discovery';
 import { sourceFamily } from './lie-model';
 import { stateCode } from './us-states';
+import { namedFlagOn } from './config';
+import { OSM_FLAG, queuePull, type PullParams } from './lie-pulls';
+import { OSM_TAGS } from './lie-osm';
 
 // Lead autopilot: a saved lead search refills itself once a day.
 //
 // What it does: when fewer leads than the floor are waiting, it starts
 // the same bounded run a person starts from Find leads, continuing where
 // the last run stopped in the extract. What it never does: contact
-// anyone, approve a lead, change a score, or pull a fresh extract. New
-// leads wait for approval exactly as they do after a manual search.
+// anyone, approve a lead or change a score. New leads wait for approval
+// exactly as they do after a manual search.
+//
+// Fresh data: when every loaded extract for the state has been searched to
+// the end, it asks OpenStreetMap for a fresh one (free; needs the OSM pull
+// switch on), bounded: one pull per search every OPS_LIE_AUTOPULL_MIN_DAYS
+// (default 7), at most OPS_LIE_AUTOPULL_MAX_PER_DAY (default 5) per
+// organization a day, and the usual one-at-a-time and cooldown rules for
+// every pull. When the pull finishes the search is checked again at once.
+// Businesses already known are recognised as duplicates, never new leads.
 //
 // Optional, and separate: a search can also carry a minimum lead score.
 // A new lead at or above it, with a phone number and not on the
@@ -32,8 +43,25 @@ import { stateCode } from './us-states';
 
 export const AUTOPILOT_JOB = 'lie.autopilot';
 export const AUTO_APPROVE_JOB = 'lie.autopilot_approve';
-export type AutopilotAction = 'started' | 'already_ran' | 'enough' | 'running' | 'no_extract' | 'extract_used_up' | 'owner_inactive' | 'off';
-export interface AutopilotLast { at: string; day: string; action: AutopilotAction; waiting: number; run_id?: string; file?: string; detail?: string }
+export type AutopilotAction = 'started' | 'already_ran' | 'enough' | 'running' | 'no_extract' | 'extract_used_up' | 'owner_inactive' | 'off'
+  | 'pulling' | 'pull_waiting' | 'pull_failed';
+export interface AutopilotLast { at: string; day: string; action: AutopilotAction; waiting: number; run_id?: string; file?: string; pull_id?: string; detail?: string }
+
+/** Limits for automatic fresh pulls, from the environment. */
+export function autopullLimits(env: Record<string, string | undefined> = process.env) {
+  const num = (v: string | undefined, d: number, lo: number, hi: number) => { const n = Number(v); return Number.isInteger(n) && n >= lo && n <= hi ? n : d; };
+  return { minDays: num(env.OPS_LIE_AUTOPULL_MIN_DAYS, 7, 1, 90), maxPerDay: num(env.OPS_LIE_AUTOPULL_MAX_PER_DAY, 5, 0, 50) };
+}
+
+/** The OpenStreetMap pull a search would ask for: its radius (capped at
+ *  the 50 miles a pull allows), else its one city, else the whole state;
+ *  only industries OSM can tag. Null when OSM can't cover any of them. */
+export function pullScopeFor(camp: { id: string; state: string; cities: string[]; radius: { lat: number; lng: number; miles: number } | null; industries: string[] }): PullParams | null {
+  const industries = camp.industries.filter((x) => OSM_TAGS[x]);
+  if (!industries.length) return null;
+  const radius = camp.radius ? { lat: camp.radius.lat, lng: camp.radius.lng, miles: Math.min(50, camp.radius.miles) } : null;
+  return { state: camp.state, city: !radius && camp.cities.length === 1 ? camp.cities[0] : null, radius, industries, campaignId: camp.id, auto: true };
+}
 
 const dayOf = (d: Date) => d.toISOString().slice(0, 10);
 const dedupe = (campaignId: string, day: string) => `${AUTOPILOT_JOB}:${campaignId}:${day}`;
@@ -44,7 +72,7 @@ const WAITING_SQL = `(select count(*)::int from ops.lie_opportunities o where o.
   and o.status='qualified' and o.approval_status in ('pending_approval','approved') and o.last_attempt_at is null)`;
 
 interface CampaignRow {
-  id: string; organization_id: string; name: string; mode: string; state: string; industries: string[]; archived_at: Date | null;
+  id: string; organization_id: string; name: string; mode: string; state: string; industries: string[]; cities: string[]; radius: { lat: number; lng: number; miles: number } | null; archived_at: Date | null;
   autopilot_enabled: boolean; autopilot_batch: number; autopilot_floor: number; autopilot_by: string | null; autopilot_at: Date | null; autopilot_last: AutopilotLast | null; autopilot_approve_min: number | null; waiting: number;
 }
 
@@ -173,7 +201,7 @@ export function extractsForState(state: string): Array<{ file: string; records: 
  *  is saved on the search so the Find leads card can show it. */
 export async function autopilotTick(ctx: Ctx, campaignId: string, day: string): Promise<AutopilotLast> {
   const camp = await one<CampaignRow>(ctx.db,
-    `select c.id, c.organization_id, c.name, c.mode, c.state, c.industries, c.archived_at, c.autopilot_enabled, c.autopilot_batch, c.autopilot_floor, c.autopilot_by, c.autopilot_at, c.autopilot_last, c.autopilot_approve_min,
+    `select c.id, c.organization_id, c.name, c.mode, c.state, c.industries, c.cities, c.radius, c.archived_at, c.autopilot_enabled, c.autopilot_batch, c.autopilot_floor, c.autopilot_by, c.autopilot_at, c.autopilot_last, c.autopilot_approve_min,
             ${WAITING_SQL} as waiting
        from ops.lie_campaigns c where c.id=$1`, [campaignId]);
   const at = ctx.now().toISOString();
@@ -182,7 +210,7 @@ export async function autopilotTick(ctx: Ctx, campaignId: string, day: string): 
     await tx(ctx.db, async (c) => {
       await c.query(`update ops.lie_campaigns set autopilot_last=$2 where id=$1`, [campaignId, JSON.stringify(last)]);
       await audit(c, ctx, { organizationId: camp.organization_id, action: 'lie.autopilot_check', subjectType: 'lie_campaign', subjectId: campaignId, outcome: 'succeeded',
-        metadata: { action: last.action, waiting: last.waiting, ...(last.run_id ? { runId: last.run_id } : {}), ...(last.file ? { file: last.file } : {}) } });
+        metadata: { action: last.action, waiting: last.waiting, ...(last.run_id ? { runId: last.run_id } : {}), ...(last.file ? { file: last.file } : {}), ...(last.pull_id ? { pullId: last.pull_id } : {}) } });
     });
     return last;
   };
@@ -198,13 +226,13 @@ export async function autopilotTick(ctx: Ctx, campaignId: string, day: string): 
   if (camp.waiting >= camp.autopilot_floor) return save({ ...base, action: 'enough', detail: `${camp.waiting} leads are waiting; refills start below ${camp.autopilot_floor}.` });
 
   const files = extractsForState(camp.state);
-  if (!files.length) return save({ ...base, action: 'no_extract', detail: `No loaded extract has records for ${camp.state}. Load or pull one from Sources.` });
+  if (!files.length) return save(await freshPull(ctx, camp, by.id, { ...base, action: 'no_extract', detail: `No loaded extract has records for ${camp.state}. Load or pull one from Sources.` }));
   // Continue each extract where this search's last run stopped in it.
   const used = await many<{ file: string; offset: number }>(ctx.db,
     `select cursor->>'file' as file, max((cursor->>'offset')::int)::int as offset from ops.lie_runs where organization_id=$1 and campaign_id=$2 group by 1`, [camp.organization_id, campaignId]);
   const offsetOf = (file: string) => used.find((u) => u.file === file)?.offset ?? 0;
   const pick = files.find((f) => offsetOf(f.file) < f.records);
-  if (!pick) return save({ ...base, action: 'extract_used_up', detail: `Every loaded extract for ${camp.state} has been searched to the end. Pull a fresh one from Sources.` });
+  if (!pick) return save(await freshPull(ctx, camp, by.id, { ...base, action: 'extract_used_up', detail: `Every loaded extract for ${camp.state} has been searched to the end. Pull a fresh one from Sources.` }));
 
   const run = await createRunFor(ctx, { organizationId: camp.organization_id, id: by.id }, campaignId, {
     file: pick.file, target: camp.autopilot_batch, startOffset: offsetOf(pick.file), idempotencyKey: `autopilot:${campaignId}:${day}`, overrides: { autopilot: true, day },
@@ -216,3 +244,41 @@ export async function autopilotTick(ctx: Ctx, campaignId: string, day: string): 
   if (run.replayed) return save({ ...base, action: 'already_ran', run_id: run.id, detail: 'Today\'s refill already ran. The next check is tomorrow.' });
   return save({ ...base, action: 'started', run_id: run.id, file: pick.file, detail: `Looking for ${camp.autopilot_batch} more qualified leads.` });
 }
+
+/** Out of data: ask OpenStreetMap for a fresh extract, within the limits.
+ *  Returns `fallback` (the "needs you" result) when a pull isn't possible. */
+async function freshPull(ctx: Ctx, camp: CampaignRow, byId: string, fallback: AutopilotLast, env: Record<string, string | undefined> = process.env): Promise<AutopilotLast> {
+  const off = (why: string) => ({ ...fallback, detail: `${fallback.detail} ${why}` });
+  if (!namedFlagOn(ctx.cfg, OSM_FLAG)) return off('Automatic pulls need the OpenStreetMap source switched on.');
+  const scope = pullScopeFor(camp);
+  if (!scope) return off('OpenStreetMap has no tag for these industries, so it can\'t refill this search.');
+  const { minDays, maxPerDay } = autopullLimits(env);
+  const base = { at: fallback.at, day: fallback.day, waiting: fallback.waiting };
+  const last = await one<{ id: string; status: string; error: string | null; created_at: Date; finished_at: Date | null; records: number | null }>(ctx.db,
+    `select id, status, error, created_at, finished_at, records from ops.lie_extract_pulls where organization_id=$1 and params->>'campaignId'=$2 order by created_at desc limit 1`, [camp.organization_id, camp.id]);
+  const now = ctx.now().getTime();
+  if (last && (last.status === 'queued' || last.status === 'running'))
+    return { ...base, action: 'pulling', pull_id: last.id, detail: 'Pulling fresh OpenStreetMap data; this search is checked again when it finishes.' };
+  if (last?.status === 'failed' && now - last.created_at.getTime() < DAY_MS)
+    return { ...base, action: 'pull_failed', pull_id: last.id, detail: `The last fresh pull failed (${(last.error ?? 'no detail').slice(0, 160)}). It is tried again tomorrow.` };
+  if (last?.status === 'completed' && now - last.created_at.getTime() < minDays * DAY_MS) {
+    const next = new Date(last.created_at.getTime() + minDays * DAY_MS).toISOString().slice(0, 10);
+    return { ...base, action: 'pull_waiting', pull_id: last.id, detail: `The fresh pull from ${last.created_at.toISOString().slice(0, 10)} (${last.records ?? 0} records) has been searched to the end. The next automatic pull is on ${next}; widen the search or pull another area from Sources to go sooner.` };
+  }
+  try {
+    const id = await tx(ctx.db, async (c) => {
+      await c.query('select pg_advisory_xact_lock(hashtext($1))', [`lie.autopull:${camp.organization_id}`]);
+      const today = await one<{ n: number }>(c, `select count(*)::int as n from ops.lie_extract_pulls where organization_id=$1 and params->>'auto'='true' and created_at > $2`, [camp.organization_id, new Date(now - DAY_MS)]);
+      if ((today?.n ?? 0) >= maxPerDay) return null;
+      const pullId = await queuePull(c, ctx, camp.organization_id, byId, 'osm', scope, env);
+      await audit(c, ctx, { organizationId: camp.organization_id, action: 'lie.extract_pull', subjectType: 'lie_extract_pull', subjectId: pullId, outcome: 'allowed', metadata: { source: 'osm', ...scope, onBehalfOf: byId } });
+      return pullId;
+    });
+    if (!id) return off(`The ${maxPerDay} automatic pulls allowed today have been used; it tries again tomorrow.`);
+    return { ...base, action: 'pulling', pull_id: id, detail: 'Pulling fresh OpenStreetMap data; this search is checked again when it finishes.' };
+  } catch (e) {
+    if ((e as { code?: string }).code === 'cooldown') return off('Another pull is running or just ran; it tries again on the next check.');
+    throw e;
+  }
+}
+const DAY_MS = 86_400_000;
