@@ -362,34 +362,94 @@ const mins = (a: number | null, b: number | null) => (a == null && b == null ? '
 const range = (v: any) => (!v ? '—' : v.price_min_minor == null && v.price_max_minor == null ? 'No price' : v.price_max_minor != null && v.price_max_minor !== v.price_min_minor && v.price_min_minor != null
   ? `${money(v.price_min_minor, v.currency)}–${money(v.price_max_minor, v.currency)}` : money(v.price_min_minor ?? v.price_max_minor, v.currency));
 
+const FEE_TEXT: Record<string, string> = { one_time: 'One-time fee', setup: 'Setup fee', recurring: 'Recurring fee' };
+const RECURS_TEXT: Record<string, string> = { one_time: 'once', month: 'a month', year: 'a year' };
+/** One line about a package: fee type, turnaround and revisions. */
+function termsLine(t: any): string | null {
+  if (!t) return null;
+  const fee = t.feeType === 'recurring' ? `${FEE_TEXT.recurring} (${RECURS_TEXT[t.interval] ?? t.interval})` : FEE_TEXT[t.feeType ?? 'one_time'];
+  const days = t.turnaroundMinDays ? ` · ${t.turnaroundMinDays}${t.turnaroundMaxDays && t.turnaroundMaxDays !== t.turnaroundMinDays ? `–${t.turnaroundMaxDays}` : ''} business days` : '';
+  const rev = t.revisionRounds != null ? ` · ${t.revisionRounds} revision round${t.revisionRounds === 1 ? '' : 's'}` : '';
+  return `${fee}${days}${rev}`;
+}
+function List({ title, items }: { title: string; items?: string[] }) {
+  if (!items?.length) return null;
+  return <><h3>{title}</h3><ul>{items.map((x) => <li key={x}>{x}</li>)}</ul></>;
+}
+
+/** What a package includes and leaves out; the cost breakdown for the owner. */
+function PackageDialog({ x, v, onClose }: { x: any; v: any; onClose: () => void }) {
+  const t = v.terms ?? {};
+  return (
+    <Dialog open title={`${x.code} · ${x.name}`} onClose={onClose}>
+      <div className="stack">
+        <p><strong>{range(v)}</strong> · {termsLine(t) ?? 'One-time fee'} <span className="an-sub">v{v.version} · {v.status === 'approved' ? `approved ${day(v.approved_at)}` : v.pending_approval ? 'waiting for the owner' : 'draft, not sent for approval'}</span></p>
+        {t.summary ? <p>{t.summary}</p> : null}
+        <List title="Included" items={t.deliverables} />
+        <List title="Not included" items={t.exclusions} />
+        <List title="The client provides" items={t.clientProvides} />
+        {t.thirdPartyFees?.length ? <><h3>Third-party fees</h3><ul>{t.thirdPartyFees.map((f: any) => (
+          <li key={f.name}>{f.name}: {f.amountMinor == null ? 'amount not known yet' : `${money(f.amountMinor, v.currency)} ${RECURS_TEXT[f.recurs]}`}, paid by {f.paidBy === 'client' ? 'the client' : 'Made by Marq'}{f.note ? `. ${f.note}` : ''}</li>))}</ul></> : null}
+        {v.cost_breakdown?.length ? <><h3>Cost breakdown (owner only)</h3><ul>{v.cost_breakdown.map((c: any) => (
+          <li key={c.label}>{c.label}: {c.amountMinor == null ? <span className="an-na">Unknown</span> : money(c.amountMinor, v.currency)}{c.note ? <span className="an-sub">{c.note}</span> : null}</li>))}</ul>
+          <p className="muted small">{v.cost_estimate_minor != null ? `Estimated cost ${money(v.cost_estimate_minor, v.currency)}.` : 'The cost estimate is incomplete until every part is known; unknown parts are never counted as zero.'}</p></> : null}
+        <div className="an-actions"><button type="button" className="secondary" onClick={onClose}>Close</button></div>
+      </div>
+    </Dialog>
+  );
+}
+
 function Pricing({ owner }: { owner: boolean }) {
   const [r, reload] = useResource<any>('/api/billing/pricing');
   const a = useAction();
   const ask = useAsk();
+  const [open, setOpen] = useState<{ x: any; v: any } | null>(null);
+  const loadQuickWins = () => void (async () => {
+    const dry = await a.run(() => post<any>('/api/catalog/quick-wins/dry-run', {}));
+    if (!dry) return;
+    const mf = dry.manifest;
+    if (!mf.accepted) { a.setMsg({ ok: true, text: mf.unchanged.length ? 'The Quick Wins packages are already loaded.' : `Nothing to load: ${mf.rejected.map((x: any) => `${x.code}: ${x.reason}`).join('; ')}` }); return; }
+    const ok = await ask.ask({ title: 'Load the Quick Wins packages', body: `This adds ${mf.accepted} draft package${mf.accepted === 1 ? '' : 's'} (Starter website $500, Website + booking + SEO $750, Website + booking + SEO + social $1,000). Review the details of each, then send it for approval. Nothing can go in a proposal until you approve it.`, confirmLabel: 'Load drafts' });
+    if (!ok) return;
+    await a.run(async () => { await post(`/api/catalog/import/${dry.batchId}/apply`, {}); reload(); }, 'Quick Wins drafts loaded. Open each one, then send it for approval.');
+  })();
   return (
     <View r={r} retry={reload}>
       {(d) => (
         <div className="an-grid">
           <Panel title="Services & pricing" wide support="Prices come from the service catalog. A price change is a new version that the owner approves; it applies only to proposals priced after approval. Proposals, agreements and payments already made keep their own amounts.">
+            {owner && !d.items.some((x: any) => String(x.code).startsWith('QW-')) ? (
+              <div className="an-actions"><button type="button" disabled={a.busy} onClick={loadQuickWins}>Load the Quick Wins packages</button></div>
+            ) : null}
             <Bars caption="Estimated margin per service (approved price less cost estimate)" columns={['Service', 'Estimated margin']} empty="No approved service with a price and a cost estimate yet."
               rows={d.items.filter((x: any) => x.estimated_margin.value !== null).map((x: any) => ({ label: `${x.code} ${x.name}`, value: x.estimated_margin.value, display: usd(x.estimated_margin.value), note: `${x.estimated_margin.percent}%` }))} />
             <Table empty="The catalog is empty. Services are added to the catalog first (owner catalog import or Studio)." rows={d.items} cols={[
-              ['Service', (x) => <>{x.code} · {x.name}<span className="an-sub">{x.family}{x.active ? '' : ' · retired'}</span></>],
+              ['Service', (x) => {
+                const v = x.approved ?? x.draft;
+                const line = termsLine(v?.terms);
+                return <>{x.code} · {x.name}<span className="an-sub">{x.family}{x.active ? '' : ' · retired'}{line ? ` · ${line}` : ''}</span>
+                  {v?.terms ? <button type="button" className="secondary sm" aria-label={`Package details: ${x.code}`} onClick={() => setOpen({ x, v })}>Details</button> : null}</>;
+              }],
               ['Approved price', (x) => x.approved ? <>{range(x.approved)}<span className="an-sub">v{x.approved.version} · approved {day(x.approved.approved_at)}</span></> : <span className="an-na">Not approved</span>],
-              ['Cost estimate', (x) => x.approved?.cost_estimate_minor != null ? usd(x.approved.cost_estimate_minor) : '—'],
+              ['Cost estimate', (x) => x.approved?.cost_estimate_minor != null ? usd(x.approved.cost_estimate_minor) : x.unknown_costs?.length ? <span className="an-na">Incomplete</span> : '—'],
               ['Estimated margin', (x) => <Fig f={x.estimated_margin} fmt={(n) => `${usd(n)} (${x.estimated_margin.percent}%)`} />],
               ['Delivery estimate', (x) => mins(x.approved?.time_min_minutes ?? null, x.approved?.time_max_minutes ?? null)],
               ['Contracted', (x) => x.contracted.proposals ? <>{usd(x.contracted.minor)}<span className="an-sub">{x.contracted.proposals} accepted proposals</span></> : '—'],
               ...(d.showsCosts ? [['Recorded direct cost', (x: any) => x.direct_cost?.minor ? usd(x.direct_cost.minor) : '—']] as Array<[string, (x: any) => ReactNode]> : []),
-              ['Pending change', (x) => x.draft ? <>{range(x.draft)}<span className="an-sub">v{x.draft.version} draft · {owner ? 'approve it in Overview → approvals' : 'waiting for the owner'}</span></> : (
+              ['Pending change', (x) => x.draft ? (x.draft.pending_approval
+                ? <>{range(x.draft)}<span className="an-sub">v{x.draft.version} · {owner ? 'approve it in Overview → approvals' : 'waiting for the owner'}</span></>
+                : <>{range(x.draft)}<span className="an-sub">v{x.draft.version} draft, not sent yet</span>
+                    <button type="button" className="secondary sm" aria-label={`Send for approval: ${x.code}`} disabled={a.busy} onClick={() => void a.run(async () => { await post(`/api/catalog/versions/${x.draft.id}/submit`, {}); reload(); }, `${x.code} sent for the owner’s approval.`)}>Send for approval</button></>) : (
                 x.active ? <button type="button" className="secondary sm" aria-label={`Propose a new price: ${x.code}`} disabled={a.busy} onClick={() => void (async () => {
+                  // With a cost breakdown the estimate follows its parts, so only the price is asked here.
+                  const parts = (x.approved?.cost_breakdown ?? []).length > 0;
                   const v = await ask.ask({ title: `New price for ${x.code}`, body: 'This creates a new version for the owner to approve. It never changes existing proposals, agreements or payments.', fields: [
                     { name: 'price', label: 'Price (USD)', type: 'number', required: true, min: 0, initial: x.approved?.price_min_minor != null ? Number(x.approved.price_min_minor) / 100 : '' },
-                    { name: 'cost', label: 'Cost estimate (USD, optional)', type: 'number', min: 0, initial: x.approved?.cost_estimate_minor != null ? Number(x.approved.cost_estimate_minor) / 100 : '' }], confirmLabel: 'Send for approval' });
+                    ...(parts ? [] : [{ name: 'cost', label: 'Cost estimate (USD, optional)', type: 'number' as const, min: 0, initial: x.approved?.cost_estimate_minor != null ? Number(x.approved.cost_estimate_minor) / 100 : '' }])], confirmLabel: 'Send for approval' });
                   if (!v) return;
                   await a.run(async () => {
                     const price = Math.round(Number(v.price) * 100);
-                    const cost = String(v.cost) === '' || Number.isNaN(Number(v.cost)) ? null : Math.round(Number(v.cost) * 100);
+                    const cost = parts || v.cost == null || String(v.cost) === '' || Number.isNaN(Number(v.cost)) ? null : Math.round(Number(v.cost) * 100);
                     const nv = await post<{ id: string }>(`/api/catalog/items/${x.id}/versions`, { priceMinMinor: price, priceMaxMinor: price, ...(cost === null ? {} : { costEstimateMinor: cost }) });
                     await post(`/api/catalog/versions/${nv.id}/submit`, {});
                     reload();
@@ -399,6 +459,7 @@ function Pricing({ owner }: { owner: boolean }) {
             ]} />
             {a.node}
             {ask.node}
+            {open ? <PackageDialog x={open.x} v={open.v} onClose={() => setOpen(null)} /> : null}
           </Panel>
         </div>
       )}

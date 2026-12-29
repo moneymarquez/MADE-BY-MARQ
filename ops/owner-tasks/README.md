@@ -135,6 +135,16 @@ These choices block specific workflows. Everything independent of them is built 
 
 ---
 
+## OT-QW-01 — Quick Wins packages: apply migration 0055, then approve the packages
+
+**Action and reason.** The three Quick Wins packages ($500 starter website; $750 website + booking + foundational SEO; $1,000 website + booking + SEO + social profiles) live in the service catalog with their deliverables, exclusions, turnaround, revisions and cost breakdown. That needs migration `0055_catalog_terms` (two added columns on catalog versions; additive only).
+
+1. Take a database backup, then apply `ops/db/migrations/0055_catalog_terms.sql` yourself. Rollback: `0055_catalog_terms.down.sql` (it refuses while an approved package has terms).
+2. **Clients → Billing & plans → Services & pricing → Load the Quick Wins packages.** This creates three drafts (step-up asked).
+3. Open **Details** on each. The deliverables, exclusions, turnaround and revisions are a first draft written for you: change anything that isn't how you sell it (Propose new price, or edit the draft in the catalog).
+4. Set your labor cost: each package has one "Build and launch" cost part marked **Unknown**. Until it has an amount, margins show as incomplete (never as zero).
+5. **Send for approval** on each, then approve them in **Overview → approvals**. Only approved packages can go into a proposal.
+
 ## OT-AUTH-01 — Made by Marq Supabase project and authentication
 
 - [ ] **Status:** open

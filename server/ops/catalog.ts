@@ -107,6 +107,42 @@ export const TASK_DESK_COLUMNS: Array<[string, string, ColKind]> = [
   ['sourceClassification', 'source_classification', 'text'], ['agentActionClass', 'agent_action_class', 'text'],
 ];
 const TASK_DESK_KEYS = new Set(TASK_DESK_COLUMNS.map(([k]) => k));
+/** Fields left out of the content hash while empty (added after versions were approved). */
+const OPTIONAL_HASH_KEYS = new Set([...TASK_DESK_KEYS, 'terms', 'costBreakdown']);
+
+// Package terms (0055): what the client buys, approved with the price.
+export const FEE_TYPES = ['one_time', 'setup', 'recurring'] as const;
+export const INTERVALS = ['month', 'year'] as const;
+export const COST_KINDS = ['labor', 'software', 'third_party', 'contractor', 'other'] as const;
+const lines = (max: number) => z.array(text(300)).max(max);
+export const termsSchema = z.object({
+  summary: text(500).nullable(),
+  deliverables: lines(30),
+  exclusions: lines(30),
+  clientProvides: lines(20),
+  turnaroundMinDays: z.number().int().min(1).max(365).nullable(),
+  turnaroundMaxDays: z.number().int().min(1).max(365).nullable(),
+  revisionRounds: z.number().int().min(0).max(20).nullable(),
+  feeType: z.enum(FEE_TYPES),
+  interval: z.enum(INTERVALS).nullable(),
+  thirdPartyFees: z.array(z.object({
+    name: text(120),
+    // null: not known yet. Flagged, never counted as zero.
+    amountMinor: minor.nullable(),
+    recurs: z.enum(['one_time', ...INTERVALS]),
+    paidBy: z.enum(['client', 'made_by_marq']),
+    note: text(300).nullable().optional(),
+  }).strict()).max(20),
+}).partial().strict();
+export const costPartSchema = z.object({
+  label: text(120),
+  kind: z.enum(COST_KINDS),
+  // null: unknown. The estimate is then incomplete, never zero.
+  amountMinor: minor.nullable(),
+  note: text(300).nullable().optional(),
+}).strict();
+export type Terms = z.infer<typeof termsSchema>;
+export type CostPart = z.infer<typeof costPartSchema>;
 
 export const catalogContentSchema = z.object({
   ...baseContent,
@@ -114,7 +150,15 @@ export const catalogContentSchema = z.object({
   priceMaxMinor: minor.nullable(),
   costEstimateMinor: minor.nullable(),
   ...taskDeskContent,
+  terms: termsSchema.nullable(),
+  costBreakdown: z.array(costPartSchema).max(30),
 }).partial().strict();
+
+/** A cost breakdown's total, or null with the parts nobody knows yet. */
+export function breakdownTotal(parts: CostPart[]): { totalMinor: number | null; unknown: string[] } {
+  const unknown = parts.filter((p) => p.amountMinor == null).map((p) => p.label);
+  return { totalMinor: parts.length && !unknown.length ? parts.reduce((s, p) => s + (p.amountMinor as number), 0) : null, unknown };
+}
 export const moduleContentSchema = z.object({
   ...baseContent,
   capabilities: z.array(slug).max(50),
@@ -166,7 +210,8 @@ export const CATALOG: RegistryDef = {
   parentFk: 'item_id',
   importSource: 'catalog_items',
   schema: catalogContentSchema as z.ZodType<Content>,
-  columns: [...COMMON_COLUMNS, ['priceMinMinor', 'price_min_minor', 'int'], ['priceMaxMinor', 'price_max_minor', 'int'], ['costEstimateMinor', 'cost_estimate_minor', 'int'], ...TASK_DESK_COLUMNS],
+  columns: [...COMMON_COLUMNS, ['priceMinMinor', 'price_min_minor', 'int'], ['priceMaxMinor', 'price_max_minor', 'int'], ['costEstimateMinor', 'cost_estimate_minor', 'int'], ...TASK_DESK_COLUMNS,
+    ['terms', 'terms', 'object'], ['costBreakdown', 'cost_breakdown', 'json']],
   ownerInput: ['description', 'workflow', 'timeEstimateMinMinutes', 'timeEstimateMaxMinutes', 'priceMinMinor', 'priceMaxMinor', 'costEstimateMinor', 'qualityStandards', 'acceptanceCriteria', 'outcomes'],
   parentSql: `select i.*, f.key as family_key from ops.catalog_items i join ops.service_families f on f.id=i.family_id where i.id=$1 and i.organization_id=$2`,
   snapshot: (p) => ({ code: p.code, name: p.name, family: p.family_key, phase: p.phase ?? null, complexity: p.complexity ?? null, unit: p.unit ?? null }),
@@ -189,6 +234,22 @@ export function normalizeContent(def: RegistryDef, input: Content): Content {
   };
   range('timeEstimateMinMinutes', 'timeEstimateMaxMinutes', 'time estimate');
   range('priceMinMinor', 'priceMaxMinor', 'price');
+  const t = out.terms as Terms | null | undefined;
+  if (t) {
+    if (t.turnaroundMinDays != null && t.turnaroundMaxDays != null && t.turnaroundMinDays > t.turnaroundMaxDays) throw invalid('The turnaround minimum is above its maximum.');
+    if (t.feeType === 'recurring' && !t.interval) throw invalid('A recurring fee needs an interval (month or year).');
+    if (t.feeType !== 'recurring' && t.interval) throw invalid('Only a recurring fee has an interval.');
+  }
+  // The cost estimate follows the breakdown: its total when every part is
+  // known, otherwise none (an unknown part is never counted as zero).
+  const parts = out.costBreakdown as CostPart[] | undefined;
+  if (parts?.length) {
+    const b = breakdownTotal(parts);
+    if (input.costEstimateMinor != null && input.costEstimateMinor !== b.totalMinor) {
+      throw invalid(b.totalMinor === null ? `The cost estimate can't be set while parts of the breakdown are unknown (${b.unknown.join(', ')}).` : 'The cost estimate must equal the cost breakdown total.');
+    }
+    out.costEstimateMinor = b.totalMinor;
+  }
   const cm = out.runCostModel as Record<string, number> | null | undefined;
   if (cm) {
     if (cm.setupMinMinor != null && cm.setupMaxMinor != null && cm.setupMinMinor > cm.setupMaxMinor) throw invalid('The setup cost minimum is above its maximum.');
@@ -210,7 +271,7 @@ const toDb = (kind: ColKind, v: unknown) => (kind === 'json' ? JSON.stringify(v 
  *  version approved before they existed keeps its approved hash. */
 export function hashVersion(def: RegistryDef, parent: Record<string, unknown>, content: Content): string {
   const c: Content = {};
-  for (const [k, v] of Object.entries(content)) if (!(TASK_DESK_KEYS.has(k) && (v == null || (Array.isArray(v) && v.length === 0)))) c[k] = v;
+  for (const [k, v] of Object.entries(content)) if (!(OPTIONAL_HASH_KEYS.has(k) && (v == null || (Array.isArray(v) && v.length === 0)))) c[k] = v;
   return contentHash({ registry: def.parentTable, parent: def.snapshot(parent), content: c });
 }
 
