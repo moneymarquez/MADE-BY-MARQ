@@ -116,13 +116,15 @@ function Spend({ d, owner, reload }: { d: any; owner: boolean; reload: () => voi
   const review = async (mode: string) => { await a.run(() => put('/api/growth/settings', { secondReview: mode, expectedVersion: s.version }), 'Saved.'); reload(); };
   return (
     <section className="ge-card" aria-labelledby="ge-sp-h">
-      <h2 id="ge-sp-h">Spend and second review</h2>
+      <h2 id="ge-sp-h">AI spending</h2>
+      <p role="status">{d.ai?.connected ? `AI is on: ${d.ai.model}${d.ai.routine && d.ai.routine !== d.ai.model ? `, ${d.ai.routine} for routine work` : ''}.` : d.ai?.reason ?? 'AI is off.'}</p>
       <p>Today: {money(d.spend.todayMinor)}{d.spend.dailyCapMinor ? ` of ${money(d.spend.dailyCapMinor)}` : ''} · This month: {money(d.spend.monthMinor)}{d.spend.monthlyCapMinor ? ` of ${money(d.spend.monthlyCapMinor)}` : ''}</p>
-      <p className="muted small">The ceilings cover paid model calls made by growth work. With no ceiling, no paid calls are made: specialists and the quality reviewer are rules-based and cost nothing.</p>
+      <p className="muted small">These ceilings cover every paid AI call: agent runs, lead research, outreach drafts and the second reviewer. Each call reserves its worst case before it runs, so calls running at the same time can't pass the ceiling together. With no ceiling, no paid calls are made and drafts use the rule-based templates.</p>
       <form className="row wrap" onSubmit={save}>
         <Field label="Daily ceiling (USD)"><input type="number" min={0} max={1000} step="0.01" value={daily} disabled={!owner} onChange={(e) => setDaily(e.target.value)} /></Field>
         <Field label="Monthly ceiling (USD)"><input type="number" min={0} max={10000} step="0.01" value={monthly} disabled={!owner} onChange={(e) => setMonthly(e.target.value)} /></Field>
         {owner ? <button type="submit" disabled={a.busy}>Save ceilings</button> : null}
+        {owner ? <button type="button" className="secondary" disabled={a.busy} onClick={() => { setDaily('5'); setMonthly('75'); }}>Use $75 a month, $5 a day</button> : null}
       </form>
       <h3>Second reviewer (optional)</h3>
       <p className="muted small">{d.secondReviewer.connected ? 'Connected.' : `Not connected: ${d.secondReviewer.reason}`} Settings: {d.secondReviewer.variables.join(', ')}.</p>

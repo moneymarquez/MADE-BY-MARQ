@@ -285,6 +285,10 @@ export function loadOpsConfig(raw: RawEnv = process.env): OpsConfig {
     problems.push('OPS_PROVIDER_MODE=sandbox is only for development or an authorized staging environment');
   }
 
+  // The AI-only switch: real model calls without making any other provider live.
+  const aiMode = (opt(raw, 'OPS_AI_MODE') ?? 'off').toLowerCase();
+  if (!['off', 'live'].includes(aiMode)) problems.push('OPS_AI_MODE must be off or live');
+
   const stripeMode = (opt(raw, 'OPS_STRIPE_MODE') ?? 'test') as 'test' | 'live';
   if (stripeMode !== 'test' && stripeMode !== 'live') problems.push('OPS_STRIPE_MODE must be test or live');
   if (stripeMode === 'live' && providerMode !== 'live') problems.push('OPS_STRIPE_MODE=live requires OPS_PROVIDER_MODE=live');

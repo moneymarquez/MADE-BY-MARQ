@@ -3,7 +3,7 @@ import { namedFlagOn, type OpsConfig } from './config';
 import { browserAuditClient, fixtureLie, liveLie, offLie, type LieFixtureState, type LieProviders } from './lie-providers';
 import { hmacHex, safeEqual, sha256hex } from './crypto';
 import { GOOGLE_SCOPES, googleCalendar, type CalendarCredentials } from './google';
-import { liveGatewayFromEnv, type ModelGateway } from './model-gateway';
+import { liveGatewayFromEnv, routineGatewayFromEnv, type ModelGateway } from './model-gateway';
 import { reviewerFromEnv, type ReviewerModel } from './growth-engine/reviewers';
 
 // Provider adapters. Every external system sits behind one of these
@@ -196,6 +196,8 @@ export interface Providers {
   /** Live model gateway (model-gateway.ts); set only when a live model is
    *  configured and switched on. Absent = the fixture agentModel. */
   modelGateway?: ModelGateway;
+  /** Routine work's model (OPS_AGENT_MODEL_ROUTINE), else the main one. */
+  routineModelGateway?: ModelGateway;
   /** Optional independent reviewer (xAI Grok, growth-engine/reviewers.ts). Absent unless its flag, key, model and prices are set. */
   secondReviewer?: ReviewerModel;
   /** LIE public-page research and domain lookups (lie-providers.ts). */
@@ -822,7 +824,15 @@ export function buildProviders(cfg: OpsConfig, fetchImpl: typeof fetch = globalT
   // Storage follows OPS_STORAGE_MODE in every provider mode: files must
   // survive restarts wherever real people use the app.
   if (cfg.storage.mode === 'supabase') fx.storage = supabaseStorage(cfg, fetchImpl);
-  if (cfg.providerMode === 'fixture') return fx;
+  if (cfg.providerMode === 'fixture') {
+    // The AI-only switch (OPS_AI_MODE=live): real model calls while every
+    // other provider stays fixture. Never in the test environment.
+    if (cfg.environment !== 'test') {
+      fx.modelGateway = liveGatewayFromEnv(process.env, 'fixture', fetchImpl) ?? undefined;
+      fx.routineModelGateway = routineGatewayFromEnv(process.env, 'fixture', fetchImpl) ?? undefined;
+    }
+    return fx;
+  }
   const env = cfg.providerMode;
   return {
     ...fx,
@@ -846,6 +856,8 @@ export function buildProviders(cfg: OpsConfig, fetchImpl: typeof fetch = globalT
     // model and its key are all configured (model-gateway.ts). Never in the
     // test environment, like every other live adapter.
     modelGateway: cfg.environment === 'test' ? undefined : liveGatewayFromEnv(process.env, env, fetchImpl) ?? undefined,
+    // The cheaper model for routine work (lead research, outreach drafts).
+    routineModelGateway: cfg.environment === 'test' ? undefined : routineGatewayFromEnv(process.env, env, fetchImpl) ?? undefined,
     secondReviewer: cfg.environment === 'test' ? undefined : reviewerFromEnv(process.env, env, fetchImpl),
   };
 }

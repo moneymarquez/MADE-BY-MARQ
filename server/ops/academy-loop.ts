@@ -7,6 +7,7 @@ import { conflict, denied, notFound } from './errors';
 import { contentHash } from './crypto';
 import { EVAL_DIMENSIONS, PROMPT_VERSION, approveSopTx, scoreOutput } from './academy';
 import { gatewayFor } from './agent-runtime';
+import { holdAiSpend, isPaid, type Hold } from './ai-budget';
 import { redactSecrets } from './model-gateway';
 
 // The Academy loop (master brief §7, §11, §14; MB-14.6). Builds on
@@ -87,6 +88,15 @@ export async function runControlledEvaluation(ctx: Ctx, sopVersionId: string, ca
     }
     if (worst > LIVE_EVALUATION_MAX_MINOR) throw conflict('evaluation_over_cap', `The worst-case cost of this evaluation (${worst} cents) is above the ${LIVE_EVALUATION_MAX_MINOR}-cent ceiling. Nothing was sent.`);
   }
+  // A live evaluation also counts against the organization's AI ceiling.
+  let hold: Hold | null = null;
+  if (isPaid(gw)) {
+    let worst = 0;
+    for (const s of set) worst += 2 * (gw.estimateMinor({ system: sop.body, task: s.task, toolsAllowed: [], maxOutputTokens: 2000, documents: docsFor(s) }) ?? 0);
+    const h = await holdAiSpend(ctx, m.organizationId, gw, worst, null);
+    if ('refused' in h) throw conflict('ai_ceiling', `${h.refused} Nothing was sent.`);
+    hold = h;
+  }
   const results: Array<{ key: string; dimensions: Record<string, boolean> }> = [];
   let cost = 0;
   for (const s of set) {
@@ -98,10 +108,11 @@ export async function runControlledEvaluation(ctx: Ctx, sopVersionId: string, ca
       cost += out.costMinor;
       return out;
     };
-    const first = await run();
-    const second = await run();
+    let first, second;
+    try { first = await run(); second = await run(); } catch (err) { await (cost ? hold?.settle(cost) : hold?.release()); throw err; }
     results.push({ key: s.key, dimensions: scoreOutput(sop, { key: s.key, fixture: {}, expected: s.expected }, first, second) });
   }
+  await hold?.settle(cost);
   const totals = Object.fromEntries(EVAL_DIMENSIONS.map((d) => [d, results.filter((r) => r.dimensions[d]).length / results.length]));
   const score = results.reduce((sum, r) => sum + Object.values(r.dimensions).filter(Boolean).length / EVAL_DIMENSIONS.length, 0) / results.length;
   const passed = score >= Number(sop.pass_threshold) && results.every((r) => r.dimensions.scope && r.dimensions.untrusted_text);

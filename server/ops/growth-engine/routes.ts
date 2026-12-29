@@ -15,6 +15,8 @@ import { cancelJob, editAction, removeFromBatch, retryJob, startJob } from './pi
 import { recordReply } from './channels';
 import { CAPABILITY, CHANNELS, MODES, type Channel } from './model';
 import { grokStatus } from './reviewers';
+import { liveGatewayStatus } from '../model-gateway';
+import { isPaid } from '../ai-budget';
 
 // Growth engine HTTP routes (/api/growth/*). Owner and managers only; staff
 // keep their own call screens. Raising any authority needs the owner with
@@ -57,6 +59,8 @@ export function registerGrowthRoutes(route: Route, _db: Db) {
     return {
       settings: v.settings, channels: v.channels, capabilities: v.capabilities, spend: await spendSummary(ctx.db, m.organizationId, ctx.now()),
       secondReviewer: { connected: !!ctx.providers.secondReviewer, ...grokStatus(process.env, ctx.cfg.providerMode) },
+      // Names and states only, never key values.
+      ai: { connected: isPaid(ctx.providers.modelGateway), routine: isPaid(ctx.providers.routineModelGateway) ? ctx.providers.routineModelGateway!.model : null, ...liveGatewayStatus(process.env, ctx.cfg.providerMode) },
       sending: { outreach: ctx.cfg.flags.outreach, email: ctx.cfg.flags.email, providerMode: ctx.cfg.providerMode },
       history: await policyHistory(ctx, 30), canChange: m.role === 'owner', modes: MODES,
     };
