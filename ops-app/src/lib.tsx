@@ -222,7 +222,7 @@ export function Dialog({ open, title, onClose, children }: { open: boolean; titl
 export type AskField = {
   name: string;
   label: string;
-  type?: 'text' | 'textarea' | 'datetime-local' | 'number' | 'checkbox';
+  type?: 'text' | 'textarea' | 'datetime-local' | 'date' | 'number' | 'checkbox';
   required?: boolean;
   initial?: string | number | boolean;
   min?: number;
