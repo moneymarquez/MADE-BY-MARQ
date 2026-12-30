@@ -145,6 +145,24 @@ These choices block specific workflows. Everything independent of them is built 
 4. Set your labor cost: each package has one "Build and launch" cost part marked **Unknown**. Until it has an amount, margins show as incomplete (never as zero).
 5. **Send for approval** on each, then approve them in **Overview → approvals**. Only approved packages can go into a proposal.
 
+## OT-AI-01 — Turn on real AI (AI only; payments and email unchanged)
+
+**Action and reason.** Agents, lead research and outreach drafts use real Claude only when you switch it on. The AI-only switch does not make payments, email or any other provider live. In Dokploy, on the ops app, set:
+
+| Variable | Value |
+|---|---|
+| `OPS_AI_MODE` | `live` |
+| `OPS_AGENT_MODEL_PROVIDER` | `anthropic` |
+| `OPS_AGENT_MODEL` | `claude-sonnet-5-6` (main model) |
+| `OPS_AGENT_MODEL_ROUTINE` | `claude-haiku-5-5` (lead research and drafts; cheapest) |
+| `ANTHROPIC_API_KEY` | your key, entered in Dokploy only (never in chat, the repo or a ticket) |
+
+Redeploy. Then, in **Admin → Agent settings → AI spending**, press **Use $75 a month, $5 a day** (or type your own) and **Save ceilings**. With no ceiling, no paid call is made. Every paid call reserves its worst case first, so calls running together can't pass the ceiling.
+
+**Check.** The AI spending card says "AI is on". Run **Leads → Cold email → Prepare** on a few approved leads: each call card shows `written: ai` with the model, tokens and cost, and the spend line goes up by that cost. Nothing is sent.
+
+**Prices.** The app's prices for `claude-opus-5-6`, `claude-sonnet-5-6` and `claude-haiku-5-5` are copied from Anthropic's model table and marked unverified (OT-AGENT-PRICING). Confirm them in the Anthropic console; your console's own spend limit is a second safety net worth setting at the same $75.
+
 ## OT-AUTH-01 — Made by Marq Supabase project and authentication
 
 - [ ] **Status:** open
@@ -828,7 +846,7 @@ Run 2 added Studio → Marketing (strategy, campaigns, creatives, calendar). A c
 - [ ] **Status:** decision needed
 - **Owner:** owner · **Environment:** staging first · **Checkpoint:** Find leads → Sources → Pull fresh leads → OpenStreetMap
 
-**Action and reason.** Owners and managers can pull a bounded OpenStreetMap extract (state, city or N-mile radius; up to 10 industries) straight into the extract folder. It is free and needs no key, but it sends requests to public Overpass servers, so it is off. To turn it on: allow outbound `overpass-api.de` and `overpass.kumi.systems` (or set `OPS_OVERPASS_URLS` to a comma-separated list of HTTPS mirrors you prefer), set `OPS_FLAG_LIE_OSM_PULL=on`, redeploy. Optional: `OPS_LIE_PULL_COOLDOWN_MINUTES` (default 10) between pulls per org. Data is © OpenStreetMap contributors (ODbL); the attribution is saved with each record.
+**Action and reason.** Owners and managers can pull a bounded OpenStreetMap extract (state, city or N-mile radius; up to 10 industries) straight into the extract folder. It is free and needs no key, but it sends requests to public Overpass servers, so it is off. To turn it on: allow outbound `overpass-api.de` and `overpass.kumi.systems` (or set `OPS_OVERPASS_URLS` to a comma-separated list of HTTPS mirrors you prefer), set `OPS_FLAG_LIE_OSM_PULL=on`, redeploy. Optional: `OPS_LIE_PULL_COOLDOWN_MINUTES` (default 10) between pulls per org. With the switch on, **lead autopilot also pulls by itself** when a search has used up every loaded extract for its state: its radius (up to 50 miles), else its one city, else the state, for its industries. Limits: `OPS_LIE_AUTOPULL_MIN_DAYS` (default 7) days between automatic pulls for one search, `OPS_LIE_AUTOPULL_MAX_PER_DAY` (default 5; 0 turns automatic pulls off) per organization a day. Known businesses come back as duplicates, never new leads; a failed pull shows on the search's autopilot line and is tried again the next day. Data is © OpenStreetMap contributors (ODbL); the attribution is saved with each record.
 
 **Evidence / date:** _none yet._
 

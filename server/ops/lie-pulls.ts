@@ -1,6 +1,6 @@
 import { mkdirSync, renameSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { many, one, tx } from './db';
+import { many, one, tx, type Queryable } from './db';
 import type { Ctx } from './context';
 import { internal, requireRole } from './authz';
 import { audit } from './audit';
@@ -56,20 +56,34 @@ export async function createPull(ctx: Ctx, i: PullInput, env: Record<string, str
   for (const ind of i.industries) if (!lie().industries[ind]) throw invalid(`Unknown industry: ${ind}`);
   if (i.source === 'osm' && !i.industries.some((x) => OSM_TAGS[x])) throw invalid('None of these industries has an OpenStreetMap tag; try Google Maps or another industry.');
   if (i.radius && (i.radius.miles <= 0 || i.radius.miles > 50)) throw invalid('A pull radius is up to 50 miles.');
-  const cooldown = Math.max(1, Number(env.OPS_LIE_PULL_COOLDOWN_MINUTES ?? 10) || 10);
+  const params: PullParams = { state: i.state, city: i.city?.trim() || null, radius: i.radius ?? null, industries: [...new Set(i.industries)] };
   return tx(ctx.db, async (c) => {
-    await c.query('select pg_advisory_xact_lock(hashtext($1))', [`lie.pull:${m.organizationId}:${i.source}`]);
-    const busy = await one<{ id: string; created_at: Date; status: string }>(c,
-      `select id, created_at, status from ops.lie_extract_pulls where organization_id=$1 and source=$2 and (status in ('queued','running') or created_at > $3) order by created_at desc limit 1`,
-      [m.organizationId, i.source, new Date(ctx.now().getTime() - cooldown * 60_000)]);
-    if (busy) throw conflict('cooldown', busy.status === 'queued' || busy.status === 'running' ? 'A pull from this source is already running.' : `One pull per source every ${cooldown} minutes; try again shortly.`);
-    const params = { state: i.state, city: i.city?.trim() || null, radius: i.radius ?? null, industries: [...new Set(i.industries)] };
-    const row = (await one<{ id: string }>(c, `insert into ops.lie_extract_pulls (organization_id, source, params, requested_by) values ($1,$2,$3,$4) returning id`,
-      [m.organizationId, i.source, JSON.stringify(params), m.id]))!;
-    await enqueue(c, { organizationId: m.organizationId, kind: 'lie.extract_pull', dedupeKey: `lie.pull:${row.id}:0`, payload: { pullId: row.id, poll: 0 }, correlationId: ctx.correlationId, maxAttempts: 3 });
-    await audit(c, ctx, { action: 'lie.extract_pull', subjectType: 'lie_extract_pull', subjectId: row.id, outcome: 'allowed', metadata: { source: i.source, ...params } });
-    return { id: row.id, status: 'queued' };
+    const id = await queuePull(c, ctx, m.organizationId, m.id, i.source, params, env);
+    await audit(c, ctx, { action: 'lie.extract_pull', subjectType: 'lie_extract_pull', subjectId: id, outcome: 'allowed', metadata: { source: i.source, ...params } });
+    return { id, status: 'queued' };
   });
+}
+
+/** What a pull covers. `campaignId` is set only when lead autopilot asked
+ *  for the pull, so the search is checked again as soon as it finishes. */
+export interface PullParams { state: string; city: string | null; radius: PullInput['radius']; industries: string[]; campaignId?: string; auto?: true }
+
+export const pullCooldownMinutes = (env: Record<string, string | undefined> = process.env) => Math.max(1, Number(env.OPS_LIE_PULL_COOLDOWN_MINUTES ?? 10) || 10);
+
+/** Inserts the pull and its job, inside the caller's transaction. One pull
+ *  per source at a time and one per cooldown, per organization, whoever
+ *  (or whatever) asks. */
+export async function queuePull(c: Queryable, ctx: Ctx, organizationId: string, requestedBy: string, source: 'osm' | 'gmaps', params: PullParams, env: Record<string, string | undefined> = process.env): Promise<string> {
+  const cooldown = pullCooldownMinutes(env);
+  await c.query('select pg_advisory_xact_lock(hashtext($1))', [`lie.pull:${organizationId}:${source}`]);
+  const busy = await one<{ id: string; created_at: Date; status: string }>(c,
+    `select id, created_at, status from ops.lie_extract_pulls where organization_id=$1 and source=$2 and (status in ('queued','running') or created_at > $3) order by created_at desc limit 1`,
+    [organizationId, source, new Date(ctx.now().getTime() - cooldown * 60_000)]);
+  if (busy) throw conflict('cooldown', busy.status === 'queued' || busy.status === 'running' ? 'A pull from this source is already running.' : `One pull per source every ${cooldown} minutes; try again shortly.`);
+  const row = (await one<{ id: string }>(c, `insert into ops.lie_extract_pulls (organization_id, source, params, requested_by) values ($1,$2,$3,$4) returning id`,
+    [organizationId, source, JSON.stringify(params), requestedBy]))!;
+  await enqueue(c, { organizationId, kind: 'lie.extract_pull', dedupeKey: `lie.pull:${row.id}:0`, payload: { pullId: row.id, poll: 0 }, correlationId: ctx.correlationId, maxAttempts: 3 });
+  return row.id;
 }
 
 export async function listPulls(ctx: Ctx) {
@@ -94,7 +108,7 @@ export function writeExtract(rows: RawCandidate[], name: string): string {
   return name;
 }
 
-interface PullRow { id: string; organization_id: string; source: 'osm' | 'gmaps'; params: PullScope; status: string; external_job_id: string | null; created_at: Date }
+interface PullRow { id: string; organization_id: string; source: 'osm' | 'gmaps'; params: PullScope & PullParams; status: string; external_job_id: string | null; created_at: Date }
 
 async function finish(ctx: Ctx, p: PullRow, rows: RawCandidate[], mirror: string | null) {
   const stamp = ctx.now().toISOString().slice(0, 16).replace(/[-:T]/g, '');
@@ -104,6 +118,11 @@ async function finish(ctx: Ctx, p: PullRow, rows: RawCandidate[], mirror: string
   await ctx.db.query(`update ops.lie_extract_pulls set status='completed', file=$2, records=$3, with_phone=$4, with_website=$5, mirror=$6, finished_at=now() where id=$1`,
     [p.id, name, rows.length, withPhone, withWebsite, mirror]);
   await audit(ctx.db, ctx, { action: 'lie.extract_pull_done', subjectType: 'lie_extract_pull', subjectId: p.id, outcome: 'succeeded', metadata: { file: name, records: rows.length, with_phone: withPhone, with_website: withWebsite } });
+  // Autopilot asked for this pull: check its search again now, not tomorrow.
+  if (p.params.campaignId) {
+    const day = ctx.now().toISOString().slice(0, 10);
+    await enqueue(ctx.db, { organizationId: p.organization_id, kind: 'lie.autopilot', dedupeKey: `lie.autopilot:${p.params.campaignId}:${day}:pull:${p.id}`, payload: { campaignId: p.params.campaignId, day }, correlationId: ctx.correlationId, maxAttempts: 3 });
+  }
 }
 async function fail(ctx: Ctx, p: PullRow, message: string) {
   await ctx.db.query(`update ops.lie_extract_pulls set status='failed', error=$2, finished_at=now() where id=$1`, [p.id, message.slice(0, 500)]);

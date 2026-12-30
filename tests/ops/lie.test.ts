@@ -38,6 +38,12 @@ const rec = (n: number, extra: Record<string, unknown> = {}) => ({
   attribution: [{ dataset: 'Overture', license: 'CDLA-Permissive-2.0', property: '', update_time: '2026-11-11T00:00:00Z' }], ...extra,
 });
 
+/** Tomorrow's date (YYYY-MM-DD) in a time zone, so dated fixtures never expire. */
+const tomorrowIn = (timeZone: string, days = 1) => {
+  const [y, m, d] = new Intl.DateTimeFormat('en-CA', { timeZone }).format(new Date()).split('-').map(Number);
+  return new Date(Date.UTC(y, m - 1, d + days)).toISOString().slice(0, 10);
+};
+
 describeDb('Lead Intelligence Engine', () => {
   let h: Harness;
   let owner: Session, caller: Session, staff2: Session, outsider: Session;
@@ -231,11 +237,11 @@ describeDb('Lead Intelligence Engine', () => {
     // Lead 1: front desk, callback tomorrow 9:30 in the prospect's zone (Eastern).
     const k1 = key();
     const r1 = ok(await caller.post(`/api/lie/opportunities/${leads[0]}/outcomes`, { idempotencyKey: k1, sessionId, outcome: 'front_desk', pitchVersionId,
-      callback: { reason: 'Owner is on a job; call back', localDateTime: '2026-12-30T09:30', timezone: 'America/New_York', askFor: 'Dave (owner)' }, notes: 'Pam said Dave decides' }));
+      callback: { reason: 'Owner is on a job; call back', localDateTime: `${tomorrowIn('America/New_York')}T09:30`, timezone: 'America/New_York', askFor: 'Dave (owner)' }, notes: 'Pam said Dave decides' }));
     expect(r1.next).toBe(leads[1]);
     expect(ok(await caller.post(`/api/lie/opportunities/${leads[0]}/outcomes`, { idempotencyKey: k1, sessionId, outcome: 'front_desk' })).replayed).toBe(true);
     const fu = (await h.db.query(`select * from ops.lie_follow_ups where opportunity_id=$1`, [leads[0]])).rows[0];
-    expect(fu.due_at.toISOString()).toBe('2026-12-30T14:30:00.000Z');
+    expect(fu.due_at.toLocaleString('sv-SE', { timeZone: 'America/New_York' })).toBe(`${tomorrowIn('America/New_York')} 09:30:00`);
     expect(fu.ask_for).toBe('Dave (owner)');
     const s = ok(await caller.get(`/api/lie/sessions/${sessionId}`));
     expect(s.position).toBe(1);
@@ -264,7 +270,7 @@ describeDb('Lead Intelligence Engine', () => {
     expect(f.bucket).toBe('upcoming');
     expect(f.last_attempt.notes).toBe('Pam said Dave decides');
     expect(f.due_local).toMatch(/9:30/);
-    ok(await caller.post(`/api/lie/follow-ups/${f.id}/reschedule`, { localDateTime: '2026-12-31T10:00', timezone: 'America/New_York', reason: 'Pam asked for Thursday' }));
+    ok(await caller.post(`/api/lie/follow-ups/${f.id}/reschedule`, { localDateTime: `${tomorrowIn('America/New_York', 2)}T10:00`, timezone: 'America/New_York', reason: 'Pam asked for Thursday' }));
     const card = ok(await caller.get(`/api/lie/opportunities/${leads[0]}`));
     expect(card.attempts[0].pitch_version).toBe(2);
     expect(card.follow_ups[0].history.map((x: any) => x.action)).toEqual(['scheduled', 'rescheduled']);
