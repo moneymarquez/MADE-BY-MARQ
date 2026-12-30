@@ -179,22 +179,66 @@ const SHOTS = process.env.SPRINT_SHOTS ?? join(process.cwd(), 'test-results', 's
     await ctx.close();
   });
 
+  it('results page: weekly cohort by lane, milestones, one recommendation, CSV; owner only', async () => {
+    // Three first contacts today: two Quick Wins (one interested), one Growth.
+    const opps = (await h.db.query(`select o.id, c.mode from ops.lie_opportunities o join ops.lie_campaigns c on c.id=o.campaign_id where o.status='qualified' order by c.mode desc, o.created_at limit 20`)).rows;
+    const qw = opps.filter((o: any) => o.mode === 'quick_wins').slice(-2), gr = opps.filter((o: any) => o.mode !== 'quick_wins').slice(-1);
+    const owner = (await h.db.query(`select m.id from ops.memberships m where m.role='owner' and m.organization_id=$1 limit 1`, [h.orgId])).rows[0].id;
+    for (const [o, outcome] of [[qw[0].id, 'interested'], [qw[1].id, 'declined'], [gr[0].id, 'declined']]) {
+      await h.db.query(`insert into ops.lie_call_attempts (organization_id, opportunity_id, caller_membership_id, outcome, reached, interest, idempotency_key) values ($1,$2,$3,$4,'owner','unknown',$5)`, [h.orgId, o, owner, outcome, key()]);
+    }
+    const ctx = await browser.newContext({ bypassCSP: true, viewport: { width: 1440, height: 900 }, colorScheme: 'light', deviceScaleFactor: 1 });
+    const page = await ctx.newPage();
+    await signIn(page, 'owner@sprint-ui.test');
+    await panel(page).getByRole('link', { name: 'Results' }).click();
+    await page.waitForURL('**/app/overview/sprint');
+    for (const [width, scheme] of [[1440, 'light'], [390, 'dark']] as const) {
+      await page.setViewportSize({ width, height: width === 390 ? 844 : 900 });
+      await page.emulateMedia({ colorScheme: scheme });
+      const r = page.locator('section.sp-results');
+      await r.getByRole('heading', { name: /^Results · day \d+$/ }).waitFor();
+      if (width === 1440) {
+        const rows = r.locator('table.sp-table tbody tr');
+        expect(await rows.count()).toBe(2);
+        expect(await rows.nth(0).innerText()).toMatch(/Quick Wins\s+2\s+1\s+50%/);
+        expect(await rows.nth(1).innerText()).toMatch(/Growth\s+1\s+0/);
+        expect(await r.locator('table.sp-table tbody th').first().innerText()).toMatch(/running/i);
+      } else {
+        const wk = r.locator('ol.sp-weeks > li').first();
+        expect(await wk.innerText()).toMatch(/Week 1[\s\S]*running/);
+        expect(await wk.getByLabel('Quick Wins').innerText()).toMatch(/Reached 2[\s\S]*Responded 1 \(50%\)/);
+      }
+      expect(await r.locator('article.sp-next h3').innerText()).toBe('Finish the first full week before changing anything.');
+      expect(await r.locator('.sp-miles li').first().innerText()).toMatch(/\$300[\s\S]*Day 7 goal \$300 · in progress/);
+      const csv = await r.getByRole('link', { name: 'Download CSV' }).getAttribute('href');
+      expect(decodeURIComponent(csv!.split(',').slice(1).join(','))).toContain('1,');
+      await page.waitForTimeout(300);
+      await axe(page, `results ${width} ${scheme}`);
+      expect(await sideways(page)).toBeLessThanOrEqual(0);
+      await page.screenshot({ path: join(SHOTS, `sprint-results-${width}-${scheme}.png`), fullPage: true });
+    }
+    await ctx.close();
+  });
+
   it('screens at 390 and 1440, light and dark: axe-clean, nothing sideways', async () => {
+    // One sign-in (the login limit is 10 a minute); viewport and scheme change in place.
+    const ctx = await browser.newContext({ bypassCSP: true, viewport: { width: 390, height: 844 }, colorScheme: 'light', deviceScaleFactor: 1 });
+    const page = await ctx.newPage();
+    await signIn(page, 'owner@sprint-ui.test');
+    await panel(page).getByRole('heading', { name: 'Day 1 of 90' }).waitFor();
+    await panel(page).locator('details.sp-queue summary').click();
     for (const width of [390, 1440]) {
       for (const scheme of ['light', 'dark'] as const) {
-        const ctx = await browser.newContext({ bypassCSP: true, viewport: { width, height: width === 390 ? 844 : 900 }, colorScheme: scheme, deviceScaleFactor: 1 });
-        const page = await ctx.newPage();
-        await signIn(page, 'owner@sprint-ui.test');
-        await panel(page).getByRole('heading', { name: 'Day 1 of 90' }).waitFor();
-        await panel(page).locator('details.sp-queue summary').click();
+        await page.setViewportSize({ width, height: width === 390 ? 844 : 900 });
+        await page.emulateMedia({ colorScheme: scheme });
         await page.waitForTimeout(350);
         await axe(page, `sprint ${width} ${scheme}`);
         expect(await sideways(page), `sideways at ${width} ${scheme}`).toBeLessThanOrEqual(0);
         await page.evaluate(() => (globalThis as any).scrollTo(0, 0));
         await page.screenshot({ path: join(SHOTS, `owner-today-${width}-${scheme}.png`), fullPage: true });
-        await ctx.close();
       }
     }
+    await ctx.close();
   });
 
   it('managers and reps never see it; flag off or offline keeps Home working', async () => {

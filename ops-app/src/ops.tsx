@@ -1,3 +1,4 @@
+import { SprintResultsPage } from './ui/sprint-results';
 import { StrictMode, useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import '@fontsource-variable/fraunces/opsz.css';
@@ -247,6 +248,7 @@ function StepUp({ email }: { email: string }) {
 function Section({ name, rest, me, go, refresh }: { name: string; rest: string[]; me: Me; go: (r: string) => void; refresh: () => void }) {
   switch (name) {
     case 'overview': return rest[0] === 'calendar' ? <CalendarPage />
+      : rest[0] === 'sprint' && me.membership!.role === 'owner' ? <SprintResultsPage />
       : rest[0] === 'decision' && rest[1] && me.membership!.role !== 'staff' ? <DecisionSheet key={rest[1]} decisionKey={decodeURIComponent(rest[1])} owner={me.membership!.role === 'owner'} />
         : rest[0] === 'decisions' && me.membership!.role !== 'staff' ? <DecisionsPage />
           : <Overview me={me} />;

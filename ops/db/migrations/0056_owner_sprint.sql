@@ -35,6 +35,9 @@ create table owner_sprints (
   idempotency_key text not null,
   created_at timestamptz not null default now(),
   finished_at timestamptz,
+  -- The frozen results report, written once at finish or after day 90.
+  report jsonb check (report is null or jsonb_typeof(report) = 'object'),
+  report_at timestamptz,
   unique (organization_id, id),
   unique (organization_id, idempotency_key),
   foreign key (organization_id, owner_membership_id) references memberships (organization_id, id)

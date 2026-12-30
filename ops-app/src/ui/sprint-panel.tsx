@@ -172,7 +172,7 @@ export function SprintPanel() {
       {s.frozen ? (
         <div className="sp-frozen">
           <p>The sprint is closed for reporting. Callbacks, deals and client work are still open in their own pages.</p>
-          <div className="sp-row"><button type="button" className="mbm-btn primary" onClick={startNew} disabled={act.busy}>Start a new sprint</button></div>
+          <div className="sp-row"><a className="mbm-btn" href="/app/overview/sprint">Final report</a><button type="button" className="mbm-btn primary" onClick={startNew} disabled={act.busy}>Start a new sprint</button></div>
         </div>
       ) : (
         <>
@@ -250,6 +250,7 @@ export function SprintPanel() {
           <div className="sp-row sp-foot">
             {d.day.closedAt ? null : <button type="button" className="mbm-btn" onClick={close} disabled={act.busy}>Close out the day</button>}
             {s.day >= s.days ? <button type="button" className="mbm-btn" onClick={finish} disabled={act.busy}>Finish sprint</button> : null}
+            <a className="mbm-btn" href="/app/overview/sprint">Results</a>
           </div>
         </>
       )}
