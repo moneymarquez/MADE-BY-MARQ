@@ -3,6 +3,7 @@ import { View, label, navigate, post, useAction, useResource } from '../lib';
 import { CallQueue, FollowUps, Pitches, PresalesBoard, Scoreboard, lieStore, SESSION_KEY } from '../lie';
 import { OIcon } from './icons';
 import { Crumbs } from './ui';
+import { PlaybookCard } from './playbook-card';
 import { Locked, useDialing } from './perm';
 import { ApprovedLeads, Approvals, SessionControls } from './approvals';
 
@@ -218,9 +219,21 @@ function PitchStats() {
 // Card; the Call pill dials from the phone.
 const key = () => (globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(36).slice(2)}`);
 type QFilter = 'all' | 'no_site' | 'score75';
+type LaneFilter = 'all' | 'quick_wins' | 'growth';
+const laneFromUrl = (): LaneFilter => { const v = new URLSearchParams(window.location.search).get('lane'); return v === 'quick_wins' || v === 'growth' ? v : 'all'; };
+
 export function RankedQueue() {
   const [r, reload] = useResource<any[]>('/api/lie/queue');
   const [f, setF] = useState<QFilter>('all');
+  // Quick Wins / Growth / All (sprint lanes): Quick Wins are leads from
+  // Quick Wins searches; Growth is every other search.
+  const [lane, setLaneState] = useState<LaneFilter>(laneFromUrl);
+  const setLane = (l: LaneFilter) => {
+    setLaneState(l);
+    const u = new URL(window.location.href);
+    if (l === 'all') u.searchParams.delete('lane'); else u.searchParams.set('lane', l);
+    window.history.replaceState(window.history.state, '', u.pathname + u.search + u.hash);
+  };
   const a = useAction();
   return (
     <section className="or-card mbm-rq" aria-labelledby="rq-h">
@@ -229,8 +242,10 @@ export function RankedQueue() {
         {(rows) => {
           const score = (x: any) => (x.lead_score == null ? null : Math.round(Number(x.lead_score)));
           const tests: Record<QFilter, (x: any) => boolean> = { all: () => true, no_site: (x) => Boolean(x.no_website), score75: (x) => (score(x) ?? 0) >= 75 };
-          const shown = rows.filter(tests[f]);
+          const inLane = rows.filter((x) => lane === 'all' || x.lane === lane);
+          const shown = inLane.filter(tests[f]);
           const pills: Array<[QFilter, string]> = [['all', 'All'], ['no_site', 'No website'], ['score75', 'Score 75+']];
+          const lanes: Array<[LaneFilter, string]> = [['quick_wins', 'Quick Wins'], ['growth', 'Growth'], ['all', 'All']];
           const start = () => void a.run(async () => {
             const s = await post<{ id: string }>('/api/lie/sessions', { opportunityIds: shown.slice(0, 30).map((x) => x.id), idempotencyKey: key() });
             lieStore.set(SESSION_KEY, s.id);
@@ -239,9 +254,13 @@ export function RankedQueue() {
           return (
             <>
               <p className="or-muted">Qualified leads first, then ones not called yet, then by can-pay score.</p>
-              <div className="mbm-filters" role="group" aria-label="Filter the queue">
-                {pills.map(([k, t]) => <button key={k} type="button" className="mbm-filter" aria-pressed={f === k} onClick={() => setF(k)}>{t} <strong>{rows.filter(tests[k]).length}</strong></button>)}
+              <div className="mbm-filters" role="group" aria-label="Lane">
+                {lanes.map(([k, t]) => <button key={k} type="button" className="mbm-filter" aria-pressed={lane === k} onClick={() => setLane(k)}>{t} <strong>{rows.filter((x) => k === 'all' || x.lane === k).length}</strong></button>)}
               </div>
+              <div className="mbm-filters" role="group" aria-label="Filter the queue">
+                {pills.map(([k, t]) => <button key={k} type="button" className="mbm-filter" aria-pressed={f === k} onClick={() => setF(k)}>{t} <strong>{inLane.filter(tests[k]).length}</strong></button>)}
+              </div>
+              {lane !== 'all' ? <PlaybookCard lane={lane} /> : null}
               {a.node}
               {shown.length ? (
                 <>
@@ -268,7 +287,7 @@ export function RankedQueue() {
                   </ol>
                   {shown.length > 50 ? <p className="or-muted small">Showing the first 50 of {shown.length}.</p> : null}
                 </>
-              ) : <p className="or-muted">{rows.length ? 'No leads match this filter.' : 'No one to call right now. Run Find Leads, or check Follow-ups for callbacks that are due.'}</p>}
+              ) : <p className="or-muted">{rows.length ? (inLane.length ? 'No leads match this filter.' : `No ${lane === 'quick_wins' ? 'Quick Wins' : 'Growth'} leads ready. Approve or find more, or pick another lane.`) : 'No one to call right now. Run Find Leads, or check Follow-ups for callbacks that are due.'}</p>}
             </>
           );
         }}
