@@ -2,15 +2,19 @@ import { useState, type FormEvent, type ReactNode } from 'react';
 import { ApiError, Field, View, day, label, money, post, useAction, useResource, when } from './lib';
 import wordmarkUrl from './ui/assets/wordmark-charcoal.png';
 import './portal-home.css';
+import { Tour } from './ui/tour';
+import { openTour } from './ui/tour-open';
 
-// Client portal (§10): Home, Progress, Numbers and Help, with a bottom tab
+// Client portal (§10; interface v3): Overview, My project, Results, Billing
+// and Support (formerly Home, Progress, Numbers and Help; the old addresses
+// still open the same tab), with a bottom tab
 // bar on phones. Everything comes from /api/portal/v2, which is scoped to
 // the signed-in client's own company; the owner can open the same screens
 // read-only with "View as client" (#/view/<clientId>). Numbers show only
 // verified records, otherwise "Not available".
 
-export type PortalTab = 'home' | 'progress' | 'numbers' | 'help';
-const TABS: Array<[PortalTab, string]> = [['home', 'Home'], ['progress', 'Progress'], ['numbers', 'Numbers'], ['help', 'Help']];
+export type PortalTab = 'home' | 'project' | 'results' | 'billing' | 'support';
+const TABS: Array<[PortalTab, string]> = [['home', 'Overview'], ['project', 'My project'], ['results', 'Results'], ['billing', 'Billing'], ['support', 'Support']];
 
 const toBase64 = async (file: File) => {
   if (file.size > 5 * 1024 * 1024) throw new ApiError({ kind: 'invalid', message: 'Files must be 5 MB or smaller.' });
@@ -21,7 +25,7 @@ const toBase64 = async (file: File) => {
   return { filename, mime: file.type, base64: btoa(bin) };
 };
 
-export function PortalFrame({ tab, base, viewAs, legacy }: { tab: PortalTab; base: string; viewAs: string | null; legacy: ReactNode }) {
+export function PortalFrame({ tab, base, viewAs, billing, setup }: { tab: PortalTab; base: string; viewAs: string | null; billing: ReactNode; setup: ReactNode }) {
   const [period, setPeriod] = useState('30');
   const q = new URLSearchParams({ period, ...(viewAs ? { as: viewAs } : {}) });
   const [r, reload] = useResource<any>(`/api/portal/v2?${q.toString()}`);
@@ -33,7 +37,10 @@ export function PortalFrame({ tab, base, viewAs, legacy }: { tab: PortalTab; bas
         <img src={wordmarkUrl} width={640} height={148} alt="Made by Marq" className="pv-logo" />
         {viewAs
           ? <a className="pv-btn secondary" href={`/app/outreach/client/${viewAs}`}>Back to the CRM</a>
-          : <button type="button" className="pv-btn secondary" onClick={() => post('/api/auth/logout').finally(() => window.location.reload())}>Sign out</button>}
+          : <span className="pv-row">
+            <button type="button" className="pv-btn secondary" onClick={openTour}>Guide</button>
+            <button type="button" className="pv-btn secondary" onClick={() => post('/api/auth/logout').finally(() => window.location.reload())}>Sign out</button>
+          </span>}
       </header>
       {viewAs ? <p className="pv-viewas" role="status">Viewing as the client. Read-only: nothing you do here is sent or saved.</p> : null}
       <nav className="pv-tabs" aria-label="Portal sections">
@@ -43,14 +50,30 @@ export function PortalFrame({ tab, base, viewAs, legacy }: { tab: PortalTab; bas
         <View r={r} retry={reload} loading="Opening your portal">
           {(d) => (
             <>
-              {tab === 'home' ? <HomeTab d={d} readOnly={!!viewAs} asQ={asQ} reload={reload} legacy={legacy} /> : null}
-              {tab === 'progress' ? <ProgressTab d={d} viewAs={viewAs} /> : null}
-              {tab === 'numbers' ? <NumbersTab d={d} period={period} setPeriod={setPeriod} /> : null}
-              {tab === 'help' ? <HelpTab d={d} readOnly={!!viewAs} asQ={asQ} reload={reload} /> : null}
+              {tab === 'home' ? <HomeTab d={d} readOnly={!!viewAs} asQ={asQ} reload={reload} billingHref={`#${base}/billing`} /> : null}
+              {tab === 'project' ? <ProgressTab d={d} viewAs={viewAs} setup={setup} /> : null}
+              {tab === 'results' ? <NumbersTab d={d} period={period} setPeriod={setPeriod} /> : null}
+              {tab === 'billing' ? <BillingTab readOnly={!!viewAs} billing={billing} /> : null}
+              {tab === 'support' ? <HelpTab d={d} readOnly={!!viewAs} asQ={asQ} reload={reload} /> : null}
             </>
           )}
         </View>
       </main>
+      {viewAs ? null : <Tour variant="portal" />}
+    </div>
+  );
+}
+
+/** Billing: proposals, agreements, payments and getting-started items
+ *  (shown to the signed-in client; the owner's read-only view omits them). */
+function BillingTab({ readOnly, billing }: { readOnly: boolean; billing: ReactNode }) {
+  return (
+    <div className="pv-stack">
+      <div>
+        <h1>Billing</h1>
+        <p className="pv-sub">Your proposals, agreements and payments.</p>
+      </div>
+      {readOnly ? <section className="pv-card"><p className="pv-sub">Proposals, agreements and payments are shown to the signed-in client only. Open them from the client record in the CRM.</p></section> : billing}
     </div>
   );
 }
@@ -58,16 +81,17 @@ export function PortalFrame({ tab, base, viewAs, legacy }: { tab: PortalTab; bas
 function TabIcon({ k }: { k: PortalTab }) {
   const paths: Record<PortalTab, string> = {
     home: 'M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z',
-    progress: 'M4 20V10M10 20V4M16 20v-7M22 20H2',
-    numbers: 'M3 17l6-6 4 4 8-8M15 7h6v6',
-    help: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM9.5 9a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .9-1 1.6V14M12 17.5v.01',
+    project: 'M4 20V10M10 20V4M16 20v-7M22 20H2',
+    results: 'M3 17l6-6 4 4 8-8M15 7h6v6',
+    billing: 'M3 6.5h18v11H3zM3 10h18M7 14.5h4',
+    support: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM9.5 9a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .9-1 1.6V14M12 17.5v.01',
   };
   return <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d={paths[k]} /></svg>;
 }
 
 const greeting = () => { const h = new Date().getHours(); return h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening'; };
 
-function HomeTab({ d, readOnly, asQ, reload, legacy }: { d: any; readOnly: boolean; asQ: string; reload: () => void; legacy: ReactNode }) {
+function HomeTab({ d, readOnly, asQ, reload, billingHref }: { d: any; readOnly: boolean; asQ: string; reload: () => void; billingHref: string }) {
   return (
     <div className="pv-stack">
       <div>
@@ -98,7 +122,11 @@ function HomeTab({ d, readOnly, asQ, reload, legacy }: { d: any; readOnly: boole
         <h2 id="pv-week">This week</h2>
         {d.weeklyUpdate ? <><p className="pv-small pv-muted">Week of {day(d.weeklyUpdate.weekOf)}</p><p className="pv-pre">{d.weeklyUpdate.body}</p></> : <p className="pv-sub">Your weekly update will appear here.</p>}
       </section>
-      {legacy}
+      <section className="pv-card" aria-labelledby="pv-billing-link">
+        <h2 id="pv-billing-link">Proposals and payments</h2>
+        <p className="pv-sub">{readOnly ? 'The client sees their proposals, agreements and payments on the Billing tab.' : 'Review proposals and pay on the Billing tab. Getting-started steps are under My project.'}</p>
+        <div className="pv-row"><a className="pv-btn secondary" href={billingHref}>Open Billing</a></div>
+      </section>
     </div>
   );
 }
@@ -139,10 +167,11 @@ function Approval({ x, readOnly, asQ, onDone }: { x: any; readOnly: boolean; asQ
   );
 }
 
-function ProgressTab({ d, viewAs }: { d: any; viewAs: string | null }) {
+function ProgressTab({ d, viewAs, setup }: { d: any; viewAs: string | null; setup: ReactNode }) {
   return (
     <div className="pv-stack">
-      <h1>Progress</h1>
+      <h1>My project</h1>
+      {setup}
       <section className="pv-card" aria-labelledby="pv-log">
         <h2 id="pv-log">What changed</h2>
         {d.changelog.length ? <ul className="pv-list">{d.changelog.map((c: any) => <li key={c.id}><span><strong>{c.what}</strong>{c.why ? <><br /><span className="pv-muted pv-small">Why: {c.why}</span></> : null}</span><span className="pv-muted">{day(c.happened_on)}</span></li>)}</ul> : <p className="pv-sub">Changes we make will be listed here.</p>}
@@ -170,7 +199,7 @@ const METRICS: Array<[string, string, boolean]> = [['inquiries', 'Inquiries', fa
 function NumbersTab({ d, period, setPeriod }: { d: any; period: string; setPeriod: (p: string) => void }) {
   return (
     <div className="pv-stack">
-      <h1>Numbers</h1>
+      <h1>Results</h1>
       <fieldset className="pv-seg">
         <legend>Period</legend>
         {[['7', '7 days'], ['30', '30 days'], ['90', '90 days'], ['365', '12 months']].map(([k, l]) => (
@@ -200,7 +229,7 @@ function NumbersTab({ d, period, setPeriod }: { d: any; period: string; setPerio
 function HelpTab({ d, readOnly, asQ, reload }: { d: any; readOnly: boolean; asQ: string; reload: () => void }) {
   return (
     <div className="pv-stack">
-      <h1>Help</h1>
+      <h1>Support</h1>
       <section className="pv-card" aria-labelledby="pv-gm">
         <h2 id="pv-gm">Growth Manager <span className="pv-ai">AI</span></h2>
         <p className="pv-sub">{d.team.growthManager.note}</p>

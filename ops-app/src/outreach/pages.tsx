@@ -37,13 +37,13 @@ export function CallQueuePage() {
   );
 }
 
-/** Approve new leads (Leads → Approve new leads): found leads wait here
+/** Approve new leads (Sales → Approve new leads): found leads wait here
  *  until someone approves or rejects them; only approved leads are called. */
 export function ApprovePage() {
   const dial = useDialing();
   return (
     <div className="or">
-      <Crumbs items={[['Leads', '/app/outreach/calls'], ['Approve new leads', null]]} />
+      <Crumbs items={[['Sales', '/app/outreach/calls'], ['Approve new leads', null]]} />
       {dial.can('create_lead_searches') ? <Approvals /> : <Locked need="create_lead_searches" what="Approving new leads" />}
     </div>
   );

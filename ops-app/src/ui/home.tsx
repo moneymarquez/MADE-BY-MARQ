@@ -7,6 +7,8 @@ import { THEME_OPTIONS, useTheme, type ThemePref } from './theme';
 import { HIcon } from './home-icons';
 import { Icon } from './icons';
 import { MENU, activeIn, menuFor, type MenuTab } from './nav';
+import { Tour } from './tour';
+import { openTour } from './tour-open';
 import { AiWorkspace } from './ai-workspace';
 import { Dashboard, DashboardSkeleton, type DashboardData } from './dashboard';
 import { CeoPanel } from '../growth/ceo';
@@ -77,7 +79,7 @@ export function useLayout(): { layout: Layout; pref: LayoutPref; setPref: (p: La
   return { layout: pref === 'auto' ? (wide ? 'desktop' : 'mobile') : pref, pref, setPref };
 }
 
-/** The five tabs (owner, Dec 24): Home, Leads, Clients, Marketing, Admin. */
+/** The owner's five areas (interface v3): Home, Sales, Clients, Management, Workforce. */
 export const TABS = MENU;
 
 /** Detail screens (the Lead Card during a call) show the action dock instead of the tab bar. */
@@ -214,7 +216,7 @@ export function HomeShell({ user, allowed, signOut, children, initialAgentId = n
   useEffect(() => { if (desktop && panel === 'menu') setPanel(null); }, [desktop, panel]);
   const path = window.location.pathname;
   const detail = isDetailPath(path);
-  const menu = menuFor(allowed, user.role === 'owner' || user.role === 'manager');
+  const menu = menuFor(allowed, user.role === 'owner' || user.role === 'manager', user.role);
   const here = activeIn(menu, path);
   void current;
   return (
@@ -258,6 +260,7 @@ export function HomeShell({ user, allowed, signOut, children, initialAgentId = n
         <AppearanceControl id="mbm-prof-theme" />
         <ul className="mbm-navlist">
           <li><button type="button" onClick={() => setPanel('settings')}><HIcon name="gear" size={22} /><span>Settings and layout</span></button></li>
+          <li><button type="button" onClick={() => { setPanel(null); openTour(); }}><HIcon name="star" size={22} /><span>Take the tour</span></button></li>
           <li><a href="/app/team/integrations" onClick={() => setPanel(null)}><HIcon name="layers" size={22} /><span>Integrations</span></a></li>
           <li><a href="/app/team" onClick={() => setPanel(null)}><HIcon name="user" size={22} /><span>Profile and team</span></a></li>
           <li><a href="/app/overview/calendar" onClick={() => setPanel(null)}><HIcon name="calendar" size={22} /><span>Calendar</span></a></li>
@@ -269,6 +272,7 @@ export function HomeShell({ user, allowed, signOut, children, initialAgentId = n
 
       <SettingsDialog open={panel === 'settings'} onClose={close} pref={pref} setPref={setPref} />
       <AiWorkspace open={panel === 'ai'} onClose={close} initialAgentId={initialAgentId} />
+      <Tour variant="ops" />
     </div>
   );
 }

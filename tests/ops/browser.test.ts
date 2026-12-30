@@ -94,12 +94,18 @@ const VIEWPORTS = [
     expect(res, `axe violations on ${where}`).toEqual([]);
   }
 
-  // The five-tab menu: Home, Leads, Clients, Marketing, Admin (owner, Dec 24).
-  const TAB_NAMES = ['Home', 'Leads', 'Clients', 'Marketing', 'Admin'];
-  const OWNER_PAGES = ['Today', 'Approvals & inbox', 'Calendar', 'Call queue', 'Approve new leads', 'Follow-ups', 'Cold email', 'Find leads', 'Lead pool', 'Pipeline', 'Pitches',
-    'Client profiles', 'Studio', 'Projects', 'Scaling Map', 'Task Desk', 'Billing & plans', 'Website inquiries', 'Social & content', 'Paid ads', 'Referrals',
-    'Analytics', 'Call scoreboard', 'Team', 'Integrations', 'Agent settings', 'Recruiting'];
-  const STAFF_PAGES = OWNER_PAGES.filter((n) => !['Billing & plans', 'Analytics', 'Integrations', 'Agent settings'].includes(n));
+  // Interface v3: owners see Home, Sales, Clients, Management, Workforce;
+  // reps (staff) see Today, Power Hour, Follow-ups, My pipeline, Training.
+  const TAB_NAMES = ['Home', 'Sales', 'Clients', 'Management', 'Workforce'];
+  const STAFF_TABS = ['Today', 'Power Hour', 'Follow-ups', 'My pipeline', 'Training'];
+  const OWNER_PAGES = ['Today', 'Approvals & inbox', 'Calendar',
+    'Power Hour', 'Follow-ups', 'Pipeline', 'Lead pool', 'Approve new leads', 'Find leads', 'Cold email', 'Website inquiries', 'Scorecard', 'Pitches',
+    'Client profiles', 'Projects', 'Studio', 'Task Desk',
+    'Growth plans', 'Billing & pricing', 'Analytics', 'Integrations', 'Social & content', 'Paid ads', 'Referrals',
+    'People', 'AI workforce', 'Agent settings', 'Academy', 'Recruiting'];
+  const STAFF_PAGES = ['Today', 'Approvals & inbox', 'Calendar',
+    'Power Hour', 'Lead pool', 'Approve new leads', 'Find leads', 'Cold email', 'Website inquiries', 'Pitches',
+    'Follow-ups', 'My pipeline', 'Scorecard', 'Client profiles', 'Projects', 'Studio', 'Task Desk', 'Academy', 'People'];
   const drawerOpen = (page: Page) => page.locator('dialog.mbm-drawer[open]');
   async function openMenu(page: Page) {
     if (await drawerOpen(page).count()) return;
@@ -156,7 +162,7 @@ const VIEWPORTS = [
       const ctx = await browser.newContext({ bypassCSP: true, viewport: { width: vp.width, height: vp.height } });
       const page = await ctx.newPage();
       await signIn(page, 'staff@ui.test');
-      await expect.poll(() => navNames(page)).toEqual(TAB_NAMES);
+      await expect.poll(() => navNames(page)).toEqual(STAFF_TABS);
       if (vp.name !== 'desktop') expect(await pageNames(page)).toEqual(STAFF_PAGES);
       for (const s of ['analytics', 'billing']) {
         await page.goto(`${ORIGIN}/app/${s}`);
@@ -277,10 +283,10 @@ const VIEWPORTS = [
         expect(x.bottom, `${x.name} bottom`).toBeLessThanOrEqual(844);
         expect(x.h, `${x.name} touch target`).toBeGreaterThanOrEqual(36);
       }
-      // The current section is marked; every section the role may open is listed (Studio holds Projects,
-      // Scaling Map and Task Desk; Billing sits under Clients; Analytics is owner and manager only).
+      // The current section is marked; every section the role may open is listed (interface v3:
+      // Billing and Analytics sit under Management, for owners and managers only).
       expect(await drawer.locator('a[aria-current=page]').innerText()).toBe('Projects');
-      expect(await drawer.locator('summary').allInnerTexts()).toEqual(TAB_NAMES);
+      expect(await drawer.locator('summary').allInnerTexts()).toEqual(role === 'owner' ? TAB_NAMES : STAFF_TABS);
       expect(await drawer.getByRole('navigation', { name: 'Sections' }).locator('a').evaluateAll((els: any[]) => els.map((e) => (e.textContent || '').trim()))).toEqual(role === 'owner' ? OWNER_PAGES : STAFF_PAGES);
       if (process.env.OPS_UI_SHOTS) await page.screenshot({ path: join(process.env.OPS_UI_SHOTS, `menu-${role}.png`) });
       await page.keyboard.press('Escape');
@@ -312,7 +318,7 @@ const VIEWPORTS = [
       expect(await page.locator('.bottombar').count()).toBe(0);
       expect(await overflow(), `horizontal overflow on ${s}`).toBeLessThanOrEqual(0);
     }
-    expect(await page.locator('#mbm-side a[aria-current=page]').innerText()).toBe('Pipeline');
+    expect(await page.locator('#mbm-side a[aria-current=page]').innerText()).toBe('My pipeline');
     await axe(page, 'desktop sidebar (1440)');
     // Collapsing the sidebar is remembered on this device.
     await page.getByRole('button', { name: 'Hide sidebar' }).click();
@@ -328,7 +334,7 @@ const VIEWPORTS = [
     await page.waitForLoadState('networkidle');
     expect(await page.locator('.mbm-app').getAttribute('data-layout')).toBe('mobile');
     expect(await page.locator('#mbm-side').count()).toBe(0);
-    expect(await page.locator('.mbm-tabbar').getByRole('link').allInnerTexts()).toEqual(TAB_NAMES);
+    expect(await page.locator('.mbm-tabbar').getByRole('link').allInnerTexts()).toEqual(STAFF_TABS);
     expect(await page.locator('#mbm-main').evaluate((m: any) => m.getBoundingClientRect().width)).toBeLessThanOrEqual(560);
     expect(await overflow()).toBeLessThanOrEqual(0);
     // Settings → Layout: Mobile forces the phone layout on this device; Automatic restores the desktop.
@@ -968,6 +974,9 @@ const VIEWPORTS = [
       page.on('pageerror', (e: Error) => errors.push(e.message));
       await signIn(page, 'potter@ui.test', '/portal.html');
       await shown(page.getByRole('heading', { name: 'Proposal Pottery', level: 1 }));
+      // Interface v3: proposals and payments are on the portal's Billing tab.
+      await page.getByRole('link', { name: 'Open Billing' }).click();
+      await shown(page.getByRole('heading', { name: 'Billing', level: 1 }));
       await shown(page.getByText('Website rebuild × 1 — $2,400.00'));
       await shown(page.getByText('Monthly SEO × 3 — $1,500.00'));
       await shown(page.getByRole('heading', { name: 'Payment plan' }));
@@ -1015,6 +1024,9 @@ const VIEWPORTS = [
       page.on('pageerror', (e: Error) => errors.push(e.message));
       await signIn(page, 'orchard@ui.test', '/portal.html');
       await shown(page.getByRole('heading', { name: 'Options Orchard', level: 1 }));
+      // Interface v3: proposals and payments are on the portal's Billing tab.
+      await page.getByRole('link', { name: 'Open Billing' }).click();
+      await shown(page.getByRole('heading', { name: 'Billing', level: 1 }));
       await shown(page.getByRole('heading', { name: 'Essential — $2,400.00' }));
       await shown(page.getByRole('heading', { name: 'Growth — $3,900.00' }));
       await shown(page.getByText('Monthly SEO × 3 — $1,500.00'));
@@ -1102,6 +1114,7 @@ const VIEWPORTS = [
       const ctx = await browser.newContext({ bypassCSP: true, viewport: { width, height: 900 } });
       const page = await ctx.newPage();
       await signIn(page, 'bea@bakery.example', '/portal.html');
+      await page.getByRole('navigation', { name: 'Portal sections' }).getByRole('link', { name: 'Billing' }).click();
       await shown(page.getByRole('heading', { name: 'Essential — $450.00' }));
       await shown(page.getByText('Then $150.00 a month, billed separately once your project is live.'));
       await shown(page.getByText('(includes a $50.00 discount)'));
@@ -1271,7 +1284,7 @@ const VIEWPORTS = [
     await page.waitForURL(`${ORIGIN}/app/overview`);
     await shown(page.getByRole('heading', { name: /^Good (morning|afternoon|evening), / , level: 1 }));
     // Every section through the phone menu drawer, with the active one marked.
-    for (const [tab, name, path, heading] of [['Leads', 'Pipeline', 'outreach/pipeline', 'Outreach'], ['Clients', 'Client profiles', 'onboarding', 'Onboarding'], ['Clients', 'Studio', 'studio', 'Studio'], ['Clients', 'Projects', 'projects', 'Projects'], ['Clients', 'Billing & plans', 'billing', 'Billing'], ['Admin', 'Team', 'team', 'Team'], ['Admin', 'Analytics', 'analytics', 'Analytics']]) {
+    for (const [tab, name, path, heading] of [['Sales', 'Pipeline', 'outreach/pipeline', 'Outreach'], ['Clients', 'Client profiles', 'onboarding', 'Onboarding'], ['Clients', 'Studio', 'studio', 'Studio'], ['Clients', 'Projects', 'projects', 'Projects'], ['Management', 'Billing & pricing', 'billing', 'Billing'], ['Workforce', 'People', 'team', 'Team'], ['Management', 'Analytics', 'analytics', 'Analytics']]) {
       await goTo(page, tab, name);
       await page.waitForURL(`${ORIGIN}/app/${path}`);
       await shown(page.getByRole('heading', { name: heading, level: 1 }));
@@ -1358,7 +1371,7 @@ const VIEWPORTS = [
     let page = await ctx.newPage();
     await signIn(page, 'billing-owner@ui.test');
     await expect.poll(() => navNames(page)).toContain('Clients');
-    await goTo(page, 'Clients', 'Billing & plans');
+    await goTo(page, 'Management', 'Billing & pricing');
     await page.waitForURL(`${ORIGIN}/app/billing`);
     await shown(page.getByRole('heading', { name: 'Billing', level: 1 }));
     const main = page.locator('main');
@@ -1404,7 +1417,7 @@ const VIEWPORTS = [
     page = await ctx.newPage();
     await signIn(page, 'billing-owner@ui.test');
     await expect.poll(() => navNames(page)).toContain('Clients');
-    await goTo(page, 'Clients', 'Billing & plans');
+    await goTo(page, 'Management', 'Billing & pricing');
     await page.waitForURL(`${ORIGIN}/app/billing`);
     await expect.poll(() => page.locator('main').innerText()).toContain('Payments off');
     await page.goto(`${ORIGIN}/app/billing/clients`);

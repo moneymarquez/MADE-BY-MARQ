@@ -6,7 +6,7 @@ import './styles.css';
 import './ui/ops.css';
 import { AccountSetup, ResetPassword, SignIn } from './signin';
 import { AuthBrand } from './ui/brand';
-import { NAV_INDEX, groupOf } from './ui/nav';
+import { activeIn, menuFor } from './ui/nav';
 import { BackButton } from './ui/back';
 import { Wordmark } from './ui/shell';
 import { Icon } from './ui/icons';
@@ -182,13 +182,14 @@ function AppShell({ me, route, go, refresh }: { me: Me; route: string; go: (r: s
   const agent = new URLSearchParams(window.location.search).get('agent');
   const heading = useRef<HTMLHeadingElement>(null);
   const dashboard = section === 'overview' && !rest[0];
-  const navKey = section === 'overview' ? 'overview' : section;
   useEffect(() => { heading.current?.focus(); window.scrollTo(0, 0); }, [section, rest[0]]);
   const SUB: Record<string, string> = { inbox: 'Approvals and inbox', calendar: 'Calendar', decision: 'Decision', decisions: 'Decisions' };
   const title = section === 'overview' && rest[0] && SUB[rest[0]] ? SUB[rest[0]] : current?.label ?? 'Not found';
-  const eyebrow = section === 'overview' && rest[0] && SUB[rest[0]] ? 'Overview' : current ? groupOf(current.key) : null;
+  // The area the page sits in (Sales, Clients, Management…), from the person's own menu.
+  const area = activeIn(menuFor(allowed, role !== 'staff', role), `/app${route}`).tab?.label ?? null;
+  const eyebrow = current ? area : null;
   return (
-    <HomeShell user={user} allowed={allowed} current={NAV_INDEX[navKey] ? navKey : ''} initialAgentId={agent && /^[0-9a-f-]{36}$/i.test(agent) ? agent : null}
+    <HomeShell user={user} allowed={allowed} initialAgentId={agent && /^[0-9a-f-]{36}$/i.test(agent) ? agent : null}
       signOut={() => { clearOfflineCache(); void post('/api/auth/logout').finally(() => window.location.assign('/login')); }}>
       {dashboard ? (role === 'staff' ? <StaffHome membershipId={me.membership!.id} /> : <DashboardLive firstName={firstNameOf(user)} ceo />) : (
         <div className="mbm-page">
