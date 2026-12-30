@@ -5,6 +5,7 @@ import type { SettingsRow } from './control';
 import { classifyReply, type ReplyClass } from './model';
 import { rebatch, registerProducer, type Draft, type JobRow, type Produced } from './pipeline';
 import type { EvidenceRef } from './reviewers';
+import { writeLead, type WriteResult } from './writer';
 
 // The specialists for each channel (brief §5). They are deterministic:
 // they read real records, cite evidence for every claim, and write drafts.
@@ -48,15 +49,27 @@ export async function prospectingDrafts(ctx: Ctx, job: JobRow, s: SettingsRow): 
     const findings = await many<{ id: string; observed: string; customer_task: string; source_url: string | null; checked_at: Date; strength: number; basis: string }>(ctx.db,
       `select id, observed, customer_task, source_url, checked_at, strength, basis from ops.lie_findings where organization_id=$1 and business_id=$2 and status in ('open','confirmed') order by strength desc, checked_at desc limit 3`, [orgId, o.business_id]);
     const evidence: EvidenceRef[] = findings.map((f) => ({ id: f.id, type: 'finding', observed: f.observed, url: f.source_url, checked_at: new Date(f.checked_at).toISOString() }));
-    const claims = findings.map((f) => ({ text: f.observed, evidence_id: f.id }));
+    // Real AI research and drafting when it's on and within the ceiling;
+    // otherwise the deterministic template below, with the reason kept.
+    const ai: WriteResult = await writeLead(ctx, orgId, job.id, {
+      opportunityId: o.id, businessId: o.business_id, name: o.name, industry: o.industry, town: o.hq_city, website: o.website,
+      whyCall: o.why_call, bestQuestion: o.best_question, offer: o.recommended_offer, contactName: o.contact_name, hasEmail: !!o.email && !o.has_email,
+      findings: findings.map((f) => ({ id: f.id, observed: f.observed, customer_task: f.customer_task, source_url: f.source_url, basis: f.basis })),
+    });
+    const written = ai.ok
+      ? { by: 'ai', model: ai.meta.model, provider: ai.meta.provider, cost_minor: ai.meta.cost_minor, input_tokens: ai.meta.input_tokens, output_tokens: ai.meta.output_tokens, price_verified: ai.meta.price_verified }
+      : { by: 'template', note: ai.reason, ...(ai.meta ? { model: ai.meta.model, provider: ai.meta.provider, cost_minor: ai.meta.cost_minor } : {}) };
+    const claims = ai.ok ? ai.draft.claims : findings.map((f) => ({ text: f.observed, evidence_id: f.id }));
     // Manual call card: the best next action for every eligible lead.
     if (!o.has_card) drafts.push({
       kind: 'call_card', subjectType: 'lie_opportunity', subjectId: o.id, evidence,
       content: {
         business: o.name, phone: o.phone_e164, town: o.hq_city, pitch: pitch?.key ?? null,
         opener: (pitch?.opener ?? '').replace('{company}', o.name).replace('{caller}', '[your name]'),
-        why_call: o.why_call ?? null, best_question: o.best_question ?? null, offer: o.recommended_offer ?? null, claims,
+        why_call: ai.ok ? ai.draft.why_call : o.why_call ?? null, best_question: ai.ok ? ai.draft.best_question : o.best_question ?? null, offer: o.recommended_offer ?? null, claims,
+        research: ai.ok ? ai.draft.summary : null,
         next_action: o.status === 'interested' && o.email ? 'Send the email below after the call' : 'Call (manual dialing)',
+        written,
       },
     });
     // An email draft only when a person gave us their address (never guessed).
@@ -68,10 +81,11 @@ export async function prospectingDrafts(ctx: Ctx, job: JobRow, s: SettingsRow): 
         hold: senderMissing(s),
         action: { kind: 'send_email', recipient: { email: o.email.toLowerCase(), name: o.contact_name, business: o.name } },
         content: {
-          subject: `What I noticed on ${o.name}'s website`,
-          body: [`Hi ${first ?? 'there'},`, '', `Thanks for talking with me. Here is what I noticed when I looked at ${o.name}${o.website ? ` (${o.website})` : ''}:`, ...lines, '',
+          subject: ai.ok && ai.draft.email ? ai.draft.email.subject : `What I noticed on ${o.name}'s website`,
+          body: ai.ok && ai.draft.email ? ai.draft.email.body : [`Hi ${first ?? 'there'},`, '', `Thanks for talking with me. Here is what I noticed when I looked at ${o.name}${o.website ? ` (${o.website})` : ''}:`, ...lines, '',
             'If it would help, I can put together a free preview of how these could be fixed. Just reply and let me know.'].join('\n'),
           claims, footer: footerOf(s), subject_business_id: o.business_id,
+          written: ai.ok && ai.draft.email ? written : { ...written, by: 'template' },
         },
       });
     }

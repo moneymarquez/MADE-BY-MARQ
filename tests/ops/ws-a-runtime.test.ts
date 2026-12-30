@@ -322,6 +322,11 @@ describeDb('ws-a agent runtime and Academy loop', () => {
       expect((await owner.post(path, { capability: 'draft_task_output' })).body.code).toBe('evaluation_over_cap');
       expect(calls).toBe(0);
       estimate = 10;
+      // The organization's AI spending ceiling also applies: none set, nothing is sent.
+      expect((await owner.post(path, { capability: 'draft_task_output' })).body.code).toBe('ai_ceiling');
+      expect(calls).toBe(0);
+      await h.db.query(`insert into ops.ge_settings (organization_id, daily_cap_minor, monthly_cap_minor) values ($1, 100000000, 100000000)
+          on conflict (organization_id) do update set daily_cap_minor=100000000, monthly_cap_minor=100000000`, [h.orgId]);
       const e = ok(await owner.post(path, { capability: 'draft_task_output' }));
       expect(calls).toBe(6);
       const led = (await h.db.query(`select amount_minor from ops.ledger_entries where kind='agent_cost' and subject_type='evaluation' and subject_id=$1`, [e.id])).rows;
@@ -350,6 +355,8 @@ describeDb('ws-a agent runtime and Academy loop', () => {
       expect(Number(b.run.cost_minor)).toBe(20);
       expect(b.ledger).toEqual([20]);
       expect(await spent()).toBe(before + 20);
+      // The same cost is settled against the organization's AI ceiling.
+      expect((await h.db.query(`select status, settled_minor from ops.ge_spend where job_id=$1`, [r.runId])).rows).toEqual([{ status: 'settled', settled_minor: 20 }]);
 
       const noUsage = (async () => new Response(JSON.stringify({ choices: [{ message: { content: 'DRAFT\nEvidence: task' } }] }), { status: 200, headers: { 'content-type': 'application/json' } })) as unknown as typeof fetch;
       (h.providers as any).modelGateway = new OpenAiStyleGateway('claude-opus-5-5', 'unused', noUsage);

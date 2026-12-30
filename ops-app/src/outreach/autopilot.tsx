@@ -4,7 +4,8 @@ import { Toggle } from './ui';
 
 // Lead autopilot card on Find leads. Each saved search can refill itself
 // once a day: it finds and scores leads (the same bounded run as "Find
-// leads"), and the leads wait in Approvals. It never contacts anyone.
+// leads"), and the leads wait in Approvals. When its data runs out it pulls
+// fresh OpenStreetMap data itself (bounded). It never contacts anyone.
 
 interface Last { at: string; action: string; waiting: number; detail?: string }
 interface Search { id: string; name: string; state: string; enabled: boolean; batch: number; floor: number; approveMin: number | null; waiting: number; last: Last | null }
@@ -17,9 +18,12 @@ const ACTION: Record<string, string> = {
   no_extract: 'No extract for this state',
   extract_used_up: 'Extract used up',
   owner_inactive: 'Stopped',
+  pulling: 'Pulling fresh leads',
+  pull_waiting: 'Fresh data used up',
+  pull_failed: 'Fresh pull failed',
   off: 'Off',
 };
-const NEEDS_YOU = new Set(['no_extract', 'extract_used_up', 'owner_inactive']);
+const NEEDS_YOU = new Set(['no_extract', 'extract_used_up', 'owner_inactive', 'pull_waiting', 'pull_failed']);
 
 function Row({ s, canChange, reload }: { s: Search; canChange: boolean; reload: () => void }) {
   const [batch, setBatch] = useState(String(s.batch));
