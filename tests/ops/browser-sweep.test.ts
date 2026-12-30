@@ -86,10 +86,12 @@ const ok = (r: { status: number; body: any }, what: string) => { if (r.status !=
 
   const PAGES: Array<[string, string]> = [
     ['Home', 'Today'], ['Home', 'Approvals & inbox'], ['Home', 'Calendar'],
-    ['Leads', 'Call queue'], ['Leads', 'Approve new leads'], ['Leads', 'Follow-ups'], ['Leads', 'Cold email'], ['Leads', 'Find leads'], ['Leads', 'Lead pool'], ['Leads', 'Pipeline'], ['Leads', 'Pitches'],
-    ['Clients', 'Client profiles'], ['Clients', 'Studio'], ['Clients', 'Projects'], ['Clients', 'Scaling Map'], ['Clients', 'Task Desk'], ['Clients', 'Billing & plans'],
-    ['Marketing', 'Website inquiries'], ['Marketing', 'Social & content'], ['Marketing', 'Paid ads'], ['Marketing', 'Referrals'],
-    ['Admin', 'Analytics'], ['Admin', 'Call scoreboard'], ['Admin', 'Team'], ['Admin', 'Integrations'], ['Admin', 'Agent settings'], ['Admin', 'Recruiting'],
+    ['Sales', 'Power Hour'], ['Sales', 'Follow-ups'], ['Sales', 'Pipeline'], ['Sales', 'Lead pool'], ['Sales', 'Approve new leads'], ['Sales', 'Find leads'],
+    ['Sales', 'Cold email'], ['Sales', 'Website inquiries'], ['Sales', 'Scorecard'], ['Sales', 'Pitches'],
+    ['Clients', 'Client profiles'], ['Clients', 'Projects'], ['Clients', 'Studio'], ['Clients', 'Task Desk'],
+    ['Management', 'Growth plans'], ['Management', 'Billing & pricing'], ['Management', 'Analytics'], ['Management', 'Integrations'],
+    ['Management', 'Social & content'], ['Management', 'Paid ads'], ['Management', 'Referrals'],
+    ['Workforce', 'People'], ['Workforce', 'AI workforce'], ['Workforce', 'Agent settings'], ['Workforce', 'Academy'], ['Workforce', 'Recruiting'],
   ];
   const report: Record<string, unknown> = {};
   afterAll(() => { writeFileSync(join(SHOTS, 'sweep.json'), JSON.stringify(report, null, 2)); });

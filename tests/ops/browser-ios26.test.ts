@@ -153,16 +153,17 @@ const DARK = 'rgb(6, 7, 10)';
 
   const SCREENS: Array<[string, string, string]> = [
     ['home', '/app/overview', 'Home'],
-    ['calls', '/app/outreach/calls', 'Leads'],
+    ['calls', '/app/outreach/calls', 'Sales'],
     ['leadcard', '', 'detail'],
-    ['email', '/app/outreach/channel/business_prospecting', 'Leads'],
-    ['leads', '/app/outreach/pool', 'Leads'],
-    ['outreach', '/app/outreach', 'Leads'],
-    ['billing', '/app/billing', 'Clients'],
-    ['team', '/app/team', 'Admin'],
-    ['analytics', '/app/analytics', 'Admin'],
+    ['email', '/app/outreach/channel/business_prospecting', 'Sales'],
+    ['leads', '/app/outreach/pool', 'Sales'],
+    ['outreach', '/app/outreach', 'Sales'],
+    ['billing', '/app/billing', 'Management'],
+    ['team', '/app/team', 'Workforce'],
+    ['analytics', '/app/analytics', 'Management'],
     ['studio', '/app/studio', 'Clients'],
-    ['inquiries', '/app/outreach/channel/website_inquiries', 'Marketing'],
+    ['inquiries', '/app/outreach/channel/website_inquiries', 'Sales'],
+    ['social', '/app/outreach/channel/organic_marketing', 'Management'],
   ];
   for (const scheme of ['light', 'dark'] as const) {
     for (const w of [390, 1440] as const) {
@@ -187,7 +188,7 @@ const DARK = 'rgb(6, 7, 10)';
             expect(await dock.count(), 'dock on the Lead Card').toBe(1);
             expect((await dock.innerText()).replace(/\s+/g, ' ')).toMatch(/No answer.*Not interested.*Do not call.*Book meeting.*Client profile/);
           } else {
-            expect(await bar.locator('.mbm-tab').allInnerTexts()).toEqual(['Home', 'Leads', 'Clients', 'Marketing', 'Admin']);
+            expect(await bar.locator('.mbm-tab').allInnerTexts()).toEqual(['Home', 'Sales', 'Clients', 'Management', 'Workforce']);
             const current = await bar.locator('.mbm-tab[aria-current]').allInnerTexts();
             expect(current, `${name} active tab`).toEqual([tab]);
           }
@@ -249,11 +250,11 @@ const DARK = 'rgb(6, 7, 10)';
       expect(await side.locator('.mbm-rail-sub a').allInnerTexts()).toEqual(['Today', 'Approvals & inbox', 'Calendar']);
       for (let i = 2; i < boxes.length; i++) expect(boxes[i].y - boxes[i - 1].y).toBeLessThan(60);
       expect(await side.getByRole('link', { name: 'Overview', exact: true }).count()).toBe(0);
-      // Pointing at Leads with a mouse shows its pages beside the rail.
-      await side.getByRole('link', { name: 'Leads', exact: true }).hover();
+      // Pointing at Sales with a mouse shows its pages beside the rail.
+      await side.getByRole('link', { name: 'Sales', exact: true }).hover();
       const fly = page.locator('.mbm-flyout');
       await fly.waitFor();
-      expect(await fly.locator('a').allInnerTexts()).toEqual(['Call queue', 'Approve new leads', 'Follow-ups', 'Cold email', 'Find leads', 'Lead pool', 'Pipeline', 'Pitches']);
+      expect(await fly.locator('a').allInnerTexts()).toEqual(['Power Hour', 'Follow-ups', 'Pipeline', 'Lead pool', 'Approve new leads', 'Find leads', 'Cold email', 'Website inquiries', 'Scorecard', 'Pitches']);
       await page.waitForTimeout(250);
       await page.screenshot({ path: join(SHOTS, `menu-flyout-${theme}-1366.png`) });
       await fly.getByRole('link', { name: 'Approve new leads' }).click();
@@ -278,13 +279,13 @@ const DARK = 'rgb(6, 7, 10)';
       await page.setViewportSize({ width: 390, height: 844 });
       await page.goto(`${ORIGIN}/app/outreach/calls`);
       await settle(page);
-      expect(await page.locator('.mbm-subnav a').allInnerTexts()).toEqual(['Call queue', 'Approve new leads', 'Follow-ups', 'Cold email', 'Find leads', 'Lead pool', 'Pipeline', 'Pitches']);
-      expect(await page.locator('.mbm-subnav a[aria-current=page]').innerText()).toBe('Call queue');
+      expect(await page.locator('.mbm-subnav a').allInnerTexts()).toEqual(['Power Hour', 'Follow-ups', 'Pipeline', 'Lead pool', 'Approve new leads', 'Find leads', 'Cold email', 'Website inquiries', 'Scorecard', 'Pitches']);
+      expect(await page.locator('.mbm-subnav a[aria-current=page]').innerText()).toBe('Power Hour');
       await page.screenshot({ path: join(SHOTS, `menu-phone-${theme}-390.png`) });
       await page.getByRole('button', { name: 'Menu', exact: true }).click();
       const drawer = page.locator('dialog.mbm-drawer[open]');
-      expect(await drawer.locator('summary').allInnerTexts()).toEqual(['Home', 'Leads', 'Clients', 'Marketing', 'Admin']);
-      expect(await drawer.locator('details[open] summary').innerText()).toBe('Leads');
+      expect(await drawer.locator('summary').allInnerTexts()).toEqual(['Home', 'Sales', 'Clients', 'Management', 'Workforce']);
+      expect(await drawer.locator('details[open] summary').innerText()).toBe('Sales');
       await page.waitForTimeout(200);
       await axe(page, `menu ${theme} 390`);
       await page.screenshot({ path: join(SHOTS, `menu-drawer-${theme}-390.png`) });

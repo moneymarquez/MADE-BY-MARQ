@@ -142,7 +142,7 @@ const VIEWPORTS = [{ name: 'phone', width: 390, height: 844 }, { name: 'desktop'
       await shown(page.getByRole('heading', { name: 'Synthetic Bistro', level: 1 }));
       await shown(page.getByText(/Viewing as the client/));
       await shown(page.getByText(update));
-      await page.getByRole('navigation', { name: 'Portal sections' }).getByRole('link', { name: 'Progress' }).click();
+      await page.getByRole('navigation', { name: 'Portal sections' }).getByRole('link', { name: 'My project' }).click();
       await shown(page.getByRole('heading', { name: 'What changed' }));
       await shown(page.getByText(change));
       await noSideways(page);

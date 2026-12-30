@@ -140,7 +140,7 @@ These choices block specific workflows. Everything independent of them is built 
 **Action and reason.** The three Quick Wins packages ($500 starter website; $750 website + booking + foundational SEO; $1,000 website + booking + SEO + social profiles) live in the service catalog with their deliverables, exclusions, turnaround, revisions and cost breakdown. That needs migration `0055_catalog_terms` (two added columns on catalog versions; additive only).
 
 1. Take a database backup, then apply `ops/db/migrations/0055_catalog_terms.sql` yourself. Rollback: `0055_catalog_terms.down.sql` (it refuses while an approved package has terms).
-2. **Clients → Billing & plans → Services & pricing → Load the Quick Wins packages.** This creates three drafts (step-up asked).
+2. **Management → Billing & pricing → Services & pricing → Load the Quick Wins packages.** This creates three drafts (step-up asked).
 3. Open **Details** on each. The deliverables, exclusions, turnaround and revisions are a first draft written for you: change anything that isn't how you sell it (Propose new price, or edit the draft in the catalog).
 4. Set your labor cost: each package has one "Build and launch" cost part marked **Unknown**. Until it has an amount, margins show as incomplete (never as zero).
 5. **Send for approval** on each, then approve them in **Overview → approvals**. Only approved packages can go into a proposal.
@@ -157,11 +157,17 @@ These choices block specific workflows. Everything independent of them is built 
 | `OPS_AGENT_MODEL_ROUTINE` | `claude-haiku-5-5` (lead research and drafts; cheapest) |
 | `ANTHROPIC_API_KEY` | your key, entered in Dokploy only (never in chat, the repo or a ticket) |
 
-Redeploy. Then, in **Admin → Agent settings → AI spending**, press **Use $75 a month, $5 a day** (or type your own) and **Save ceilings**. With no ceiling, no paid call is made. Every paid call reserves its worst case first, so calls running together can't pass the ceiling.
+Redeploy. Then, in **Workforce → Agent settings → AI spending**, press **Use $75 a month, $5 a day** (or type your own) and **Save ceilings**. With no ceiling, no paid call is made. Every paid call reserves its worst case first, so calls running together can't pass the ceiling.
 
-**Check.** The AI spending card says "AI is on". Run **Leads → Cold email → Prepare** on a few approved leads: each call card shows `written: ai` with the model, tokens and cost, and the spend line goes up by that cost. Nothing is sent.
+**Check.** The AI spending card says "AI is on". Run **Sales → Cold email → Prepare** on a few approved leads: each call card shows `written: ai` with the model, tokens and cost, and the spend line goes up by that cost. Nothing is sent.
 
 **Prices.** The app's prices for `claude-opus-5-6`, `claude-sonnet-5-6` and `claude-haiku-5-5` are copied from Anthropic's model table and marked unverified (OT-AGENT-PRICING). Confirm them in the Anthropic console; your console's own spend limit is a second safety net worth setting at the same $75.
+
+## OT-UI-01 — Interface v3: review the new menus, then switch on the first-login tours
+
+**Action and reason.** Step A (PR #120) changes the menus to the v3 layout (owner: Home, Sales, Clients, Management, Workforce; reps: Today, Power Hour, Follow-ups, My pipeline, Training; clients: Overview, My project, Results, Billing, Support) and adds a five-step tour per role. Review the screenshots on the PR and the map in `docs/interface/route-map-v3.md`. After the merge and redeploy, set `OPS_FLAG_TOURS=on` in Dokploy if you want each person to see their tour once at their next sign-in. Without it, the tour only opens from **profile → Take the tour** (or **Guide** in the client portal).
+
+**Check.** Sign in: the tour opens once; finishing or skipping is remembered; **Take the tour** replays it. No migration.
 
 ## OT-AUTH-01 — Made by Marq Supabase project and authentication
 

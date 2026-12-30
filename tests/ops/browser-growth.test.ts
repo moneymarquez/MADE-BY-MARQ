@@ -165,7 +165,7 @@ const SHOTS = process.env.HOME_SHOTS ?? join(process.cwd(), 'test-results');
 
     await page.goto(`${ORIGIN}/app/outreach/channel/business_prospecting/work`);
     await page.getByRole('heading', { name: 'Runs' }).waitFor();
-    expect(await page.getByRole('link', { name: 'Work' }).getAttribute('aria-current')).toBe('page');
+    expect(await page.getByRole('link', { name: 'Work', exact: true }).getAttribute('aria-current')).toBe('page');
     await page.getByText('Pitch drafts and call cards').first().waitFor();
     await axe(page, 'channel work');
     await page.screenshot({ path: join(SHOTS, 'after-channel-work-1440.png'), fullPage: true });

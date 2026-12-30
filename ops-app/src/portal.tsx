@@ -21,13 +21,16 @@ function App() {
   return <Portal route={route} />;
 }
 
-// #/ Home, #/progress, #/numbers, #/help; the owner's read-only
-// "View as client" is #/view/<clientId>[/<tab>].
+// #/ Overview, #/project, #/results, #/billing, #/support; the owner's
+// read-only "View as client" is #/view/<clientId>[/<tab>]. The addresses
+// before interface v3 (#/progress, #/numbers, #/help) open the same tabs.
+const OLD_TABS: Record<string, PortalTab> = { progress: 'project', numbers: 'results', help: 'support' };
+const tabOf = (t: string | undefined): PortalTab => (t ? OLD_TABS[t] ?? t as PortalTab : 'home');
 const parseRoute = (route: string): { tab: PortalTab; viewAs: string | null; base: string } => {
-  const m = /^\/view\/([0-9a-f-]{36})(?:\/(progress|numbers|help))?$/i.exec(route);
-  if (m) return { viewAs: m[1]!, tab: (m[2] as PortalTab | undefined) ?? 'home', base: `/view/${m[1]}` };
-  const t = /^\/(progress|numbers|help)$/.exec(route)?.[1] as PortalTab | undefined;
-  return { viewAs: null, tab: t ?? 'home', base: '' };
+  const m = /^\/view\/([0-9a-f-]{36})(?:\/(project|results|billing|support|progress|numbers|help))?$/i.exec(route);
+  if (m) return { viewAs: m[1]!, tab: tabOf(m[2]), base: `/view/${m[1]}` };
+  const t = /^\/(project|results|billing|support|progress|numbers|help)$/.exec(route)?.[1];
+  return { viewAs: null, tab: tabOf(t), base: '' };
 };
 
 function Portal({ route }: { route: string }) {
@@ -47,12 +50,13 @@ function Portal({ route }: { route: string }) {
   if (state === 'loading') return <main id="main" className="center"><Loading label="Opening your portal" /></main>;
   if (state === 'signin') return <SignIn onDone={check} title="Client portal" identifierLabel="Email" />;
   if (typeof state === 'object') return <main id="main" className="center"><Failure failure={state.failure} retry={check} /></main>;
-  return <PortalFrame tab={tab} base={base} viewAs={viewAs} legacy={viewAs ? null : <Commercial />} />;
+  return <PortalFrame tab={tab} base={base} viewAs={viewAs} billing={viewAs ? null : <Commercial part="billing" />} setup={viewAs ? null : <Commercial part="setup" />} />;
 }
 
 /** Proposals, payments and getting-started items (the original portal),
- *  shown on the Home tab for the signed-in client only. */
-function Commercial() {
+ *  for the signed-in client only: proposals and payments on the Billing tab,
+ *  getting-started items on My project. */
+function Commercial({ part }: { part: 'billing' | 'setup' }) {
   const [r, reload] = useResource<any>('/api/portal');
   const a = useAction();
   return (
@@ -60,7 +64,8 @@ function Commercial() {
       {(d) => (
         <>
           <div className="grid">
-            {d.proposals.length ? (
+            {part === 'billing' && !d.proposals.length && !d.installments.length ? <section className="card wide"><p>No proposals or payments yet. When your team sends a proposal, it appears here.</p></section> : null}
+            {part === 'billing' && d.proposals.length ? (
               <section className="card wide" aria-labelledby="p-prop">
                 <h2 id="p-prop">Proposals</h2>
                 {d.proposals.map((p: any) => Array.isArray(p.options) ? <OptionsProposal key={p.id} p={p} onDone={reload} /> : (
@@ -84,7 +89,7 @@ function Commercial() {
                 ))}
               </section>
             ) : null}
-            {d.installments.length ? (
+            {part === 'billing' && d.installments.length ? (
               <section className="card" aria-labelledby="p-pay">
                 <h2 id="p-pay">Payments</h2>
                 <ul className="kv">
@@ -100,7 +105,7 @@ function Commercial() {
                 <p className="small muted">A payment shows as paid only after the payment provider confirms it.</p>
               </section>
             ) : null}
-            {d.onboarding.length ? (
+            {part === 'setup' && d.onboarding.length ? (
               <section className="card" aria-labelledby="p-onb">
                 <h2 id="p-onb">Getting started</h2>
                 <ul className="checklist">{d.onboarding.map((it: any) => <OnboardingItem key={it.id} it={it} onDone={reload} />)}</ul>

@@ -1,0 +1,42 @@
+/* First-login tour (interface v3). Ops: Liquid Glass tokens, light and dark.
+   Portal: the client portal's white and gold. Opacity/transform only. */
+.mbm-tour { width: min(440px, calc(100vw - 32px)); max-width: none; padding: 22px 22px 18px; box-sizing: border-box; }
+.mbm-tour h2 { margin: 6px 0 0; font: 700 22px/1.2 var(--mbm-font, inherit); }
+.mbm-tour-step { margin: 0; font-size: 13px; font-weight: 600; letter-spacing: .02em; }
+.mbm-tour-dots { display: flex; gap: 6px; list-style: none; margin: 10px 0 0; padding: 0; }
+.mbm-tour-dots li { width: 22px; height: 4px; border-radius: 4px; background: currentColor; opacity: .18; }
+.mbm-tour-dots li.past { opacity: .45; }
+.mbm-tour-dots li.on { opacity: 1; }
+.mbm-tour-body { margin: 10px 0 0; font-size: 16px; line-height: 1.5; }
+.mbm-tour-msg { margin: 12px 0 0; font-size: 14.5px; }
+.mbm-tour-actions { margin-top: 20px; display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.mbm-tour-actions > span { display: inline-flex; gap: 8px; margin-left: auto; }
+.mbm-tour-btn { min-height: 44px; padding: 0 18px; border-radius: 999px; font: 600 15px/1 var(--mbm-font, inherit); cursor: pointer; }
+.mbm-tour-link { min-height: 44px; padding: 0 4px; border: 0; background: none; font: 600 15px/1 var(--mbm-font, inherit); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.mbm-tour button:disabled { opacity: .55; cursor: default; }
+.mbm-tour[open] { animation: mbm-tour-in 220ms cubic-bezier(.2, .8, .2, 1); }
+@keyframes mbm-tour-in { from { opacity: 0; transform: translateY(8px) scale(.98); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .mbm-tour[open] { animation: none; } }
+
+/* Ops app (inside .mbm, so the tokens resolve). */
+.mbm-tour-ops { color: var(--mbm-text); }
+.mbm-tour-ops .mbm-tour-step, .mbm-tour-ops .mbm-tour-body { color: var(--mbm-text-secondary); }
+.mbm-tour-ops .mbm-tour-dots { color: var(--mbm-primary); }
+.mbm-tour-ops .mbm-tour-msg { color: var(--mbm-danger); }
+.mbm-tour-ops .mbm-tour-btn { border: 1px solid var(--mbm-chip-border); background: var(--mbm-chip-bg); color: var(--mbm-chip-fg); }
+.mbm-tour-ops .mbm-tour-btn.primary { border-color: transparent; background: var(--mbm-primary-bg); color: var(--mbm-primary-fg); }
+.mbm-tour-ops .mbm-tour-link { color: var(--mbm-link); }
+.mbm-tour-ops :is(button):focus-visible { outline: 2px solid var(--mbm-primary); outline-offset: 2px; }
+
+/* Client portal (inside .pv). */
+.mbm-tour-portal { background: #fff; color: var(--pv-ink); border: 1px solid var(--pv-line); border-radius: 18px; font-family: var(--pv-font); }
+.mbm-tour-portal::backdrop { background: rgba(0, 0, 0, .3); }
+.mbm-tour-portal h2 { font-family: var(--pv-font); }
+.mbm-tour-portal .mbm-tour-step { color: var(--pv-gold-ink); }
+.mbm-tour-portal .mbm-tour-body { color: var(--pv-muted); }
+.mbm-tour-portal .mbm-tour-dots { color: var(--pv-gold-ink); }
+.mbm-tour-portal .mbm-tour-msg { color: #a3001a; }
+.mbm-tour-portal .mbm-tour-btn { border: 1px solid var(--pv-line); background: #fff; color: var(--pv-ink); font-family: var(--pv-font); }
+.mbm-tour-portal .mbm-tour-btn.primary { border-color: var(--pv-ink); background: var(--pv-ink); color: #fff; }
+.mbm-tour-portal .mbm-tour-link { color: var(--pv-ink); font-family: var(--pv-font); }
+.mbm-tour-portal button:focus-visible { outline: none; box-shadow: var(--pv-focus); }

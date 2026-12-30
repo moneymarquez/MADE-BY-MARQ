@@ -183,7 +183,7 @@ const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR
       await shown(page.getByRole('heading', { name: 'Waiting for your approval' }));
       await shown(page.getByText('The home page design is ready for you.'));
       const nav = page.getByRole('navigation', { name: 'Portal sections' });
-      for (const t of ['Home', 'Progress', 'Numbers', 'Help']) await shown(nav.getByRole('link', { name: t }));
+      for (const t of ['Overview', 'My project', 'Results', 'Billing', 'Support']) await shown(nav.getByRole('link', { name: t }));
       if (vp.name === 'phone') {
         // Bottom tab bar on phones.
         const box = await nav.boundingBox();
@@ -202,17 +202,17 @@ const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR
         const r = (await h.db.query(`select status from ops.portal_reviews where id=$1`, [reviewId])).rows[0];
         expect(r.status).toBe('changes_requested');
       }
-      await nav.getByRole('link', { name: 'Progress' }).click();
+      await nav.getByRole('link', { name: 'My project' }).click();
       await shown(page.getByRole('heading', { name: 'What changed' }));
       await shown(page.getByText('Faster home page'));
       await axe(page, `portal progress (${vp.name})`);
-      await nav.getByRole('link', { name: 'Numbers' }).click();
+      await nav.getByRole('link', { name: 'Results' }).click();
       await shown(page.getByRole('heading', { name: 'Inquiries' }));
       await shown(page.getByText(/^Not available/));
       await page.getByText('90 days').click();
       await shown(page.getByText(/^Not available/));
       await axe(page, `portal numbers (${vp.name})`);
-      await nav.getByRole('link', { name: 'Help' }).click();
+      await nav.getByRole('link', { name: 'Support' }).click();
       await shown(page.getByRole('heading', { name: /Growth Manager/ }));
       await shown(page.getByText('AI', { exact: true }));
       await page.getByLabel('Subject').fill('Opening hours');
@@ -250,7 +250,7 @@ const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR
     await shown(page.getByRole('heading', { name: 'Synthetic Salon', level: 1 }));
     await shown(page.getByText(/Viewing as the client/));
     expect(await page.getByRole('button', { name: /^Approve/ }).count()).toBe(0);
-    await page.getByRole('navigation', { name: 'Portal sections' }).getByRole('link', { name: 'Help' }).click();
+    await page.getByRole('navigation', { name: 'Portal sections' }).getByRole('link', { name: 'Support' }).click();
     await shown(page.getByRole('heading', { name: 'Your requests' }));
     expect(await page.getByRole('button', { name: 'Send', exact: true }).count()).toBe(0);
     await axe(page, 'view as client');

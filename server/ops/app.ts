@@ -2,7 +2,7 @@ import Fastify, { type FastifyInstance, type FastifyReply, type FastifyRequest }
 import { randomUUID } from 'node:crypto';
 import { z, ZodError, type ZodType } from 'zod';
 import type { OpsConfig } from './config';
-import { runManifest } from './config';
+import { namedFlagOn, runManifest } from './config';
 import type { Db } from './db';
 import { migrationStatus, one } from './db';
 import * as sys from './system';
@@ -18,6 +18,7 @@ import { RateLimiter } from '../../worker/lib/pay';
 import { createStaticHandler } from '../static';
 import * as crm from './crm';
 import * as team from './team';
+import * as tours from './tours';
 import * as people from './people';
 import * as qn from './questionnaires';
 import * as appt from './appointments';
@@ -468,6 +469,10 @@ export async function buildOpsApp(deps: OpsAppDeps): Promise<FastifyInstance> {
   route('GET', '/api/team', {}, (ctx) => team.teamOverview(ctx));
   route('GET', '/api/team/assignable', {}, (ctx) => team.listAssignable(ctx));
   route('GET', '/api/me/checklist', {}, (ctx) => team.myChecklist(ctx));
+  // First-login tours (interface v3): shown once per person, role and tour
+  // version when OPS_FLAG_TOURS is on; replayable from the menu at any time.
+  route('GET', '/api/me/tour', {}, (ctx) => tours.getTour(ctx, namedFlagOn(cfg, 'OPS_FLAG_TOURS')));
+  route('POST', '/api/me/tour', { body: z.object({ version: z.number().int().min(1).max(1000), status: z.enum(['done', 'skipped']) }).strict() }, (ctx, { body }) => tours.recordTour(ctx, body));
   route('POST', '/api/me/checklist', { body: z.object({ key: shortText(40) }) }, (ctx, { body }) => team.completeChecklistItem(ctx, body.key));
   route('PATCH', '/api/me/profile', { body: z.object({ displayName: shortText(80) }) }, (ctx, { body }) => team.updateProfile(ctx, body.displayName));
   route('POST', '/api/team/invitations', { body: z.object({ email, role: z.enum(['owner', 'manager', 'staff', 'client']), clientId: uuid.nullish() }) }, (ctx, { body }) => team.createInvitation(ctx, body));
