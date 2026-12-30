@@ -169,6 +169,15 @@ Redeploy. Then, in **Workforce → Agent settings → AI spending**, press **Use
 
 **Check.** Sign in: the tour opens once; finishing or skipping is remembered; **Take the tour** replays it. No migration.
 
+## OT-SPRINT-01 — 90-day sprint: review the Today panel, apply 0056, switch it on
+
+- [ ] **Status:** open
+- **Owner:** owner · **Environment:** staging first, then production, each after a backup
+
+**Action and reason.** The owner-only sprint panel on Home (docs/sprint-90, slice 1) guides the selling day: one next action from your real callbacks, meetings, client tasks and call lists, cash collected since Start, the Quick Wins and Growth lanes, and close-out. Review the screenshots on the PR and `docs/sprint-90/PROGRESS.md`. After the merge: back up, apply migration 0056 with `npm run ops:migrate` (`npm run ops:status` shows what is pending), then set `OPS_FLAG_SPRINT=on` in Dokploy → the ops app → **Environment**, and redeploy. Nothing starts until you press **Start day 1** on Home. No key, payment or message is involved.
+
+**Check.** Sign in as the owner: Home shows "Your guided sales day" above the usual dashboard; managers and reps do not see it. Press Start: "Day 1 of 90" with today's Denver date. **Rollback:** set `OPS_FLAG_SPRINT` off and redeploy; the panel hides and the rows stay. **Evidence / date:** _none yet._
+
 ## OT-AUTH-01 — Made by Marq Supabase project and authentication
 
 - [ ] **Status:** open

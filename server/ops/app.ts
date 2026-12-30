@@ -19,6 +19,7 @@ import { createStaticHandler } from '../static';
 import * as crm from './crm';
 import * as team from './team';
 import * as tours from './tours';
+import * as sprint from './sprint';
 import * as people from './people';
 import * as qn from './questionnaires';
 import * as appt from './appointments';
@@ -473,6 +474,22 @@ export async function buildOpsApp(deps: OpsAppDeps): Promise<FastifyInstance> {
   // version when OPS_FLAG_TOURS is on; replayable from the menu at any time.
   route('GET', '/api/me/tour', {}, (ctx) => tours.getTour(ctx, namedFlagOn(cfg, 'OPS_FLAG_TOURS')));
   route('POST', '/api/me/tour', { body: z.object({ version: z.number().int().min(1).max(1000), status: z.enum(['done', 'skipped']) }).strict() }, (ctx, { body }) => tours.recordTour(ctx, body));
+  // Owner's 90-day sprint (docs/sprint-90), behind OPS_FLAG_SPRINT. Owner only.
+  const sprintOn = () => namedFlagOn(cfg, 'OPS_FLAG_SPRINT');
+  const sprintGuard = () => { if (!sprintOn()) throw new ApiError(404, 'not_found', 'That sprint does not exist or is not available to you.'); };
+  const sprintChange = z.object({ idempotencyKey: z.string().min(8).max(120), expectedRevision: z.number().int().min(1) });
+  const sprintText = z.string().trim().max(500);
+  route('GET', '/api/sprint/today', {}, (ctx) => sprint.today(ctx, sprintOn()));
+  route('POST', '/api/sprint/start', { body: z.object({ idempotencyKey: z.string().min(8).max(120) }).strict() }, (ctx, { body }) => sprint.start(ctx, sprintOn(), body));
+  route('POST', '/api/sprint/day', { body: sprintChange.extend({ mode: z.enum(['sales', 'delivery', 'commitments']).optional(), reason: sprintText.nullish(), minutesAvailable: z.number().int().min(0).max(1440).nullish(), blocker: sprintText.nullish(), nextAction: sprintText.nullish() }).strict() },
+    (ctx, { body }) => { sprintGuard(); return sprint.setDay(ctx, body); });
+  route('POST', '/api/sprint/close', { body: sprintChange.extend({ blocker: sprintText.nullish(), nextAction: sprintText.nullish() }).strict() }, (ctx, { body }) => { sprintGuard(); return sprint.closeDay(ctx, body); });
+  route('POST', '/api/sprint/reopen', { body: sprintChange.strict() }, (ctx, { body }) => { sprintGuard(); return sprint.reopenDay(ctx, body); });
+  route('POST', '/api/sprint/defer', { body: sprintChange.extend({ sourceType: z.string().regex(/^[a-z][a-z_]{1,40}$/), sourceId: z.string().min(1).max(100), reason: sprintText.min(1), until: z.string().regex(/^\d{4}-\d{2}-\d{2}$/) }).strict() },
+    (ctx, { body }) => { sprintGuard(); return sprint.defer(ctx, body); });
+  route('POST', '/api/sprint/policy', { body: sprintChange.extend({ reason: sprintText.min(1), market: z.string().trim().min(1).max(200).optional(), caps: z.object({ quick_wins: z.number().int().min(0).max(100), growth: z.number().int().min(0).max(100), routine: z.number().int().min(0).max(100), demos: z.number().int().min(0).max(50) }).partial().strict().optional() }).strict() },
+    (ctx, { body }) => { sprintGuard(); return sprint.setPolicy(ctx, body); });
+  route('POST', '/api/sprint/finish', { body: sprintChange.extend({ reason: sprintText.min(1) }).strict() }, (ctx, { body }) => { sprintGuard(); return sprint.finish(ctx, body); });
   route('POST', '/api/me/checklist', { body: z.object({ key: shortText(40) }) }, (ctx, { body }) => team.completeChecklistItem(ctx, body.key));
   route('PATCH', '/api/me/profile', { body: z.object({ displayName: shortText(80) }) }, (ctx, { body }) => team.updateProfile(ctx, body.displayName));
   route('POST', '/api/team/invitations', { body: z.object({ email, role: z.enum(['owner', 'manager', 'staff', 'client']), clientId: uuid.nullish() }) }, (ctx, { body }) => team.createInvitation(ctx, body));

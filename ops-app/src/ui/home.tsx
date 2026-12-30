@@ -13,6 +13,7 @@ import { AiWorkspace } from './ai-workspace';
 import { Dashboard, DashboardSkeleton, type DashboardData } from './dashboard';
 import { CeoPanel } from '../growth/ceo';
 import { Today } from './today';
+import { SprintPanel } from './sprint-panel';
 import wordmarkUrl from './assets/wordmark-charcoal.png';
 import { ApiError, put, useResource } from '../lib';
 
@@ -327,27 +328,34 @@ function SettingsDialog({ open, onClose, pref, setPref }: { open: boolean; onClo
 }
 
 /** The dashboard fed by GET /api/dashboard, refreshed when the tab returns to view. */
-export function DashboardLive({ firstName, ceo = false }: { firstName: string; ceo?: boolean }) {
+export function DashboardLive({ firstName, ceo = false, sprint = false }: { firstName: string; ceo?: boolean; sprint?: boolean }) {
   const [r, reload] = useResource<DashboardData>('/api/dashboard');
   useEffect(() => {
     const again = () => { if (document.visibilityState === 'visible') reload(); };
     document.addEventListener('visibilitychange', again);
     window.addEventListener('mbm:refresh', reload);
-    return () => { document.removeEventListener('visibilitychange', again); window.removeEventListener('mbm:refresh', reload); };
+    window.addEventListener('online', reload);
+    return () => { document.removeEventListener('visibilitychange', again); window.removeEventListener('mbm:refresh', reload); window.removeEventListener('online', reload); };
   }, [reload]);
-  if (r.state === 'loading') return <DashboardSkeleton firstName={firstName} />;
+  // The owner's sprint panel has its own data and states, so it stays up
+  // while the dashboard below loads or fails.
+  const top = sprint ? <div className="mbm-dash sp-top"><SprintPanel /></div> : null;
+  if (r.state === 'loading') return <>{top}<DashboardSkeleton firstName={firstName} /></>;
   if (r.state === 'error') {
     return (
-      <div className="mbm-dash">
-        <section className="mbm-hello"><h1 tabIndex={-1}>Hello, {firstName}.</h1><p>Here’s what’s happening in your business.</p></section>
-        <div className="mbm-card mbm-error" role="alert">
-          <p><strong>Your dashboard couldn’t load.</strong></p>
-          <p className="mbm-muted">{r.failure.message}</p>
-          {'reference' in r.failure && r.failure.reference ? <p className="mbm-muted">Reference: <code>{r.failure.reference}</code></p> : null}
-          <button type="button" className="mbm-btn" onClick={reload}>Try again</button>
+      <>
+        {top}
+        <div className="mbm-dash">
+          <section className="mbm-hello"><h1 tabIndex={-1}>Hello, {firstName}.</h1><p>Here’s what’s happening in your business.</p></section>
+          <div className="mbm-card mbm-error" role="alert">
+            <p><strong>Your dashboard couldn’t load.</strong></p>
+            <p className="mbm-muted">{r.failure.message}</p>
+            {'reference' in r.failure && r.failure.reference ? <p className="mbm-muted">Reference: <code>{r.failure.reference}</code></p> : null}
+            <button type="button" className="mbm-btn" onClick={reload}>Try again</button>
+          </div>
         </div>
-      </div>
+      </>
     );
   }
-  return <Dashboard data={r.data} firstName={firstName} today={<Today data={r.data} />} ceo={ceo ? <CeoPanel /> : undefined} />;
+  return <>{top}<Dashboard data={r.data} firstName={firstName} today={<Today data={r.data} />} ceo={ceo ? <CeoPanel /> : undefined} /></>;
 }

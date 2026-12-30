@@ -1,0 +1,63 @@
+/* The owner's 90-day sprint panel on Home (docs/sprint-90). Liquid Glass
+   tokens only; light and dark come from tokens-ios26.css. Motion: the
+   panel fades in (opacity, 220 ms) and meters scale on transform only;
+   both are off under prefers-reduced-motion. */
+.sp-panel { margin: 0 0 18px; padding: 20px 22px; color: var(--mbm-text); font-family: var(--mbm-font); font-variant-numeric: var(--mbm-numeric); animation: sp-in 220ms cubic-bezier(0.2, 0.8, 0.2, 1) both; min-width: 0; }
+.sp-panel h2 { margin: 2px 0 10px; font-size: var(--mbm-large-title-size); font-weight: var(--mbm-large-title-weight); letter-spacing: var(--mbm-large-title-tracking); line-height: 1.1; }
+.sp-panel h3 { margin: 2px 0 6px; font-size: var(--mbm-row-title-size); font-weight: var(--mbm-row-title-weight); letter-spacing: var(--mbm-row-title-tracking); }
+.sp-panel p { margin: 4px 0; font-size: var(--mbm-body-size); line-height: var(--mbm-body-lh); overflow-wrap: anywhere; }
+.sp-eyebrow { margin: 0; font-size: var(--mbm-eyebrow-size) !important; font-weight: var(--mbm-eyebrow-weight); letter-spacing: var(--mbm-eyebrow-tracking); text-transform: uppercase; color: var(--mbm-link); }
+.sp-muted { color: var(--mbm-text-secondary); font-size: var(--mbm-sub-size) !important; }
+.sp-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+.sp-mode { flex: none; height: 28px; padding: 0 12px; font-size: var(--mbm-label-size); background: var(--mbm-tag-bg); color: var(--mbm-tag-fg); }
+.sp-mode.delivery, .sp-mode.commitments { background: var(--mbm-tag-amber-bg); color: var(--mbm-tag-amber-fg); }
+.sp-meter { height: 6px; border-radius: var(--mbm-radius-pill); background: var(--mbm-fill-neutral); overflow: hidden; margin: 6px 0 12px; }
+.sp-meter > span { display: block; height: 100%; background: var(--mbm-primary-bg); transform-origin: left center; transition: transform var(--mbm-transition); }
+.sp-money { margin: 4px 0 14px; }
+.sp-money b { font-size: var(--mbm-metric-size); font-weight: var(--mbm-metric-weight); letter-spacing: var(--mbm-metric-tracking); }
+.sp-row { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 10px; }
+.sp-row .mbm-btn { min-height: var(--mbm-tap-min); display: inline-flex; align-items: center; justify-content: center; text-decoration: none; }
+.sp-row .mbm-btn[aria-pressed='true'] { background: var(--mbm-filter-on-bg); color: var(--mbm-filter-on-fg); border-color: var(--mbm-filter-on-bg); box-shadow: none; }
+.sp-next { margin: 6px 0 14px; padding: 16px 18px; border-radius: var(--mbm-radius-card-sm); background: var(--mbm-chip-bg); border: 1px solid var(--mbm-hairline); }
+.sp-next.sp-empty h3 { margin-bottom: 4px; }
+.sp-go { min-width: 120px; color: var(--mbm-primary-fg) !important; }
+.sp-closed { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin: 0 0 12px; padding: 12px 14px; border-radius: var(--mbm-radius-card-sm); background: var(--mbm-tag-bg); }
+.sp-closed .mbm-btn { min-height: var(--mbm-tap-min); }
+.sp-lanes { list-style: none; margin: 0 0 12px; padding: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.sp-lanes li { min-width: 0; padding: 12px 14px; border-radius: var(--mbm-radius-card-sm); border: 1px solid var(--mbm-hairline); }
+.sp-lane-top { display: flex; justify-content: space-between; gap: 8px; font-size: var(--mbm-sub-size); }
+.sp-lane-top b { font-weight: 650; overflow-wrap: anywhere; }
+.sp-lane-top span { flex: none; font-weight: 700; }
+.sp-lanes .sp-meter { margin: 8px 0 4px; }
+.sp-counts { list-style: none; margin: 0 0 12px; padding: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+.sp-counts li { min-width: 0; display: flex; flex-direction: column; padding: 10px 12px; border-radius: 16px; background: var(--mbm-tag-bg); }
+.sp-counts b { font-size: var(--mbm-metric-size); font-weight: var(--mbm-metric-weight); }
+.sp-counts span { font-size: var(--mbm-label-size); color: var(--mbm-text-secondary); }
+.sp-queue, .sp-plan { margin: 6px 0; border-top: 1px solid var(--mbm-hairline); padding-top: 8px; }
+.sp-queue summary, .sp-plan summary { cursor: pointer; min-height: var(--mbm-tap-min); display: flex; align-items: center; font-weight: 650; font-size: var(--mbm-sub-size); }
+.sp-queue ol { list-style: none; margin: 0; padding: 0; }
+.sp-queue li a { display: flex; flex-direction: column; gap: 2px; padding: 10px 0; border-bottom: 1px solid var(--mbm-hairline); color: inherit; text-decoration: none; }
+.sp-queue li a b { color: var(--mbm-text); font-size: var(--mbm-sub-size); }
+.sp-plan ol { list-style: none; margin: 0 0 6px; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 4px 16px; font-size: var(--mbm-sub-size); }
+.sp-plan li span { display: inline-block; width: 52px; font-weight: 650; color: var(--mbm-text-secondary); }
+.sp-blockers { margin: 8px 0; padding: 10px 14px 10px 30px; border-radius: 16px; background: var(--mbm-tag-amber-bg); color: var(--mbm-tag-amber-fg); font-size: var(--mbm-sub-size); }
+.sp-foot { border-top: 1px solid var(--mbm-hairline); padding-top: 12px; }
+.sp-frozen { padding: 12px 0; }
+@media (max-width: 600px) {
+  .sp-panel { padding: 16px; border-radius: var(--mbm-radius-card-md); }
+  .sp-panel h2 { font-size: 26px; }
+  .sp-lanes { grid-template-columns: minmax(0, 1fr); }
+  .sp-counts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .sp-row .mbm-btn { flex: 1 1 auto; }
+}
+@keyframes sp-in { from { opacity: 0; } to { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) {
+  .sp-panel { animation: none; }
+  .sp-meter > span { transition: none; }
+}
+/* The panel sits in its own full-width row above Home's grid, so the
+   grid's explicit rows below it are unchanged. */
+.mbm-dash.sp-top { display: block; padding-top: 11px; padding-bottom: 0; }
+.mbm-dash.sp-top .sp-panel { margin-bottom: 0; }
+@container main (min-width: 640px) { .mbm-dash.sp-top { padding-top: 28px; } }
+@container main (min-width: 960px) { .mbm-dash.sp-top { padding-top: 36px; } }

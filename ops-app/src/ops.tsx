@@ -191,7 +191,7 @@ function AppShell({ me, route, go, refresh }: { me: Me; route: string; go: (r: s
   return (
     <HomeShell user={user} allowed={allowed} initialAgentId={agent && /^[0-9a-f-]{36}$/i.test(agent) ? agent : null}
       signOut={() => { clearOfflineCache(); void post('/api/auth/logout').finally(() => window.location.assign('/login')); }}>
-      {dashboard ? (role === 'staff' ? <StaffHome membershipId={me.membership!.id} /> : <DashboardLive firstName={firstNameOf(user)} ceo />) : (
+      {dashboard ? (role === 'staff' ? <StaffHome membershipId={me.membership!.id} /> : <DashboardLive firstName={firstNameOf(user)} ceo sprint={role === 'owner'} />) : (
         <div className="mbm-page">
           <header className="mbm-page-head">
             <BackButton path={`/app${route}`} />
