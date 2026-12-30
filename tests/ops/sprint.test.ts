@@ -4,6 +4,7 @@ import { localDay } from '../../server/ops/analytics-period';
 import {
   DEFAULT_POLICY, allowedIn, businessDaysBetween, dayNumber, laneGap, orderQueue, routineDue, suggestMode, targetFor, type QueueItem,
 } from '../../server/ops/sprint';
+import { PRESETS, laneOf, presetFor } from '../../ops-app/src/outreach/playbook';
 
 // The owner's 90-day sprint (docs/sprint-90): Home → Today. Synthetic
 // fixtures only; no message, call or payment leaves the test database.
@@ -67,6 +68,22 @@ describe('sprint rules', () => {
     expect(targetFor(DEFAULT_POLICY, 1)).toEqual({ day: 7, minor: 30_000 });
     expect(targetFor(DEFAULT_POLICY, 31)).toEqual({ day: 60, minor: 800_000 });
     expect(targetFor(DEFAULT_POLICY, 120)).toEqual({ day: 90, minor: 1_500_000 });
+  });
+});
+
+describe('sprint playbook', () => {
+  it('has the twenty presets, ten per lane, and matches industry keys', () => {
+    expect(PRESETS).toHaveLength(20);
+    expect(PRESETS.filter((p) => p.lane === 'quick_wins')).toHaveLength(10);
+    expect(presetFor('barber', 'quick_wins')?.industry).toBe('Barber');
+    expect(presetFor('Mobile Detailing', 'quick_wins')?.show).toBe('ZIP to service selection');
+    expect(presetFor('commercial_cleaning', 'growth')?.industry).toBe('Commercial cleaning');
+    expect(presetFor('roofing_contractor', 'growth')?.industry).toBe('Roofing');
+    expect(presetFor('general_contractor', 'growth')?.industry).toBe('Remodeling');
+    expect(presetFor('plumbing', 'growth')).toBeNull();
+    expect(presetFor(null, 'growth')).toBeNull();
+    expect(laneOf('quick_wins')).toBe('quick_wins');
+    expect(laneOf('free_scrape')).toBe('growth');
   });
 });
 
@@ -159,7 +176,7 @@ describeDb('owner sprint: Home → Today', () => {
     expect(q).toMatchObject({ cap: 30, ready: 12, contactedToday: 9, gap: 9 });
     expect(g).toMatchObject({ cap: 10, ready: 9, contactedToday: 3, gap: 0 });
     expect(t.counts.pendingApproval).toBe(1);
-    expect(t.next).toMatchObject({ kind: 'call', title: 'Power Hour · Quick Wins', href: '/app/outreach/calls' });
+    expect(t.next).toMatchObject({ kind: 'call', title: 'Power Hour · Quick Wins', href: '/app/outreach/calls?lane=quick_wins' });
     expect(t.queue.map((i: QueueItem) => i.kind)).toEqual(expect.arrayContaining(['call', 'review', 'supply']));
     expect(t.blockers.join(' ')).toContain('Quick Wins is 9 leads short');
     // Reading changed nothing.
@@ -224,6 +241,17 @@ describeDb('owner sprint: Home → Today', () => {
     await ins('payment', 50_000, new Date(now.getTime() - 3 * 86_400_000).toISOString());
     const t = await today();
     expect(t.money).toMatchObject({ paymentsMinor: 60_000, refundsMinor: 5_000, netMinor: 55_000 });
+  });
+
+  it('status is true for the owner only; the call queue carries each lead’s lane', async () => {
+    expect((await owner.get('/api/sprint/status')).body).toEqual({ enabled: true });
+    const rep = await h.user('rep2@sprint.test', 'staff');
+    expect((await rep.get('/api/sprint/status')).body).toEqual({ enabled: false });
+    const o2 = await off.user('owner2@off.test', 'owner');
+    expect((await o2.get('/api/sprint/status')).body).toEqual({ enabled: false });
+    const q = (await owner.get('/api/lie/queue')).body as Array<{ lane: string }>;
+    expect(q.length).toBeGreaterThan(0);
+    expect(new Set(q.map((x) => x.lane))).toEqual(new Set(['quick_wins', 'growth']));
   });
 
   it('closing early needs a blocker and next action; reopen works once; finish freezes the report', async () => {

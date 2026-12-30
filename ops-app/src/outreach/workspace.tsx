@@ -9,6 +9,8 @@ import { useDialing } from './perm';
 import { OwnerPanel, PHONE_STATUS } from './owner';
 import { HIcon } from '../ui/home-icons';
 import { LeadNotes } from './lead-note';
+import { PlaybookCard } from './playbook-card';
+import { laneOf } from './playbook';
 
 // The calling workspace (master brief §5): one prospect at a time from a
 // call session (or one lead reopened from Follow-ups / the Lead Pool).
@@ -124,6 +126,7 @@ function Lead({ opp, session, sessionId, onAdvance, reloadSession }: { opp: stri
           </a>
         ) : null}
         {note.state === 'ready' ? <LeadNotes key={opp} opportunityId={opp} initial={note.data} /> : note.state === 'error' ? <p className="or-muted small">Notes are not available right now.</p> : null}
+        <PlaybookCard lane={laneOf(d.opportunity.mode)} industry={d.business.industry} />
         <dl className="or-contact">
           <div><dt>Owner</dt><dd>{d.owner?.known ? <>{d.owner.label}{d.owner.sourceLabel || d.owner.confidence ? <span className="or-muted small"> · {[d.owner.sourceLabel, d.owner.confidence ? `${d.owner.confidence} confidence` : null].filter(Boolean).join(' · ')}</span> : null}</> : 'Owner unknown'}</dd></div>
           <div><dt>Business phone</dt><dd>{d.header.phone_display || 'None on file'}</dd></div>

@@ -8,7 +8,7 @@
 // only while OPS_FLAG_SPRINT is on.
 import { one, many, tx, type Queryable } from './db';
 import type { Ctx, MembershipRef } from './context';
-import { requireRole } from './authz';
+import { internal, requireRole } from './authz';
 import { audit } from './audit';
 import { conflict, invalid, notFound } from './errors';
 import { localDay, addDays, startOfDay } from './analytics-period';
@@ -120,6 +120,13 @@ async function latestSprint(q: Queryable, m: MembershipRef) {
   return one<SprintRow>(q, `select ${SPRINT_COLS} from ops.owner_sprints where organization_id=$1 and owner_membership_id=$2 order by (state='active') desc, created_at desc limit 1`, [m.organizationId, m.id]);
 }
 
+/** Whether the sprint tools (playbook, lanes) show for this person: the
+ *  owner, with the flag on. Others get false, not an error. */
+export async function status(ctx: Ctx, enabled: boolean) {
+  const m = internal(ctx);
+  return { enabled: enabled && m.role === 'owner' };
+}
+
 // ── Read model ───────────────────────────────────────────────────────────
 
 const LANE_SQL = `(case when c.mode='quick_wins' then 'quick_wins' else 'growth' end)`;
@@ -208,7 +215,7 @@ async function readQueue(ctx: Ctx, m: MembershipRef, sprint: SprintRow, today: s
   const laneAt = (l: Lane) => new Date(dayStart.getTime() + (l === 'quick_wins' ? 0 : 1000)).toISOString();
   for (const l of lanes) {
     if (l.remaining > 0 && l.ready > 0) {
-      items.push({ kind: 'call', sourceType: 'lane', sourceId: l.lane, lane: l.lane, title: `Power Hour · ${label(l.lane)}`, reason: `${l.ready} approved ${l.ready === 1 ? 'lead is' : 'leads are'} ready. ${l.contactedToday} of ${l.cap} first contacts today.`, dueAt: null, createdAt: laneAt(l.lane), href: '/app/outreach/calls', deferrable: true });
+      items.push({ kind: 'call', sourceType: 'lane', sourceId: l.lane, lane: l.lane, title: `Power Hour · ${label(l.lane)}`, reason: `${l.ready} approved ${l.ready === 1 ? 'lead is' : 'leads are'} ready. ${l.contactedToday} of ${l.cap} first contacts today.`, dueAt: null, createdAt: laneAt(l.lane), href: `/app/outreach/calls?lane=${l.lane}`, deferrable: true });
     }
   }
   const gaps = lanes.filter((l) => l.gap > 0);

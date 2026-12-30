@@ -16,8 +16,8 @@ live until the owner deploys and turns it on.
 
 | # | Slice | Branch / PR | State |
 |---|---|---|---|
-| 1 | Home → Today: owner sprint panel, Today queue and API | `claude/sprint-90-today` | Built and tested locally; draft PR, awaiting owner review |
-| 2 | Sales → Power Hour: Quick Wins / Growth / All lanes, evidence, openers, resume position | — | Next |
+| 1 | Home → Today: owner sprint panel, Today queue and API | `claude/sprint-90-today`, PR #122 | Built and tested locally; draft, awaiting owner review |
+| 2 | Sales → Power Hour: Quick Wins / Growth / All lanes and the owner playbook | `claude/sprint-90-power-hour` (stacked on #122) | Built and tested locally; draft, awaiting owner review |
 | 3 | Management → sprint offers (draft package versions, opt-in $99 care, Growth monthly terms); Clients → checklist once after verified payment | — | Planned |
 | 4 | Management → weekly results, net receipts and coaching triggers; day-90 frozen report and export | — | Planned |
 | 5 | Workforce → versioned SOPs, certification and quality review for delivery cards | — | Planned |
@@ -100,12 +100,45 @@ refuses while sprint rows exist.
 - The Power Hour link opens the existing calls page; the Quick Wins /
   Growth filter there is slice 2.
 
+## Slice 2 — Sales → Power Hour lanes and playbook
+
+**What changed**
+- The call queue API (`GET /api/lie/queue`) returns each lead's lane:
+  Quick Wins for leads from Quick Wins searches, Growth for every other
+  search. Nothing else about who is callable changed.
+- Power Hour (`/app/outreach/calls`) has a **Quick Wins / Growth / All**
+  filter with counts, kept in the address (`?lane=quick_wins`), so the
+  Home panel's lane items open the right list. "Call these N" starts a
+  session from the leads shown, as before.
+- Owner playbook (`ops-app/src/outreach/playbook.ts`): the two openers,
+  the 20 industry presets (look for / show / repeat), the demo for each
+  lane, the draft offers and the objection replies, from `Playbook.md`.
+  Shown as a collapsible card on the queue (when a lane is picked) and
+  on each lead's call screen with the preset for its industry. Owner
+  only, while `OPS_FLAG_SPRINT` is on (`GET /api/sprint/status`); reps
+  never see the draft prices. It is guidance text: not a pitch version,
+  the Mil pitch is untouched, nothing is sent.
+
+**Tests actually run**
+- `sprint.test.ts` 15/15 (adds: presets, 10 per lane, industry matching
+  such as "roofing_contractor" → Roofing; status owner-only; queue lanes).
+- `browser-sprint.test.ts` 4/4 (adds: lanes 12/4/16 with the callback
+  lead excluded, URL kept, playbook per lane, hidden on All, preset on a
+  lead, axe and no sideways scroll at 1440 light and 390 dark).
+- Existing: `lie*` and `team-dialing` 141/141; browser outreach,
+  lead approvals, lead2 and call dock pass.
+
+**Rollback**: same flag as slice 1. The lane filter is harmless without it.
+
+**Not yet (moved to later slices)**: crediting confirmed emails as first
+contacts, evidence review inside the lead card beyond the existing
+Showcase tab, and resume position beyond the existing session position.
+
 ## Open tasks (engineering)
 
-- [ ] Slice 2: lane filter in Power Hour (`?lane=quick_wins|growth|all`),
-      the two openers and the 20 industry presets from `Playbook.md` as
-      draft pitch content (Mil pitch untouched), evidence review in the
-      card, resume position, credit confirmed emails once per business.
+- [x] Slice 2: lane filter in Power Hour and the owner playbook.
+- [ ] Credit confirmed cold emails as first contacts once per business
+      (needs a link from `ge_actions` to the lead business).
 - [ ] Slice 3: draft Booking Boost ($300, optional $99/mo by separate
       consent) and Acquisition System ($2,500 + $750/mo) catalog versions
       beside the legacy $500/$750/$1,000 packages; checklist created once

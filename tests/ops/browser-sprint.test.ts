@@ -135,6 +135,50 @@ const SHOTS = process.env.SPRINT_SHOTS ?? join(process.cwd(), 'test-results', 's
     await ctx.close();
   });
 
+  it('Power Hour: Quick Wins / Growth / All lanes and the owner playbook', async () => {
+    for (const [width, scheme] of [[1440, 'light'], [390, 'dark']] as const) {
+      const ctx = await browser.newContext({ bypassCSP: true, viewport: { width, height: width === 390 ? 844 : 900 }, colorScheme: scheme, deviceScaleFactor: 1 });
+      const page = await ctx.newPage();
+      await signIn(page, 'owner@sprint-ui.test', '/app/outreach/calls');
+      await page.getByRole('group', { name: 'Lane' }).waitFor();
+      await page.goto(`${ORIGIN}/app/outreach/calls?lane=quick_wins`);
+      const lanes = page.getByRole('group', { name: 'Lane' });
+      await lanes.waitFor();
+      // The callback lead is in Follow-ups, not the queue: 12 Quick Wins, 4 Growth.
+      expect(await lanes.getByRole('button', { name: /Quick Wins/ }).getAttribute('aria-pressed')).toBe('true');
+      expect(await lanes.getByRole('button', { name: /Quick Wins/ }).innerText()).toMatch(/12/);
+      expect(await lanes.getByRole('button', { name: /Growth/ }).innerText()).toMatch(/4/);
+      expect(await page.getByRole('button', { name: 'Call these 12' }).count()).toBe(1);
+      const pb = page.locator('details.or-playbook');
+      await pb.locator('summary').click();
+      expect(await pb.innerText()).toContain('Booking Boost');
+      expect(await pb.innerText()).toContain('shorter path from that post to an appointment');
+      await page.waitForTimeout(300);
+      await axe(page, `power hour ${width} ${scheme}`);
+      expect(await sideways(page)).toBeLessThanOrEqual(0);
+      await page.screenshot({ path: join(SHOTS, `power-hour-lanes-${width}-${scheme}.png`), fullPage: true });
+      await lanes.getByRole('button', { name: /Growth/ }).click();
+      expect(page.url()).toContain('lane=growth');
+      expect(await page.getByRole('button', { name: 'Call these 4' }).count()).toBe(1);
+      expect(await page.locator('details.or-playbook summary').innerText()).toContain('Customer Acquisition System');
+      await lanes.getByRole('button', { name: /All/ }).click();
+      expect(page.url()).not.toContain('lane=');
+      expect(await page.locator('details.or-playbook').count()).toBe(0);
+      await ctx.close();
+    }
+    // On a lead, the owner sees the preset for its industry.
+    const ctx = await browser.newContext({ bypassCSP: true, viewport: { width: 1440, height: 900 } });
+    const page = await ctx.newPage();
+    const id = (await h.db.query(`select o.id from ops.lie_opportunities o join ops.lie_campaigns c on c.id=o.campaign_id where c.mode='quick_wins' and o.status='qualified' limit 1`)).rows[0].id;
+    await signIn(page, 'owner@sprint-ui.test', `/app/outreach/call/lead/${id}`);
+    const pb = page.locator('details.or-playbook');
+    await pb.waitFor();
+    await pb.locator('summary').click();
+    expect(await pb.innerText()).toContain('Chair to time slot');
+    await axe(page, 'lead playbook');
+    await ctx.close();
+  });
+
   it('screens at 390 and 1440, light and dark: axe-clean, nothing sideways', async () => {
     for (const width of [390, 1440]) {
       for (const scheme of ['light', 'dark'] as const) {
