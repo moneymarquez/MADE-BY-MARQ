@@ -61,3 +61,31 @@
 .mbm-dash.sp-top .sp-panel { margin-bottom: 0; }
 @container main (min-width: 640px) { .mbm-dash.sp-top { padding-top: 28px; } }
 @container main (min-width: 960px) { .mbm-dash.sp-top { padding-top: 36px; } }
+
+/* Sprint results (slice 4) */
+.sp-results .sp-h3 { margin: 18px 0 8px; font-size: 15px; font-weight: 700; }
+.sp-miles li span { font-size: 12px; }
+.sp-warn { margin: 8px 0 0; color: var(--mbm-text); font-weight: 600; }
+.sp-table-wrap { max-width: 100%; overflow-x: auto; border-radius: 14px; }
+.sp-table-wrap:focus-visible { outline: 2px solid var(--mbm-primary); outline-offset: 2px; }
+.sp-table { width: 100%; border-collapse: collapse; font-size: 14px; font-variant-numeric: tabular-nums; }
+.sp-table caption { text-align: left; padding: 0 0 8px; font-size: 12px; }
+.sp-table th, .sp-table td { padding: 8px 10px; text-align: left; border-bottom: 1px solid var(--mbm-hairline); white-space: nowrap; }
+.sp-table thead th { font-size: 12px; color: var(--mbm-text-secondary); font-weight: 600; }
+.sp-table tbody th { font-weight: 700; }
+.sp-table tbody th .sp-muted { display: block; font-weight: 400; font-size: 12px; }
+.sp-table td .sp-muted { font-size: 12px; }
+.sp-notes { margin: 12px 0 0; padding-left: 18px; }
+.sp-notes li { margin: 4px 0; font-size: 13px; }
+.sp-weeks { display: none; list-style: none; margin: 0; padding: 0; }
+.sp-weeks > li { padding: 10px 0; border-bottom: 1px solid var(--mbm-hairline); }
+.sp-wk-h { margin: 0 0 6px; }
+.sp-weeks dl { margin: 6px 0 0; }
+.sp-weeks dt { font-weight: 600; font-size: 14px; }
+.sp-weeks dd { margin: 2px 0 0; display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 13px; font-variant-numeric: tabular-nums; }
+.sp-results .sp-head { flex-wrap: wrap; gap: 8px; }
+@media (max-width: 639px) {
+  .sp-results .sp-table-wrap { display: none; }
+  .sp-weeks { display: block; }
+}
+.sp-panel a.mbm-btn { display: inline-flex; align-items: center; justify-content: center; text-decoration: none; }

@@ -12,6 +12,7 @@ import { internal, requireRole } from './authz';
 import { audit } from './audit';
 import { conflict, invalid, notFound } from './errors';
 import { localDay, addDays, startOfDay } from './analytics-period';
+import { freeze } from './sprint-results';
 
 export const SPRINT_TZ = 'America/Denver';
 export const SPRINT_DAYS = 90;
@@ -106,17 +107,17 @@ export function routineDue(firstAttemptDay: string, attempts: number, today: str
 
 // ── Access ───────────────────────────────────────────────────────────────
 
-const owner = (ctx: Ctx) => requireRole(ctx, 'owner');
+export const owner = (ctx: Ctx) => requireRole(ctx, 'owner');
 function flagOff(): never { throw notFound('sprint'); }
 
-interface SprintRow { id: string; organization_id: string; owner_membership_id: string; timezone: string; start_date: string; state: 'active' | 'finished'; policy: Policy; policy_version: number; revision: number; recent_keys: string[]; created_at: Date; finished_at: Date | null }
+export interface SprintRow { id: string; organization_id: string; owner_membership_id: string; timezone: string; start_date: string; state: 'active' | 'finished'; policy: Policy; policy_version: number; revision: number; recent_keys: string[]; created_at: Date; finished_at: Date | null }
 interface DayRow { mode: Mode; mode_reason: string | null; minutes_available: number | null; blocker: string | null; next_action: string | null; closed_at: Date | null; revision: number }
 
 const SPRINT_COLS = `id, organization_id, owner_membership_id, timezone, to_char(start_date,'YYYY-MM-DD') as start_date, state, policy, policy_version, revision, recent_keys, created_at, finished_at`;
 async function activeSprint(q: Queryable, m: MembershipRef) {
   return one<SprintRow>(q, `select ${SPRINT_COLS} from ops.owner_sprints where organization_id=$1 and owner_membership_id=$2 and state='active'`, [m.organizationId, m.id]);
 }
-async function latestSprint(q: Queryable, m: MembershipRef) {
+export async function latestSprint(q: Queryable, m: MembershipRef) {
   return one<SprintRow>(q, `select ${SPRINT_COLS} from ops.owner_sprints where organization_id=$1 and owner_membership_id=$2 order by (state='active') desc, created_at desc limit 1`, [m.organizationId, m.id]);
 }
 
@@ -431,6 +432,8 @@ export async function finish(ctx: Ctx, i: Change & { reason: string }) {
     active(s);
     if (!i.reason.trim()) throw invalid('Say why you are finishing the sprint.');
     await c.query(`update ops.owner_sprints set state='finished', finished_at=$2 where id=$1`, [s.id, ctx.now()]);
+    // The results report freezes now (sprint-results.ts).
+    await freeze(ctx, owner(ctx), s, c);
     await audit(c, ctx, { action: 'sprint.finished', subjectType: 'owner_sprint', subjectId: s.id, outcome: 'succeeded', metadata: { reason: i.reason.trim(), day: dayNumber(s.start_date, localDay(ctx.now(), s.timezone)) } });
   });
 }

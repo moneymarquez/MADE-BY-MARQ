@@ -19,7 +19,7 @@ live until the owner deploys and turns it on.
 | 1 | Home → Today: owner sprint panel, Today queue and API | `claude/sprint-90-today`, PR #122 | Built and tested locally; draft, awaiting owner review |
 | 2 | Sales → Power Hour: Quick Wins / Growth / All lanes and the owner playbook | `claude/sprint-90-power-hour` (stacked on #122) | Built and tested locally; draft, awaiting owner review |
 | 3 | Management → sprint offers (draft package versions, opt-in $99 care, Growth monthly terms); Clients → checklist once after verified payment | `claude/sprint-90-offers` (stacked on slice 2) | Built and tested locally; draft, awaiting owner review |
-| 4 | Management → weekly results, net receipts and coaching triggers; day-90 frozen report and export | — | Planned |
+| 4 | Weekly results, net receipts and coaching; day-90 frozen report and CSV export (Home → Today → Results) | `claude/sprint-90-results` (stacked on slice 3) | Built and tested locally; draft, awaiting owner review |
 | 5 | Workforce → versioned SOPs, certification and quality review for delivery cards | — | Planned |
 
 ## Slice 1 — Home → Today (owner sprint panel)
@@ -170,6 +170,44 @@ Showcase tab, and resume position beyond the existing session position.
 
 **Needs**: migration 0055 applied (package terms), same as OT-QW-01.
 
+## Slice 4 — Results, coaching and the frozen report
+
+**What changed**
+- `server/ops/sprint-results.ts`, `GET /api/sprint/results` (owner, flag
+  on; 403 for others, 404 with the flag off).
+- **Cohorts.** A business joins a week's cohort when its *first connected
+  call ever* falls in that week (once per business, across lanes).
+  Responded, meetings, held and paid are what that same cohort has
+  reached so far, so every rate has the same denominator. Running weeks
+  are marked and never used for coaching.
+- **Cash.** Per week and cumulative at days 7/30/60/90 against the
+  targets: receipts less refunds, demo and pre-sprint excluded.
+- **One recommendation** from the latest complete week, in funnel order
+  (response → meeting → held → paid), with its denominator and time. Under
+  20 first contacts it says "Not enough data" instead of a rate. It never
+  changes anything by itself.
+- **Frozen report.** Written once when you finish, or on the first read
+  after day 90 (capped at 13 weeks). Later payments or refunds for the
+  sprint window show as a separate correction, never inside the frozen
+  figures. Migration 0056 (still unapplied) gained `report` and
+  `report_at` on `owner_sprints` for this.
+- **UI.** Results page at `/app/overview/sprint` (Home → Today →
+  **Results**, or **Final report** after the freeze). Weekly table on iPad
+  and desktop, one card per week on phones, and **Download CSV**.
+
+**Tests actually run**
+- `sprint-results.test.ts` 7/7: coaching rules (incomplete week, small
+  cohort, funnel order, latest complete week); access; cohorts by lane with
+  one business counted once across lanes; cash and milestones ($600 then
+  −$50, demo and pre-sprint excluded); finish freezes once and a later
+  $300 shows as a correction; after day 90, the first read freezes 13 weeks.
+- `browser-sprint.test.ts` 5/5 (two runs): results at 1440 light and 390
+  dark, axe-clean, no sideways scroll. That file now signs in once per
+  screen set (the login limit is 10 a minute).
+- Full non-browser suite: 95 files, 1,099 tests pass. `browser-sweep`
+  2/2, `browser-home` 3/3, `browser-ios26` 8/8. Typecheck is clean; lint
+  is at the baseline.
+
 ## Open tasks (engineering)
 
 - [x] Slice 2: lane filter in Power Hour and the owner playbook.
@@ -180,9 +218,9 @@ Showcase tab, and resume position beyond the existing session position.
 - [ ] Recurring billing for $99 care and $750 monthly: listed on the
       proposal, but billing it is the separate recurring-billing step, which
       is **not tested and not represented as working**.
-- [ ] Slice 4: weekly and day 30/60/90 review by offer, channel and
-      industry with denominators; frozen day-90 report and export; payment
-      corrections after day 90 shown separately.
+- [x] Slice 4: weekly results by lane with one denominator, milestones,
+      one recommendation, frozen report, CSV, later corrections separate.
+- [ ] Results by industry and by offer (the weekly view is by lane only).
 - [ ] Slice 5: delivery cards with estimate vs actual minutes, blocked
       reason and evidence; SOP versions and certification.
 - [ ] Staging rehearsal (needs the owner): restore a backup in isolation,

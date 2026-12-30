@@ -20,6 +20,7 @@ import * as crm from './crm';
 import * as team from './team';
 import * as tours from './tours';
 import * as sprint from './sprint';
+import * as sprintResults from './sprint-results';
 import * as people from './people';
 import * as qn from './questionnaires';
 import * as appt from './appointments';
@@ -482,6 +483,7 @@ export async function buildOpsApp(deps: OpsAppDeps): Promise<FastifyInstance> {
   const sprintText = z.string().trim().max(500);
   route('GET', '/api/sprint/today', {}, (ctx) => sprint.today(ctx, sprintOn()));
   route('GET', '/api/sprint/status', {}, (ctx) => sprint.status(ctx, sprintOn()));
+  route('GET', '/api/sprint/results', {}, (ctx) => sprintResults.results(ctx, sprintOn()));
   route('POST', '/api/sprint/start', { body: z.object({ idempotencyKey: z.string().min(8).max(120) }).strict() }, (ctx, { body }) => sprint.start(ctx, sprintOn(), body));
   route('POST', '/api/sprint/day', { body: sprintChange.extend({ mode: z.enum(['sales', 'delivery', 'commitments']).optional(), reason: sprintText.nullish(), minutesAvailable: z.number().int().min(0).max(1440).nullish(), blocker: sprintText.nullish(), nextAction: sprintText.nullish() }).strict() },
     (ctx, { body }) => { sprintGuard(); return sprint.setDay(ctx, body); });
