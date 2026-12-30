@@ -10,9 +10,10 @@ import { ProviderError } from './providers';
 // token usage and the cost.
 //
 // Default: the deterministic fixture (providers.agentModel). The Anthropic
-// and OpenAI-style adapters are constructed ONLY when the provider mode is
-// not fixture AND OPS_FLAG_AGENT_LIVE_MODEL is on AND a provider, a model
-// and that provider's key are configured (liveGatewayFromEnv). Tests never
+// and OpenAI-style adapters are constructed ONLY when live AI is switched on
+// (OPS_AI_MODE=live, or a non-fixture provider mode with
+// OPS_FLAG_AGENT_LIVE_MODEL) AND a provider, a priced model and that
+// provider's key are configured (liveGatewayFromEnv). Tests never
 // configure them. Keys are read from the environment by name and never
 // placed in any prompt, log or record.
 
@@ -23,6 +24,8 @@ export interface GatewayRequest {
   documents: GatewayDocument[];
   toolsAllowed: string[];
   maxOutputTokens: number;
+  /** Thinking depth for models that take it (default medium). Routine work uses low. */
+  effort?: 'low' | 'medium' | 'high';
   /** Throws when the run was cancelled; adapters call it right before the
    *  model call. The runtime checks again when the call returns (the tokens
    *  are spent by then, so their cost is recorded and the draft discarded). */
@@ -77,6 +80,10 @@ export const MODEL_PRICES: Readonly<Record<string, ModelPrice>> = {
   'claude-opus-5-5': { inputPerMTokMinor: 400, outputPerMTokMinor: 2000, verified: false, source: 'Anthropic model table (cached 2026-11-03), unconfirmed' },
   'claude-sonnet-5-5': { inputPerMTokMinor: 200, outputPerMTokMinor: 1000, verified: false, source: 'Anthropic model table (cached 2026-11-03), unconfirmed' },
   'claude-haiku-5-5': { inputPerMTokMinor: 10, outputPerMTokMinor: 50, verified: false, source: 'Anthropic model table (cached 2026-11-03), unconfirmed' },
+  // Current Opus and Sonnet (same prices as 5.5). Haiku 5.5's price above is
+  // for prompts up to 100K tokens; agent prompts here are capped far below.
+  'claude-opus-5-6': { inputPerMTokMinor: 400, outputPerMTokMinor: 2000, verified: false, source: 'Anthropic model table (cached 2026-12-10), unconfirmed' },
+  'claude-sonnet-5-6': { inputPerMTokMinor: 200, outputPerMTokMinor: 1000, verified: false, source: 'Anthropic model table (cached 2026-12-10), unconfirmed' },
 };
 
 export function priceOf(model: string): ModelPrice | null {
@@ -194,7 +201,7 @@ export class AnthropicGateway implements ModelGateway {
   private client: AnthropicMessagesClient;
   constructor(model: string, apiKey: string, client?: AnthropicMessagesClient) {
     this.model = model;
-    this.client = client ?? new Anthropic({ apiKey, maxRetries: 2 });
+    this.client = client ?? new Anthropic({ apiKey, maxRetries: 2, timeout: 120_000 });
   }
   estimateMinor(req: Omit<GatewayRequest, 'checkpoint'>) { return estimateLive(this.model, req); }
   async complete(req: GatewayRequest): Promise<GatewayResponse> {
@@ -207,7 +214,7 @@ export class AnthropicGateway implements ModelGateway {
       res = await this.client.messages.create({
         model: this.model,
         max_tokens: req.maxOutputTokens,
-        output_config: { effort: 'medium' },
+        output_config: { effort: req.effort ?? 'medium' },
         system: systemPrompt(req),
         messages: [{ role: 'user', content: userPrompt(req) }],
       });
@@ -284,33 +291,59 @@ export const LIVE_MODEL_ENV = {
   flag: 'OPS_FLAG_AGENT_LIVE_MODEL',
   provider: 'OPS_AGENT_MODEL_PROVIDER',
   model: 'OPS_AGENT_MODEL',
+  /** Optional cheaper model for routine work (lead research, outreach drafts). */
+  routineModel: 'OPS_AGENT_MODEL_ROUTINE',
   anthropicKey: 'ANTHROPIC_API_KEY',
   openaiKey: 'OPENAI_API_KEY',
+  /** The AI-only switch: `live` lets the model run for real while every
+   *  other provider (payments, email, calendar…) stays in fixture mode. */
+  aiMode: 'OPS_AI_MODE',
 } as const;
 
-export interface GatewayStatus { configured: boolean; provider: string | null; model: string | null; reason: string; variables: string[] }
+export interface GatewayStatus { configured: boolean; provider: string | null; model: string | null; routineModel: string | null; aiOnly: boolean; reason: string; variables: string[] }
 
-/** What the live configuration would be (names and states only, never values). */
+/** What the live configuration would be (names and states only, never values).
+ *  Two ways in: the whole system live (OPS_PROVIDER_MODE not fixture, plus
+ *  OPS_FLAG_AGENT_LIVE_MODEL), or the AI-only switch OPS_AI_MODE=live, which
+ *  changes nothing for payments, email or any other provider. Either way a
+ *  provider, a priced model and that provider's key are required, and every
+ *  paid call also needs room under the organization's AI spending ceiling. */
 export function liveGatewayStatus(env: Record<string, string | undefined>, providerMode: string): GatewayStatus {
   const variables = Object.values(LIVE_MODEL_ENV);
   const on = ['1', 'true', 'on', 'yes'].includes((env[LIVE_MODEL_ENV.flag] ?? '').toLowerCase());
+  const aiOnly = (env[LIVE_MODEL_ENV.aiMode] ?? '').trim().toLowerCase() === 'live';
   const provider = (env[LIVE_MODEL_ENV.provider] ?? '').trim().toLowerCase() || null;
   const model = (env[LIVE_MODEL_ENV.model] ?? '').trim() || null;
-  const no = (reason: string): GatewayStatus => ({ configured: false, provider, model, reason, variables });
-  if (providerMode === 'fixture') return no('Providers run in fixture mode (OPS_PROVIDER_MODE); agents use the deterministic fixture model.');
-  if (!on) return no(`${LIVE_MODEL_ENV.flag} is off; agents use the fixture model.`);
+  const routineModel = (env[LIVE_MODEL_ENV.routineModel] ?? '').trim() || null;
+  const no = (reason: string): GatewayStatus => ({ configured: false, provider, model, routineModel, aiOnly, reason, variables });
+  if (!aiOnly) {
+    if (providerMode === 'fixture') return no(`AI is off: set ${LIVE_MODEL_ENV.aiMode}=live to run real AI while payments and email stay in test (agents use the deterministic fixture model).`);
+    if (!on) return no(`${LIVE_MODEL_ENV.flag} is off; agents use the fixture model.`);
+  }
   if (provider !== 'anthropic' && provider !== 'openai') return no(`${LIVE_MODEL_ENV.provider} must be anthropic or openai.`);
   if (!model) return no(`${LIVE_MODEL_ENV.model} is not set.`);
   const key = provider === 'anthropic' ? LIVE_MODEL_ENV.anthropicKey : LIVE_MODEL_ENV.openaiKey;
   if (!(env[key] ?? '').trim()) return no(`${key} is not set.`);
   if (!priceOf(model)) return no(`No price is recorded for ${model}; add it to MODEL_PRICES once the owner confirms it.`);
-  return { configured: true, provider, model, reason: `Live ${provider} model ${model} (prices unconfirmed until the owner confirms them).`, variables };
+  if (routineModel && !priceOf(routineModel)) return no(`No price is recorded for ${routineModel} (${LIVE_MODEL_ENV.routineModel}).`);
+  return { configured: true, provider, model, routineModel, aiOnly, reason: `Live ${provider} model ${model}${routineModel ? `, ${routineModel} for routine work` : ''}${aiOnly ? ' (AI only: payments and email are unchanged)' : ''}. Prices unconfirmed until the owner confirms them.`, variables };
+}
+
+function gatewayOf(provider: string, model: string, env: Record<string, string | undefined>, fetchImpl: typeof fetch): ModelGateway {
+  return provider === 'anthropic'
+    ? new AnthropicGateway(model, env[LIVE_MODEL_ENV.anthropicKey]!)
+    : new OpenAiStyleGateway(model, env[LIVE_MODEL_ENV.openaiKey]!, fetchImpl);
 }
 
 export function liveGatewayFromEnv(env: Record<string, string | undefined>, providerMode: string, fetchImpl: typeof fetch): ModelGateway | null {
   const st = liveGatewayStatus(env, providerMode);
-  if (!st.configured || !st.model) return null;
-  return st.provider === 'anthropic'
-    ? new AnthropicGateway(st.model, env[LIVE_MODEL_ENV.anthropicKey]!)
-    : new OpenAiStyleGateway(st.model, env[LIVE_MODEL_ENV.openaiKey]!, fetchImpl);
+  if (!st.configured || !st.model || !st.provider) return null;
+  return gatewayOf(st.provider, st.model, env, fetchImpl);
+}
+
+/** The cheaper model for routine work, when one is configured (else the main one). */
+export function routineGatewayFromEnv(env: Record<string, string | undefined>, providerMode: string, fetchImpl: typeof fetch): ModelGateway | null {
+  const st = liveGatewayStatus(env, providerMode);
+  if (!st.configured || !st.provider) return null;
+  return gatewayOf(st.provider, st.routineModel ?? st.model!, env, fetchImpl);
 }

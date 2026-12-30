@@ -135,6 +135,24 @@ These choices block specific workflows. Everything independent of them is built 
 
 ---
 
+## OT-AI-01 — Turn on real AI (AI only; payments and email unchanged)
+
+**Action and reason.** Agents, lead research and outreach drafts use real Claude only when you switch it on. The AI-only switch does not make payments, email or any other provider live. In Dokploy, on the ops app, set:
+
+| Variable | Value |
+|---|---|
+| `OPS_AI_MODE` | `live` |
+| `OPS_AGENT_MODEL_PROVIDER` | `anthropic` |
+| `OPS_AGENT_MODEL` | `claude-sonnet-5-6` (main model) |
+| `OPS_AGENT_MODEL_ROUTINE` | `claude-haiku-5-5` (lead research and drafts; cheapest) |
+| `ANTHROPIC_API_KEY` | your key, entered in Dokploy only (never in chat, the repo or a ticket) |
+
+Redeploy. Then, in **Admin → Agent settings → AI spending**, press **Use $75 a month, $5 a day** (or type your own) and **Save ceilings**. With no ceiling, no paid call is made. Every paid call reserves its worst case first, so calls running together can't pass the ceiling.
+
+**Check.** The AI spending card says "AI is on". Run **Leads → Cold email → Prepare** on a few approved leads: each call card shows `written: ai` with the model, tokens and cost, and the spend line goes up by that cost. Nothing is sent.
+
+**Prices.** The app's prices for `claude-opus-5-6`, `claude-sonnet-5-6` and `claude-haiku-5-5` are copied from Anthropic's model table and marked unverified (OT-AGENT-PRICING). Confirm them in the Anthropic console; your console's own spend limit is a second safety net worth setting at the same $75.
+
 ## OT-AUTH-01 — Made by Marq Supabase project and authentication
 
 - [ ] **Status:** open

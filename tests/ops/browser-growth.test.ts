@@ -140,13 +140,28 @@ const SHOTS = process.env.HOME_SHOTS ?? join(process.cwd(), 'test-results');
 
     await page.goto(`${ORIGIN}/app/outreach/autonomy`);
     await page.getByRole('heading', { name: 'All growth work' }).waitFor();
-    for (const s of ['Sender details', 'Spend and second review', 'Business prospecting', 'Paid advertising', 'Website inquiries', 'Recruitment', 'Referrals', 'Organic marketing', 'Change history']) await page.getByRole('heading', { name: s, exact: true }).waitFor();
+    for (const s of ['Sender details', 'AI spending', 'Business prospecting', 'Paid advertising', 'Website inquiries', 'Recruitment', 'Referrals', 'Organic marketing', 'Change history']) await page.getByRole('heading', { name: s, exact: true }).waitFor();
+    await page.getByRole('button', { name: 'Use $75 a month, $5 a day' }).waitFor();
     // First contact can never be set to Auto: the control is not offered.
     const first = page.locator('.ge-cap', { hasText: 'First email to a prospect' });
     expect(await first.getByRole('button', { name: 'Auto' }).count()).toBe(0);
     expect(await first.innerText()).toContain('Always needs your approval');
     await axe(page, 'Autonomy');
     await page.screenshot({ path: join(SHOTS, 'after-autonomy-1440.png'), fullPage: true });
+    // The AI spending card at phone and desktop widths, light and dark.
+    const card = page.locator('section[aria-labelledby="ge-sp-h"]');
+    for (const width of [390, 1440]) {
+      await page.setViewportSize({ width, height: 900 });
+      for (const scheme of ['light', 'dark'] as const) {
+        await page.emulateMedia({ colorScheme: scheme });
+        await card.scrollIntoViewIfNeeded();
+        expect(await page.evaluate(() => { const g = globalThis as any; return g.document.documentElement.scrollWidth - g.innerWidth; })).toBeLessThanOrEqual(0);
+        await axe(page, `AI spending ${width} ${scheme}`);
+        await card.screenshot({ path: join(SHOTS, `ai-spending-${width}-${scheme}.png`) });
+      }
+    }
+    await page.emulateMedia({ colorScheme: 'light' });
+    await page.setViewportSize({ width: 1440, height: 900 });
 
     await page.goto(`${ORIGIN}/app/outreach/channel/business_prospecting/work`);
     await page.getByRole('heading', { name: 'Runs' }).waitFor();

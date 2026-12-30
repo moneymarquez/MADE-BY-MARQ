@@ -1,4 +1,5 @@
 import type { Queryable, Tx } from './db';
+import { holdAiSpend, isPaid, type Hold } from './ai-budget';
 import { many, one, tx } from './db';
 import type { Ctx, MembershipRef } from './context';
 import { requireOwnerStepUp, requireRole } from './authz';
@@ -187,6 +188,17 @@ export async function startAgentRun(ctx: Ctx, i: { agentId: string; taskId: stri
     return { runId, status: started.stage === 'cancelled' ? 'cancelled' : 'refused', stage: started.stage, reason: started.reason, replayed: false };
   }
 
+  // The organization's AI ceiling: a paid model reserves its worst case
+  // before the call (fixture runs cost nothing and reserve nothing).
+  let hold: Hold | null = null;
+  if (isPaid(gateway)) {
+    const h = await holdAiSpend(ctx, m.organizationId, gateway, estimate ?? 0, runId);
+    if ('refused' in h) {
+      await finish(ctx, m, runId, task, practice, { stage: 'refused', status: 'refused', reason: h.refused, sopVersionId: gate.sopVersionId });
+      return { runId, status: 'refused', stage: 'refused', reason: h.refused, replayed: false };
+    }
+    hold = h;
+  }
   let out: GatewayResponse;
   try {
     out = await gateway.complete({
@@ -204,9 +216,11 @@ export async function startAgentRun(ctx: Ctx, i: { agentId: string; taskId: stri
     const spent = err instanceof ModelSpendError
       ? { cost: err.spent.costMinor, inputTokens: err.spent.usage.inputTokens, outputTokens: err.spent.usage.outputTokens, priceVerified: err.spent.priceVerified, model: err.spent.model }
       : {};
+    if (hold) await (err instanceof ModelSpendError ? hold.settle(err.spent.costMinor) : hold.release());
     await finish(ctx, m, runId, task, practice, { stage: cancelledRun ? 'cancelled' : 'failed', status: cancelledRun ? 'cancelled' : 'failed', reason, ...spent });
     return { runId, status: cancelledRun ? 'cancelled' : 'failed', stage: cancelledRun ? 'cancelled' : 'failed', reason, replayed: false };
   }
+  await hold?.settle(out.costMinor);
   const usage = { cost: out.costMinor, inputTokens: out.usage.inputTokens, outputTokens: out.usage.outputTokens, priceVerified: out.priceVerified, model: out.model, actions: out.proposedActions };
 
   // The model returned: its tokens are spent. Cancelled meanwhile, or over a
