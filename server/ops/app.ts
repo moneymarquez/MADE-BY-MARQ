@@ -40,6 +40,7 @@ import * as dx from './diagnostics';
 import * as aq from './adaptive';
 import * as cat from './catalog';
 import * as qw from './quick-wins';
+import * as offers from './sprint-offers';
 import * as mods from './modules';
 import * as ex from './execution';
 import * as td from './taskdesk';
@@ -848,6 +849,8 @@ export async function buildOpsApp(deps: OpsAppDeps): Promise<FastifyInstance> {
   route('POST', '/api/catalog/import/dry-run', { body: importBody }, (ctx, { body }) => cat.catalogImportDryRun(ctx, body));
   // The Quick Wins packages: a dry run of the built-in rows; the owner applies it like any import.
   route('POST', '/api/catalog/quick-wins/dry-run', { body: empty.optional() }, (ctx) => qw.quickWinsDryRun(ctx));
+  // The 90-day sprint offers: drafts beside the Quick Wins packages, loaded the same way.
+  route('POST', '/api/catalog/sprint-offers/dry-run', { body: empty.optional() }, (ctx) => offers.sprintOffersDryRun(ctx));
   route('POST', '/api/catalog/import/:id/apply', { params: idParams, body: empty.optional() }, (ctx, { params }) => cat.catalogImportApply(ctx, params.id));
 
   route('GET', '/api/modules', {}, (ctx) => mods.listModules(ctx));

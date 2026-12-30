@@ -178,6 +178,19 @@ Redeploy. Then, in **Workforce → Agent settings → AI spending**, press **Use
 
 **Check.** Sign in as the owner: Home shows "Your guided sales day" above the usual dashboard; managers and reps do not see it. Press Start: "Day 1 of 90" with today's Denver date. **Rollback:** set `OPS_FLAG_SPRINT` off and redeploy; the panel hides and the rows stay. **Evidence / date:** _none yet._
 
+## OT-SPRINT-02 — Sprint offers: load, review and approve
+
+- [ ] **Status:** open
+- **Owner:** owner · **Needs:** migration 0055 applied (OT-QW-01 step 1)
+
+**Action and reason.** The 90-day sprint sells two offers (docs/sprint-90): Booking Boost $300 once, with optional $99 a month care only by the client's separate yes, and the Customer Acquisition System, $2,500 setup and $750 a month. They load as drafts beside the Quick Wins packages, which stay as they are.
+
+1. **Management → Billing & pricing → Services & pricing → Load the sprint offers** (step-up asked).
+2. Open **Details** on each SB- item. Change anything that isn't how you sell it. Set the delivery labor cost (shown as Unknown until you do).
+3. **Send for approval**, then approve each in **Overview → approvals**. Only approved offers can go into a proposal.
+
+**Check.** Proposal builder lists the approved SB- offers; the Quick Wins packages still show their prices. A paid, countersigned Booking Boost sale gets an 8-step checklist when its project starts. **Recurring billing** for $99 and $750 is not tested and not live: bill those manually until it is. **Rollback:** retire the items in the catalog. **Evidence / date:** _none yet._
+
 ## OT-AUTH-01 — Made by Marq Supabase project and authentication
 
 - [ ] **Status:** open

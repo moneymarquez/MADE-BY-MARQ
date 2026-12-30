@@ -18,7 +18,7 @@ live until the owner deploys and turns it on.
 |---|---|---|---|
 | 1 | Home → Today: owner sprint panel, Today queue and API | `claude/sprint-90-today`, PR #122 | Built and tested locally; draft, awaiting owner review |
 | 2 | Sales → Power Hour: Quick Wins / Growth / All lanes and the owner playbook | `claude/sprint-90-power-hour` (stacked on #122) | Built and tested locally; draft, awaiting owner review |
-| 3 | Management → sprint offers (draft package versions, opt-in $99 care, Growth monthly terms); Clients → checklist once after verified payment | — | Planned |
+| 3 | Management → sprint offers (draft package versions, opt-in $99 care, Growth monthly terms); Clients → checklist once after verified payment | `claude/sprint-90-offers` (stacked on slice 2) | Built and tested locally; draft, awaiting owner review |
 | 4 | Management → weekly results, net receipts and coaching triggers; day-90 frozen report and export | — | Planned |
 | 5 | Workforce → versioned SOPs, certification and quality review for delivery cards | — | Planned |
 
@@ -134,15 +134,52 @@ refuses while sprint rows exist.
 contacts, evidence review inside the lead card beyond the existing
 Showcase tab, and resume position beyond the existing session position.
 
+## Slice 3 — Sprint offers and the package checklist
+
+**What changed**
+- `server/ops/sprint-offers.ts`: four catalog rows, loaded through the
+  existing catalog import as **drafts** (family "Sprint offers"):
+  SB-BOOST Booking Boost $300 once; SB-CARE optional care $99 a month
+  (its own item, so it is never added by default; only with the client's
+  separate yes); SB-ACQ Customer Acquisition System $2,500 setup; SB-ACQ-MO
+  $750 a month with explicit monthly terms. Each has deliverables,
+  exclusions (no guaranteed bookings; ad spend separate; no passwords in
+  notes), what the client provides, turnaround and revisions. Labor cost is
+  unknown until you set it, so margins show as incomplete, never zero.
+- Management → Billing & pricing → Services & pricing: **Load the sprint
+  offers** (owner, step-up), like the Quick Wins button. Approval and
+  expiry are the catalog's and proposal's existing rules.
+- The legacy Quick Wins $500/$750/$1,000 packages, signed quotes and the
+  Mil pitch are unchanged.
+- Package checklist: when a project starts (which already requires an
+  accepted proposal, a verified payment and a countersigned agreement, and
+  runs once per engagement), the accepted option's Booking Boost (8 steps)
+  or Acquisition System (10 steps) checklist is created as project tasks,
+  exactly once, and recorded in the audit event.
+
+**Tests actually run**
+- `sprint-offers.test.ts` 5/5: prices and terms; drafts beside Quick Wins
+  with legacy prices unchanged; loading twice adds nothing; staff refused;
+  manager can't apply; Booking Boost sale → 8 tasks once, two concurrent
+  retries replay; Acquisition sale → 10 tasks, care adds none, a legacy
+  package adds none; a failed payment or missing countersignature → no
+  project and no checklist.
+- `quick-wins`, `project-readiness`, `catalog`, `lifecycle` pass.
+- `browser-analytics` 6/6, now loading the sprint offers and opening
+  Booking Boost at 390 and 1280 with axe and no sideways scroll.
+
+**Needs**: migration 0055 applied (package terms), same as OT-QW-01.
+
 ## Open tasks (engineering)
 
 - [x] Slice 2: lane filter in Power Hour and the owner playbook.
 - [ ] Credit confirmed cold emails as first contacts once per business
       (needs a link from `ge_actions` to the lead business).
-- [ ] Slice 3: draft Booking Boost ($300, optional $99/mo by separate
-      consent) and Acquisition System ($2,500 + $750/mo) catalog versions
-      beside the legacy $500/$750/$1,000 packages; checklist created once
-      after a verified qualifying payment and agreement.
+- [x] Slice 3: sprint offers as catalog drafts beside the legacy packages;
+      package checklist once after a verified payment and countersignature.
+- [ ] Recurring billing for $99 care and $750 monthly: listed on the
+      proposal, but billing it is the separate recurring-billing step, which
+      is **not tested and not represented as working**.
 - [ ] Slice 4: weekly and day 30/60/90 review by offer, channel and
       industry with denominators; frozen day-90 report and export; payment
       corrections after day 90 shown separately.
@@ -156,6 +193,8 @@ Showcase tab, and resume position beyond the existing session position.
 - [ ] **OT-SPRINT-01** — review the panel (screenshots in the PR), then
       back up, apply migration 0056 and set `OPS_FLAG_SPRINT=on` in Dokploy.
       Details in `ops/owner-tasks/README.md`.
+- [ ] **OT-SPRINT-02** — after 0055: load the sprint offers, edit them,
+      set labor cost, send each for approval and approve.
 - [ ] Earlier items still open: back up and apply 0055, approve the Quick
       Wins packages (OT-QW-01), real AI key (OT-AI-01), tours flag
       (OT-UI-01), `OPS_FLAG_LIE_OSM_PULL=on`, mailbox warm-up.

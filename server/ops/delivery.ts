@@ -1,4 +1,5 @@
 import type { Tx } from './db';
+import { seedPackageChecklist } from './sprint-offers';
 import { one, many, tx } from './db';
 import type { Ctx } from './context';
 import { assertClientAccess, clientScope, internal } from './authz';
@@ -47,7 +48,7 @@ export async function createProject(ctx: Ctx, engagementId: string, name?: strin
         await audit(ctx.db, ctx, { action: 'project.create', subjectType: 'engagement', subjectId: engagementId, outcome: 'denied', metadata: { reason: 'not_ready', missing: r.missing } });
         throw conflict('not_ready', 'A project starts after an accepted proposal, a verified first payment, a countersigned agreement and completed onboarding (payment and countersign can be waived only by the owner).', { missing: r.missing });
       }
-      const accepted = (await one<{ id: string; scope: string; total_minor: string; currency: string }>(c, `select id, scope, total_minor, currency from ops.proposal_versions
+      const accepted = (await one<{ id: string; scope: string; total_minor: string; currency: string; options: Array<{ key: string; lines: Array<{ code: string }> }> | null; accepted_option: string | null }>(c, `select id, scope, total_minor, currency, options, accepted_option from ops.proposal_versions
                                  where engagement_id=$1 and status='accepted' and accepted_hash = content_hash and approved_hash = content_hash order by version desc limit 1`, [engagementId]))!;
       const p = (await one<{ id: string }>(c, `insert into ops.projects (organization_id, client_id, engagement_id, name, created_by) values ($1,$2,$3,$4,$5) returning id`,
         [m.organizationId, e.client_id, engagementId, name ?? e.title, m.id]))!;
@@ -58,7 +59,11 @@ export async function createProject(ctx: Ctx, engagementId: string, name?: strin
                      values ($1,$2,$3,1,$4,$5,$6,$7,$8,$9,$10,'Seeded from intake and accepted proposal')`,
         [m.organizationId, e.client_id, p.id, JSON.stringify(baseline), accepted.scope, accepted.total_minor, accepted.currency,
           JSON.stringify({ intake_submission_id: intake?.id ?? null, proposal_version_id: accepted.id }), contentHash(content), m.id]);
-      await audit(c, ctx, { action: 'project.create', subjectType: 'project', subjectId: p.id, outcome: 'succeeded', scope: { engagement_id: engagementId } });
+      // Sprint offers (Booking Boost, Acquisition System): the package
+      // checklist, created here and only here, so exactly once.
+      const codes = (accepted.options ?? []).find((o) => o.key === accepted.accepted_option)?.lines.map((l) => l.code) ?? [];
+      const checklist = codes.length ? await seedPackageChecklist(c, { organizationId: m.organizationId, clientId: e.client_id, projectId: p.id, createdBy: m.id, codes }) : 0;
+      await audit(c, ctx, { action: 'project.create', subjectType: 'project', subjectId: p.id, outcome: 'succeeded', scope: { engagement_id: engagementId }, ...(checklist ? { metadata: { package_checklist_tasks: checklist } } : {}) });
       await emitEvent(c, { organizationId: m.organizationId, name: 'project.created', dedupeKey: `project:${engagementId}`, engagementId, clientId: e.client_id });
       return { id: p.id, replayed: false };
     });
