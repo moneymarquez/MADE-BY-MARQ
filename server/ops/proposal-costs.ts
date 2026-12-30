@@ -5,6 +5,7 @@ import { audit } from './audit';
 import { conflict, notFound, unprocessable } from './errors';
 import { requireRoleAudited } from './analytics-period';
 import type { ProposalOption } from './commercial';
+import { breakdownTotal, type CostPart } from './catalog';
 
 // Proposal tiers with cost and margin (master brief §6, MB-6.11; G3).
 //
@@ -51,9 +52,11 @@ async function loadProposal(q: Queryable, orgId: string, id: string, lock = fals
 async function view(q: Queryable, p: ProposalRow) {
   const opts = optionsOf(p);
   const versionIds = [...new Set(opts.flatMap((o) => o.lines.map((l) => l.catalogVersionId)))];
-  const est = versionIds.length ? await many<{ id: string; cost: string | null }>(q,
-    `select id, cost_estimate_minor::text cost from ops.catalog_item_versions where organization_id=$1 and id = any($2::uuid[])`, [p.organization_id, versionIds]) : [];
+  const est = versionIds.length ? await many<{ id: string; cost: string | null; parts: CostPart[] }>(q,
+    `select id, cost_estimate_minor::text cost, cost_breakdown parts from ops.catalog_item_versions where organization_id=$1 and id = any($2::uuid[])`, [p.organization_id, versionIds]) : [];
   const estOf = new Map(est.map((e) => [e.id, e.cost === null ? null : Number(e.cost)]));
+  // Cost parts nobody knows yet, per catalog version: named, never counted as zero.
+  const unknownOf = new Map(est.map((e) => [e.id, breakdownTotal(e.parts ?? []).unknown]));
   const stored = await many<{ option_key: string; cost_minor: string; note: string | null; version: number; updated_at: Date; set_by_name: string | null }>(q,
     `select c.option_key, c.cost_minor, c.note, c.version, c.updated_at, coalesce(mm.display_name, mm.email) set_by_name
        from ops.proposal_option_costs c left join ops.memberships mm on mm.id=c.set_by
@@ -70,6 +73,7 @@ async function view(q: Queryable, p: ProposalRow) {
         key: o.key, name: o.name, priceMinor: o.priceMinor,
         costMinor, costSource: s ? 'owner' : catalogEstimateMinor !== null ? 'catalog_estimate' : null,
         catalogEstimateMinor, estimateMissing: missing,
+        unknownCosts: o.lines.flatMap((l) => (unknownOf.get(l.catalogVersionId) ?? []).map((label) => ({ code: l.code, label }))),
         ...marginOf(o.priceMinor, costMinor),
         costVersion: s?.version ?? 0, costNote: s?.note ?? null, costUpdatedAt: s?.updated_at ?? null, costSetBy: s?.set_by_name ?? null,
       };

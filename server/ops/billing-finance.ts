@@ -1,4 +1,5 @@
 import type { Ctx } from './context';
+import { breakdownTotal, type CostPart } from './catalog';
 import type { Queryable } from './db';
 import { many, one, tx } from './db';
 import { audit } from './audit';
@@ -253,6 +254,8 @@ export async function pricing(ctx: Ctx) {
               coalesce((select json_agg(json_build_object('id', v.id, 'version', v.version, 'status', v.status, 'currency', v.currency,
                           'price_min_minor', v.price_min_minor, 'price_max_minor', v.price_max_minor, 'cost_estimate_minor', v.cost_estimate_minor,
                           'time_min_minutes', v.time_estimate_min_minutes, 'time_max_minutes', v.time_estimate_max_minutes,
+                          'terms', v.terms, 'cost_breakdown', v.cost_breakdown,
+                          'pending_approval', exists (select 1 from ops.approvals a where a.subject_id=v.id and a.kind='catalog_version' and a.status='pending'),
                           'approved_at', v.approved_at, 'created_at', v.created_at) order by v.version desc)
                           from ops.catalog_item_versions v where v.item_id=i.id), '[]') as versions
          from ops.catalog_items i join ops.service_families f on f.id=i.family_id
@@ -268,17 +271,20 @@ export async function pricing(ctx: Ctx) {
       // Managers see prices and delivery estimates but no costs or margins
       // (docs/crm/permissions.md); the cost never leaves the server for them.
       const owner = m.role === 'owner';
-      const it = owner ? full : { ...full, versions: full.versions.map(({ cost_estimate_minor: _c, ...v }) => v) };
+      const it = owner ? full : { ...full, versions: full.versions.map(({ cost_estimate_minor: _c, cost_breakdown: _b, ...v }) => v) };
       const approved = it.versions.find((v) => v.status === 'approved') ?? null;
       const draft = it.versions.find((v) => v.status === 'draft') ?? null;
       const price = approved ? n(approved.price_min_minor ?? approved.price_max_minor) : null;
       const cost = approved && approved.cost_estimate_minor != null ? n(approved.cost_estimate_minor) : null;
+      const unknownCosts = owner && approved ? breakdownTotal((approved.cost_breakdown ?? []) as CostPart[]).unknown : [];
       const s = sold.find((x) => x.code === it.code);
       const direct = costs?.find((x) => x.code === it.code);
       return {
         ...it, approved, draft,
         estimated_margin: !owner ? figure(null, 'Owner only.') : price && cost !== null ? { ...figure(price - cost), percent: Math.round(((price - cost) / price) * 1000) / 10 }
-          : figure(null, !approved ? 'No approved version yet.' : price === null || price === 0 ? 'The approved version has no price.' : 'The approved version has no cost estimate.'),
+          : figure(null, !approved ? 'No approved version yet.' : price === null || price === 0 ? 'The approved version has no price.'
+            : unknownCosts.length ? `Incomplete: unknown cost for ${unknownCosts.join(', ')}.` : 'The approved version has no cost estimate.'),
+        unknown_costs: unknownCosts,
         contracted: { minor: s ? n(s.total) : 0, proposals: s ? n(s.proposals) : 0 },
         direct_cost: costs ? { minor: direct ? n(direct.total) : 0 } : null,
       };

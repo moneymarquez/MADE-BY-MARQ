@@ -34,7 +34,7 @@ export function OptionCosts({ proposalId }: { proposalId: string }) {
               ['Option', (o) => o.name],
               ['Price', (o) => money(o.priceMinor, d.currency)],
               ['Estimated delivery cost', (o) => o.costMinor === null
-                ? <span className="muted">Not set{o.estimateMissing.length ? ` (no catalog estimate for ${o.estimateMissing.join(', ')})` : ''}</span>
+                ? <span className="muted">Not set{o.unknownCosts?.length ? ` (unknown: ${o.unknownCosts.map((u: { code: string; label: string }) => `${u.code} ${u.label}`).join('; ')})` : o.estimateMissing.length ? ` (no catalog estimate for ${o.estimateMissing.join(', ')})` : ''}</span>
                 : <>{money(o.costMinor, d.currency)} <span className="muted small">{o.costSource === 'owner' ? `set by ${o.costSetBy ?? 'owner'}` : 'catalog estimate, not confirmed'}</span></>],
               ['Margin', (o) => (o.marginMinor === null ? '—' : money(o.marginMinor, d.currency))],
               ['Margin %', (o) => pct(o.marginPercent)],

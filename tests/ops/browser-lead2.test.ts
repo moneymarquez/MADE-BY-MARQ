@@ -41,7 +41,10 @@ const VIEWPORTS = [{ name: 'phone', width: 390, height: 844 }, { name: 'desktop'
     await h.user('owner@lead2.test', 'owner');
     staff = await h.user('staff@lead2.test', 'staff');
     other = await h.user('other@lead2.test', 'staff');
-    const base = Date.now() + 26 * 3600_000;
+    // Tomorrow at noon in Denver (the appointments' zone), whatever time the suite runs:
+    // "Next" from a one-day range must land on it.
+    const denverToday = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Denver' }).format(new Date());
+    const base = Date.parse(`${denverToday}T12:00:00-07:00`) + 24 * 3600_000;
     await appt('Synthetic Harbor Bakery', new Date(base), 'confirmed', staff.membershipId);
     await appt('Synthetic Summit Plumbing', new Date(base + 3600_000), 'reserved', other.membershipId);
     await appt('Synthetic Canyon Dental', new Date(base + 2 * 3600_000), 'cancelled', staff.membershipId);

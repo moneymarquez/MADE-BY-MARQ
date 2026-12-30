@@ -80,6 +80,7 @@ const VIEWPORTS = [{ name: 'phone', width: 390, height: 844 }, { name: 'desktop'
     await page.getByLabel('Authenticator code').fill(fixtureTotp(factor));
     await page.getByRole('button', { name: 'Verify' }).click();
     await page.waitForURL(`${ORIGIN}${next}`);
+    return factor;
   }
   async function axe(page: any, where: string) {
     await page.waitForLoadState('networkidle');
@@ -144,7 +145,7 @@ const VIEWPORTS = [{ name: 'phone', width: 390, height: 844 }, { name: 'desktop'
     it(`owner: five Billing sections at ${vp.width}x${vp.height}, recording an expense`, async () => {
       const ctx = await browser.newContext({ bypassCSP: true, viewport: { width: vp.width, height: vp.height } });
       const page = await ctx.newPage();
-      await signIn(page, 'owner@w3-ui.test', '/app/billing');
+      const factor = await signIn(page, 'owner@w3-ui.test', '/app/billing');
       await page.getByRole('heading', { name: 'Billing', level: 1 }).waitFor();
       await heading(page, 'Cash and recurring revenue');
       await expect.poll(() => page.locator('main').innerText()).toContain('$1,200.00');
@@ -185,6 +186,36 @@ const VIEWPORTS = [{ name: 'phone', width: 390, height: 844 }, { name: 'desktop'
         await heading(page, h2);
         await noSideways(page);
         await axe(page, `billing ${url} ${vp.name}`);
+        if (url === 'pricing') {
+          // Quick Wins: the owner loads the three packages as drafts (fresh step-up), then reads one.
+          const load = page.getByRole('button', { name: 'Load the Quick Wins packages' });
+          if (await load.count()) {
+            await load.click();
+            await page.getByRole('dialog', { name: 'Load the Quick Wins packages' }).getByRole('button', { name: 'Load drafts' }).click();
+            const up = page.getByRole('dialog', { name: 'Confirm it’s you' });
+            if (await up.waitFor({ timeout: 3000 }).then(() => true, () => false)) {
+              await up.getByLabel('Password').fill('pw-owner@w3-ui.test');
+              await up.getByLabel('Authenticator code').fill(fixtureTotp(factor));
+              await up.getByRole('button', { name: 'Confirm' }).click();
+            }
+            await page.getByText('Quick Wins drafts loaded.', { exact: false }).waitFor();
+          }
+          await page.getByRole('button', { name: 'Send for approval: QW-STARTER' }).waitFor();
+          expect(await load.count()).toBe(0);
+          await page.getByRole('button', { name: 'Package details: QW-STARTER' }).click();
+          const pkg = page.getByRole('dialog', { name: 'QW-STARTER · Starter website' });
+          await pkg.getByRole('heading', { name: 'Not included' }).waitFor();
+          expect(await pkg.innerText()).toContain('$500.00');
+          expect(await pkg.innerText()).toContain('Unknown');
+          for (const scheme of ['light', 'dark'] as const) {
+            await page.emulateMedia({ colorScheme: scheme });
+            await noSideways(page);
+            await axe(page, `quick wins package ${vp.name} ${scheme}`);
+            await page.screenshot({ path: join(SHOTS, `quick-wins-package-${vp.width}-${scheme}.png`) });
+          }
+          await page.emulateMedia({ colorScheme: 'light' });
+          await pkg.getByRole('button', { name: 'Close' }).click();
+        }
         await page.screenshot({ path: join(SHOTS, `w3-billing-${url}-${vp.width}.png`), fullPage: true });
       }
       await expect.poll(() => page.locator('main').innerText()).toContain('The bank balance is not recorded');

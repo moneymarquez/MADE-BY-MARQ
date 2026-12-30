@@ -37,6 +37,7 @@ import * as wa from './messaging';
 import * as dx from './diagnostics';
 import * as aq from './adaptive';
 import * as cat from './catalog';
+import * as qw from './quick-wins';
 import * as mods from './modules';
 import * as ex from './execution';
 import * as td from './taskdesk';
@@ -810,6 +811,8 @@ export async function buildOpsApp(deps: OpsAppDeps): Promise<FastifyInstance> {
   route('POST', '/api/catalog/versions/:id/submit', { params: idParams, body: empty.optional() }, (ctx, { params }) => cat.submitVersion(ctx, cat.CATALOG, params.id));
   route('GET', '/api/catalog/versions/:id/usable', { params: idParams }, (ctx, { params }) => cat.usableInProposal(ctx, params.id));
   route('POST', '/api/catalog/import/dry-run', { body: importBody }, (ctx, { body }) => cat.catalogImportDryRun(ctx, body));
+  // The Quick Wins packages: a dry run of the built-in rows; the owner applies it like any import.
+  route('POST', '/api/catalog/quick-wins/dry-run', { body: empty.optional() }, (ctx) => qw.quickWinsDryRun(ctx));
   route('POST', '/api/catalog/import/:id/apply', { params: idParams, body: empty.optional() }, (ctx, { params }) => cat.catalogImportApply(ctx, params.id));
 
   route('GET', '/api/modules', {}, (ctx) => mods.listModules(ctx));
