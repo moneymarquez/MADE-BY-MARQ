@@ -370,8 +370,8 @@ function Approvals({ rows, owner, onDone }: { rows: any[]; owner: boolean; onDon
         if (!(f && f.kind === 'conflict' && f.code === 'unapproved_price')) throw err;
         const lines = ((f.details as { lines?: Array<{ key: string; reason: string | null }> } | undefined)?.lines ?? []);
         const v = await q.ask({
-          title: 'Confirm unapproved prices',
-          body: 'These proposal lines carry a price the service catalog no longer approves. Approve only if you confirm each price for this proposal; your confirmation is recorded.',
+          title: 'Confirm these prices',
+          body: 'Some lines need your confirmation: a custom line, a price override or a discount, or a price the service catalog no longer approves. Approve only if you confirm each one for this proposal; your confirmation is recorded.',
           fields: lines.map((l, i) => ({ name: `l${i}`, label: `Confirm the price on ${l.key}${l.reason ? ` (${l.reason})` : ''}`, type: 'checkbox' as const })),
           confirmLabel: 'Approve with these prices',
         });

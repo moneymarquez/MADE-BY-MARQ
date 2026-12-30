@@ -117,6 +117,29 @@ function Commercial() {
 /** A proposal with options (DEV-132): the client reads each option and picks
  *  one to accept. Totals are the server's; the browser sends only the
  *  option's key and the version hash it was shown. */
+/** One proposal line as the client sees it: price, any discount, the fee
+ *  type, and the package's deliverables, exclusions, turnaround and revisions. */
+function PortalLine({ l, currency }: { l: any; currency: string }) {
+  const t0 = l.terms;
+  const t = t0 && (t0.summary || t0.deliverables?.length || t0.exclusions?.length || t0.turnaroundMinDays != null || t0.revisionRounds != null) ? t0 : null;
+  const per = l.feeType === 'recurring' ? ` a ${l.interval ?? 'month'}` : l.feeType === 'setup' ? ' setup' : '';
+  return (
+    <li>
+      {l.name} × {l.quantity} — {money(l.amountMinor, currency)}{per}{l.discountMinor ? <span className="small"> (includes a {money(l.discountMinor, currency)} discount)</span> : null}
+      {t ? (
+        <details>
+          <summary>What’s included</summary>
+          {t.summary ? <p className="small">{t.summary}</p> : null}
+          {t.deliverables?.length ? <><p className="small"><strong>Included</strong></p><ul className="small">{t.deliverables.map((x: string) => <li key={x}>{x}</li>)}</ul></> : null}
+          {t.exclusions?.length ? <><p className="small"><strong>Not included</strong></p><ul className="small">{t.exclusions.map((x: string) => <li key={x}>{x}</li>)}</ul></> : null}
+          {t.turnaroundMinDays != null ? <p className="small">Turnaround: {t.turnaroundMinDays}{t.turnaroundMaxDays != null && t.turnaroundMaxDays !== t.turnaroundMinDays ? `–${t.turnaroundMaxDays}` : ''} days</p> : null}
+          {t.revisionRounds != null ? <p className="small">Revisions: {t.revisionRounds} round{t.revisionRounds === 1 ? '' : 's'}</p> : null}
+        </details>
+      ) : null}
+    </li>
+  );
+}
+
 function OptionsProposal({ p, onDone }: { p: any; onDone: () => void }) {
   const a = useAction();
   const [choice, setChoice] = useState<string>('');
@@ -130,7 +153,8 @@ function OptionsProposal({ p, onDone }: { p: any; onDone: () => void }) {
         <section key={o.key} className="card" aria-labelledby={`opt-${p.id}-${o.key}`}>
           <h4 id={`opt-${p.id}-${o.key}`}>{o.name} — {money(o.totalMinor, p.currency)}{accepted && p.accepted_option === o.key ? <> <span className="badge b-accepted">your choice</span></> : null}</h4>
           {o.summary ? <p>{o.summary}</p> : null}
-          <ul>{o.lines.map((l: any, i: number) => <li key={i}>{l.name} × {l.quantity} — {money(l.amountMinor, p.currency)}</li>)}</ul>
+          <ul>{o.lines.map((l: any, i: number) => <PortalLine key={i} l={l} currency={p.currency} />)}</ul>
+          {o.recurring?.length ? <p className="small">Then {o.recurring.map((r: any) => `${money(r.amountMinor, p.currency)} a ${r.interval}`).join(' and ')}, billed separately once your project is live.</p> : null}
           <p className="small">Payments: {o.installments.map((s: any) => `${s.label} ${money(s.amountMinor, p.currency)}${s.dueDays ? ` (${s.dueDays} days after you sign)` : ''}`).join(' · ')}</p>
         </section>
       ))}

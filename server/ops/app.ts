@@ -643,10 +643,22 @@ export async function buildOpsApp(deps: OpsAppDeps): Promise<FastifyInstance> {
     paymentPlan: z.array(z.object({ label: shortText(80), percent: z.number().int().min(1).max(100), dueDays: z.number().int().min(0).max(365) }).strict()).min(1).max(12),
     options: z.array(z.object({
       name: shortText(60), summary: z.string().max(2000).nullish(),
-      lines: z.array(z.object({ catalogVersionId: uuid.optional(), recommendationId: uuid.optional(), quantity: z.number().int().min(1).max(1000), pricePoint: z.enum(['min', 'max']).optional() }).strict()
-        .refine((l) => Boolean(l.catalogVersionId) !== Boolean(l.recommendationId), 'Give a catalog version or a recommendation, not both.')).min(1).max(30),
+      lines: z.array(z.object({
+        catalogVersionId: uuid.optional(), recommendationId: uuid.optional(), quantity: z.number().int().min(1).max(1000), pricePoint: z.enum(['min', 'max']).optional(),
+        // A custom line, a price override or a discount: each with a reason, and each confirmed by the owner at approval.
+        custom: z.object({
+          name: shortText(200), description: z.string().trim().max(2000).nullish(), unitMinor: z.number().int().min(0).max(100_000_000),
+          feeType: z.enum(['one_time', 'setup', 'recurring']), interval: z.enum(['month', 'year']).nullish(), reason: shortText(500),
+          deliverables: z.array(shortText(300)).max(30).optional(),
+        }).strict().optional(),
+        override: z.object({ unitMinor: z.number().int().min(0).max(100_000_000), reason: shortText(500) }).strict().nullish(),
+        discount: z.object({ percent: z.number().int().min(1).max(100).nullish(), amountMinor: z.number().int().min(1).max(100_000_000).nullish(), reason: shortText(500) }).strict().nullish(),
+      }).strict()
+        .refine((l) => [l.catalogVersionId, l.recommendationId, l.custom].filter(Boolean).length === 1, 'Give one of: a catalog version, a recommendation or a custom line.')).min(1).max(30),
     }).strict()).min(1).max(prop.MAX_OPTIONS),
-  // strict: a browser-sent price, total, amount or discount is refused, not silently ignored.
+  // strict: a browser-sent total or line amount is refused, not silently ignored. Prices
+  // other than the approved catalog price come only as a reasoned override, discount or
+  // custom line, which the owner confirms line by line before approving.
   }).strict();
   route('GET', '/api/engagements/:id/proposal-builder', { params: idParams }, (ctx, { params }) => prop.builderSources(ctx, params.id));
   route('POST', '/api/engagements/:id/proposal-options/preview', { params: idParams, body: optionsBody }, (ctx, { params, body }) => prop.previewOptions(ctx, params.id, body));
