@@ -215,6 +215,31 @@ const VIEWPORTS = [{ name: 'phone', width: 390, height: 844 }, { name: 'desktop'
           }
           await page.emulateMedia({ colorScheme: 'light' });
           await pkg.getByRole('button', { name: 'Close' }).click();
+          // Sprint offers (docs/sprint-90): drafts beside Quick Wins; the step-up above still holds.
+          const sprint = page.getByRole('button', { name: 'Load the sprint offers' });
+          if (await sprint.count()) {
+            await sprint.click();
+            const dlg = page.getByRole('dialog', { name: 'Load the sprint offers' });
+            expect(await dlg.innerText()).toContain('only with the client');
+            await dlg.getByRole('button', { name: 'Load drafts' }).click();
+            const up = page.getByRole('dialog', { name: 'Confirm it’s you' });
+            if (await up.waitFor({ timeout: 3000 }).then(() => true, () => false)) {
+              await up.getByLabel('Password').fill('pw-owner@w3-ui.test');
+              await up.getByLabel('Authenticator code').fill(fixtureTotp(factor));
+              await up.getByRole('button', { name: 'Confirm' }).click();
+            }
+            await page.getByText('Sprint offer drafts loaded.', { exact: false }).waitFor();
+          }
+          await page.getByRole('button', { name: 'Package details: SB-BOOST' }).click();
+          const boost = page.getByRole('dialog', { name: 'SB-BOOST · Booking Boost' });
+          await boost.getByRole('heading', { name: 'Not included' }).waitFor();
+          expect(await boost.innerText()).toContain('$300.00');
+          expect(await boost.innerText()).toContain('separate $99 a month agreement');
+          await noSideways(page);
+          await axe(page, `sprint offer ${vp.name}`);
+          await page.screenshot({ path: join(SHOTS, `sprint-offer-boost-${vp.width}.png`) });
+          await boost.getByRole('button', { name: 'Close' }).click();
+          expect(await page.getByRole('button', { name: 'Package details: QW-STARTER' }).count()).toBe(1);
         }
         await page.screenshot({ path: join(SHOTS, `w3-billing-${url}-${vp.width}.png`), fullPage: true });
       }

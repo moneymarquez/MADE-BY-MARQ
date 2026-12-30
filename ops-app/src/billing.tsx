@@ -413,6 +413,15 @@ function Pricing({ owner }: { owner: boolean }) {
     if (!ok) return;
     await a.run(async () => { await post(`/api/catalog/import/${dry.batchId}/apply`, {}); reload(); }, 'Quick Wins drafts loaded. Open each one, then send it for approval.');
   })();
+  const loadSprintOffers = () => void (async () => {
+    const dry = await a.run(() => post<any>('/api/catalog/sprint-offers/dry-run', {}));
+    if (!dry) return;
+    const mf = dry.manifest;
+    if (!mf.accepted) { a.setMsg({ ok: true, text: mf.unchanged.length ? 'The sprint offers are already loaded.' : `Nothing to load: ${mf.rejected.map((x: any) => `${x.code}: ${x.reason}`).join('; ')}` }); return; }
+    const ok = await ask.ask({ title: 'Load the sprint offers', body: `This adds ${mf.accepted} draft offer${mf.accepted === 1 ? '' : 's'}: Booking Boost $300 once, optional care $99 a month (only with the client's separate yes), Customer Acquisition System $2,500 setup and $750 a month. The Quick Wins packages and every signed quote stay as they are. Nothing can go in a proposal until you approve it.`, confirmLabel: 'Load drafts' });
+    if (!ok) return;
+    await a.run(async () => { await post(`/api/catalog/import/${dry.batchId}/apply`, {}); reload(); }, 'Sprint offer drafts loaded. Open each one, then send it for approval.');
+  })();
   return (
     <View r={r} retry={reload}>
       {(d) => (
@@ -420,6 +429,9 @@ function Pricing({ owner }: { owner: boolean }) {
           <Panel title="Services & pricing" wide support="Prices come from the service catalog. A price change is a new version that the owner approves; it applies only to proposals priced after approval. Proposals, agreements and payments already made keep their own amounts.">
             {owner && !d.items.some((x: any) => String(x.code).startsWith('QW-')) ? (
               <div className="an-actions"><button type="button" disabled={a.busy} onClick={loadQuickWins}>Load the Quick Wins packages</button></div>
+            ) : null}
+            {owner && !d.items.some((x: any) => String(x.code).startsWith('SB-')) ? (
+              <div className="an-actions"><button type="button" disabled={a.busy} onClick={loadSprintOffers}>Load the sprint offers</button></div>
             ) : null}
             <Bars caption="Estimated margin per service (approved price less cost estimate)" columns={['Service', 'Estimated margin']} empty="No approved service with a price and a cost estimate yet."
               rows={d.items.filter((x: any) => x.estimated_margin.value !== null).map((x: any) => ({ label: `${x.code} ${x.name}`, value: x.estimated_margin.value, display: usd(x.estimated_margin.value), note: `${x.estimated_margin.percent}%` }))} />
